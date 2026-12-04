@@ -1,7 +1,10 @@
 #!/bin/bash
-# 启动仓库看板（本地零存储，全部数据实时来自 gh → GitHub）
+# 启动仓库看板（数据实时来自 GitHub；登录走 Device Flow，token 与模型 key 存 ~/.repo-board）
 cd "$(dirname "$0")"
-pkill -f "node.*repo-board.*server.js" 2>/dev/null
+PORT="${PORT:-8935}"
+export PORT
+lsof -ti tcp:$PORT | xargs kill 2>/dev/null
+sleep 0.5
 nohup node server.js > server.log 2>&1 &
 sleep 1
-echo "看板已启动: http://127.0.0.1:8935"
+echo "看板已启动: http://127.0.0.1:$PORT"

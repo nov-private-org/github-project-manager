@@ -1,122 +1,1044 @@
 #!/usr/bin/env node
-// 超轻量 GitHub 仓库看板服务端：零依赖，只做 gh CLI 的透传代理，本地不存任何数据
+// repo-board 服务端：Device Flow 登录、仓库看板、本地圈子、批量克隆、多模型网关（AI 对话 / 自动建项目）
 const http = require('http');
-const { execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { execFile } = require('child_process');
 
-const PORT = process.env.PORT || 8935;
+const PORT = Number(process.env.PORT || 8935);
+const CONF_DIR = process.env.REPO_BOARD_HOME || path.join(os.homedir(), '.repo-board');
+const AUTH_FILE = path.join(CONF_DIR, 'auth.json');
+const SETTINGS_FILE = path.join(CONF_DIR, 'settings.json');
+const MODELS_FILE = path.join(CONF_DIR, 'models.json');
+const CIRCLES_FILE = path.join(CONF_DIR, 'circles.json');
+const STAGED_FILE = path.join(CONF_DIR, 'staged.json');
+const USAGE_FILE = path.join(CONF_DIR, 'usage.json');
+const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
+const MAX_BODY = 8 * 1024 * 1024;
+const MAX_FILES = 120;
+const MAX_PROJECT_BYTES = 2 * 1024 * 1024;
 
-function ghInput(args, input, retries = 3) {
-  return new Promise((resolve, reject) => {
-    const p = execFile('gh', ['api', ...args], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        if (retries > 1 && /EOF|ECONNRESET|ETIMEDOUT|socket hang up/i.test(stderr + err.message)) {
-          setTimeout(() => ghInput(args, input, retries - 1).then(resolve, reject), 800);
-        } else reject(new Error(stderr || err.message));
-      } else resolve(stdout);
+const DEFAULT_PROVIDERS = [
+  { id: 'qianfan', name: '百度千帆', baseUrl: 'https://qianfan.baidubce.com/v2', models: ['deepseek-v4-pro', 'ernie-5.1', 'glm-5.4', 'qwen3.5-27b', 'ernie-5.5-flash-preview'], defaultModel: 'deepseek-v4-pro', apiKey: '', enabled: true, free: false, freeModels: [], dailyLimit: 100 },
+  { id: 'zhipu', name: '智谱', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4.5-flash'], defaultModel: 'glm-4.5-flash', apiKey: '', enabled: true, free: false, freeModels: [], dailyLimit: 100 },
+  { id: 'modelscope', name: '魔搭', baseUrl: 'https://api-inference.modelscope.cn/v1', models: ['Qwen/Qwen3.5-27B', 'ZhipuAI/GLM-4.7-Flash'], defaultModel: 'Qwen/Qwen3.5-27B', apiKey: '', enabled: true, free: false, freeModels: [], dailyLimit: 100 },
+  { id: 'siliconflow', name: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', models: ['Qwen/Qwen2.5-7B-Instruct'], defaultModel: 'Qwen/Qwen2.5-7B-Instruct', apiKey: '', enabled: false, free: false, freeModels: [], dailyLimit: 100 },
+];
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+
+/* ===== 本地状态（~/.repo-board，0600，不进 git） ===== */
+function ensureConf() { fs.mkdirSync(CONF_DIR, { recursive: true, mode: 0o700 }); }
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
+function writeJson(file, data) {
+  ensureConf();
+  const tmp = file + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+  try { fs.chmodSync(file, 0o600); } catch {}
+}
+function settings() {
+  return Object.assign({
+    clientId: process.env.GITHUB_CLIENT_ID || '',
+    cloneDir: path.join(os.homedir(), 'github'),
+    projectsDir: path.join(os.homedir(), 'repo-board-projects'),
+  }, readJson(SETTINGS_FILE, {}));
+}
+function auth() { const a = readJson(AUTH_FILE, null); return a && a.access_token ? a : null; }
+function token() { const a = auth(); return a ? a.access_token : null; }
+function models() { const m = readJson(MODELS_FILE, null); return m && Array.isArray(m.providers) ? m : { providers: DEFAULT_PROVIDERS.map(p => ({ ...p })) }; }
+function circles() { const c = readJson(CIRCLES_FILE, { circles: [] }); if (!Array.isArray(c.circles)) c.circles = []; return c; }
+function staged() { const s = readJson(STAGED_FILE, { projects: [] }); if (!Array.isArray(s.projects)) s.projects = []; return s; }
+function redact(s) {
+  let t = String(s == null ? '' : s);
+  const a = auth();
+  if (a) t = t.split(a.access_token).join('***');
+  for (const p of models().providers) if (p.apiKey) t = t.split(p.apiKey).join('***');
+  return t.replace(/\b(gho|ghp|ghu|ghs|ghr)_[A-Za-z0-9]+/g, '***').replace(/github_pat_[A-Za-z0-9_]+/g, '***');
+}
+
+/* ===== GitHub API：用自己登录换来的 token，不碰本机 gh 登录态 ===== */
+async function gh(method, pathname, opts = {}) {
+  const tk = token();
+  if (!tk) { const e = new Error('尚未登录 GitHub'); e.status = 401; throw e; }
+  const url = pathname.startsWith('http') ? pathname : 'https://api.github.com' + pathname;
+  let lastErr;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await fetch(url, {
+        method,
+        signal: AbortSignal.timeout(30000),
+        headers: {
+          Authorization: 'Bearer ' + tk,
+          Accept: opts.accept || 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'repo-board',
+          ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) { const e = new Error((data && data.message) || ('HTTP ' + res.status)); e.status = res.status; throw e; }
+      return data;
+    } catch (e) {
+      if (e.status) throw e;
+      lastErr = e;
+      await sleep(800);
+    }
+  }
+  throw lastErr;
+}
+async function ghAll(pathname, maxPages = 10) {
+  const out = [];
+  const sep = pathname.includes('?') ? '&' : '?';
+  for (let page = 1; page <= maxPages; page++) {
+    const d = await gh('GET', `${pathname}${sep}per_page=100&page=${page}`);
+    if (!Array.isArray(d) || !d.length) break;
+    out.push(...d);
+    if (d.length < 100) break;
+  }
+  return out;
+}
+const slim = r => ({
+  name: r.name, full_name: r.full_name, private: r.private, fork: r.fork, archived: r.archived,
+  description: r.description, topics: r.topics || [], pushed_at: r.pushed_at, created_at: r.created_at,
+  default_branch: r.default_branch, language: r.language, size: r.size, open_issues_count: r.open_issues_count,
+  owner: r.owner && r.owner.login,
+});
+/* ===== 仓库列表：用户仓与组织仓并行拉取；90 秒内存缓存，所有本地写操作精确回写缓存，
+   所以看板操作后的刷新既即时又准确；外部改动最多 90 秒内自愈 ===== */
+let repoCacheData = null;
+let repoInflight = null;
+async function fetchReposLive() {
+  const byName = new Map();
+  const userP = (async () => {
+    for (const r of await ghAll('/user/repos?affiliation=owner,collaborator,organization_member&sort=updated')) byName.set(r.full_name, slim(r));
+  })();
+  const orgsP = (async () => {
+    try {
+      const orgs = await ghAll('/user/orgs');
+      await Promise.all(orgs.map(async o => {
+        try {
+          for (const r of await ghAll(`/orgs/${encodeURIComponent(o.login)}/repos`)) if (!byName.has(r.full_name)) byName.set(r.full_name, slim(r));
+        } catch {}
+      }));
+    } catch {}
+  })();
+  await Promise.all([userP, orgsP]);
+  return [...byName.values()];
+}
+async function listRepos() {
+  const now = Date.now();
+  if (repoCacheData && now - repoCacheData.t < 90000) return repoCacheData.data;
+  if (repoInflight) return repoInflight;
+  repoInflight = (async () => {
+    try {
+      const data = await fetchReposLive();
+      repoCacheData = { t: Date.now(), data };
+      return data;
+    } finally { repoInflight = null; }
+  })();
+  return repoInflight;
+}
+function patchRepoCache(fullName, patch) {
+  if (!repoCacheData) return;
+  const r = repoCacheData.data.find(x => x.full_name === fullName);
+  if (r) Object.assign(r, patch);
+}
+function dropRepoCache(fullName) {
+  if (repoCacheData) repoCacheData.data = repoCacheData.data.filter(x => x.full_name !== fullName);
+}
+/* ===== 分支：N+1 合并成一次 GraphQL（别名批量），本机内存缓存 10 分钟 ===== */
+const BR_TTL = 10 * 60 * 1000;
+const brCache = new Map();
+function brFields(since) {
+  return `refs(refPrefix:"refs/heads/",first:100){nodes{name target{...on Commit{committedDate messageHeadline oid all:history(first:1){totalCount} recent:history(first:1,since:"${since}"){totalCount}}}}}`;
+}
+async function fetchBranchesChunk(repos) {
+  const since = new Date(Date.now() - 90 * 864e5).toISOString();
+  const parts = repos.map((r, i) => {
+    const [owner, name] = r.split('/');
+    return `r${i}:repository(owner:"${owner}",name:"${name}"){${brFields(since)}}`;
+  });
+  const d = await gh('POST', '/graphql', { body: { query: 'query{' + parts.join('') + '}' } });
+  if (!d || !d.data) throw new Error((d && d.errors && d.errors[0] && d.errors[0].message) || 'GraphQL 返回异常');
+  const out = {};
+  for (let i = 0; i < repos.length; i++) {
+    const node = d.data['r' + i];
+    out[repos[i]] = node && node.refs ? node.refs.nodes : [];
+  }
+  return out;
+}
+async function listBranchesBatch(repos) {
+  const valid = [...new Set(repos)].filter(r => REPO_RE.test(r)).slice(0, 100);
+  const now = Date.now();
+  const result = {};
+  const missing = [];
+  for (const r of valid) {
+    const c = brCache.get(r);
+    if (c && now - c.t < BR_TTL) result[r] = c.nodes;
+    else missing.push(r);
+  }
+  const chunks = [];
+  for (let i = 0; i < missing.length; i += 8) chunks.push(missing.slice(i, i + 8));
+  await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, async () => {
+    while (chunks.length) {
+      const chunk = chunks.shift();
+      try {
+        const out = await fetchBranchesChunk(chunk);
+        for (const r of chunk) {
+          brCache.set(r, { t: now, nodes: out[r] || [] });
+          result[r] = out[r] || [];
+        }
+      } catch (e) {
+        for (const r of chunk) if (!result[r]) result[r] = { error: redact(e.message) };
+      }
+    }
+  }));
+  return result;
+}
+
+async function repoInfo(repo) {
+  if (!REPO_RE.test(repo)) throw bad('仓库名非法');
+  const r = await gh('GET', `/repos/${repo}`);
+  let readme = '';
+  try {
+    const raw = await gh('GET', `/repos/${repo}/readme`, { accept: 'application/vnd.github.raw' });
+    readme = String(typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 6000);
+  } catch {}
+  return {
+    repo: r.full_name, description: r.description || '', topics: r.topics || [], language: r.language || '',
+    private: r.private, archived: r.archived, stars: r.stargazers_count, forks: r.forks_count,
+    default_branch: r.default_branch, size_kb: r.size, homepage: r.homepage || '',
+    license: (r.license && r.license.spdx_id) || '', pushed_at: r.pushed_at, created_at: r.created_at,
+    readme, readme_truncated: readme.length >= 6000,
+  };
+}
+function safeRepoPath(p) {
+  const s = String(p || '').replace(/^\/+/, '').replace(/\/+$/, '');
+  if (s.includes('..') || s.includes('\0')) throw bad('路径非法');
+  return s.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+}
+async function listRepoFiles(repo, dirPath) {
+  if (!REPO_RE.test(repo)) throw bad('仓库名非法');
+  const d = await gh('GET', `/repos/${repo}/contents/${safeRepoPath(dirPath)}`);
+  const arr = Array.isArray(d) ? d : [d];
+  return { repo, path: String(dirPath || ''), files: arr.slice(0, 200).map(f => ({ path: f.path, type: f.type, size: f.size })) };
+}
+async function readRepoFile(repo, filePath, ref) {
+  if (!REPO_RE.test(repo)) throw bad('仓库名非法');
+  const q = ref ? `?ref=${encodeURIComponent(String(ref))}` : '';
+  const raw = await gh('GET', `/repos/${repo}/contents/${safeRepoPath(filePath)}${q}`, { accept: 'application/vnd.github.raw' });
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+  return { repo, path: String(filePath), ref: ref || '默认分支', truncated: text.length > 8000, content: text.slice(0, 8000) };
+}
+
+/* ===== Device Flow 登录 ===== */
+async function deviceStart(scopes) {
+  const { clientId } = settings();
+  if (!clientId) { const e = new Error('尚未配置 OAuth App Client ID'); e.status = 400; throw e; }
+  const res = await fetch('https://github.com/login/device/code', {
+    method: 'POST',
+    signal: AbortSignal.timeout(15000),
+    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: clientId, scope: scopes.join(' ') }),
+  });
+  const d = await res.json();
+  if (!d.device_code) throw new Error(d.error_description || d.error || '申请验证码失败');
+  return { device_code: d.device_code, user_code: d.user_code, verification_uri: d.verification_uri, expires_in: d.expires_in, interval: d.interval || 5 };
+}
+async function devicePoll(deviceCode) {
+  const { clientId } = settings();
+  const res = await fetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    signal: AbortSignal.timeout(15000),
+    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+  });
+  const d = await res.json();
+  if (!d.access_token) return { ok: false, error: d.error || 'unknown', interval: d.interval };
+  const rec = { access_token: d.access_token, scopes: d.scope || '', login: '', obtained_at: new Date().toISOString() };
+  writeJson(AUTH_FILE, rec);
+  try {
+    const me = await gh('GET', '/user');
+    writeJson(AUTH_FILE, { ...rec, login: me.login });
+    return { ok: true, login: me.login };
+  } catch (e) {
+    fs.rmSync(AUTH_FILE, { force: true });
+    throw e;
+  }
+}
+
+/* ===== 本机 git：token 只走环境变量，不进 URL、不进 argv ===== */
+function gitEnv() { return { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_TOKEN: token() || '', GIT_CONFIG_NOSYSTEM: '1' }; }
+const CRED = ['-c', 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'];
+function runGit(args, opts = {}) {
+  return new Promise(resolve => {
+    execFile('git', args, { cwd: opts.cwd, env: gitEnv(), maxBuffer: 32 * 1024 * 1024, timeout: opts.timeout || 900000 }, (err, stdout, stderr) => {
+      resolve({ ok: !err, out: (stdout || '').trim(), err: err ? redact(stderr || err.message) : '' });
     });
-    p.stdin.write(input);
-    p.stdin.end();
+  });
+}
+function resolveDir(input, fallback) {
+  let d = String(input || '').trim() || fallback;
+  if (d === '~') d = os.homedir();
+  else if (d.startsWith('~/')) d = path.join(os.homedir(), d.slice(2));
+  if (d.includes('\0') || !path.isAbsolute(d)) throw bad('目录必须是绝对路径或以 ~/ 开头');
+  const real = path.resolve(d);
+  if (real === '/') throw bad('不能直接克隆到根目录');
+  return real;
+}
+async function cloneOne(repo, dir, update) {
+  if (!REPO_RE.test(repo)) return { repo, ok: false, msg: '仓库名非法' };
+  const target = path.join(dir, repo.split('/')[1]);
+  const expected = 'https://github.com/' + repo;
+  if (fs.existsSync(target)) {
+    if (!fs.statSync(target).isDirectory()) return { repo, ok: false, msg: '目标已存在且不是目录: ' + target };
+    const cur = await runGit(['-C', target, 'remote', 'get-url', 'origin']);
+    if (!cur.ok) return { repo, ok: false, msg: '目标目录已存在但不是 git 仓库: ' + target };
+    const curUrl = cur.out.replace(/\.git$/, '').replace(/^git@github\.com:/, 'https://github.com/');
+    if (curUrl !== expected) return { repo, ok: false, msg: '目标目录已存在且指向 ' + curUrl };
+    if (!update) return { repo, ok: true, msg: '已存在（跳过）', path: target, skipped: true };
+    const pull = await runGit([...CRED, '-C', target, 'pull', '--ff-only']);
+    return pull.ok ? { repo, ok: true, msg: '已更新到最新', path: target } : { repo, ok: false, msg: 'pull 失败: ' + pull.err.slice(0, 200), path: target };
+  }
+  const r = await runGit([...CRED, 'clone', expected + '.git', target], { cwd: dir });
+  return r.ok ? { repo, ok: true, msg: '克隆完成', path: target } : { repo, ok: false, msg: '克隆失败: ' + r.err.slice(0, 300) };
+}
+async function cloneAll(repos, dir, update, onEach) {
+  const queue = repos.slice();
+  const results = [];
+  const worker = async () => {
+    while (queue.length) {
+      const r = await cloneOne(queue.shift(), dir, update);
+      results.push(r);
+      if (onEach) onEach(r);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, queue.length)) }, worker));
+  return results;
+}
+/* ===== macOS 原生选目录：调系统「选择文件夹」对话框，拿到绝对路径 ===== */
+function pickDirNative() {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'darwin') return reject(bad('只有 macOS 支持系统选目录，请手动输入路径'));
+    execFile('osascript', [
+      '-e', 'tell application "System Events" to activate',
+      '-e', 'set f to choose folder with prompt "选择克隆目标文件夹" default location (path to home folder)',
+      '-e', 'POSIX path of f',
+    ], { timeout: 300000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const t = String(stderr || err.message || '');
+        if (/User canceled|用户取消|-128/.test(t)) return resolve({ cancelled: true });
+        return reject(new Error('打不开系统选目录框：' + t.slice(0, 200)));
+      }
+      const p = String(stdout || '').trim().replace(/\/+$/, '');
+      if (!p || !path.isAbsolute(p)) return reject(new Error('系统返回的目录异常'));
+      resolve({ path: p });
+    });
   });
 }
 
-
-function gh(args, retries = 3) {
-  return new Promise((resolve, reject) => {
-    execFile('gh', ['api', ...args], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        if (retries > 1 && /EOF|ECONNRESET|ETIMEDOUT|socket hang up/i.test(stderr + err.message)) {
-          setTimeout(() => gh(args, retries - 1).then(resolve, reject), 800);
-        } else reject(new Error(stderr || err.message));
-      } else resolve(stdout);
-    });
-  });
+const jobs = new Map();
+function startCloneJob(repos, dir, update) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const job = { id, dir, total: repos.length, done: 0, results: [], finished: false };
+  jobs.set(id, job);
+  cloneAll(repos, dir, update, r => { job.results.push(r); job.done++; })
+    .catch(e => { job.error = redact(e.message); })
+    .finally(() => { job.finished = true; setTimeout(() => jobs.delete(id), 10 * 60 * 1000); });
+  return job;
+}
+async function localStatus(dir, repos) {
+  const out = [];
+  for (const repo of repos) {
+    const target = path.join(dir, repo.split('/')[1]);
+    if (!fs.existsSync(target)) { out.push({ repo, state: '未克隆' }); continue; }
+    const br = await runGit(['-C', target, 'rev-parse', '--abbrev-ref', 'HEAD']);
+    const st = await runGit(['-C', target, 'status', '--porcelain']);
+    const last = await runGit(['-C', target, 'log', '-1', '--format=%h %ad %s', '--date=short']);
+    out.push({ repo, path: target, branch: br.ok ? br.out : '?', dirty: st.ok ? st.out.split('\n').filter(Boolean).length : 0, last: last.ok ? last.out : '' });
+  }
+  return out;
 }
 
+/* ===== 圈子：纯本地元数据，绝不写 GitHub、不碰仓库代码 ===== */
+function normCircle(n) {
+  const s = String(n || '').trim();
+  if (!s || s.length > 40) throw bad('圈子名不能为空，且不超过 40 个字符');
+  if (/[\u0000-\u001f\/\\]/.test(s)) throw bad('圈子名不能包含 / \\ 或控制字符');
+  return s;
+}
+function findCircle(name) { return circles().circles.find(c => c.name === name) || null; }
+function saveCircle(name, note) {
+  const c = circles();
+  let e = c.circles.find(x => x.name === name);
+  if (e) { if (note != null) e.note = String(note).slice(0, 120); }
+  else { e = { name, note: String(note || '').slice(0, 120), repos: [], created_at: new Date().toISOString() }; c.circles.push(e); }
+  writeJson(CIRCLES_FILE, c);
+  return c;
+}
+function editCircleRepos(name, repos, op) {
+  const c = circles();
+  const e = c.circles.find(x => x.name === name);
+  if (!e) throw bad('圈子不存在：' + name, 404);
+  const set = new Set(e.repos);
+  for (const r of repos) { if (!REPO_RE.test(r)) continue; if (op === 'remove') set.delete(r); else set.add(r); }
+  e.repos = [...set];
+  writeJson(CIRCLES_FILE, c);
+  return c;
+}
+
+/* ===== 多模型网关：默认不花钱，只有勾了「只用免费额度」的供应商才会被调用 ===== */
+const QUOTA_RE = /余额|额度|欠费|insufficient|quota|billing|payment|credit/i;
+function usageToday() {
+  const day = new Date().toISOString().slice(0, 10);
+  return readJson(USAGE_FILE, {})[day] || {};
+}
+function bumpUsage(id) {
+  const day = new Date().toISOString().slice(0, 10);
+  const u = readJson(USAGE_FILE, {});
+  u[day] = u[day] || {};
+  u[day][id] = (u[day][id] || 0) + 1;
+  for (const k of Object.keys(u)) if (k !== day) delete u[k];
+  writeJson(USAGE_FILE, u);
+}
+function disableProvider(id, reason) {
+  const m = models();
+  const e = m.providers.find(x => x.id === id);
+  if (!e) return;
+  e.enabled = false;
+  e.autoOff = '额度/余额异常，已自动停用：' + String(reason).slice(0, 80);
+  writeJson(MODELS_FILE, m);
+}
+function allowedModels(p) { return Array.isArray(p.freeModels) ? p.freeModels.filter(Boolean) : []; }
+function pickModel(p, requested) {
+  const allowed = allowedModels(p);
+  if (!allowed.length) return null;
+  if (requested && allowed.includes(requested)) return requested;
+  if (allowed.includes(p.defaultModel)) return p.defaultModel;
+  return allowed[0];
+}
+function noProviderReason() {
+  const used = usageToday();
+  const why = [];
+  for (const p of models().providers) {
+    if (!p.apiKey) why.push(p.name + '：没填 API Key');
+    else if (p.enabled === false) why.push(p.name + '：已停用' + (p.autoOff ? '（' + p.autoOff + '）' : ''));
+    else if (p.free !== true) why.push(p.name + '：未勾选「只用免费额度」');
+    else if (!allowedModels(p).length) why.push(p.name + '：没填「允许调用的免费模型」');
+    else if ((used[p.id] || 0) >= (p.dailyLimit || 100)) why.push(p.name + '：今日调用已达上限 ' + (p.dailyLimit || 100));
+  }
+  return why.join('；') || '请在右侧「模型」里配置';
+}
+
+async function chatOnce(provider, model, messages, opts = {}) {
+  const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
+    method: 'POST',
+    signal: AbortSignal.timeout(opts.timeout || 180000),
+    headers: { Authorization: 'Bearer ' + provider.apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
+  });
+  const text = await res.text();
+  let d = null;
+  try { d = JSON.parse(text); } catch {}
+  if (!res.ok) throw new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status)));
+  const msg = d && d.choices && d.choices[0] && d.choices[0].message;
+  if (!msg) throw new Error('模型没有返回内容');
+  const content = (msg.content || '').trim();
+  if (!content) throw new Error(msg.reasoning_content ? '模型只输出了思考过程就被截断，请重试或换模型' : '模型返回内容为空');
+  return content;
+}
+function pickProviders(preferredId) {
+  const used = usageToday();
+  const all = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (used[p.id] || 0) < (p.dailyLimit || 100));
+  const pref = all.find(p => p.id === preferredId);
+  return pref ? [pref, ...all.filter(p => p !== pref)] : all;
+}
+async function chatWithFallback(messages, opts = {}) {
+  const chain = pickProviders(opts.providerId);
+  if (!chain.length) throw bad('没有可调用的模型 → ' + noProviderReason());
+  if (opts.providerId && !chain.some(p => p.id === opts.providerId)) throw bad('指定的供应商不可调用 → ' + noProviderReason());
+  const errors = [];
+  for (const p of chain) {
+    const model = pickModel(p, p.id === opts.providerId ? opts.model : undefined);
+    if (!model) continue;
+    bumpUsage(p.id);
+    if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'try', provider: p.name, model });
+    try {
+      const text = await chatOnce(p, model, messages, opts);
+      if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'ok', provider: p.name, model });
+      return { text, provider: p.id, model };
+    }
+    catch (e) {
+      if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'fail', provider: p.name, model, error: e.message });
+      errors.push(p.name + '：' + e.message);
+      if (QUOTA_RE.test(e.message)) disableProvider(p.id, e.message);
+    }
+  }
+  throw new Error(errors.length ? '所有模型都失败了 → ' + errors.join(' | ') : '没有可调用的模型 → ' + noProviderReason());
+}
+function parseJsonLoose(s) {
+  let t = String(s || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i < 0 || j <= i) return null;
+  try { return JSON.parse(t.slice(i, j + 1)); } catch { return null; }
+}
+
+/* ===== AI 对话：只能调用白名单操作，不给模型任意 shell ===== */
+const TOOL_DOC = [
+  'list_circles: 列出所有圈子及仓库数。无参数。',
+  'list_repos: 列出仓库（含描述、标签、语言、最近 push），可用 query 按关键词过滤。args: {limit?:number, query?:string}',
+  'repo_info: 读取某个仓库的详情，含描述、标签、语言、star 数和 README 全文。回答“这个项目是干嘛的”用它。args: {repo:"owner/name"}',
+  'list_files: 列出仓库某个目录下的文件。args: {repo, path?}',
+  'read_file: 读取仓库里某个文件的完整内容。args: {repo, path, ref?}',
+  'create_circle: 新建圈子（仅本地标记）。args: {name, note?}',
+  'delete_circle: 删除圈子（仅本地标记）。args: {name, confirm:true} —— 只有用户明确说"确认删除"才可执行',
+  'add_to_circle: 把仓库加入圈子。args: {circle, repos:["owner/name",...]}',
+  'remove_from_circle: 把仓库移出圈子。args: {circle, repos:[...]}',
+  'clone_circle: 把整个圈子的仓库克隆到本地目录。args: {circle, dir?, update?}',
+  'clone_repos: 克隆指定仓库。args: {repos:[...], dir?, update?}',
+  'pull_circle: 把圈子里已克隆的仓库更新到最新。args: {circle, dir?}',
+  'local_status: 查看圈子仓库在本地的工作区状态。args: {circle, dir?}',
+].join('\n');
+
+async function runTool(name, args = {}) {
+  const s = settings();
+  const list = names => (Array.isArray(names) ? names : []).filter(r => REPO_RE.test(r));
+  const circleRepos = c => { if (!c) throw new Error('圈子不存在：' + args.circle); return c.repos; };
+  const summary = results => ({ ok: results.every(r => r.ok), total: results.length, failed: results.filter(r => !r.ok).length, results });
+  switch (name) {
+    case 'list_circles':
+      return circles().circles.map(c => ({ name: c.name, note: c.note || '', repos: c.repos.length }));
+    case 'list_repos': {
+      const all = await listRepos();
+      const q = String(args.query || '').trim().toLowerCase();
+      const hit = q ? all.filter(r => r.full_name.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q) || (r.topics || []).join(' ').toLowerCase().includes(q)) : all;
+      return {
+        total: hit.length,
+        repos: hit.slice(0, Math.min(Number(args.limit) || 50, 200)).map(r => ({
+          name: r.full_name, description: r.description || '', topics: r.topics || [], language: r.language || '',
+          private: r.private, archived: r.archived, pushed_at: (r.pushed_at || '').slice(0, 10),
+        })),
+      };
+    }
+    case 'repo_info': return repoInfo(String(args.repo || ''));
+    case 'list_files': return listRepoFiles(String(args.repo || ''), args.path);
+    case 'read_file': return readRepoFile(String(args.repo || ''), args.path, args.ref);
+    case 'create_circle': return saveCircle(normCircle(args.name), args.note);
+    case 'delete_circle': {
+      if (args.confirm !== true) return { ok: false, msg: '需要用户明确确认后才能删除圈子' };
+      const c = circles();
+      c.circles = c.circles.filter(x => x.name !== normCircle(args.name));
+      writeJson(CIRCLES_FILE, c);
+      return { ok: true, circles: c.circles.map(x => x.name) };
+    }
+    case 'add_to_circle': return editCircleRepos(normCircle(args.circle), list(args.repos), 'add');
+    case 'remove_from_circle': return editCircleRepos(normCircle(args.circle), list(args.repos), 'remove');
+    case 'clone_circle':
+    case 'pull_circle': {
+      const repos = circleRepos(findCircle(normCircle(args.circle)));
+      if (!repos.length) return { ok: false, msg: '这个圈子还没有仓库' };
+      const dir = resolveDir(args.dir, s.cloneDir);
+      fs.mkdirSync(dir, { recursive: true });
+      return Object.assign({ dir }, summary(await cloneAll(repos, dir, name === 'pull_circle' || !!args.update)));
+    }
+    case 'clone_repos': {
+      const repos = list(args.repos);
+      if (!repos.length) return { ok: false, msg: '没有合法的仓库名（需要 owner/name）' };
+      const dir = resolveDir(args.dir, s.cloneDir);
+      fs.mkdirSync(dir, { recursive: true });
+      return Object.assign({ dir }, summary(await cloneAll(repos, dir, !!args.update)));
+    }
+    case 'local_status': {
+      const repos = circleRepos(findCircle(normCircle(args.circle)));
+      const dir = resolveDir(args.dir, s.cloneDir);
+      return { dir, repos: await localStatus(dir, repos) };
+    }
+    default: return { ok: false, msg: '不允许的操作：' + name };
+  }
+}
+
+/* ===== 对话内可操作按钮：模型只能「提议」，执行走 /api/chat/action 白名单，删除永远要用户亲手点 ===== */
+const ACTION_TYPES = { delete_repo: 1, archive_repo: 1 };
+function cleanActions(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const a of arr.slice(0, 4)) {
+    if (!a || typeof a !== 'object' || !ACTION_TYPES[a.type]) continue;
+    if (!REPO_RE.test(a.repo || '')) continue;
+    out.push({ type: a.type, repo: a.repo, label: String(a.label || '').slice(0, 80) || (a.type === 'delete_repo' ? '永久删除 ' + a.repo : '归档 ' + a.repo) });
+  }
+  return out;
+}
+async function runAction(type, repo) {
+  if (!REPO_RE.test(repo || '')) throw bad('仓库名非法');
+  if (type === 'delete_repo') {
+    try { await gh('DELETE', `/repos/${repo}`); }
+    catch (e) {
+      if (e.status === 404 || e.status === 403) throw bad('删除被拒：token 没有 delete_repo 权限（或仓库已不存在）。需要退出登录、勾选「删除仓库」权限后重新登录。', e.status);
+      throw e;
+    }
+    dropRepoCache(repo);
+    return { ok: true, msg: '已永久删除 ' + repo };
+  }
+  if (type === 'archive_repo') {
+    await gh('PATCH', `/repos/${repo}`, { body: { archived: true } });
+    patchRepoCache(repo, { archived: true });
+    return { ok: true, msg: '已归档 ' + repo + '（随时可在 GitHub 恢复）' };
+  }
+  throw bad('不支持的操作：' + type);
+}
+
+async function agentChat(history, opts = {}) {
+  const s = settings();
+  const cs = circles().circles;
+  const sys = [
+    '你是 repo-board 的本机助手，帮用户管理 GitHub 仓库和「圈子」（仓库的本地分组，纯本地标记）。用户要的是简单快捷：少解释、多做事、说人话。',
+    '可用工具：', TOOL_DOC, '',
+    '输出必须是单个 JSON 对象，不要 markdown、不要多余文字：',
+    '{"reply":"给用户的中文回复"}',
+    '或 {"reply":"...","tool":{"name":"工具名","args":{...}}}',
+    '或 {"reply":"...","actions":[{"type":"delete_repo或archive_repo","repo":"owner/name","label":"按钮文字"}]}',
+    '规则：',
+    '- 一次只调一个工具；绝不编造仓库名和圈子名',
+    '- 用户说话很随意，仓库名/圈子名经常说不全：要模糊匹配（忽略大小写、空格、横线下划线），最像的那个直接用；有多个候选实在无法判断时，列出候选让用户挑',
+    '- 找某个主题/方向的项目（比如「创业自媒体相关的项目」）：先用 list_repos 拿全量列表（含描述和标签，limit 可以拉到 200），自己按语义判断哪些相关，不要只靠 query 关键词死板匹配；描述看不清的再用 repo_info 读 README',
+    '- 查询、加圈子、移出圈子、克隆这类非破坏性操作：直接做，不要反问确认，做完一句话汇报结果',
+    '- 删除仓库不可恢复，你没有直接删除的工具：先用 list_repos/repo_info 确认是哪个仓库，然后在 actions 里放 delete_repo 按钮（label 写「永久删除 xxx」），同时给一个 archive_repo 归档按钮作为更安全的替代，reply 里一句话说清后果',
+    '- reply 简短说人话，别堆砌技术细节，别复述工具 JSON',
+    '默认克隆目录是 ' + s.cloneDir + '。',
+    '当前圈子：' + (cs.length ? cs.map(c => `${c.name}(${c.repos.length}个)`).join('、') : '（还没有圈子）'),
+  ].join('\n');
+  const msgs = [{ role: 'system', content: sys }].concat(
+    history.slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }))
+  );
+  const steps = [];
+  let used = { provider: null, model: null };
+  for (let i = 0; i < 4; i++) {
+    const r = await chatWithFallback(msgs, { ...opts, maxTokens: 1500, temperature: 0.2 });
+    used = { provider: r.provider, model: r.model };
+    const j = parseJsonLoose(r.text);
+    if (!j) return { reply: r.text, steps, ...used };
+    if (!j.tool || !j.tool.name) return { reply: String(j.reply || r.text), actions: cleanActions(j.actions), steps, ...used };
+    let result;
+    try { result = await runTool(j.tool.name, j.tool.args || {}); }
+    catch (e) { result = { ok: false, msg: redact(e.message) }; }
+    steps.push({ tool: j.tool.name, args: j.tool.args || {}, result });
+    msgs.push({ role: 'assistant', content: r.text });
+    msgs.push({ role: 'user', content: '工具 ' + j.tool.name + ' 的结果（JSON）：' + JSON.stringify(result).slice(0, 12000) + '\n请据此用 JSON 格式回复用户（{"reply":"..."}，需要按钮就带 actions），除非信息不足否则不要再调工具。' });
+  }
+  return { reply: '操作已执行，详情见步骤。', steps, ...used };
+}
+
+/* ===== AI 建项目：模型只产出文件内容，落盘 + git init，推送前必须人工确认 ===== */
+const GEN_SYS = [
+  '你是一个项目生成器。根据用户需求输出一个可直接运行的小型项目。',
+  '只输出一个 JSON 对象，不要 markdown 代码块、不要任何解释：',
+  '{"name":"kebab-case-项目名","description":"一句话说明","files":[{"path":"相对路径","content":"文件完整内容"}]}',
+  '要求：files 是项目全部文件，必须包含 README.md 和 .gitignore；',
+  '路径必须是相对路径，不能以 / 开头，不能包含 .. 或 .git；',
+  '文件数不超过 ' + MAX_FILES + '，总大小不超过 2MB，纯文本、不含二进制；',
+  '内容完整可运行，不要写"省略"或"..."之类的占位。',
+].join('\n');
+
+function safeRel(p) {
+  const s = String(p || '').replace(/\\/g, '/');
+  if (!s || s.startsWith('/') || s.includes('\0')) return null;
+  const parts = s.split('/');
+  if (parts.some(x => !x || x === '.' || x === '..')) return null;
+  if (parts.some(x => x.toLowerCase() === '.git')) return null;
+  return parts.join('/');
+}
+
+async function generateProject(prompt, name, opts = {}) {
+  const emit = typeof opts.emit === 'function' ? opts.emit : () => {};
+  const onEvent = ev => {
+    if (ev.type === 'try') emit('call', 'run', '调用 ' + ev.provider + ' · ' + ev.model + ' 生成项目文件（最慢的一步，通常 20-90 秒）…');
+    else if (ev.type === 'ok') emit('call', 'ok', ev.provider + ' · ' + ev.model + ' 返回成功');
+    else if (ev.type === 'fail') emit('call', 'fail', ev.provider + ' 失败：' + String(ev.error || '').slice(0, 150));
+  };
+  const s = settings();
+  const msgs = [{ role: 'system', content: GEN_SYS }, { role: 'user', content: prompt + (name ? '\n项目名必须是：' + name : '') }];
+  let j = null, used = null;
+  for (let attempt = 0; attempt < 2 && !j; attempt++) {
+    const r = await chatWithFallback(msgs, { ...opts, maxTokens: 8000, temperature: 0.2, onEvent });
+    used = { provider: r.provider, model: r.model };
+    j = parseJsonLoose(r.text);
+    if (!j) {
+      emit('parse', 'fail', '第 ' + (attempt + 1) + ' 次输出不是合法 JSON' + (attempt === 0 ? '，自动让模型重出一次…' : ''));
+      msgs.push({ role: 'assistant', content: r.text.slice(0, 2000) }, { role: 'user', content: '上面的输出不是合法 JSON。请重新输出一个完整的 JSON 对象，注意字符串里的换行和引号必须正确转义。' });
+    }
+  }
+  if (!j || !Array.isArray(j.files) || !j.files.length) throw new Error('模型连续返回无法解析的内容，生成失败（建议换个模型再试）');
+  const projName = String(name || j.name || '').trim();
+  if (!NAME_RE.test(projName)) throw bad('项目名非法（只能用字母数字 . _ -）：' + projName);
+  emit('parse', 'ok', '解析出 ' + j.files.length + ' 个文件 · 项目名 ' + projName);
+  const base = resolveDir(s.projectsDir, s.projectsDir);
+  fs.mkdirSync(base, { recursive: true });
+  const dir = path.join(base, projName);
+  try { fs.mkdirSync(dir); }
+  catch (e) {
+    if (e.code === 'EEXIST') throw bad('目录已存在：' + dir + '（换个项目名，或先删掉旧的本地项目）');
+    throw e;
+  }
+  let total = 0;
+  const written = [];
+  try {
+    if (j.files.length > MAX_FILES) emit('write', 'fail', '模型给了 ' + j.files.length + ' 个文件，超过 ' + MAX_FILES + ' 上限，多余文件被截断丢弃');
+    for (const f of j.files.slice(0, MAX_FILES)) {
+      const rel = safeRel(f && f.path);
+      if (!rel) continue;
+      const content = String(f.content == null ? '' : f.content);
+      const size = Buffer.byteLength(content);
+      total += size;
+      if (total > MAX_PROJECT_BYTES) throw new Error('生成内容超过 2MB 上限');
+      const fp = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(fp), { recursive: true });
+      fs.writeFileSync(fp, content);
+      written.push({ path: rel, size });
+    }
+    if (!written.length) throw new Error('模型返回的文件路径全部非法');
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  emit('write', 'ok', '已写入 ' + written.length + ' 个文件（共 ' + Math.max(1, Math.round(total / 1024)) + ' KB）到 ' + dir);
+  const gi = await runGit(['init', '-b', 'main'], { cwd: dir });
+  emit('git', gi.ok ? 'ok' : 'fail', gi.ok ? 'git init 完成，项目已就绪' : 'git init 失败（文件已写入，可手动补）：' + gi.err.slice(0, 120));
+  const entry = {
+    name: projName, dir, description: String(j.description || '').slice(0, 200), files: written,
+    provider: used.provider, model: used.model, prompt: String(prompt).slice(0, 500), created_at: new Date().toISOString(),
+  };
+  const st = staged();
+  st.projects = st.projects.filter(p => p.name !== projName);
+  st.projects.unshift(entry);
+  writeJson(STAGED_FILE, st);
+  return entry;
+}
+
+/* ===== 任务工厂：长操作统一任务化。每步记事件、前端轮询、失败原因不吞。UI 只汇报任务真实状态，不存在"假超时" ===== */
+function makeJobs() {
+  const store = new Map();
+  return {
+    start(work, firstMsg) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const job = { id, events: [], finished: false, error: null, result: null, startedAt: Date.now() };
+      store.set(id, job);
+      const emit = (step, status, msg) => job.events.push({ step, status, msg: String(msg || '').slice(0, 300), at: Date.now() });
+      if (firstMsg) emit('start', 'ok', firstMsg);
+      Promise.resolve()
+        .then(() => work(emit))
+        .then(r => { job.result = r; })
+        .catch(e => { job.error = redact(e.message); emit('error', 'fail', '失败：' + redact(e.message)); })
+        .finally(() => { job.finished = true; setTimeout(() => store.delete(id), 10 * 60 * 1000); });
+      return job;
+    },
+    get(id) { return store.get(id); },
+    state(job) { return { finished: job.finished, error: job.error || '', events: job.events, result: job.result, elapsed: Date.now() - job.startedAt }; },
+  };
+}
+const genJobs = makeJobs();
+const pushJobs = makeJobs();
+function startGenJob(prompt, name, opts) {
+  return genJobs.start(async emit => {
+    const entry = await generateProject(prompt, name, { ...opts, emit });
+    return { name: entry.name, files: entry.files.length, model: entry.model, description: entry.description };
+  }, '需求已接收' + (name ? ' · 指定项目名 ' + name : '，正在挑选模型…'));
+}
+
+async function pushProjectWork(name, o, emit) {
+  const st = staged();
+  const p = st.projects.find(x => x.name === name);
+  if (!p) throw bad('没有这个待推送项目：' + name, 404);
+  if (!fs.existsSync(p.dir)) throw bad('项目目录不存在：' + p.dir);
+  const repoName = String(o.repoName || p.name).trim();
+  if (!NAME_RE.test(repoName)) throw bad('仓库名非法：' + repoName);
+  const owner = String(o.owner || '').trim();
+  if (owner && !NAME_RE.test(owner)) throw bad('账号/组织名非法：' + owner);
+  const a = auth();
+  const ownerLogin = owner || a.login;
+  if (!ownerLogin) throw bad('无法确定仓库归属账号；请填写账号/组织');
+  const fullName = ownerLogin + '/' + repoName;
+  const createPath = owner && owner !== a.login
+    ? '/orgs/' + encodeURIComponent(owner) + '/repos'
+    : '/user/repos';
+  emit('repo', 'run', '在 GitHub 创建仓库 ' + fullName + '…');
+  let repo;
+  try {
+    repo = await gh('POST', createPath, { body: { name: repoName, description: p.description || undefined, private: o.private !== false, auto_init: false } });
+    emit('repo', 'ok', '仓库已创建：' + repo.full_name);
+  } catch (e) {
+    if (e.status !== 422) throw e;
+    let existing = null;
+    try { existing = await gh('GET', `/repos/${ownerLogin}/${repoName}`); } catch {}
+    if (existing && existing.size === 0) {
+      repo = existing;
+      emit('repo', 'ok', '同名仓库已存在但为空（上次推送中断的残留），直接复用');
+    } else {
+      throw bad('GitHub 上已有同名仓库「' + fullName + '」且里面有内容。换个仓库名，或先去 GitHub 处理它');
+    }
+  }
+  emit('commit', 'run', '本地 git add / commit…');
+  const msg = String(o.commitMessage || 'chore: initial commit (repo-board AI)').slice(0, 200);
+  const add = await runGit(['add', '-A'], { cwd: p.dir });
+  if (!add.ok) throw new Error('git add 失败：' + add.err);
+  const commit = await runGit(['-c', 'user.name=' + a.login, '-c', 'user.email=' + a.login + '@users.noreply.github.com', 'commit', '-m', msg], { cwd: p.dir });
+  if (!commit.ok && !/nothing to commit/i.test(commit.err)) throw new Error('git commit 失败：' + commit.err);
+  const remote = await runGit(['remote', 'add', 'origin', repo.clone_url], { cwd: p.dir });
+  if (!remote.ok) await runGit(['remote', 'set-url', 'origin', repo.clone_url], { cwd: p.dir });
+  emit('commit', 'ok', 'commit 完成');
+  emit('push', 'run', '推送到 github.com（这步取决于到 GitHub 的网络，可能 10-60 秒）…');
+  const push = await runGit([...CRED, 'push', '-u', 'origin', 'main'], { cwd: p.dir });
+  if (!push.ok) throw new Error('仓库 ' + repo.full_name + ' 已建好，但 push 失败（通常是到 github.com 的网络问题，可重试）：' + push.err.slice(0, 300));
+  emit('push', 'ok', '推送完成');
+  repoCacheData = null;
+  st.projects = st.projects.filter(x => x.name !== name);
+  writeJson(STAGED_FILE, st);
+  return { ok: true, repo: repo.full_name, url: repo.html_url };
+}
+
+/* ===== HTTP ===== */
 function json(res, data, code = 200) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
+}
+async function readBody(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > MAX_BODY) { const e = new Error('请求体过大'); e.status = 413; throw e; }
+    chunks.push(c);
+  }
+  const t = Buffer.concat(chunks).toString('utf8');
+  return t ? JSON.parse(t) : {};
+}
+function needAuth(res) {
+  if (!token()) { json(res, { error: '尚未登录 GitHub', needAuth: true }, 401); return true; }
+  return false;
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  const POST = req.method === 'POST';
+  const DEL = req.method === 'DELETE';
   try {
-    // 仓库列表（实时从 GitHub 读）：个人仓库 + 所有组织仓库，本地不存任何数据
-    if (url.pathname === '/api/repos') {
-      const jq = '.[] | {name,full_name,private,fork,archived,description,topics,pushed_at,created_at,default_branch,language,size,open_issues_count,owner:.owner.login}';
-      const out = await gh([
-        'user/repos?affiliation=owner,collaborator,organization_member&per_page=100&sort=updated', '--paginate',
-        '--jq', jq
-      ]);
-      const byName = new Map();
-      for (const l of out.trim().split('\n').filter(Boolean)) {
-        const r = JSON.parse(l);
-        byName.set(r.full_name, r);
+    if (p.startsWith('/api/')) {
+      if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      const body = POST ? await readBody(req) : {};
+
+      if (p === '/api/auth/status') {
+        const a = auth(), s = settings();
+        return json(res, { authenticated: !!a, login: a ? a.login : '', clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
       }
-      // 显式扫描每个组织（affiliation 会漏掉仅通过团队可见的组织仓库）
-      const orgsOut = await gh(['user/orgs', '--jq', '.[].login']);
-      const orgs = orgsOut.trim().split('\n').filter(Boolean);
-      await Promise.all(orgs.map(async (org) => {
+      if (p === '/api/auth/client' && POST) {
+        const s = settings();
+        const id = String(body.clientId || '').trim();
+        if (!/^[A-Za-z0-9._-]{6,64}$/.test(id)) return json(res, { error: 'Client ID 格式不对' }, 400);
+        s.clientId = id;
+        writeJson(SETTINGS_FILE, s);
+        return json(res, { ok: true });
+      }
+      if (p === '/api/auth/start' && POST) {
+        const scopes = ['repo', 'read:org'];
+        if (body.deleteScope) scopes.push('delete_repo');
+        return json(res, await deviceStart(scopes));
+      }
+      if (p === '/api/auth/poll' && POST) return json(res, await devicePoll(String(body.device_code || '')));
+      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); return json(res, { ok: true }); }
+
+      if (needAuth(res)) return;
+
+      if (p === '/api/repos') return json(res, await listRepos());
+      if (p === '/api/branches') {
+        const many = url.searchParams.get('repos');
+        if (many) return json(res, { repos: await listBranchesBatch(String(many).split(',')) });
+        const one = String(url.searchParams.get('repo') || '');
+        const r = await listBranchesBatch([one]);
+        const nodes = r[one];
+        if (nodes && nodes.error) return json(res, { error: nodes.error }, 500);
+        return json(res, nodes || []);
+      }
+      if (p === '/api/description' && POST) {
+        if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        const desc = String(body.description || '').slice(0, 350);
+        await gh('PATCH', `/repos/${body.repo}`, { body: { description: desc } });
+        patchRepoCache(body.repo, { description: desc });
+        return json(res, { ok: true });
+      }
+      if (p === '/api/topics' && POST) {
+        if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        const names = (Array.isArray(body.topics) ? body.topics : []).map(t => String(t).toLowerCase()).filter(t => /^[a-z0-9][a-z0-9-]{0,49}$/.test(t));
+        await gh('PUT', `/repos/${body.repo}/topics`, { body: { names } });
+        patchRepoCache(body.repo, { topics: names });
+        return json(res, { ok: true, topics: names });
+      }
+      if (p === '/api/archive' && POST) {
+        if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        const arch = !!body.archived;
+        await gh('PATCH', `/repos/${body.repo}`, { body: { archived: arch } });
+        patchRepoCache(body.repo, { archived: arch });
+        return json(res, { ok: true });
+      }
+      if (p === '/api/delete' && POST) {
+        if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        await gh('DELETE', `/repos/${body.repo}`);
+        dropRepoCache(body.repo);
+        return json(res, { ok: true });
+      }
+
+      if (p === '/api/pick-dir' && POST) return json(res, await pickDirNative());
+
+      if (p === '/api/clone' && POST) {
+        const dir = resolveDir(body.dir, settings().cloneDir);
+        const repos = (Array.isArray(body.repos) ? body.repos : []).filter(r => REPO_RE.test(r));
+        if (!repos.length) return json(res, { error: '没有可克隆的仓库' }, 400);
+        fs.mkdirSync(dir, { recursive: true });
+        const s = settings();
+        if (s.cloneDir !== dir) { s.cloneDir = dir; writeJson(SETTINGS_FILE, s); }
+        const job = startCloneJob(repos, dir, !!body.update);
+        return json(res, { job: job.id, dir, total: job.total });
+      }
+      if (p === '/api/clone') {
+        const job = jobs.get(url.searchParams.get('job'));
+        if (!job) return json(res, { error: '任务不存在或已过期' }, 404);
+        return json(res, { finished: job.finished, total: job.total, done: job.done, results: job.results, dir: job.dir, error: job.error });
+      }
+
+      if (p === '/api/circles' && !POST && !DEL) return json(res, circles());
+      if (p === '/api/circles' && POST) return json(res, saveCircle(normCircle(body.name), body.note));
+      if (p === '/api/circles' && DEL) {
+        const c = circles();
+        c.circles = c.circles.filter(x => x.name !== normCircle(url.searchParams.get('name')));
+        writeJson(CIRCLES_FILE, c);
+        return json(res, c);
+      }
+      if (p === '/api/circles/repos' && POST) return json(res, editCircleRepos(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'));
+
+      if (p === '/api/models' && !POST) {
+        const used = usageToday();
+        return json(res, { providers: models().providers.map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: allowedModels(pr), defaultModel: pr.defaultModel || '', enabled: pr.enabled !== false, free: pr.free === true, dailyLimit: pr.dailyLimit || 100, usedToday: used[pr.id] || 0, autoOff: pr.autoOff || '', hasKey: !!pr.apiKey, keyHint: pr.apiKey ? pr.apiKey.slice(-4) : '' })) });
+      }
+      if (p === '/api/models' && POST) {
+        const m = models();
+        const e = m.providers.find(x => x.id === body.id);
+        if (!e) return json(res, { error: '未知 provider：' + body.id }, 404);
+        if (body.name) e.name = String(body.name).slice(0, 40);
+        if (body.baseUrl) {
+          if (!/^https:\/\//.test(String(body.baseUrl))) return json(res, { error: 'baseUrl 必须是 https' }, 400);
+          e.baseUrl = String(body.baseUrl).trim();
+        }
+        if (body.apiKey) e.apiKey = String(body.apiKey).trim();
+        if (Array.isArray(body.models)) e.models = body.models.map(String).map(s => s.trim()).filter(Boolean).slice(0, 50);
+        if (body.defaultModel) e.defaultModel = String(body.defaultModel).trim();
+        if (body.enabled != null) { e.enabled = !!body.enabled; if (e.enabled) delete e.autoOff; }
+        if (body.free != null) e.free = !!body.free;
+        if (Array.isArray(body.freeModels)) e.freeModels = body.freeModels.map(String).map(s => s.trim()).filter(Boolean).slice(0, 50);
+        if (body.dailyLimit != null) e.dailyLimit = Math.max(0, Math.min(100000, Math.floor(Number(body.dailyLimit) || 0)));
+        writeJson(MODELS_FILE, m);
+        return json(res, { ok: true });
+      }
+      if (p === '/api/models/test' && POST) {
+        const e = models().providers.find(x => x.id === body.id);
+        if (!e) return json(res, { error: '未知 provider' }, 404);
+        if (!e.apiKey) return json(res, { error: '这个 provider 还没填 API Key' }, 400);
+        if (e.free !== true) return json(res, { error: '先勾选「只用免费额度」再测试（测试调用同样可能计费）' }, 400);
+        const model = String(body.model || e.defaultModel || '');
+        if (!allowedModels(e).includes(model)) return json(res, { error: '只能测试「允许调用的免费模型」里的模型' }, 400);
+        bumpUsage(e.id);
+        const t0 = Date.now();
         try {
-          const oout = await gh([`orgs/${org}/repos?per_page=100`, '--paginate', '--jq', jq]);
-          for (const l of oout.trim().split('\n').filter(Boolean)) {
-            const r = JSON.parse(l);
-            if (!byName.has(r.full_name)) byName.set(r.full_name, r);
-          }
-        } catch (e) { /* 单个组织失败不阻塞整体 */ }
-      }));
-      return json(res, [...byName.values()]);
+          const out = await chatOnce(e, model, [{ role: 'user', content: '只回复 OK' }], { maxTokens: 300 });
+          return json(res, { ok: true, ms: Date.now() - t0, sample: out.slice(0, 60) });
+        } catch (err) { return json(res, { ok: false, ms: Date.now() - t0, error: err.message }); }
+      }
+
+      if (p === '/api/chat' && POST) {
+        const history = Array.isArray(body.messages) ? body.messages : [];
+        if (!history.length) return json(res, { error: '没有对话内容' }, 400);
+        return json(res, await agentChat(history, { providerId: body.providerId, model: body.model }));
+      }
+      if (p === '/api/chat/action' && POST) {
+        return json(res, await runAction(String(body.type || ''), String(body.repo || '')));
+      }
+
+      if (p === '/api/generate' && POST) {
+        const prompt = String(body.prompt || '').trim();
+        if (!prompt) return json(res, { error: '请先描述需求' }, 400);
+        const nm = body.name ? String(body.name).trim() : '';
+        if (nm) {
+          if (!NAME_RE.test(nm)) return json(res, { error: '项目名非法（只能用字母数字 . _ -）' }, 400);
+          const dir = path.join(resolveDir(settings().projectsDir, settings().projectsDir), nm);
+          if (fs.existsSync(dir)) return json(res, { error: '「' + nm + '」已经存在：' + dir + '。换个名字，或先删掉旧的本地项目' }, 400);
+        }
+        const job = startGenJob(prompt.slice(0, 4000), nm, { providerId: body.providerId, model: body.model });
+        return json(res, { job: job.id });
+      }
+      if (p === '/api/generate') {
+        const job = genJobs.get(url.searchParams.get('job'));
+        if (!job) return json(res, { error: '任务不存在或已过期' }, 404);
+        return json(res, genJobs.state(job));
+      }
+      if (p === '/api/projects' && !POST && !DEL) return json(res, staged());
+      if (p === '/api/projects/file') {
+        const pr = staged().projects.find(x => x.name === url.searchParams.get('name'));
+        if (!pr) return json(res, { error: '项目不存在' }, 404);
+        const rel = safeRel(url.searchParams.get('path'));
+        if (!rel) return json(res, { error: '路径非法' }, 400);
+        const fp = path.join(pr.dir, rel);
+        if (!fp.startsWith(pr.dir + path.sep)) return json(res, { error: '路径非法' }, 400);
+        return json(res, { path: rel, content: fs.readFileSync(fp, 'utf8').slice(0, 200000) });
+      }
+      if (p === '/api/projects/push' && POST) {
+        const nm = String(body.name || '');
+        if (!staged().projects.find(x => x.name === nm)) return json(res, { error: '没有这个待推送项目：' + nm }, 404);
+        const job = pushJobs.start(emit => pushProjectWork(nm, body, emit), '推送任务已创建');
+        return json(res, { job: job.id });
+      }
+      if (p === '/api/projects/push') {
+        const job = pushJobs.get(url.searchParams.get('job'));
+        if (!job) return json(res, { error: '任务不存在或已过期' }, 404);
+        return json(res, pushJobs.state(job));
+      }
+      if (p === '/api/projects' && DEL) {
+        const name = String(url.searchParams.get('name') || '');
+        const st = staged();
+        const pr = st.projects.find(x => x.name === name);
+        if (!pr) return json(res, { error: '项目不存在' }, 404);
+        const base = path.resolve(settings().projectsDir);
+        if (!pr.dir.startsWith(base + path.sep)) return json(res, { error: '目录不在项目根目录内，拒绝删除' }, 400);
+        fs.rmSync(pr.dir, { recursive: true, force: true });
+        st.projects = st.projects.filter(x => x.name !== name);
+        writeJson(STAGED_FILE, st);
+        return json(res, { ok: true });
+      }
+
+      if (p === '/api/settings' && POST) {
+        const s = settings();
+        if (body.cloneDir) s.cloneDir = resolveDir(body.cloneDir, s.cloneDir);
+        if (body.projectsDir) s.projectsDir = resolveDir(body.projectsDir, s.projectsDir);
+        writeJson(SETTINGS_FILE, s);
+        return json(res, s);
+      }
+
+      return json(res, { error: 'not found' }, 404);
     }
-    // 单个仓库的分支+每分支最近提交（GraphQL 一次拿全）
-    if (url.pathname === '/api/branches') {
-      const [owner, name] = (url.searchParams.get('repo') || '').split('/');
-      const since = new Date(Date.now() - 90 * 864e5).toISOString();
-      const query = `query{repository(owner:"${owner}",name:"${name}"){refs(refPrefix:"refs/heads/",first:100){nodes{name target{...on Commit{committedDate messageHeadline oid all:history(first:1){totalCount} recent:history(first:1,since:"${since}"){totalCount}}}}}}}`;
-      const out = await gh(['graphql', '-f', `query=${query}`, '--jq', '.data.repository.refs.nodes']);
-      return json(res, JSON.parse(out));
-    }
-    // 更新 description（写回 GitHub）
-    if (url.pathname === '/api/description' && req.method === 'POST') {
-      let body = '';
-      for await (const c of req) body += c;
-      const { repo, description } = JSON.parse(body);
-      await gh(['-X', 'PATCH', `repos/${repo}`, '-f', `description=${description || ''}`]);
-      return json(res, { ok: true });
-    }
-    // 更新 topics（写回 GitHub，整体替换）——用 --input 传 JSON body（老版 gh 不支持 names[]= 语法）
-    if (url.pathname === '/api/topics' && req.method === 'POST') {
-      let body = '';
-      for await (const c of req) body += c;
-      const { repo, topics } = JSON.parse(body);
-      await ghInput(['-X', 'PUT', `repos/${repo}/topics`, '--input', '-'], JSON.stringify({ names: topics }));
-      return json(res, { ok: true });
-    }
-    // 归档/取消归档（可逆）
-    if (url.pathname === '/api/archive' && req.method === 'POST') {
-      let body = '';
-      for await (const c of req) body += c;
-      const { repo, archived } = JSON.parse(body);
-      await ghInput(['-X', 'PATCH', `repos/${repo}`, '--input', '-'], JSON.stringify({ archived: !!archived }));
-      return json(res, { ok: true });
-    }
-    // 删除仓库（不可逆！）
-    if (url.pathname === '/api/delete' && req.method === 'POST') {
-      let body = '';
-      for await (const c of req) body += c;
-      const { repo } = JSON.parse(body);
-      await gh(['-X', 'DELETE', `repos/${repo}`]);
-      return json(res, { ok: true });
-    }
-    // 静态文件
-    const fp = path.join(__dirname, url.pathname === '/' ? 'index.html' : url.pathname);
-    if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(fs.readFileSync(fp));
+
+    if (p === '/' || p === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     }
     json(res, { error: 'not found' }, 404);
   } catch (e) {
-    json(res, { error: e.message }, 500);
+    json(res, { error: redact(e.message) }, e.status || 500);
   }
 });
+
 server.listen(PORT, '127.0.0.1', () => console.log(`repo-board: http://127.0.0.1:${PORT}`));

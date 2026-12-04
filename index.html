@@ -8,7 +8,8 @@
 :root{--bd:#e1e4e8;--fg:#1f2328;--mut:#8b949e;--bg:#f6f8fa}
 *{box-sizing:border-box}
 body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:var(--bg);color:var(--fg);font-size:14px}
-header{background:#fff;border-bottom:1px solid var(--bd);padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+#app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+header{background:#fff;border-bottom:1px solid var(--bd);padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 h1{font-size:16px;margin:0}
 .stats{display:flex;gap:12px;font-size:13px}
 .stat b{font-size:16px}
@@ -16,11 +17,15 @@ h1{font-size:16px;margin:0}
 .filters{display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap}
 .chip{border:1px solid var(--bd);background:#fff;border-radius:14px;padding:3px 10px;cursor:pointer;font-size:12px;user-select:none}
 .chip.on{background:#1f2328;color:#fff;border-color:#1f2328}
+.chip.add{border-style:dashed;color:#0969da}
 #search{border:1px solid var(--bd);border-radius:6px;padding:4px 8px;font-size:13px;width:150px}
-main{padding:14px 20px}
+#circlebar{background:#fff;border-bottom:1px solid var(--bd);padding:6px 20px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
+#circlebar .cblabel{color:var(--mut);font-weight:700;margin-right:4px}
+#circleops{display:flex;gap:6px;margin-left:8px}
+main{padding:14px 20px;flex:2;min-width:0;overflow:auto}
 table{border-collapse:collapse;width:100%;background:#fff}
 th,td{border-bottom:1px solid var(--bd);padding:7px 10px;text-align:left;vertical-align:top;font-size:13px}
-th{font-size:12px;color:var(--mut);background:#fff;position:sticky;top:53px}
+th{font-size:12px;color:var(--mut);background:#fff;position:sticky;top:0;z-index:2}
 tr:hover td{background:#f8f9fb}
 tr.selected td{background:#ddf4ff}
 a{color:#0969da;text-decoration:none;font-weight:600}
@@ -29,6 +34,7 @@ a:hover{text-decoration:underline}
 .badge.priv{background:#ffebe9;color:#cf222e}.badge.pub{background:#ddf4ff;color:#0969da}
 .badge.arch{background:#fff8c5;color:#9a6700}
 .badge.org{background:#f3e8ff;color:#7030a0}
+.badge.circle{background:#ddf4ff;color:#0969da;border:1px solid #b6c2cc}
 .topic{display:inline-block;font-size:10px;padding:1px 4px 1px 7px;border-radius:8px;background:#f0f3f6;color:#57606a;margin:1px 2px 1px 0}
 .topic .tx{cursor:pointer;color:#cf222e;font-weight:700;margin-left:4px;padding:0 2px}
 .topic .tx:hover{background:#cf222e;color:#fff;border-radius:4px}
@@ -57,13 +63,12 @@ a:hover{text-decoration:underline}
 .brrow .bm{color:var(--mut);font-size:11px;margin-left:6px}
 .agentgrp{color:#b08800;font-size:11px;cursor:pointer;margin-top:3px}
 .saving{color:#bf8700;font-size:11px}
-.hidden{display:none}
+.hidden{display:none!important}
 #status{font-size:12px;color:var(--mut);margin-left:8px}
 #status.err{color:#cf222e;font-weight:700;font-size:13px}
 #errbanner{display:none;background:#ffebe9;border:2px solid #cf222e;color:#cf222e;font-weight:700;padding:10px 20px;font-size:14px}
 #errbanner button{background:#cf222e;color:#fff;border:0;border-radius:4px;padding:4px 14px;margin-left:12px;cursor:pointer;font-size:13px}
-/* 批量操作条 */
-#selbar{display:none;position:sticky;top:53px;z-index:9;background:#1f2328;color:#fff;padding:8px 16px;border-radius:8px;margin-bottom:8px;align-items:center;gap:8px;flex-wrap:wrap}
+#selbar{display:none;position:sticky;top:0;z-index:3;background:#1f2328;color:#fff;padding:8px 16px;border-radius:8px;margin-bottom:8px;align-items:center;gap:8px;flex-wrap:wrap}
 #selbar.show{display:flex}
 #selbar .cnt{font-weight:700;margin-right:6px}
 .sbtn{border:1px solid #57606a;background:#2d333b;color:#fff;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:12px}
@@ -72,30 +77,155 @@ a:hover{text-decoration:underline}
 .sbtn.danger:hover{background:#a40e26}
 .sbtn.warn{background:#9a6700;border-color:#9a6700}
 .sbtn.warn:hover{background:#7d5300}
-#batchtag{border:1px solid #57606a;background:#2d333b;color:#fff;border-radius:5px;padding:4px 8px;font-size:12px;width:130px}
-/* 删除确认弹窗 */
-#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;align-items:center;justify-content:center}
-#modal.show{display:flex}
+.sbtn.ok{background:#1a7f37;border-color:#1a7f37}
+.sbtn.ok:hover{background:#116329}
+.sbtn.plain{background:#fff;color:var(--fg);border-color:var(--bd)}
+.sbtn.plain:hover{background:#f0f3f6}
+#batchtag,#batchcircle{border:1px solid #57606a;background:#2d333b;color:#fff;border-radius:5px;padding:4px 8px;font-size:12px}
+#batchtag{width:130px}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;align-items:center;justify-content:center}
+.modal.show{display:flex}
 .mbox{background:#fff;border-radius:10px;padding:24px;width:560px;max-height:80vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.3)}
-.mbox h2{color:#cf222e;font-size:17px;margin:0 0 10px}
+.mbox h2{font-size:17px;margin:0 0 10px}
+.mbox h2.red{color:#cf222e}
 .mbox .replist{background:#f6f8fa;border:1px solid var(--bd);border-radius:6px;padding:8px 12px;margin:10px 0;max-height:200px;overflow:auto;font-size:13px}
-.mbox input{width:100%;padding:8px;font-size:14px;border:2px solid #cf222e;border-radius:6px;margin:8px 0}
+.mbox input[type=text],.mbox input:not([type]){width:100%;padding:8px;font-size:14px;border:1px solid var(--bd);border-radius:6px;margin:8px 0}
+.mbox input.confirm{border:2px solid #cf222e}
 .mbtns{display:flex;gap:10px;margin-top:14px}
 .mbtns button{flex:1;padding:9px;font-size:14px;border-radius:6px;cursor:pointer;border:1px solid var(--bd);background:#fff}
 .mbtns .yes{background:#cf222e;color:#fff;border-color:#cf222e;font-weight:700}
 .mbtns .yes:disabled{background:#e5a8ad;border-color:#e5a8ad;cursor:not-allowed}
-.mprogress{font-size:13px;margin-top:10px;max-height:150px;overflow:auto}
+.mbtns .go{background:#1a7f37;color:#fff;border-color:#1a7f37;font-weight:700}
+.mbtns .go:disabled{background:#a5d6b0;border-color:#a5d6b0;cursor:not-allowed}
+.mprogress{font-size:13px;margin-top:10px;max-height:180px;overflow:auto}
 .prow{padding:2px 0}
 .prow.ok{color:#1a7f37}.prow.fail{color:#cf222e}
-input[type=checkbox]{width:15px;height:15px;cursor:pointer}
+.qdir{cursor:pointer;color:#0969da;border:1px solid #b6c2cc;border-radius:8px;padding:0 7px;margin-right:5px}
+.qdir:hover{background:#ddf4ff}
+/* 建项目分步进度 */
+.stepbox{margin:8px 0;border:1px solid var(--bd);border-radius:6px;background:#fbfcfd;max-height:220px;overflow:auto;display:none}
+.stepbox.show{display:block}
+.gstep2{display:flex;gap:7px;align-items:baseline;padding:5px 9px;font-size:12px;border-bottom:1px solid #f0f3f6;line-height:1.5}
+.gstep2:last-child{border-bottom:0}
+.gstep2 .gi{font-weight:700;width:14px;flex:none;text-align:center}
+.gstep2.ok .gi{color:#1a7f37}
+.gstep2.fail .gi{color:#cf222e}
+.gstep2.fail{color:#cf222e}
+.gstep2.run .gi{color:#bf8700}
+.gstep2.run{font-weight:600}
+.gstep2.muted{color:var(--mut);opacity:.75}
+.gstep2.muted .gi{color:var(--mut)}
+.gstep2 .gt{color:var(--mut);font-size:11px;margin-left:auto;flex:none}
+#genelapsed{font-size:12px;color:#bf8700;font-weight:700;margin-left:6px}
+/* 对话内操作按钮 */
+.actrow{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.abtn{border:1px solid var(--bd);background:#fff;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12px}
+.abtn:hover{background:#f0f3f6}
+.abtn.danger{border-color:#cf222e;color:#cf222e;font-weight:700}
+.abtn.danger:hover{background:#cf222e;color:#fff}
+.abtn:disabled{opacity:.5;cursor:not-allowed}
+.actdone{color:#1a7f37;font-weight:700;font-size:12px}
+.actfail{color:#cf222e;font-size:12px}
+.actwarn{color:#cf222e;font-size:12px;font-weight:700}
+input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle}
 .brsum{font-size:11px;line-height:1.6;margin-bottom:3px;min-width:130px}
 .brsum .lb{color:#1a7f37;font-weight:700}
 .brsum .fb{color:#8250df;font-weight:700}
 .brsum .dim{color:var(--mut)}
 .brsum .loading{color:#bf8700}
+/* 登录闸门 */
+#gate{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
+.gbox{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:28px;width:560px;max-width:100%;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+.gbox h1{font-size:20px;margin-bottom:6px}
+.gsub{color:var(--mut);margin:0 0 14px;font-size:13px}
+.gnote{background:#fff8e6;border:1px solid #eac55f;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:16px}
+.gstep{font-weight:700;font-size:13px;margin:14px 0 6px}
+.gbox input[type=text]{width:100%;padding:9px;font-size:14px;border:1px solid var(--bd);border-radius:6px}
+.ghint{font-size:12px;color:var(--mut);line-height:1.6;margin-top:6px}
+.gcheck{display:block;font-size:12px;color:var(--mut);margin:14px 0}
+.gbtn{background:#1f2328;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-size:14px;cursor:pointer;font-weight:700}
+.gbtn:hover{background:#33383f}
+.gbtn:disabled{background:#8b949e;cursor:not-allowed}
+.gcode{font-family:ui-monospace,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#f6f8fa;border:2px dashed #0969da;border-radius:8px;padding:14px;margin:8px 0;color:#0969da;user-select:all}
+.gbtn2{display:block;text-align:center;background:#0969da;color:#fff;border-radius:6px;padding:9px;font-size:14px;font-weight:700;text-decoration:none;margin-bottom:8px}
+.gbtn2:hover{background:#0a5cc0;text-decoration:none}
+.gwait{font-size:12px;color:#bf8700;text-align:center}
+.gerr{color:#cf222e;font-size:13px;font-weight:700;margin-top:12px}
+/* 主体布局：左看板 右 AI */
+.layout{flex:1;min-height:0;display:flex;align-items:stretch}
+#ai{flex:1;min-width:360px;max-width:460px;background:#fff;border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+#ai.closed{display:none}
+.tabs{display:flex;align-items:center;border-bottom:1px solid var(--bd);padding:0 8px}
+.tab{padding:9px 12px;font-size:13px;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent}
+.tab.on{color:var(--fg);font-weight:700;border-bottom-color:#1f2328}
+.tabclose{margin-left:auto;cursor:pointer;color:var(--mut);padding:4px 8px}
+.panel{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px}
+#p-studio{overflow:auto}
+.stitle{font-size:12px;color:var(--mut);line-height:1.6;margin-bottom:8px}
+.chathint{font-size:12px;color:var(--mut);background:#f6f8fa;border:1px solid var(--bd);border-radius:6px;padding:8px;line-height:1.6;margin-bottom:8px}
+#chatlog{flex:1;overflow:auto;border:1px solid var(--bd);border-radius:6px;padding:8px;background:#fbfcfd;min-height:120px}
+.msg{margin-bottom:10px;font-size:13px;line-height:1.6}
+.msg .who{font-size:11px;color:var(--mut);font-weight:700;margin-bottom:2px}
+.msg.user .bubble{background:#ddf4ff;border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
+.msg.bot .bubble{background:#f0f3f6;border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
+.msg.bot.err .bubble{background:#ffebe9;color:#cf222e}
+.msg details{margin-top:4px;font-size:11px;color:var(--mut)}
+.msg details pre{background:#1f2328;color:#e6edf3;border-radius:6px;padding:8px;overflow:auto;max-height:180px;white-space:pre-wrap;word-break:break-all}
+.chatinput{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.chatinput textarea,.panel textarea{width:100%;font-size:13px;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font-family:inherit;resize:vertical}
+.prow2{display:flex;gap:6px;align-items:center;margin:6px 0}
+.prow2 input[type=text],.prow2 select{flex:1;font-size:13px;padding:5px 8px;border:1px solid var(--bd);border-radius:6px}
+.genmsg{font-size:12px;color:#bf8700;margin:6px 0;line-height:1.6}
+.genmsg.err{color:#cf222e;font-weight:700}
+.genmsg.ok{color:#1a7f37;font-weight:700}
+#projlist{margin:6px 0}
+.pitem{border:1px solid var(--bd);border-radius:6px;padding:6px 9px;margin-bottom:5px;cursor:pointer;font-size:12px}
+.pitem:hover{background:#f6f8fa}
+.pitem.on{border-color:#0969da;background:#ddf4ff}
+.pitem b{font-size:13px}
+.pvfiles{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.pvfile{font-size:11px;border:1px solid var(--bd);border-radius:6px;padding:2px 7px;cursor:pointer;background:#fff}
+.pvfile:hover{background:#ddf4ff}
+.pvcontent{background:#1f2328;color:#e6edf3;border-radius:6px;padding:8px;font-size:11px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:6px 0}
+.pcard{border:1px solid var(--bd);border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px}
+.pcard.off{opacity:.6}
+.pfree{background:#fff8e6;border:1px solid #eac55f;border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:12px}
+.pwarn{color:#cf222e;font-size:11px;margin:4px 0;line-height:1.5}
+.phint{font-size:11px;color:var(--mut);line-height:1.5;margin:0 0 6px}
+.phead{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.phead b{font-size:13px}
+.pcard input[type=text],.pcard input[type=password]{width:100%;font-size:12px;padding:5px 7px;border:1px solid var(--bd);border-radius:5px;margin:2px 0 6px}
+.pcard label{display:block;color:var(--mut);margin-top:4px}
+.ptest{font-size:11px;margin-left:6px}
+.ptest.ok{color:#1a7f37}.ptest.fail{color:#cf222e}
+#modelscroll{overflow:auto;flex:1}
 </style>
 </head>
 <body>
+
+<div id="gate">
+  <div class="gbox">
+    <h1>📦 仓库看板</h1>
+    <p class="gsub">这个工具可以登录你的 GitHub，读取并管理你的仓库。</p>
+    <div class="gnote">它<b>不会</b>使用你电脑上已有的 gh CLI 登录态。点下面的按钮后，页面会给你一个 <b>8 位验证码</b>，你到 GitHub 页面输入它完成授权；授权成功之后才会显示你的仓库。</div>
+    <div id="gclient">
+      <div class="gstep">第一步：填入你的 OAuth App Client ID</div>
+      <input type="text" id="clientid" placeholder="Iv1.xxxxxxxxxxxxxxxx">
+      <div class="ghint">到 <a href="https://github.com/settings/developers" target="_blank">github.com/settings/developers</a> → New OAuth App，勾选 <b>Enable Device Flow</b>，把 Client ID 贴过来（不需要 secret）。</div>
+    </div>
+    <label class="gcheck"><input type="checkbox" id="delscope"> 同时申请「删除仓库」权限（delete_repo，默认不申请）</label>
+    <button class="gbtn" id="gstart" onclick="startLogin()">开始登录 GitHub</button>
+    <div id="gcode" class="hidden">
+      <div class="gstep">第二步：在 GitHub 页面输入这个 8 位验证码</div>
+      <div class="gcode" id="usercode">--------</div>
+      <a class="gbtn2" id="gurl" target="_blank" href="https://github.com/login/device">打开 github.com/login/device</a>
+      <div class="gwait" id="gwait">等待你完成授权…</div>
+    </div>
+    <div class="gerr" id="gerr"></div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
 <header>
   <h1>📦 仓库看板</h1>
   <div class="stats">
@@ -117,12 +247,29 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer}
     <span class="chip" data-f="priv" onclick="setF(this)">只看私仓</span>
     <span class="chip" data-f="active" onclick="setF(this)">未归档</span>
     <span class="chip" data-f="archived" onclick="setF(this)">已归档</span>
+    <button class="sbtn plain" onclick="toggleAI()">AI 助手</button>
+    <span id="whoami" style="font-size:12px;color:var(--mut)"></span>
+    <button class="sbtn plain" onclick="logout()">退出登录</button>
   </div>
 </header>
+<div id="circlebar">
+  <span class="cblabel">圈子</span>
+  <span id="circlechips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+  <span class="chip add" onclick="newCircle()">+ 新建圈子</span>
+  <span id="circleops" class="hidden">
+    <button class="sbtn ok" onclick="cloneCircle()">⬇ 拉取该圈子</button>
+    <button class="sbtn danger" onclick="delCircle()">删除圈子</button>
+  </span>
+</div>
 <div id="errbanner"></div>
+<div class="layout">
 <main>
 <div id="selbar">
   <span class="cnt">已选 <b id="selcnt">0</b> 个</span>
+  <button class="sbtn ok" onclick="openCloneModal()">⬇ 批量克隆到本地</button>
+  <select id="batchcircle"></select>
+  <button class="sbtn" onclick="batchCircle('add')">加入圈子</button>
+  <button class="sbtn" onclick="batchCircle('remove')">移出圈子</button>
   <button class="sbtn" onclick="batchMark('core')">标为核心</button>
   <button class="sbtn" onclick="batchMark('watching')">标为观望</button>
   <button class="sbtn" onclick="batchMark('parked')">标为弃置</button>
@@ -135,18 +282,63 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer}
   <span id="batchmsg" style="font-size:12px;color:#ffa657"></span>
 </div>
 <table>
-<thead><tr><th style="width:30px"><input type="checkbox" id="selall" onclick="toggleSelAll(this)"></th><th style="width:180px">仓库</th><th>用途 / description（点击编辑，保存即写回GitHub）</th><th style="width:210px">标记</th><th style="width:90px">最近push</th><th style="width:170px">开发分支（最新/最活跃）</th></tr></thead>
+<thead><tr><th style="width:30px"><input type="checkbox" id="selall" onclick="toggleSelAll(this)"></th><th style="width:180px">仓库 / 圈子</th><th>用途 / description（点击编辑，保存即写回GitHub）</th><th style="width:190px">标记</th><th style="width:80px">最近push</th><th style="width:150px">开发分支（最新/最活跃）</th></tr></thead>
 <tbody id="tb"></tbody>
 </table>
 </main>
 
-<div id="modal">
+<aside id="ai">
+  <div class="tabs">
+    <span class="tab on" data-t="chat" onclick="setTab(this)">对话</span>
+    <span class="tab" data-t="studio" onclick="setTab(this)">建项目</span>
+    <span class="tab" data-t="models" onclick="setTab(this)">模型</span>
+    <span class="tabclose" onclick="toggleAI()" title="收起">✕</span>
+  </div>
+  <div class="panel" id="p-chat">
+    <div class="chathint">直接说人话就行：「帮我找创业自媒体相关的项目」（会按描述和 README 语义搜索）、「把 pain-radar 加到副业A圈子」、「把副业A拉到本地」、「xxx 是干嘛的」、「删除 xxx」（会给你按钮，你亲手点才执行）。名字说不全也没事，我会模糊匹配。</div>
+    <div id="chatlog"></div>
+    <div id="chatwait" style="display:none;font-size:12px;color:#bf8700;font-weight:600;padding:5px 2px 0"></div>
+    <div class="chatinput">
+      <div class="prow2"><select id="chatmodel"></select><button class="sbtn plain" onclick="clearChat()">清空</button></div>
+      <textarea id="chattext" rows="2" placeholder="比如：把「副业A」圈子拉到 ~/github"></textarea>
+      <button class="gbtn" id="chatsend" onclick="sendChat()">发送</button>
+    </div>
+  </div>
+  <div class="panel hidden" id="p-studio">
+    <div class="stitle">描述需求 → 模型生成项目到本地（<b>推送前必须你确认</b>）。模型只产出文件内容，不执行任何命令。</div>
+    <textarea id="genprompt" rows="3" placeholder="比如：做一个番茄钟 PWA，纯前端，带开始/暂停/重置"></textarea>
+    <div class="prow2"><input type="text" id="genname" placeholder="项目名（可选，英文/数字/-）"><select id="genmodel"></select></div>
+    <button class="gbtn" id="genbtn" onclick="genProject()">生成到本地</button>
+    <div class="genmsg" id="genmsg"></div>
+    <div class="stepbox" id="gensteps"></div>
+    <div id="projlist"></div>
+    <div id="projview" class="hidden">
+      <div style="font-size:13px"><b id="pvname"></b> <span id="pvdesc" style="color:var(--mut);font-size:12px"></span></div>
+      <div class="pvfiles" id="pvfiles"></div>
+      <pre class="pvcontent" id="pvcontent">点上面文件名预览内容</pre>
+      <div class="prow2"><input type="text" id="pushowner" list="ownerlist" placeholder="账号/组织（默认你）"><input type="text" id="pushrepo" placeholder="GitHub 仓库名"><label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="pushpriv" checked>私有</label></div>
+      <datalist id="ownerlist"></datalist>
+      <div class="prow2"><input type="text" id="pushmsg" placeholder="commit message"></div>
+      <div class="prow2"><button class="gbtn" id="pushbtn" onclick="pushProject()">确认推送到 GitHub</button><button class="sbtn danger" onclick="delProject()">删除本地项目</button></div>
+      <div class="genmsg" id="pushres"></div>
+      <div class="stepbox" id="pushsteps"></div>
+    </div>
+  </div>
+  <div class="panel hidden" id="p-models">
+    <div class="stitle">多模型网关。<b>默认不花钱</b>：只有勾了「只用免费额度」的供应商才会被调用，一个都不勾就一个都不调。API Key 只写本机 <code>~/.repo-board/models.json</code>（0600），页面只显示末 4 位。</div>
+    <div id="modelscroll"><div id="modelcards"></div></div>
+  </div>
+</aside>
+</div>
+</div>
+
+<div class="modal" id="modal">
   <div class="mbox">
-    <h2>⚠ 批量删除仓库（不可恢复！）</h2>
+    <h2 class="red">⚠ 批量删除仓库（不可恢复！）</h2>
     <div>以下 <b id="delcnt"></b> 个仓库将被<b>永久删除</b>，代码、issues、wiki 全部丢失，<b>无法恢复</b>。如果只是不想看到，建议使用「批量归档」（可随时恢复）。</div>
     <div class="replist" id="delreps"></div>
     <div>请输入 <b>确认删除</b> 四个字以继续：</div>
-    <input id="delconfirm" placeholder="确认删除" oninput="document.getElementById('delyes').disabled=this.value!=='确认删除'">
+    <input class="confirm" id="delconfirm" placeholder="确认删除" oninput="document.getElementById('delyes').disabled=this.value!=='确认删除'">
     <div class="mbtns">
       <button onclick="closeModal()">取消</button>
       <button class="yes" id="delyes" disabled onclick="execDelete()">永久删除</button>
@@ -155,31 +347,116 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer}
   </div>
 </div>
 
+<div class="modal" id="clonemodal">
+  <div class="mbox">
+    <h2>⬇ 克隆到本地</h2>
+    <div>克隆到哪个文件夹：</div>
+    <div style="display:flex;gap:6px;align-items:center;margin:8px 0">
+      <input type="text" id="clonedir" placeholder="~/github" style="flex:1;margin:0">
+      <button class="sbtn plain" id="pickdirbtn" onclick="pickDir()" style="white-space:nowrap;padding:7px 12px">📂 选择文件夹…</button>
+    </div>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:6px">
+      快捷：<span class="qdir" onclick="setCloneDir('~/github')">~/github</span><span class="qdir" onclick="setCloneDir('~/Desktop')">桌面</span><span class="qdir" onclick="setCloneDir('~/Documents')">文稿</span><span class="qdir" onclick="setCloneDir('~/Downloads')">下载</span>
+    </div>
+    <label style="font-size:13px"><input type="checkbox" id="cloneupdate"> 已存在的仓库顺便 <code>git pull</code> 更新</label>
+    <div class="replist" id="clonereps"></div>
+    <div class="mbtns">
+      <button onclick="closeClone()">取消</button>
+      <button class="go" id="cloneyes" onclick="execClone()">开始克隆</button>
+    </div>
+    <div class="mprogress" id="cloneprog"></div>
+  </div>
+</div>
+
 <script>
 const MARKS=[['core','核心'],['watching','观望'],['parked','弃置'],['done','完结']];
 const MARK_SET=new Set(MARKS.map(m=>m[0]));
-let repos=[],filter='all',userLogin='';
+let repos=[],filter='all',userLogin='',circles=[],circleFilter='',cloneDir='',cloneList=[];
 const selected=new Set();
 const $=id=>document.getElementById(id);
-const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+/* onclick 里嵌用户可控字符串（圈子名/文件路径）：一律 encodeURIComponent 装箱，双上下文都安全 */
+const uq=s=>"decodeURIComponent('"+encodeURIComponent(s)+"')";
 
+async function api(path,opts={}){
+  const r=await fetch(path,{method:opts.method||'GET',headers:{'x-repo-board':'1',...(opts.body?{'Content-Type':'application/json'}:{})},body:opts.body?JSON.stringify(opts.body):undefined});
+  const t=await r.text();
+  let d;try{d=t?JSON.parse(t):{}}catch{d={error:t.slice(0,300)}}
+  if(d&&d.needAuth)showGate();
+  return d;
+}
+
+/* ===== 登录（Device Flow） ===== */
+function showGate(){$('gate').classList.remove('hidden');$('app').classList.add('hidden')}
+function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden')}
+async function boot(){
+  const s=await api('/api/auth/status');
+  cloneDir=s.cloneDir||'';
+  $('gclient').classList.toggle('hidden',!!s.clientId);
+  if(s.authenticated){userLogin=s.login||userLogin;showApp();$('whoami').textContent='@'+s.login;load();loadCircles();loadModels();loadProjects()}
+  else showGate();
+}
+async function startLogin(){
+  $('gerr').textContent='';
+  const btn=$('gstart');btn.disabled=true;
+  try{
+    if(!$('gclient').classList.contains('hidden')){
+      const id=$('clientid').value.trim();
+      if(!id){$('gerr').textContent='请先填 Client ID';btn.disabled=false;return}
+      const r=await api('/api/auth/client',{method:'POST',body:{clientId:id}});
+      if(r.error){$('gerr').textContent=r.error;btn.disabled=false;return}
+    }
+    const r=await api('/api/auth/start',{method:'POST',body:{deleteScope:$('delscope').checked}});
+    if(r.error){$('gerr').textContent=r.error;btn.disabled=false;return}
+    $('usercode').textContent=r.user_code;
+    $('gurl').href=r.verification_uri;
+    $('gcode').classList.remove('hidden');
+    $('gwait').textContent='等待你完成授权…';
+    pollLogin(r.device_code,(r.interval||5)*1000);
+  }catch(e){$('gerr').textContent='请求失败：'+e.message;btn.disabled=false}
+}
+async function pollLogin(deviceCode,interval){
+  for(;;){
+    await new Promise(r=>setTimeout(r,interval));
+    let r;
+    try{r=await api('/api/auth/poll',{method:'POST',body:{device_code:deviceCode}})}
+    catch(e){$('gerr').textContent='轮询失败：'+e.message;$('gstart').disabled=false;return}
+    if(r.ok){$('gwait').textContent='授权成功，正在加载…';userLogin=r.login||userLogin;$('whoami').textContent='@'+r.login;showApp();load();loadCircles();loadModels();loadProjects();return}
+    if(r.error==='authorization_pending')continue;
+    if(r.error==='slow_down'){interval+=5000;continue}
+    $('gerr').textContent='登录失败：'+(r.error==='access_denied'?'你拒绝了授权':r.error==='expired_token'?'验证码已过期，请重新开始':r.error);
+    $('gstart').disabled=false;$('gcode').classList.add('hidden');return;
+  }
+}
+async function logout(){
+  await api('/api/auth/logout',{method:'POST',body:{}});
+  repos=[];circles=[];selected.clear();userLogin='';brCacheClear();
+  $('tb').innerHTML='';$('gcode').classList.add('hidden');$('gstart').disabled=false;$('gerr').textContent='';
+  const s=await api('/api/auth/status');$('gclient').classList.toggle('hidden',!!s.clientId);
+  showGate();
+}
+
+/* ===== 看板 ===== */
 function markOf(r){return (r.topics||[]).find(t=>MARK_SET.has(t))||null}
-function setF(el){filter=el.dataset.f;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===el||(filter!=='priv'&&c.dataset.f===filter)));if(filter==='priv')document.querySelector('.chip[data-f=all]').classList.remove('on');render()}
+function circlesOf(repo){return circles.filter(c=>c.repos.includes(repo)).map(c=>c.name)}
+function setF(el){filter=el.dataset.f;document.querySelectorAll('.chip[data-f]').forEach(c=>c.classList.toggle('on',c===el||(filter!=='priv'&&c.dataset.f===filter)));if(filter==='priv')document.querySelector('.chip[data-f=all]').classList.remove('on');render()}
 function status(t,err){const e=$('status');e.textContent=t;e.classList.toggle('err',!!err)}
-function showErr(t){const b=$('errbanner');b.style.display='block';b.innerHTML='⚠ 数据加载失败：'+esc(t)+'<button onclick="location.reload()">重试</button>'}
+function showErr(t){const b=$('errbanner');b.style.display='block';b.innerHTML='⚠ 数据加载失败：'+esc(t)+'<button onclick="load()">重试</button>'}
 function hideErr(){$('errbanner').style.display='none'}
 
 async function load(){
-  status('正在通过 gh 实时读取 GitHub…');
+  status('正在从 GitHub 实时读取…');
   let r;
-  try{r=await fetch('/api/repos').then(x=>x.json())}
+  try{r=await api('/api/repos')}
   catch(e){status('请求失败: '+e.message,true);showErr(e.message);return}
   if(r.error){status('错误: '+r.error,true);showErr(r.error);return}
   hideErr();
   repos=r.slice().sort((a,b)=>(b.pushed_at||'').localeCompare(a.pushed_at||''));
   const cnt={};repos.forEach(x=>{if(x.owner)cnt[x.owner]=(cnt[x.owner]||0)+1});
-  userLogin=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
+  if(!userLogin)userLogin=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
   const orgs=new Set(repos.map(x=>x.owner).filter(o=>o&&o!==userLogin));
+  const owners=[...new Set([userLogin,...repos.map(x=>x.owner)].filter(Boolean))].sort();
+  $('ownerlist').innerHTML=owners.map(o=>`<option value="${esc(o)}"></option>`).join('');
   const orig=repos.filter(x=>!x.fork);
   $('npriv').textContent=orig.filter(x=>x.private).length;
   $('npub').textContent=orig.filter(x=>!x.private).length;
@@ -193,6 +470,7 @@ async function load(){
 function filtered(){
   const q=$('search').value.trim().toLowerCase();
   return repos.filter(r=>{
+    if(circleFilter&&!circlesOf(r.full_name).includes(circleFilter))return false;
     if(q&&!(r.name.toLowerCase().includes(q)||(r.description||'').toLowerCase().includes(q)||(r.topics||[]).join(' ').includes(q)))return false;
     if(filter==='priv')return r.private&&!r.fork;
     if(filter==='active')return !r.archived;
@@ -210,10 +488,12 @@ function render(){
     const sel=selected.has(r.full_name);
     const marks=MARKS.map(([k,cn])=>`<button class="mk ${m===k?'on-'+k:''}" onclick="setMark('${r.full_name}','${k}',this)">${cn}</button>`).join('');
     const topics=(r.topics||[]).filter(t=>!MARK_SET.has(t)).map(t=>`<span class="topic">${esc(t)}<span class="tx" title="删除标签" onclick="removeTag('${r.full_name}','${esc(t)}')">×</span></span>`).join('');
+    const cbs=circlesOf(r.full_name).map(n=>`<span class="badge circle">${esc(n)}</span>`).join('');
     return `<tr data-repo="${r.full_name}" class="${sel?'selected':''}">
       <td><input type="checkbox" ${sel?'checked':''} onclick="toggleSel('${r.full_name}',this)"></td>
       <td><a href="https://github.com/${r.full_name}" target="_blank">${esc(r.name)}</a>
         <span class="badge ${r.private?'priv':'pub'}">${r.private?'私':'公'}</span>${r.owner&&r.owner!==userLogin?`<span class="badge org">${esc(r.owner)}</span>`:''}${r.fork?'<span class="badge arch">fork</span>':''}${r.archived?'<span class="badge arch">已归档</span>':''}
+        <div>${cbs}</div>
         <div>${topics}<span class="addtag" title="添加自定义标签" onclick="addTag('${r.full_name}')">+标签</span></div></td>
       <td><div class="desc ${r.description?'':'empty'}" onclick="editDesc(this,'${r.full_name}')">${esc(r.description)||'点击填写用途…'}</div></td>
       <td class="marks">${marks}</td>
@@ -223,7 +503,6 @@ function render(){
   }).join('');
   $('tb').innerHTML=rows||'<tr><td colspan="6" style="color:var(--mut);padding:20px">没有匹配的仓库</td></tr>';
   updateSelBar();
-  // 已有缓存的先填充，再排队加载未缓存的
   for(const r of filtered()) if(brCache[r.full_name]) fillBrSum(r.full_name);
   queueBranches();
 }
@@ -257,13 +536,13 @@ async function saveDesc(e,repo){
   const val=cell.querySelector('textarea').value.trim().slice(0,350);
   const sv=cell.querySelector('.saving');
   sv.textContent=' 写回GitHub中…';
-  const res=await fetch('/api/description',{method:'POST',body:JSON.stringify({repo,description:val})}).then(x=>x.json());
+  const res=await api('/api/description',{method:'POST',body:{repo,description:val}});
   if(res.error){sv.textContent=' 失败: '+res.error;return}
   repos.find(x=>x.full_name===repo).description=val;
   render();
 }
 async function putTopics(repo,topics){
-  return fetch('/api/topics',{method:'POST',body:JSON.stringify({repo,topics})}).then(x=>x.json());
+  return api('/api/topics',{method:'POST',body:{repo,topics}});
 }
 async function setMark(repo,key,btn){
   const r=repos.find(x=>x.full_name===repo);
@@ -303,58 +582,156 @@ async function removeTag(repo,tag){
 
 /* ===== 批量操作 ===== */
 function batchMsg(t){$('batchmsg').textContent=t}
-async function batchMark(key){
+/* 批量操作统一执行器：逐项执行、实时计数、末尾汇报渲染 */
+async function runBatch(label,work,failNote){
   const list=[...selected];
-  batchMsg('批量标记中 0/'+list.length);
+  if(!list.length)return;
   let done=0,fail=0;
-  for(const repo of list){
-    const r=repos.find(x=>x.full_name===repo);
-    if(r){
-      const cur=(r.topics||[]).filter(t=>!MARK_SET.has(t));
-      const topics=[...cur,key];
-      const res=await putTopics(repo,topics);
-      if(res.error)fail++;else{r.topics=topics}
-    }
-    done++;batchMsg('批量标记中 '+done+'/'+list.length+(fail?' · 失败'+fail:''));
+  batchMsg(label+' 0/'+list.length);
+  for(const item of list){
+    try{if(await work(item))fail++}catch(e){fail++}
+    done++;batchMsg(label+' '+done+'/'+list.length+(fail?' · 失败'+fail:''));
   }
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败':''));
-  $('nunmarked').textContent=repos.filter(x=>!x.fork).filter(x=>!markOf(x)).length;
   render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败（红色错误见控制台）':''));
+  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败'+(failNote||''):''));
+}
+async function batchMark(key){
+  await runBatch('批量标记中',async repo=>{
+    const r=repos.find(x=>x.full_name===repo);
+    if(!r)return 0;
+    const cur=(r.topics||[]).filter(t=>!MARK_SET.has(t));
+    const topics=[...cur,key];
+    const res=await putTopics(repo,topics);
+    if(res.error)return 1;
+    r.topics=topics;return 0;
+  });
+  $('nunmarked').textContent=repos.filter(x=>!x.fork).filter(x=>!markOf(x)).length;
 }
 async function batchAddTag(){
   let t=$('batchtag').value.trim().toLowerCase().replace(/\s+/g,'-');
   if(!t){batchMsg('先在输入框里填标签');return}
   if(!validTag(t)){batchMsg('标签格式不符：只能小写英文/数字/连字符');return}
-  const list=[...selected];
-  batchMsg('批量加标签 0/'+list.length);
-  let done=0,fail=0;
-  for(const repo of list){
+  await runBatch('批量加标签',async repo=>{
     const r=repos.find(x=>x.full_name===repo);
-    if(r){
-      if((r.topics||[]).includes(t)){done++;continue}
-      const topics=[...(r.topics||[]),t];
-      const res=await putTopics(repo,topics);
-      if(res.error)fail++;else r.topics=topics;
-    }
-    done++;batchMsg('批量加标签 '+done+'/'+list.length+(fail?' · 失败'+fail:''));
-  }
-  render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败':''));
+    if(!r||(r.topics||[]).includes(t))return 0;
+    const topics=[...(r.topics||[]),t];
+    const res=await putTopics(repo,topics);
+    if(res.error)return 1;
+    r.topics=topics;return 0;
+  });
 }
 async function batchArchive(arch){
-  const list=[...selected];
-  if(!confirm('确定归档这 '+list.length+' 个仓库吗？\n归档后仓库变为只读，但可以随时在 GitHub 上恢复（unarchive）。'))return;
-  batchMsg('批量归档中 0/'+list.length);
-  let done=0,fail=0;
-  for(const repo of list){
-    const res=await fetch('/api/archive',{method:'POST',body:JSON.stringify({repo,archived:arch})}).then(x=>x.json());
+  if(!confirm('确定归档这 '+selected.size+' 个仓库吗？\n归档后仓库变为只读，但可以随时在 GitHub 上恢复（unarchive）。'))return;
+  await runBatch('批量归档中',async repo=>{
+    const res=await api('/api/archive',{method:'POST',body:{repo,archived:arch}});
+    if(res.error)return 1;
     const r=repos.find(x=>x.full_name===repo);
-    if(res.error)fail++;else if(r)r.archived=arch;
-    done++;batchMsg('批量归档中 '+done+'/'+list.length+(fail?' · 失败'+fail:''));
-  }
+    if(r)r.archived=arch;
+    return 0;
+  },'（可能是权限不足）');
+}
+
+/* ===== 圈子：纯本地标记，不写 GitHub、不碰代码 ===== */
+async function loadCircles(){
+  const r=await api('/api/circles');
+  circles=r.circles||[];
+  renderCircles();
   render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败（可能是权限不足）':''));
+}
+function renderCircles(){
+  $('circlechips').innerHTML='<span class="chip '+(circleFilter?'':'on')+'" onclick="setCircle(\'\')">全部</span>'+
+    circles.map(c=>`<span class="chip ${circleFilter===c.name?'on':''}" title="${esc(c.note||'')}" onclick="setCircle(${uq(c.name)})">${esc(c.name)} · ${c.repos.length}</span>`).join('');
+  $('circleops').classList.toggle('hidden',!circleFilter);
+  const opts='<option value="">选择圈子…</option>'+circles.map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+  $('batchcircle').innerHTML=opts;
+}
+function setCircle(name){circleFilter=name;renderCircles();render()}
+async function newCircle(){
+  const name=prompt('新建圈子（纯本地标记，不会改动任何仓库）\n比如：副业A、副业B、通用基建');
+  if(!name)return;
+  const note=prompt('备注（可留空）','')||'';
+  const r=await api('/api/circles',{method:'POST',body:{name,note}});
+  if(r.error){alert(r.error);return}
+  circles=r.circles;circleFilter=name.trim();renderCircles();render();
+}
+async function delCircle(){
+  if(!circleFilter)return;
+  if(!confirm('删除圈子「'+circleFilter+'」？\n只会删掉这个本地分组标记，仓库本身和代码都不受影响。'))return;
+  const r=await api('/api/circles?name='+encodeURIComponent(circleFilter),{method:'DELETE'});
+  if(r.error){alert(r.error);return}
+  circles=r.circles;circleFilter='';renderCircles();render();
+}
+async function batchCircle(op){
+  const name=$('batchcircle').value;
+  if(!name){batchMsg('先在下拉框里选一个圈子');return}
+  const list=[...selected];
+  if(!list.length)return;
+  const r=await api('/api/circles/repos',{method:'POST',body:{name,repos:list,op}});
+  if(r.error){batchMsg('失败：'+r.error);return}
+  circles=r.circles;renderCircles();render();
+  batchMsg((op==='add'?'已加入':'已移出')+'「'+name+'」：'+list.length+' 个');
+}
+function cloneCircle(){
+  const c=circles.find(x=>x.name===circleFilter);
+  if(!c||!c.repos.length){alert('这个圈子还没有仓库');return}
+  openCloneModal(c.repos,'圈子「'+c.name+'」');
+}
+
+/* ===== 克隆到本地 ===== */
+function openCloneModal(list,title){
+  cloneList=list||[...selected];
+  if(!cloneList.length){alert('先勾选要克隆的仓库');return}
+  $('clonedir').value=cloneDir||'~/github';
+  $('clonereps').innerHTML='<div style="color:var(--mut);margin-bottom:4px">'+(title||('已选 '+cloneList.length+' 个仓库'))+'</div>'+cloneList.map(r=>'<div>⬇ '+esc(r)+'</div>').join('');
+  $('cloneprog').innerHTML='';
+  $('cloneyes').disabled=false;
+  $('clonemodal').classList.add('show');
+}
+function closeClone(){$('clonemodal').classList.remove('show')}
+function setCloneDir(d){$('clonedir').value=d}
+async function pickDir(){
+  const btn=$('pickdirbtn');
+  btn.disabled=true;btn.textContent='等待选择…';
+  try{
+    const r=await api('/api/pick-dir',{method:'POST',body:{}});
+    if(r.error)$('cloneprog').innerHTML='<div class="prow fail">✗ '+esc(r.error)+'</div>';
+    else if(r.path){$('clonedir').value=r.path;$('cloneprog').innerHTML=''}
+  }catch(e){$('cloneprog').innerHTML='<div class="prow fail">✗ 请求失败：'+esc(e.message)+'</div>'}
+  btn.disabled=false;btn.textContent='📂 选择文件夹…';
+}
+async function execClone(){
+  const dir=$('clonedir').value.trim();
+  const prog=$('cloneprog');
+  const r=await api('/api/clone',{method:'POST',body:{repos:cloneList,dir,update:$('cloneupdate').checked}});
+  if(r.error){prog.innerHTML='<div class="prow fail">✗ '+esc(r.error)+'</div>';return}
+  cloneDir=r.dir;$('clonedir').value=r.dir;
+  $('cloneyes').disabled=true;
+  prog.innerHTML='';
+  const seen=new Set();
+  for(;;){
+    let s;
+    try{s=await api('/api/clone?job='+r.job)}catch(e){await new Promise(x=>setTimeout(x,700));continue}
+    if(s.error==='任务不存在或已过期'){
+      prog.insertAdjacentHTML('beforeend','<div class="prow fail">✗ 任务状态丢失（服务可能重启过）。克隆是逐仓独立的，已完成的不会受影响，重新发起即可</div>');
+      break;
+    }
+    for(const x of s.results||[]){
+      const k=x.repo+'|'+x.msg;
+      if(seen.has(k))continue;
+      seen.add(k);
+      const row=document.createElement('div');
+      row.className='prow '+(x.ok?'ok':'fail');
+      row.textContent=(x.ok?'✓ ':'✗ ')+x.repo+' — '+x.msg;
+      prog.appendChild(row);
+    }
+    if(s.finished){
+      if(s.error)prog.insertAdjacentHTML('beforeend','<div class="prow fail">'+esc(s.error)+'</div>');
+      else prog.insertAdjacentHTML('beforeend','<div class="prow ok" style="font-weight:700">全部结束：'+s.done+'/'+s.total+'</div>');
+      break;
+    }
+    await new Promise(x=>setTimeout(x,700));
+  }
+  $('cloneyes').disabled=false;
 }
 
 /* ===== 批量删除 ===== */
@@ -377,47 +754,43 @@ async function execDelete(){
     const row=document.createElement('div');
     row.className='prow';row.textContent='删除中: '+repo;
     prog.appendChild(row);
-    const res=await fetch('/api/delete',{method:'POST',body:JSON.stringify({repo})}).then(x=>x.json());
-    if(res.error){row.className='prow fail';row.textContent='✗ '+repo+': '+res.error.slice(0,80);fail++}
+    const res=await api('/api/delete',{method:'POST',body:{repo}});
+    if(res.error){row.className='prow fail';row.textContent='✗ '+repo+': '+res.error.slice(0,120);fail++}
     else{
       row.className='prow ok';row.textContent='✓ 已删除 '+repo;
       repos=repos.filter(x=>x.full_name!==repo);
       selected.delete(repo);
     }
   }
-  prog.insertAdjacentHTML('beforeend','<div style="margin-top:8px;font-weight:700">完成：'+(list.length-fail)+' 删除'+(fail?'，'+fail+' 失败（组织仓库可能需要更高权限）':'')+'</div>');
+  prog.insertAdjacentHTML('beforeend','<div style="margin-top:8px;font-weight:700">完成：'+(list.length-fail)+' 删除'+(fail?'，'+fail+' 失败（可能没申请 delete_repo 权限）':'')+'</div>');
   setTimeout(()=>{closeModal();load()},1500);
 }
 
-
-/* ===== 分支摘要：页内内存缓存 + 并发队列后台加载 ===== */
+/* ===== 分支摘要：一次批量请求拿全部（服务端合并 GraphQL + 10 分钟缓存），页内缓存兜底 ===== */
 const brCache = {};
-const brQueue = [];
-let brRunning = 0;
+const brPending = new Set();
+function brCacheClear(){for(const k of Object.keys(brCache))delete brCache[k]}
 function queueBranches(){
-  for(const r of filtered()){
-    if(!brCache[r.full_name] && !brQueue.includes(r.full_name)) brQueue.push(r.full_name);
-  }
-  pumpBranches();
-}
-function pumpBranches(){
-  while(brRunning < 4 && brQueue.length){
-    const repo = brQueue.shift();
-    brRunning++;
-    fetch('/api/branches?repo='+encodeURIComponent(repo)).then(x=>x.json()).then(data=>{
-      if(!data.error) brCache[repo] = data;
-      else brCache[repo] = {error:true};
-      fillBrSum(repo);
-    }).catch(()=>{ brCache[repo]={error:true}; fillBrSum(repo); })
-    .finally(()=>{ brRunning--; pumpBranches(); });
-  }
+  const need=filtered().map(r=>r.full_name).filter(n=>!brCache[n]&&!brPending.has(n));
+  if(!need.length)return;
+  need.forEach(n=>brPending.add(n));
+  api('/api/branches?repos='+encodeURIComponent(need.join(',')))
+    .then(d=>{
+      const map=(d&&d.repos)||{};
+      for(const n of need)brCache[n]=Array.isArray(map[n])?map[n]:{error:true};
+    })
+    .catch(()=>{for(const n of need)brCache[n]={error:true}})
+    .finally(()=>{
+      for(const n of need){brPending.delete(n);fillBrSum(n)}
+      queueBranches();
+    });
 }
 function fillBrSum(repo){
   const el = document.getElementById('bs-'+repo);
   if(!el) return;
   const data = brCache[repo];
   if(!data){ el.innerHTML='<span class="loading">…</span>'; return }
-  if(data.error){ el.innerHTML='<span style="color:#cf222e;font-weight:700">加载失败</span>'; return }
+  if(!Array.isArray(data)){ el.innerHTML='<span style="color:#cf222e;font-weight:700">加载失败</span>'; return }
   const brs = data.map(b=>({
     name:b.name,
     date:(b.target&&b.target.committedDate)||'',
@@ -425,17 +798,13 @@ function fillBrSum(repo){
     recent:(b.target&&b.target.recent&&b.target.recent.totalCount)||0
   }));
   if(!brs.length){ el.innerHTML='<span class="dim">空仓库</span>'; return }
-  // 最新推送分支
   const latest = brs.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
-  // 最活跃分支：近90天提交数最高；若全为0则用历史总数最高
   let freq = brs.slice().sort((a,b)=>b.recent-a.recent||b.all-a.all)[0];
   const freqNote = freq.recent>0 ? '近3月'+freq.recent+'次' : '共'+freq.all+'次';
   const shortN = n=>n.length>18?n.slice(0,17)+'…':n;
-  const isMain = n=>/^(main|master)$/.test(n);
   el.innerHTML =
     '<div><span class="dim">最新</span> <span class="lb">'+esc(shortN(latest.name))+'</span> <span class="dim">'+latest.date.slice(0,10)+'</span></div>'+
     '<div><span class="dim">活跃</span> <span class="fb">'+esc(shortN(freq.name))+'</span> <span class="dim">'+freqNote+'</span></div>'+
-    (latest.name!==freq.name && !isMain(latest.name) ? '' : '')+
     '<div class="dim">共'+brs.length+'分支</div>';
 }
 
@@ -446,7 +815,7 @@ async function toggleBranches(btn,repo){
   box.classList.remove('hidden');
   if(box.dataset.loaded){return}
   box.innerHTML='<span class="saving">加载分支…</span>';
-  const data=await fetch('/api/branches?repo='+encodeURIComponent(repo)).then(x=>x.json());
+  const data=await api('/api/branches?repo='+encodeURIComponent(repo));
   if(data.error){box.innerHTML='<span style="color:#cf222e;font-weight:700">分支加载失败: '+esc(data.error)+'</span>';return}
   box.dataset.loaded='1';
   const brs=data.map(b=>({name:b.name,date:b.target.committedDate||'',msg:b.target.messageHeadline||''}))
@@ -461,7 +830,248 @@ async function toggleBranches(btn,repo){
   }
   box.innerHTML=h||'<span class="saving">无分支（空仓库）</span>';
 }
-load();
+
+/* ===== AI 面板 ===== */
+let chatHist=[],chatBusy=false,projects=[],curProject=null,modelsCache=[];
+function toggleAI(){$('ai').classList.toggle('closed')}
+function setTab(el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t===el));
+  ['chat','studio','models'].forEach(t=>$('p-'+t).classList.toggle('hidden',t!==el.dataset.t));
+}
+function modelOptions(){
+  const out=[];
+  for(const p of modelsCache){ if(!p.hasKey||!p.enabled||!p.free)continue; for(const m of (p.freeModels||[])) out.push(`<option value="${p.id}|${esc(m)}">${esc(p.name)} · ${esc(m)}</option>`) }
+  return out.join('')||'<option value="">没有可用模型（去「模型」页勾选免费额度）</option>';
+}
+async function loadModels(){
+  const r=await api('/api/models');
+  modelsCache=r.providers||[];
+  const opts=modelOptions();
+  $('chatmodel').innerHTML=opts;$('genmodel').innerHTML=opts;
+  $('modelcards').innerHTML=modelsCache.map(p=>`
+    <div class="pcard ${p.enabled?'':'off'}" id="pc-${p.id}">
+      <div class="phead"><b>${esc(p.name)}</b>
+        <label style="margin:0 0 0 auto"><input type="checkbox" id="pe-${p.id}" ${p.enabled?'checked':''}> 启用</label></div>
+      ${p.autoOff?`<div class="pwarn">${esc(p.autoOff)}</div>`:''}
+      <div class="pfree"><label style="margin:0"><input type="checkbox" id="pf-${p.id}" ${p.free?'checked':''}> <b>只用免费额度</b>（不勾选就不会调用这个供应商）</label></div>
+      <label>接口地址</label><input type="text" id="pb-${p.id}" value="${esc(p.baseUrl)}">
+      <label>API Key ${p.hasKey?'（已配置，末 4 位 '+esc(p.keyHint)+'，留空则不改）':'（未配置）'}</label><input type="password" id="pk-${p.id}" placeholder="${p.hasKey?'••••••••':'粘贴 API Key'}">
+      <label>允许调用的免费模型（逗号分隔，只有这些会被调用）</label><input type="text" id="pfm-${p.id}" value="${esc((p.freeModels||[]).join(', '))}">
+      <div class="phint">平台已知模型（仅参考）：${esc((p.models||[]).join(', '))}</div>
+      <label>默认模型（留空则用上面第一个）</label><input type="text" id="pd-${p.id}" value="${esc(p.defaultModel||'')}">
+      <label>每日调用上限（今日已用 ${p.usedToday} 次，超限即拒绝调用）</label><input type="text" id="pl-${p.id}" value="${p.dailyLimit}">
+      <div class="prow2"><button class="sbtn plain" onclick="saveProvider('${p.id}')">保存</button><button class="sbtn plain" onclick="testProvider('${p.id}')">测试</button><span class="ptest" id="pt-${p.id}"></span></div>
+    </div>`).join('');
+}
+async function saveProvider(id){
+  const r=await api('/api/models',{method:'POST',body:{
+    id,baseUrl:$('pb-'+id).value.trim(),apiKey:$('pk-'+id).value.trim()||undefined,
+    freeModels:$('pfm-'+id).value.split(',').map(s=>s.trim()).filter(Boolean),
+    defaultModel:$('pd-'+id).value.trim(),enabled:$('pe-'+id).checked,
+    free:$('pf-'+id).checked,dailyLimit:Number($('pl-'+id).value)||0}});
+  const el=$('pt-'+id);
+  if(r.error){el.className='ptest fail';el.textContent=r.error;return}
+  el.className='ptest ok';el.textContent='已保存';
+  $('pk-'+id).value='';
+  await loadModels();
+}
+async function testProvider(id){
+  const el=$('pt-'+id);
+  el.className='ptest';el.textContent='测试中…';
+  const r=await api('/api/models/test',{method:'POST',body:{id,model:$('pd-'+id).value.trim()||undefined}});
+  if(r.ok){el.className='ptest ok';el.textContent='可用 · '+r.ms+'ms · '+r.sample}
+  else{el.className='ptest fail';el.textContent='不可用 · '+r.error}
+}
+
+function renderAction(mi,ai,a){
+  const lbl=esc(a.label||((a.type==='delete_repo'?'永久删除 ':'归档 ')+a.repo));
+  if(a.state==='done')return '<div class="actrow"><span class="actdone">✓ '+esc(a.resultMsg||'已完成')+'</span></div>';
+  if(a.state==='fail')return '<div class="actrow"><span class="actfail">✗ '+esc(a.resultMsg||'失败')+'</span><button class="abtn" onclick="clickAction('+mi+','+ai+')">重试</button></div>';
+  if(a.state==='running')return '<div class="actrow"><button class="abtn" disabled>执行中…</button></div>';
+  if(a.state==='confirm')return '<div class="actrow"><span class="actwarn">不可恢复！确认永久删除 '+esc(a.repo)+'？</span><button class="abtn danger" onclick="clickAction('+mi+','+ai+')">确认删除</button><button class="abtn" onclick="cancelAction('+mi+','+ai+')">取消</button></div>';
+  return '<div class="actrow"><button class="abtn'+(a.type==='delete_repo'?' danger':'')+'" onclick="clickAction('+mi+','+ai+')">'+lbl+'</button></div>';
+}
+function renderChat(){
+  const box=$('chatlog');
+  box.innerHTML=chatHist.map((m,mi)=>{
+    if(m.role==='user')return '<div class="msg user"><div class="who">你</div><div class="bubble">'+esc(m.content)+'</div></div>';
+    const steps=(m.steps||[]).map(s=>'<details><summary>执行了 '+esc(s.tool)+'</summary><pre>'+esc(JSON.stringify(s.args))+'\n\n'+esc(JSON.stringify(s.result,null,1).slice(0,3000))+'</pre></details>').join('');
+    const acts=(m.actions||[]).map((a,ai)=>renderAction(mi,ai,a)).join('');
+    return '<div class="msg bot '+(m.err?'err':'')+'"><div class="who">AI'+(m.via?' · '+esc(m.via):'')+'</div><div class="bubble">'+esc(m.content)+'</div>'+acts+steps+'</div>';
+  }).join('');
+  box.scrollTop=box.scrollHeight;
+}
+async function clickAction(mi,ai){
+  const m=chatHist[mi];
+  if(!m||!m.actions)return;
+  const a=m.actions[ai];
+  if(!a||a.state==='running'||a.state==='done')return;
+  if(a.type==='delete_repo'&&a.state!=='confirm'){a.state='confirm';renderChat();return}
+  a.state='running';renderChat();
+  try{
+    const r=await api('/api/chat/action',{method:'POST',body:{type:a.type,repo:a.repo}});
+    if(r.error){a.state='fail';a.resultMsg=r.error}
+    else{a.state='done';a.resultMsg=r.msg||'已完成';load()}
+  }catch(e){a.state='fail';a.resultMsg='请求失败：'+e.message}
+  renderChat();
+}
+function cancelAction(mi,ai){
+  const m=chatHist[mi];
+  if(m&&m.actions&&m.actions[ai]){m.actions[ai].state='idle';renderChat()}
+}
+function clearChat(){chatHist=[];renderChat()}
+async function sendChat(){
+  const ta=$('chattext');const text=ta.value.trim();
+  if(!text||chatBusy)return;
+  chatHist.push({role:'user',content:text});ta.value='';renderChat();
+  chatBusy=true;$('chatsend').disabled=true;
+  const wt0=Date.now();
+  const w=$('chatwait');
+  w.style.display='block';w.textContent='⏳ 思考中… 0s（要操作 GitHub/圈子时会多轮调用，耐心等）';
+  const wtick=setInterval(()=>{w.textContent='⏳ 思考中… '+Math.round((Date.now()-wt0)/1000)+'s（要操作 GitHub/圈子时会多轮调用，耐心等）'},1000);
+  const [providerId,model]=($('chatmodel').value||'|').split('|');
+  try{
+    const r=await api('/api/chat',{method:'POST',body:{messages:chatHist.map(m=>({role:m.role,content:m.content})),providerId:providerId||undefined,model:model||undefined}});
+    if(r.error)chatHist.push({role:'assistant',content:'出错了：'+r.error,err:true});
+    else{
+      chatHist.push({role:'assistant',content:r.reply,steps:r.steps,actions:(r.actions||[]).map(a=>({...a,state:'idle'})),via:r.provider?r.provider+'/'+r.model:''});
+      if(r.steps&&r.steps.length){await loadCircles();}
+    }
+  }catch(e){chatHist.push({role:'assistant',content:'请求失败：'+e.message,err:true})}
+  clearInterval(wtick);w.style.display='none';
+  chatBusy=false;$('chatsend').disabled=false;renderChat();
+}
+$('chattext').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();sendChat()}});
+
+/* ===== 建项目 ===== */
+async function loadProjects(){
+  const r=await api('/api/projects');
+  projects=r.projects||[];
+  $('projlist').innerHTML=projects.length?projects.map(p=>`<div class="pitem ${curProject===p.name?'on':''}" onclick="selectProject('${esc(p.name)}')"><b>${esc(p.name)}</b> · ${p.files.length} 个文件<div style="color:var(--mut)">${esc(p.description||'')}</div></div>`).join(''):'<div style="font-size:12px;color:var(--mut)">还没有生成过项目</div>';
+  if(curProject&&!projects.find(p=>p.name===curProject)){curProject=null;$('projview').classList.add('hidden')}
+}
+function selectProject(name){
+  const p=projects.find(x=>x.name===name);
+  if(!p)return;
+  curProject=name;
+  $('pvname').textContent=p.name;
+  $('pvdesc').textContent=(p.description||'')+' · '+p.model;
+  $('pvfiles').innerHTML=p.files.map(f=>`<span class="pvfile" onclick="viewFile('${esc(p.name)}',${uq(f.path)})">${esc(f.path)}</span>`).join('');
+  $('pvcontent').textContent='点上面文件名预览内容';
+  $('pushowner').value='';
+  $('pushrepo').value=p.name;
+  $('pushmsg').value='chore: initial commit (repo-board AI)';
+  $('pushres').textContent='';
+  $('projview').classList.remove('hidden');
+  loadProjects();
+}
+async function viewFile(name,path){
+  const r=await api('/api/projects/file?name='+encodeURIComponent(name)+'&path='+encodeURIComponent(path));
+  $('pvcontent').textContent=r.error?('读取失败：'+r.error):r.content;
+}
+/* 分步进度渲染：finalState=running/err/ok。任务最终成功时，中途被追回的失败步骤变灰，不再误报 */
+function renderSteps(box,events,startAt,finalState){
+  if(!events||!events.length){box.classList.remove('show');return}
+  box.classList.add('show');
+  const icons={ok:'✓',fail:'✗',run:'⏳'};
+  const elapsed=Math.max(0,Math.round((Date.now()-startAt)/1000));
+  box.innerHTML=events.map((ev,i)=>{
+    const isLast=i===events.length-1;
+    const t=(finalState==='running'&&isLast&&ev.status==='run')?'<span class="gt">已用 '+elapsed+'s</span>':'';
+    let cls=ev.status;
+    if(finalState==='ok'&&ev.status==='fail')cls='muted';
+    return '<div class="gstep2 '+cls+'"><span class="gi">'+(icons[ev.status]||'·')+'</span><span>'+esc(ev.msg)+'</span>'+t+'</div>';
+  }).join('');
+  box.scrollTop=box.scrollHeight;
+}
+/* 通用任务轮询：网络抖动只是一次没轮上，绝不误判失败；只有服务端明确报错/任务丢失才是终态 */
+async function trackJob(pollUrl,box,startAt){
+  let last=null;
+  const tick=setInterval(()=>{if(last&&last.events)renderSteps(box,last.events,startAt,last.finished?(last.error?'err':'ok'):'running')},1000);
+  try{
+    for(;;){
+      await new Promise(x=>setTimeout(x,900));
+      let s;
+      try{s=await api(pollUrl)}catch(e){continue}
+      if(s&&s.error==='任务不存在或已过期')return{lost:true};
+      if(!s||typeof s!=='object')continue;
+      last=s;
+      if(s.events)renderSteps(box,s.events,startAt,s.finished?(s.error?'err':'ok'):'running');
+      if(s.finished)return s;
+    }
+  }finally{clearInterval(tick)}
+}
+function genFail(text){
+  const msg=$('genmsg');
+  msg.className='genmsg err';
+  msg.textContent='✗ 生成失败：'+text;
+}
+async function genProject(){
+  const prompt=$('genprompt').value.trim();
+  if(!prompt)return;
+  const msg=$('genmsg');
+  msg.className='genmsg';msg.textContent='已提交，正在生成…';
+  $('gensteps').innerHTML='';$('gensteps').classList.remove('show');
+  $('genbtn').disabled=true;
+  const startAt=Date.now();
+  const [providerId,model]=($('genmodel').value||'|').split('|');
+  let r;
+  try{
+    r=await api('/api/generate',{method:'POST',body:{prompt,name:$('genname').value.trim()||undefined,providerId:providerId||undefined,model:model||undefined}});
+  }catch(e){genFail('请求失败：'+e.message);$('genbtn').disabled=false;return}
+  if(r.error){genFail(r.error);$('genbtn').disabled=false;return}
+  const s=await trackJob('/api/generate?job='+r.job,$('gensteps'),startAt);
+  if(s.lost){
+    genFail('任务状态丢失（服务可能重启过）。项目有可能已经生成完了，看下方列表确认');
+    await loadProjects();
+  }else if(s.error){
+    genFail(s.error);
+  }else if(s.result){
+    msg.className='genmsg ok';
+    msg.textContent='✓ 已生成 '+s.result.name+'（'+s.result.files+' 个文件，'+s.result.model+'）';
+    $('genprompt').value='';$('genname').value='';
+    await loadProjects();selectProject(s.result.name);
+  }
+  $('genbtn').disabled=false;
+}
+async function pushProject(){
+  if(!curProject)return;
+  const el=$('pushres');
+  const targetRepo=(($('pushowner').value.trim()?$('pushowner').value.trim()+'/':'')+$('pushrepo').value.trim());
+  if(!confirm('确认把「'+curProject+'」推送到 GitHub（'+targetRepo+'）？'))return;
+  el.className='genmsg';el.textContent='推送任务已提交…';
+  $('pushsteps').innerHTML='';$('pushsteps').classList.remove('show');
+  $('pushbtn').disabled=true;
+  const startAt=Date.now();
+  let r;
+  try{
+    r=await api('/api/projects/push',{method:'POST',body:{name:curProject,owner:$('pushowner').value.trim()||undefined,repoName:$('pushrepo').value.trim(),private:$('pushpriv').checked,commitMessage:$('pushmsg').value.trim()||undefined}});
+  }catch(e){el.className='genmsg err';el.textContent='✗ 请求失败：'+e.message;$('pushbtn').disabled=false;return}
+  if(r.error){el.className='genmsg err';el.textContent='✗ '+r.error;$('pushbtn').disabled=false;return}
+  const s=await trackJob('/api/projects/push?job='+r.job,$('pushsteps'),startAt);
+  $('pushbtn').disabled=false;
+  if(s.lost){
+    el.className='genmsg err';el.textContent='✗ 任务状态丢失（服务可能重启过）。仓库有可能已经推送成功，到 GitHub 确认一下';
+    await loadProjects();load();return;
+  }
+  if(s.error){el.className='genmsg err';el.textContent='✗ 推送失败：'+s.error;return}
+  if(s.result){
+    el.className='genmsg ok';el.innerHTML='✓ 已推送：<a href="'+esc(s.result.url)+'" target="_blank">'+esc(s.result.repo)+'</a>';
+    curProject=null;
+    setTimeout(()=>$('projview').classList.add('hidden'),1500);
+    await loadProjects();load();
+  }
+}
+async function delProject(){
+  if(!curProject)return;
+  if(!confirm('删除本地项目「'+curProject+'」？（只在本地删除，还没推送的改动会丢失）'))return;
+  const r=await api('/api/projects?name='+encodeURIComponent(curProject),{method:'DELETE'});
+  if(r.error){alert(r.error);return}
+  curProject=null;$('projview').classList.add('hidden');
+  await loadProjects();
+}
+
+boot();
 </script>
 </body>
 </html>

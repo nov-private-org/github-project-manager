@@ -1,18 +1,18 @@
 # repo-board · GitHub 仓库看板
 
-超轻量的个人 GitHub 仓库看板。**本地零存储**——所有数据实时通过 `gh` CLI 读写 GitHub，GitHub 本身就是数据库。
+超轻量的个人 GitHub 仓库看板。数据实时来自 GitHub，**登录用 GitHub Device Flow**（应用自己申请 8 位验证码，你到 github.com/login/device 输入），不复用本机 `gh` CLI 的登录态。
 
 ## 特性
 
-- **全量盘点**：个人仓库 + 所有组织仓库（自动遍历 `user/orgs`），公/私/fork/组织统计
-- **开发分支摘要**：每行自动显示「最新推送分支 + 时间」「近 3 月最活跃分支 + 提交次数」（GraphQL 单发查询，页内内存缓存，4 路并发后台加载）
-- **写回 GitHub**：
-  - 用途描述 → 直接写仓库 `description`
-  - 标记（核心/观望/弃置/完结）+ 自定义标签 → 写仓库 `topics`（GitHub 原生，不支持中文）
-- **批量操作**：勾选/全选（跟随筛选）→ 批量打标、批量加标签、批量归档、批量删除（需输入「确认删除」）
-- **筛选**：未梳理/各标记/只看私仓/未归档/已归档 + 搜索（名称/描述/标签）
-- **分支详情**：展开任意仓库的全部分支，含每支最近提交时间与提交信息，agent 噪声分支自动折叠
-- **健壮性**：代理抖动自动重试 3 次，错误红色横幅显著提示
+- **自己登录**：Device Flow 授权，token 存 `~/.repo-board/auth.json`（0600）；未登录时读不到任何仓库
+- **全量盘点**：个人仓库 + 所有组织仓库，公/私/fork/组织统计
+- **开发分支摘要**：每行显示「最新推送分支 + 时间」「近 3 月最活跃分支 + 提交次数」（GraphQL 单发查询，页内内存缓存，4 路并发）
+- **圈子（纯本地）**：把仓库按自己的赛道/用途分组，多对多。**只写本地 `~/.repo-board/circles.json`，绝不写 GitHub、不碰仓库代码**；可按圈子筛选、一键批量拉取
+- **批量克隆**：勾选或按圈子，把仓库克隆到指定本地目录（可顺便 `git pull` 更新已存在的）
+- **AI 对话（右侧面板）**：对话经网关 → 网关调本机原生命令。模型只能调用**白名单操作**（列圈子、圈子增删改、按圈子 clone/pull、看本地状态），不能执行任意 shell
+- **AI 建项目**：描述需求 → 模型生成项目文件 → 落盘 + `git init` → 你确认后才建仓并 push；可推到当前账号或你有权限的组织。模型只产出文件内容，不执行任何命令
+- **多模型网关**：可同时启用多个免费额度模型，失败自动切换；API Key 只存本机，页面只显示末 4 位
+- **写回 GitHub**：用途描述 → 仓库 `description`；标记（核心/观望/弃置/完结）+ 自定义标签 → 仓库 `topics`；批量归档、批量删除（需输入「确认删除」）
 
 ## 使用
 
@@ -20,17 +20,56 @@
 bash start.sh    # 启动后访问 http://127.0.0.1:8935
 ```
 
-要求：已登录的 `gh` CLI（`gh auth login`）、Node.js（零 npm 依赖）。
+首次打开会要求填 **OAuth App Client ID**：
+
+1. 到 <https://github.com/settings/developers> → **New OAuth App**
+2. 勾选 **Enable Device Flow**（Authorization callback URL 随便填，如 `http://127.0.0.1:8935`）
+3. 把 **Client ID**（形如 `Iv1.xxxx`，不是 secret）贴到页面，点「开始登录 GitHub」
+4. 页面显示 8 位验证码 → 到 <https://github.com/login/device> 输入 → 授权完成后才显示仓库
+
+要求：Node.js ≥ 18（用内置 `fetch`）、`git`。**不再需要 `gh` CLI**。
+
+本地静态验证：
+
+```bash
+node scripts/check.js
+```
 
 ## 架构
 
 ```
-浏览器 ←→ server.js（~130行，零依赖透传）←→ gh api ←→ GitHub
+浏览器 ←→ server.js（零 npm 依赖）←→ api.github.com（你登录换来的 token）
+                    ├→ git（本机 clone / pull / push）
+                    └→ 模型网关（千帆 / 智谱 / 魔搭 / 硅基流动 … OpenAI 兼容接口）
 ```
 
-- `GET  /api/repos`       仓库列表（个人+组织，实时）
-- `GET  /api/branches`    单仓库分支+提交统计（GraphQL）
-- `POST /api/description` 写回 description
-- `POST /api/topics`      写回 topics
-- `POST /api/archive`     归档/取消归档
-- `POST /api/delete`      删除仓库（不可逆）
+本地状态全部在 `~/.repo-board/`（权限 0600，不进 git）：
+
+| 文件 | 内容 |
+|---|---|
+| `auth.json` | GitHub access token + 登录名 |
+| `settings.json` | OAuth Client ID、默认克隆目录、项目生成目录 |
+| `models.json` | 模型供应商、API Key、模型列表 |
+| `circles.json` | 圈子（本地分组标记） |
+| `staged.json` | 已生成待推送的项目 |
+
+### 接口
+
+- 登录：`GET /api/auth/status`、`POST /api/auth/client`、`POST /api/auth/start`、`POST /api/auth/poll`、`POST /api/auth/logout`
+- 看板：`GET /api/repos`、`GET /api/branches`、`POST /api/description`、`POST /api/topics`、`POST /api/archive`、`POST /api/delete`
+- 克隆：`POST /api/clone`（返回 job id）、`GET /api/clone?job=`
+- 圈子：`GET/POST/DELETE /api/circles`、`POST /api/circles/repos`
+- 网关：`GET/POST /api/models`、`POST /api/models/test`、`POST /api/chat`、`POST /api/generate`
+- 项目：`GET /api/projects`、`GET /api/projects/file`、`POST /api/projects/push`、`DELETE /api/projects`
+- 设置：`POST /api/settings`
+
+## 安全边界
+
+- 不读取、不复用本机 `gh` 登录态；token 只能由你在浏览器里完成 Device Flow 授权后获得
+- 所有 `/api/*` 必须带 `x-repo-board: 1` 头，且服务端不回 CORS 头 —— 任何其他网站都无法调用本机接口
+- git 的 token 只通过环境变量传给 credential helper，不进 URL、不进 argv、不写进 `.git/config`
+- AI 只能调用白名单工具，参数经正则与路径校验后用 `execFile`（不经过 shell）执行；模型生成的项目只写文件，路径禁止 `..`、绝对路径和 `.git`
+- **模型网关默认不花钱**：必须同时满足「勾选只用免费额度」+「模型填在『允许调用的免费模型』清单里」才会被调用；清单外的模型（包括同一供应商的付费模型）一律拒绝；显式指定不可调用的供应商时直接报错，不会偷偷换成别的；每个供应商有每日调用上限（默认 100 次，超限直接拒绝）；遇到余额/额度类报错会自动停用该供应商并写明原因；「测试」按钮同样受这个限制
+- 服务只监听 `127.0.0.1`
+
+> 代码只能防止本应用乱调用，**无法知道某个模型是否计费**。真正的兜底请在各平台控制台设置消费限额/告警，或使用没有余额的子账号。
