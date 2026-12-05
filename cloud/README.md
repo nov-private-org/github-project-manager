@@ -1,6 +1,6 @@
 # idea-pipe · 想法管线（Cloudflare Worker）
 
-飞书群里 @机器人说想法 → AI 判断归哪个项目管 → 起草完整规格 issue → 卡片按钮确认 → 建 issue / 派 Devin 出 PR。
+飞书群里 @机器人说想法 → AI 判断归哪个项目管 → 起草完整规格 issue → 卡片按钮确认 → 建 issue。只建 issue，不派 agent 写 PR（无人把关的机器 PR 是负债不是资产）。
 
 ## 一次性部署
 
@@ -22,8 +22,6 @@ wrangler secret put LLM_API_KEY         # 智谱/魔搭等 OpenAI 兼容端点�
 wrangler secret put IDEA_API_TOKEN      # 自己定一个复杂串，Web 输入接口用
 # 可选：
 wrangler secret put FEISHU_ENCRYPT_KEY  # 配了就启用验签+解密（推荐）
-wrangler secret put DEVIN_API_KEY       # 不配则卡片不显示「生成 PR」按钮
-wrangler secret put DEVIN_ORG_ID
 
 # 3. 模型端点：默认智谱 glm 链。用魔搭则改 wrangler.toml [vars]：
 #    LLM_BASE_URL = "https://api-inference.modelscope.cn/v1"
@@ -47,9 +45,9 @@ wrangler deploy
 ## 用法
 
 - 群里 `@机器人 给 pain-radar 加个竞品截图对比` → 回卡片：归类+issue草稿+按钮
-- 按钮：`✅ 仅建 issue` / `🚀 建 issue + 生成 PR`（配了 Devin 才显示）/ `🔀 改派候选` / `🗑 丢弃`
+- 按钮：`✅ 建 issue` / `🔀 改派候选` / `🗑 丢弃`；建完 6 小时内可 `↩️ 撤回`（优先真删，权限不足则关闭作废）
 - 显式指定：`用 pain-radar 想想 xxx` 或想法里直接提项目名
-- 没配 Devin 密钥时只生成 issue——规格本身就是完整的执行依据
+- 只建 issue 不建 PR：规格完整的 issue 交给你自己或你信得过的 agent 执行
 
 ## 本地单测管线（无需部署）
 

@@ -65,7 +65,7 @@ export async function replyText(token, messageId, text) {
 
 /* ===== 卡片模板 ===== */
 export function draftCard(o) {
-  /* o: {id, idea, target, confidence, reason, issue_title, issue_body, alternatives[], canPr} */
+  /* o: {id, idea, target, confidence, reason, issue_title, issue_body, alternatives[]} */
   const confPct = Math.round((o.confidence || 0) * 100);
   const bodyPrev = String(o.issue_body || '').slice(0, 500) + (String(o.issue_body || '').length > 500 ? '\n…（完整版建卡后可见）' : '');
   const elements = [
@@ -78,8 +78,7 @@ export function draftCard(o) {
   ];
   const actions = [];
   if (o.target) {
-    actions.push({ tag: 'button', text: { tag: 'plain_text', content: '✅ 仅建 issue' }, type: 'primary', value: { a: 'mk_issue', id: o.id, repo: o.target } });
-    if (o.canPr) actions.push({ tag: 'button', text: { tag: 'plain_text', content: '🚀 建 issue + 生成 PR' }, type: 'danger', value: { a: 'mk_pr', id: o.id, repo: o.target } });
+    actions.push({ tag: 'button', text: { tag: 'plain_text', content: '✅ 建 issue' }, type: 'primary', value: { a: 'mk_issue', id: o.id, repo: o.target } });
   }
   for (const alt of (o.alternatives || [])) {
     actions.push({ tag: 'button', text: { tag: 'plain_text', content: '🔀 改派 ' + alt.split('/')[1] }, type: 'default', value: { a: 'alt', id: o.id, repo: alt } });
@@ -94,21 +93,20 @@ export function draftCard(o) {
 }
 
 export function resultCard(o) {
-  /* o: {kind:'issue'|'pr'|'drop'|'error', idea, repo, issueUrl, sessionUrl, msg} */
+  /* o: {kind:'issue'|'drop'|'error'|'undone', idea, repo, issueUrl, msg} */
   if (o.kind === 'drop') {
     return { config: { wide_screen_mode: true }, header: { title: { tag: 'plain_text', content: '已丢弃' }, template: 'grey' }, elements: [{ tag: 'markdown', content: `想法「${o.idea}」已丢弃，不会产生任何后续。` }] };
   }
   if (o.kind === 'undone') {
     const how = o.hardDeleted ? '已从 GitHub 彻底删除' : '已关闭作废（权限不够真删，关闭+留言代替）';
-    const extra = o.sessionUrl ? '\n⚠️ Devin 会话一旦派发无法远程撤回，请到会话页手动归档：' + o.sessionUrl : '';
-    return { config: { wide_screen_mode: true }, header: { title: { tag: 'plain_text', content: '↩️ 已撤回' }, template: 'grey' }, elements: [{ tag: 'markdown', content: `issue 已撤回：${how}${extra}` }] };
+
+    return { config: { wide_screen_mode: true }, header: { title: { tag: 'plain_text', content: '↩️ 已撤回' }, template: 'grey' }, elements: [{ tag: 'markdown', content: `issue 已撤回：${how}` }] };
   }
   if (o.kind === 'error') {
     return { config: { wide_screen_mode: true }, header: { title: { tag: 'plain_text', content: '执行失败' }, template: 'red' }, elements: [{ tag: 'markdown', content: `❌ ${o.msg}` }] };
   }
   const lines = [`**项目**：\`${o.repo}\``];
   if (o.issueUrl) lines.push(`**Issue**：${o.issueUrl}`);
-  if (o.sessionUrl) lines.push(`**Devin 会话**：${o.sessionUrl}\nPR 生成中，完成后会在仓库里出现，可自行合并。`);
   const elements = [{ tag: 'markdown', content: `**💡 ${o.idea}**\n\n` + lines.join('\n') }];
   if (o.undoId) {
     elements.push({ tag: 'markdown', content: `*点错了？6 小时内可撤回（优先真删 issue，权限不足则关闭作废）*` });
@@ -116,7 +114,7 @@ export function resultCard(o) {
   }
   return {
     config: { wide_screen_mode: true },
-    header: { title: { tag: 'plain_text', content: o.kind === 'pr' ? '🚀 已建 issue 并派发 PR' : '✅ 已建 issue' }, template: 'green' },
+    header: { title: { tag: 'plain_text', content: '✅ 已建 issue' }, template: 'green' },
     elements,
   };
 }

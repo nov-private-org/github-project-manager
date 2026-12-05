@@ -2,7 +2,6 @@
 import { classifyIdea } from './pipeline.js';
 import { fetchRepoIndex, createIssue, deleteIssue, closeIssue } from './github.js';
 import { verifySignature, decryptEvent, tenantToken, replyCard, replyText, fsApi, draftCard, resultCard } from './feishu.js';
-import { devinConfigured, dispatchPr } from './devin.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -14,6 +13,7 @@ export function llmCall(env) {
   const chain = (env.LLM_MODEL || 'glm-4.5-flash,glm-4.5-air').split(',').map(s => s.trim()).filter(Boolean);
   return async messages => {
     let lastErr = '';
+    const attempts = [];
     for (const model of chain) {
       try {
         const res = await fetch(base + '/chat/completions', {
@@ -24,9 +24,13 @@ export function llmCall(env) {
         });
         const d = await res.json().catch(() => null);
         const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-        if (text) return text;
+        if (text) {
+          if (env) env._llm = { model, attempts, fallback: attempts.length > 0 };
+          return text;
+        }
         lastErr = model + ': ' + JSON.stringify(d).slice(0, 150);
       } catch (e) { lastErr = model + ': ' + e.message; }
+      attempts.push(model + '✗');
     }
     throw new Error('模型链全部失败 — ' + lastErr);
   };
@@ -55,7 +59,6 @@ export async function processIdea(env, ideaText, replyFn) {
     await replyFn('card', draftCard({
       id, idea: r.idea, target: r.target, confidence: r.confidence, reason: r.reason,
       issue_title: r.issue_title, issue_body: r.issue_body, alternatives: r.alternatives,
-      canPr: devinConfigured(env),
     }));
   } catch (e) {
     try { await replyFn('text', '管线出错：' + e.message); } catch {}
@@ -65,7 +68,6 @@ export async function processIdea(env, ideaText, replyFn) {
 /* 卡片按钮动作 */
 export async function handleCardAction(env, action, operatorName, deps = {}) {
   const mkIssue = deps.createIssue || createIssue;
-  const doDispatch = deps.dispatchPr || dispatchPr;
   const delIssue = deps.deleteIssue || deleteIssue;
   const clsIssue = deps.closeIssue || closeIssue;
   const v = action.value || {};
@@ -92,32 +94,23 @@ export async function handleCardAction(env, action, operatorName, deps = {}) {
       }
     }
     await env.IDEA_KV.delete('undo_' + v.id);
-    return { card: resultCard({ kind: 'undone', hardDeleted, sessionUrl: rec.sessionUrl }) };
+    return { card: resultCard({ kind: 'undone', hardDeleted }) };
   }
   if (v.a === 'alt') {
     /* 改派：异步重新起草，先回执提示 */
     return { toast: { type: 'info', content: '改派 ' + v.repo + '，重新起草中…', reclassify: { id: v.id, repo: v.repo } } };
   }
-  if (v.a === 'mk_issue' || v.a === 'mk_pr') {
+  if (v.a === 'mk_issue') {
     const repo = v.repo || draft.target;
     if (!repo) return { toast: { type: 'warning', content: '没有目标项目' } };
     try {
       const body = draft.issue_body + `\n\n---\n> 💡 原始想法：${draft.idea}\n> 由想法管线自动创建${operatorName ? '，' + operatorName + ' 确认' : ''}`;
       const issue = await mkIssue(env.GITHUB_TOKEN, repo, draft.issue_title, body);
-      let sessionUrl = '';
-      if (v.a === 'mk_pr') {
-        try {
-          const sess = await doDispatch(env, repo, { title: draft.issue_title, body: draft.issue_body }, draft.idea);
-          sessionUrl = sess.url || '';
-        } catch (e) {
-          return { card: resultCard({ kind: 'error', msg: 'issue 已建（' + issue.html_url + '），但 Devin 派发失败：' + e.message }) };
-        }
-      }
       await env.IDEA_KV.delete('draft_' + v.id);
       await env.IDEA_KV.put('undo_' + v.id, JSON.stringify({
-        repo, issue_number: issue.number, issue_url: issue.html_url, sessionUrl, ts: Date.now(),
+        repo, issue_number: issue.number, issue_url: issue.html_url, ts: Date.now(),
       }), { expirationTtl: 6 * 3600 });
-      return { card: resultCard({ kind: v.a === 'mk_pr' ? 'pr' : 'issue', idea: draft.idea, repo, issueUrl: issue.html_url, sessionUrl, undoId: v.id }) };
+      return { card: resultCard({ kind: 'issue', idea: draft.idea, repo, issueUrl: issue.html_url, undoId: v.id }) };
     } catch (e) {
       return { card: resultCard({ kind: 'error', msg: '建 issue 失败：' + e.message + '（' + repo + '，检查 token 权限）' }) };
     }
@@ -141,7 +134,6 @@ export async function reclassify(env, id, forcedRepo) {
   return draftCard({
     id, idea: r.idea, target: forcedRepo, confidence: r.confidence, reason: r.reason,
     issue_title: r.issue_title, issue_body: r.issue_body, alternatives: draft.alternatives,
-    canPr: devinConfigured(env),
   });
 }
 
@@ -158,7 +150,7 @@ export default {
     const url = new URL(req.url);
 
     if (url.pathname === '/health' || url.pathname === '/') {
-      return json({ ok: true, service: 'idea-pipe', devin: devinConfigured(env) });
+      return json({ ok: true, service: 'idea-pipe' });
     }
 
     /* Web 端想法输入（画布/看板将来用） */
