@@ -93,6 +93,26 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer}
 .brsum .fb{color:#8250df;font-weight:700}
 .brsum .dim{color:var(--mut)}
 .brsum .loading{color:#bf8700}
+/* 后台同步指示 */
+#bgspin{display:none;font-size:12px;color:#bf8700;margin-left:6px;white-space:nowrap}
+#bgspin.on{display:inline-block;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+/* 通知铃铛 */
+#bellwrap{position:relative}
+#bell{cursor:pointer;font-size:16px;padding:3px 7px;border-radius:6px;user-select:none;position:relative;border:1px solid transparent}
+#bell:hover{background:#f0f3f6;border-color:var(--bd)}
+#bellbadge{position:absolute;top:-3px;right:-3px;background:#cf222e;color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 4px;line-height:14px;display:none;pointer-events:none}
+#notifpanel{display:none;position:absolute;right:0;top:32px;width:400px;max-height:65vh;overflow:auto;background:#fff;border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:60}
+#notifpanel.show{display:block}
+.notifhead{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-size:12px;border-bottom:1px solid var(--bd);background:#f6f8fa;position:sticky;top:0;font-weight:700}
+.notifhead .acts{display:flex;gap:10px;font-weight:400}
+.notifhead .acts span{cursor:pointer;color:#0969da}
+.notif{padding:8px 12px;border-bottom:1px solid var(--bd);font-size:12px;border-left:3px solid #cf222e}
+.notif.ok{border-left-color:#1a7f37}
+.notif .nt{font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.notif .ntm{color:var(--mut);font-size:11px;font-weight:400;white-space:nowrap}
+.notif .nd{color:#57606a;white-space:pre-wrap;word-break:break-all;margin-top:3px;line-height:1.5}
+.notifempty{padding:18px;text-align:center;color:var(--mut);font-size:12px}
 </style>
 </head>
 <body>
@@ -105,7 +125,7 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer}
     <span class="stat org"><b id="norg">-</b> 组织</span>
     <span class="stat none"><b id="nunmarked">-</b> 未梳理</span>
   </div>
-  <span id="status"></span>
+  <span id="status"></span><span id="bgspin"></span>
   <div class="filters">
     <input id="search" placeholder="搜索…" oninput="render()">
     <span class="chip on" data-f="all" onclick="setF(this)">全部</span>
@@ -117,6 +137,13 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer}
     <span class="chip" data-f="priv" onclick="setF(this)">只看私仓</span>
     <span class="chip" data-f="active" onclick="setF(this)">未归档</span>
     <span class="chip" data-f="archived" onclick="setF(this)">已归档</span>
+    <span id="bellwrap">
+      <span id="bell" title="通知" onclick="toggleNotifs(event)">🔔<span id="bellbadge"></span></span>
+      <div id="notifpanel">
+        <div class="notifhead">通知<span class="acts"><span onclick="markAllRead()">全部已读</span><span onclick="clearNotifs()">清空</span></span></div>
+        <div id="notiflist"></div>
+      </div>
+    </span>
   </div>
 </header>
 <div id="errbanner"></div>
@@ -168,6 +195,66 @@ function setF(el){filter=el.dataset.f;document.querySelectorAll('.chip').forEach
 function status(t,err){const e=$('status');e.textContent=t;e.classList.toggle('err',!!err)}
 function showErr(t){const b=$('errbanner');b.style.display='block';b.innerHTML='⚠ 数据加载失败：'+esc(t)+'<button onclick="location.reload()">重试</button>'}
 function hideErr(){$('errbanner').style.display='none'}
+
+/* ===== 通知中心（后台任务失败在这里看） ===== */
+let notifs=[],notifUnread=0,notifSeq=0;
+function notify(title,detail,ok){
+  notifs.unshift({id:++notifSeq,time:new Date(),title,detail:String(detail||''),ok:!!ok});
+  notifUnread++;
+  renderBell();
+}
+function renderBell(){
+  const b=$('bellbadge');
+  b.style.display=notifUnread?'inline-block':'none';
+  b.textContent=notifUnread>99?'99+':notifUnread;
+  $('notiflist').innerHTML=notifs.length?notifs.map(n=>
+    `<div class="notif ${n.ok?'ok':''}"><div class="nt"><span>${n.ok?'✓':'✗'} ${esc(n.title)}</span><span class="ntm">${n.time.toLocaleTimeString()}</span></div>${n.detail?`<div class="nd">${esc(n.detail)}</div>`:''}</div>`
+  ).join(''):'<div class="notifempty">暂无通知。后台写操作若失败会出现在这里。</div>';
+}
+function toggleNotifs(e){
+  if(e)e.stopPropagation();
+  const p=$('notifpanel');
+  p.classList.toggle('show');
+  if(p.classList.contains('show'))renderBell();
+}
+function markAllRead(){notifUnread=0;renderBell()}
+function clearNotifs(){notifs=[];notifUnread=0;renderBell()}
+document.addEventListener('click',e=>{
+  const p=$('notifpanel');
+  if(p.classList.contains('show')&&!e.target.closest('#bellwrap'))p.classList.remove('show');
+});
+$('notifpanel').addEventListener('click',()=>{notifUnread=0;renderBell()});
+
+/* ===== 后台任务计数（状态栏小提示） ===== */
+let bgTasks=0;
+function bgStart(){bgTasks++;updateBg()}
+function bgEnd(){bgTasks=Math.max(0,bgTasks-1);updateBg()}
+function updateBg(){
+  const el=$('bgspin');
+  el.textContent=bgTasks?('⟳ 后台同步中 '+bgTasks):'';
+  el.classList.toggle('on',bgTasks>0);
+}
+
+/* ===== 并发池：批量操作不再串行排队 ===== */
+async function pool(items,n,worker){
+  let i=0;
+  await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{
+    while(i<items.length){const it=items[i++];await worker(it)}
+  }));
+}
+
+/* ===== topics 写回串行化：同一仓库的快速连续操作按顺序写，避免互相覆盖 ===== */
+const topicChains={};
+function putTopicsQueued(repo,topics){
+  const p=(topicChains[repo]||Promise.resolve()).then(()=>putTopics(repo,topics));
+  topicChains[repo]=p.catch(()=>{});
+  return p;
+}
+/* 回滚保护：只有当前值还是本次操作写入的值时才回滚，避免覆盖更新的操作 */
+function rollbackIfUnchanged(r,expected,old){
+  if(JSON.stringify(r.topics||[])===JSON.stringify(expected))r.topics=old;
+}
+function updateUnmarked(){$('nunmarked').textContent=repos.filter(x=>!x.fork).filter(x=>!markOf(x)).length}
 
 async function load(){
   status('正在通过 gh 实时读取 GitHub…');
@@ -251,110 +338,171 @@ function editDesc(el,repo){
   el.querySelector('textarea').focus();
 }
 function cancelDesc(e){e.stopPropagation();render()}
-async function saveDesc(e,repo){
+function saveDesc(e,repo){
   e.stopPropagation();
   const cell=e.target.closest('.desc');
   const val=cell.querySelector('textarea').value.trim().slice(0,350);
-  const sv=cell.querySelector('.saving');
-  sv.textContent=' 写回GitHub中…';
-  const res=await fetch('/api/description',{method:'POST',body:JSON.stringify({repo,description:val})}).then(x=>x.json());
-  if(res.error){sv.textContent=' 失败: '+res.error;return}
-  repos.find(x=>x.full_name===repo).description=val;
+  const r=repos.find(x=>x.full_name===repo);
+  const old=r.description||'';
+  if(val===old){render();return}
+  // 乐观更新：立即显示新值，后台写回 GitHub，失败则回滚并通知
+  r.description=val;
   render();
+  bgStart();
+  fetch('/api/description',{method:'POST',body:JSON.stringify({repo,description:val})}).then(x=>x.json())
+    .then(res=>{if(res.error)throw new Error(res.error)})
+    .catch(err=>{
+      if(r.description===val)r.description=old;
+      render();
+      notify('用途写回失败：'+repo,err.message+'\n页面已恢复原值。');
+    })
+    .finally(bgEnd);
 }
-async function putTopics(repo,topics){
+function putTopics(repo,topics){
   return fetch('/api/topics',{method:'POST',body:JSON.stringify({repo,topics})}).then(x=>x.json());
 }
-async function setMark(repo,key,btn){
+function setMark(repo,key,btn){
   const r=repos.find(x=>x.full_name===repo);
-  const cur=(r.topics||[]).filter(t=>!MARK_SET.has(t));
+  const oldTopics=(r.topics||[]).slice();
+  const cur=oldTopics.filter(t=>!MARK_SET.has(t));
   const topics=markOf(r)===key?cur:[...cur,key];
-  btn.textContent='…';
-  const res=await putTopics(repo,topics);
-  if(res.error){alert('写入失败: '+res.error);render();return}
+  // 乐观更新：立即切换标记状态
   r.topics=topics;
-  $('nunmarked').textContent=repos.filter(x=>!x.fork).filter(x=>!markOf(x)).length;
+  updateUnmarked();
   render();
+  bgStart();
+  putTopicsQueued(repo,topics)
+    .then(res=>{if(res.error)throw new Error(res.error)})
+    .catch(err=>{
+      rollbackIfUnchanged(r,topics,oldTopics);
+      updateUnmarked();
+      render();
+      notify('标记写回失败：'+repo,err.message+'\n页面已恢复原值。');
+    })
+    .finally(bgEnd);
 }
 
 /* ===== 自定义标签 ===== */
 function validTag(t){return /^[a-z0-9][a-z0-9-]{0,49}$/.test(t)}
-async function addTag(repo){
+function addTag(repo){
   const r=repos.find(x=>x.full_name===repo);
   let t=prompt('添加自定义标签（GitHub topics 限制：小写英文/数字/连字符，不支持中文）\n例如: quant, game, mvp, skill');
   if(!t)return;
   t=t.trim().toLowerCase().replace(/\s+/g,'-');
   if(!validTag(t)){alert('标签 "'+t+'" 不符合 GitHub topics 格式：\n只能是小写字母、数字、连字符，且不能以连字符开头。\n（GitHub 原生限制，中文标签请写在 description 里）');return}
   if((r.topics||[]).includes(t)){alert('标签已存在');return}
-  const topics=[...(r.topics||[]),t];
-  const res=await putTopics(repo,topics);
-  if(res.error){alert('写入失败: '+res.error);return}
+  const oldTopics=(r.topics||[]).slice();
+  const topics=[...oldTopics,t];
   r.topics=topics;
   render();
+  bgStart();
+  putTopicsQueued(repo,topics)
+    .then(res=>{if(res.error)throw new Error(res.error)})
+    .catch(err=>{
+      rollbackIfUnchanged(r,topics,oldTopics);
+      render();
+      notify('加标签失败：'+repo,err.message+'\n页面已恢复原值。');
+    })
+    .finally(bgEnd);
 }
-async function removeTag(repo,tag){
+function removeTag(repo,tag){
   const r=repos.find(x=>x.full_name===repo);
-  const topics=(r.topics||[]).filter(t=>t!==tag);
-  const res=await putTopics(repo,topics);
-  if(res.error){alert('写入失败: '+res.error);return}
+  const oldTopics=(r.topics||[]).slice();
+  const topics=oldTopics.filter(t=>t!==tag);
   r.topics=topics;
   render();
+  bgStart();
+  putTopicsQueued(repo,topics)
+    .then(res=>{if(res.error)throw new Error(res.error)})
+    .catch(err=>{
+      rollbackIfUnchanged(r,topics,oldTopics);
+      render();
+      notify('删标签失败：'+repo,err.message+'\n页面已恢复原值。');
+    })
+    .finally(bgEnd);
 }
 
 /* ===== 批量操作 ===== */
 function batchMsg(t){$('batchmsg').textContent=t}
-async function batchMark(key){
-  const list=[...selected];
-  batchMsg('批量标记中 0/'+list.length);
-  let done=0,fail=0;
-  for(const repo of list){
+function batchMark(key){
+  const snap=[...selected].map(repo=>{
     const r=repos.find(x=>x.full_name===repo);
-    if(r){
-      const cur=(r.topics||[]).filter(t=>!MARK_SET.has(t));
-      const topics=[...cur,key];
-      const res=await putTopics(repo,topics);
-      if(res.error)fail++;else{r.topics=topics}
-    }
-    done++;batchMsg('批量标记中 '+done+'/'+list.length+(fail?' · 失败'+fail:''));
-  }
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败':''));
-  $('nunmarked').textContent=repos.filter(x=>!x.fork).filter(x=>!markOf(x)).length;
-  render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败（红色错误见控制台）':''));
+    if(!r)return null;
+    const old=(r.topics||[]).slice();
+    const cur=old.filter(t=>!MARK_SET.has(t));
+    const topics=[...cur,key];
+    r.topics=topics;
+    return {repo,r,old,topics};
+  }).filter(Boolean);
+  if(!snap.length)return;
+  updateUnmarked();render();
+  batchMsg('后台写入中 0/'+snap.length);
+  bgStart();
+  let done=0;const fails=[];
+  pool(snap,6,it=>
+    putTopicsQueued(it.repo,it.topics).then(res=>{
+      if(res.error){rollbackIfUnchanged(it.r,it.topics,it.old);fails.push(it.repo+': '+res.error)}
+      done++;batchMsg('后台写入中 '+done+'/'+snap.length+(fails.length?' · 失败'+fails.length:''));
+    }).catch(e=>{rollbackIfUnchanged(it.r,it.topics,it.old);fails.push(it.repo+': '+e.message);done++})
+  ).then(()=>{
+    updateUnmarked();render();
+    if(fails.length)notify('批量标记部分失败（'+fails.length+'/'+snap.length+'）',fails.join('\n')+'\n相关仓库已恢复原值。');
+    batchMsg('完成：'+(snap.length-fails.length)+' 成功'+(fails.length?'，'+fails.length+' 失败（详见🔔通知）':''));
+  }).finally(bgEnd);
 }
-async function batchAddTag(){
+function batchAddTag(){
   let t=$('batchtag').value.trim().toLowerCase().replace(/\s+/g,'-');
   if(!t){batchMsg('先在输入框里填标签');return}
   if(!validTag(t)){batchMsg('标签格式不符：只能小写英文/数字/连字符');return}
-  const list=[...selected];
-  batchMsg('批量加标签 0/'+list.length);
-  let done=0,fail=0;
-  for(const repo of list){
+  const snap=[...selected].map(repo=>{
     const r=repos.find(x=>x.full_name===repo);
-    if(r){
-      if((r.topics||[]).includes(t)){done++;continue}
-      const topics=[...(r.topics||[]),t];
-      const res=await putTopics(repo,topics);
-      if(res.error)fail++;else r.topics=topics;
-    }
-    done++;batchMsg('批量加标签 '+done+'/'+list.length+(fail?' · 失败'+fail:''));
-  }
+    if(!r||(r.topics||[]).includes(t))return null;
+    const old=(r.topics||[]).slice();
+    const topics=[...old,t];
+    r.topics=topics;
+    return {repo,r,old,topics};
+  }).filter(Boolean);
+  if(!snap.length){batchMsg('所选仓库都已有此标签');return}
   render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败':''));
+  batchMsg('后台写入中 0/'+snap.length);
+  bgStart();
+  let done=0;const fails=[];
+  pool(snap,6,it=>
+    putTopicsQueued(it.repo,it.topics).then(res=>{
+      if(res.error){rollbackIfUnchanged(it.r,it.topics,it.old);fails.push(it.repo+': '+res.error)}
+      done++;batchMsg('后台写入中 '+done+'/'+snap.length+(fails.length?' · 失败'+fails.length:''));
+    }).catch(e=>{rollbackIfUnchanged(it.r,it.topics,it.old);fails.push(it.repo+': '+e.message);done++})
+  ).then(()=>{
+    render();
+    if(fails.length)notify('批量加标签部分失败（'+fails.length+'/'+snap.length+'）',fails.join('\n')+'\n相关仓库已恢复原值。');
+    batchMsg('完成：'+(snap.length-fails.length)+' 成功'+(fails.length?'，'+fails.length+' 失败（详见🔔通知）':''));
+  }).finally(bgEnd);
 }
-async function batchArchive(arch){
+function batchArchive(arch){
   const list=[...selected];
   if(!confirm('确定归档这 '+list.length+' 个仓库吗？\n归档后仓库变为只读，但可以随时在 GitHub 上恢复（unarchive）。'))return;
-  batchMsg('批量归档中 0/'+list.length);
-  let done=0,fail=0;
-  for(const repo of list){
-    const res=await fetch('/api/archive',{method:'POST',body:JSON.stringify({repo,archived:arch})}).then(x=>x.json());
+  const snap=list.map(repo=>{
     const r=repos.find(x=>x.full_name===repo);
-    if(res.error)fail++;else if(r)r.archived=arch;
-    done++;batchMsg('批量归档中 '+done+'/'+list.length+(fail?' · 失败'+fail:''));
-  }
+    if(!r)return null;
+    const old=!!r.archived;
+    r.archived=arch;
+    return {repo,r,old};
+  }).filter(Boolean);
+  if(!snap.length)return;
   render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败（可能是权限不足）':''));
+  batchMsg('后台归档中 0/'+snap.length);
+  bgStart();
+  let done=0;const fails=[];
+  pool(snap,6,it=>
+    fetch('/api/archive',{method:'POST',body:JSON.stringify({repo:it.repo,archived:arch})}).then(x=>x.json()).then(res=>{
+      if(res.error){it.r.archived=it.old;fails.push(it.repo+': '+res.error)}
+      done++;batchMsg('后台归档中 '+done+'/'+snap.length+(fails.length?' · 失败'+fails.length:''));
+    }).catch(e=>{it.r.archived=it.old;fails.push(it.repo+': '+e.message);done++})
+  ).then(()=>{
+    render();
+    if(fails.length)notify('批量归档部分失败（'+fails.length+'/'+snap.length+'）',fails.join('\n')+'\n相关仓库已恢复原状态。组织仓库可能需要更高权限。');
+    batchMsg('完成：'+(snap.length-fails.length)+' 成功'+(fails.length?'，'+fails.length+' 失败（详见🔔通知）':''));
+  }).finally(bgEnd);
 }
 
 /* ===== 批量删除 ===== */
@@ -368,25 +516,42 @@ function openDeleteModal(){
   $('modal').classList.add('show');
 }
 function closeModal(){$('modal').classList.remove('show')}
-async function execDelete(){
+function execDelete(){
   const list=[...selected];
-  $('delyes').disabled=true;
-  const prog=$('delprog');
-  let fail=0;
-  for(const repo of list){
-    const row=document.createElement('div');
-    row.className='prow';row.textContent='删除中: '+repo;
-    prog.appendChild(row);
-    const res=await fetch('/api/delete',{method:'POST',body:JSON.stringify({repo})}).then(x=>x.json());
-    if(res.error){row.className='prow fail';row.textContent='✗ '+repo+': '+res.error.slice(0,80);fail++}
-    else{
-      row.className='prow ok';row.textContent='✓ 已删除 '+repo;
-      repos=repos.filter(x=>x.full_name!==repo);
-      selected.delete(repo);
+  closeModal();
+  // 乐观更新：立即从列表移除，后台并发删除，失败则加回列表并通知
+  const removed=[];
+  list.forEach(repo=>{
+    const i=repos.findIndex(x=>x.full_name===repo);
+    if(i>=0){removed.push({repo,rec:repos[i],idx:i});repos.splice(i,1)}
+    selected.delete(repo);
+  });
+  if(!removed.length)return;
+  $('selall').checked=false;
+  render();
+  status('后台删除中：'+removed.length+' 个仓库…');
+  bgStart();
+  const fails=[];
+  pool(removed,4,it=>
+    fetch('/api/delete',{method:'POST',body:JSON.stringify({repo:it.repo})}).then(x=>x.json()).then(res=>{
+      if(res.error){
+        repos.splice(Math.min(it.idx,repos.length),0,it.rec);
+        fails.push(it.repo+': '+res.error.slice(0,200));
+      }
+    }).catch(e=>{
+      repos.splice(Math.min(it.idx,repos.length),0,it.rec);
+      fails.push(it.repo+': '+e.message);
+    })
+  ).then(()=>{
+    const okCnt=removed.length-fails.length;
+    if(fails.length){
+      render();
+      notify('删除失败（'+fails.length+'/'+removed.length+'），仓库已恢复到列表',fails.join('\n')+'\n\n提示：个人仓库删除需要 token 具备 delete_repo 权限；组织仓库还需要你是组织管理员（owner）。');
+      status('删除完成：'+okCnt+' 成功，'+fails.length+' 失败（详见🔔通知）',true);
+    }else{
+      status('删除完成：'+okCnt+' 个仓库已从 GitHub 永久删除');
     }
-  }
-  prog.insertAdjacentHTML('beforeend','<div style="margin-top:8px;font-weight:700">完成：'+(list.length-fail)+' 删除'+(fail?'，'+fail+' 失败（组织仓库可能需要更高权限）':'')+'</div>');
-  setTimeout(()=>{closeModal();load()},1500);
+  }).finally(bgEnd);
 }
 
 

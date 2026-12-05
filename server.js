@@ -109,6 +109,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, { ok: true });
     }
     // 静态文件
+    if (url.pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
     const fp = path.join(__dirname, url.pathname === '/' ? 'index.html' : url.pathname);
     if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
