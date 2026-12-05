@@ -582,6 +582,102 @@ async function deleteCircleRemote(name) {
   return mutateCircles(data => { data.circles = data.circles.filter(x => x.name !== name); });
 }
 
+/* ===== 项目图库：graph.json 与 circles.json 同住一个同步仓，同套「远端为真相、本地为缓存、sha 冲突重试」机制。
+   nodes 以仓库全名为键：{ "owner/repo": {x,y,note} }；edges: [{from,to,dir,label}]，dir 只有 fwd/both ===== */
+const GRAPH_FILE = path.join(CONF_DIR, 'graph.json');
+let graphMem = null;
+let graphLoading = null;
+function graphLocal() { const g = readJson(GRAPH_FILE, null); return normGraph(g || {}); }
+function normGraph(g) {
+  const out = { nodes: {}, edges: [] };
+  const rawNodes = g && g.nodes && typeof g.nodes === 'object' ? g.nodes : {};
+  for (const k of Object.keys(rawNodes)) {
+    if (!REPO_RE.test(k)) continue;
+    const n = rawNodes[k] || {};
+    const x = Number(n.x), y = Number(n.y);
+    out.nodes[k] = {
+      x: Number.isFinite(x) ? Math.max(-20000, Math.min(20000, x)) : 0,
+      y: Number.isFinite(y) ? Math.max(-20000, Math.min(20000, y)) : 0,
+      note: String(n.note || '').slice(0, 500)
+    };
+  }
+  const rawEdges = Array.isArray(g && g.edges) ? g.edges : [];
+  for (const e of rawEdges) {
+    if (!e || !REPO_RE.test(e.from || '') || !REPO_RE.test(e.to || '')) continue;
+    if (e.from === e.to) continue;
+    out.edges.push({
+      from: e.from, to: e.to,
+      dir: e.dir === 'both' ? 'both' : 'fwd',
+      label: String(e.label || '').slice(0, 120)
+    });
+  }
+  /* 悬空引用清理：边两端必须在 nodes 里 */
+  out.edges = out.edges.filter(e => out.nodes[e.from] && out.nodes[e.to]);
+  return out;
+}
+async function remoteReadGraph() {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  try {
+    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/graph.json`);
+    const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+    return { data: normGraph(JSON.parse(text)), sha: d.sha };
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+}
+async function remoteWriteGraph(data, sha) {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  const body = { message: 'chore: sync graph (repo-board)', content: Buffer.from(JSON.stringify(data, null, 2)).toString('base64') };
+  if (sha) body.sha = sha;
+  const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/graph.json`, { body });
+  return d && d.content && d.content.sha;
+}
+function cacheGraph(data, sha) {
+  graphMem = { data, sha: sha || null, t: Date.now() };
+  writeJson(GRAPH_FILE, data);
+}
+async function loadGraphRemote() {
+  const r = await remoteReadGraph();
+  if (!r) {
+    const data = graphLocal();
+    let sha = null;
+    if (Object.keys(data.nodes).length) sha = await remoteWriteGraph(data, null);
+    cacheGraph(data, sha);
+    return data;
+  }
+  cacheGraph(r.data, r.sha);
+  return r.data;
+}
+async function ensureGraphLoaded() {
+  if (graphMem && Date.now() - graphMem.t < 60000) return graphMem.data;
+  if (graphLoading) return graphLoading;
+  graphLoading = (async () => {
+    try { return await loadGraphRemote(); }
+    catch (e) { return graphLocal(); }
+    finally { graphLoading = null; }
+  })();
+  return graphLoading;
+}
+async function writeGraphRemote(input) {
+  const clean = normGraph(input);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fresh = await remoteReadGraph();
+      const sha = fresh ? fresh.sha : null;
+      const newSha = await remoteWriteGraph(clean, sha);
+      cacheGraph(clean, newSha);
+      setSync('ok');
+      return clean;
+    } catch (e) {
+      if (attempt === 0 && (e.status === 409 || e.status === 422)) continue;
+      throw e;
+    }
+  }
+}
+
 /* ===== 多模型网关：默认不花钱，只有勾了「只用免费额度」的供应商才会被调用 ===== */
 const QUOTA_RE = /余额|额度|欠费|insufficient|quota|billing|payment|credit/i;
 function usageToday() {
@@ -1296,6 +1392,11 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/circles' && POST) { const d = await saveCircleRemote(normCircle(body.name), body.note); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles' && DEL) { const d = await deleteCircleRemote(normCircle(url.searchParams.get('name'))); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles/repos' && POST) { const d = await editCircleReposRemote(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/graph' && !POST) { const d = await ensureGraphLoaded(); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/graph' && POST) {
+        try { const d = await writeGraphRemote(body); return json(res, { ...d, sync: syncState }); }
+        catch (e) { return json(res, { error: '图库写入云端失败：' + e.message }, 502); }
+      }
 
       if (p === '/api/models' && !POST) {
         const used = usageToday();

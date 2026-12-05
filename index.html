@@ -27,6 +27,35 @@ table{border-collapse:collapse;width:100%;background:#fff}
 th,td{border-bottom:1px solid var(--bd);padding:7px 10px;text-align:left;vertical-align:top;font-size:13px}
 th{font-size:12px;color:var(--mut);background:#fff;position:sticky;top:0;z-index:2}
 th.sortable{cursor:pointer;user-select:none}
+/* ===== 图库画布 ===== */
+#gview{flex:2;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:#f8fafc}
+#gview.hidden{display:none}
+#gtoolbar{padding:8px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--bd);background:#fff;flex-wrap:wrap}
+#gtoolbar input{border:1px solid var(--bd);border-radius:6px;padding:4px 8px;font-size:12px;width:170px}
+#ghint{font-size:11px;color:var(--mut);line-height:1.5}
+#gstage{flex:1;position:relative;overflow:hidden;cursor:grab;background-image:radial-gradient(circle,#d8dee6 1px,transparent 1px);background-size:26px 26px}
+#gstage.panning{cursor:grabbing}
+#gcanvas{position:absolute;top:0;left:0;transform-origin:0 0}
+#gsvg{position:absolute;top:0;left:0;width:2px;height:2px;overflow:visible;pointer-events:none}
+#gsvg .ehit{pointer-events:stroke;cursor:pointer}
+.gnode{position:absolute;width:200px;background:#fff;border:1.5px solid var(--bd);border-radius:10px;padding:8px 10px;cursor:grab;user-select:none;box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.gnode:hover{border-color:#b6c2cc;box-shadow:0 3px 10px rgba(0,0,0,.1)}
+.gnode.dragging{cursor:grabbing;box-shadow:0 8px 22px rgba(0,0,0,.2);z-index:5;border-color:#0969da}
+.gnode.linksrc{border-color:#0969da;box-shadow:0 0 0 3px rgba(9,105,218,.28)}
+.gnode .gn-t{font-weight:700;font-size:13px;display:flex;align-items:center;gap:5px}
+.gnode .gn-t a{font-size:13px}
+.gnode .gn-note{font-size:11px;color:#57606a;margin-top:3px;line-height:1.45;max-height:46px;overflow:hidden;white-space:pre-wrap;word-break:break-all}
+.gnode .gn-note.empty{color:#b6c2cc;font-style:italic}
+.gnode .gn-meta{font-size:10px;color:var(--mut);margin-top:5px;display:flex;justify-content:space-between}
+.gnode .gn-x,.gnode .gn-l{position:absolute;top:-8px;width:17px;height:17px;border-radius:50%;border:1px solid var(--bd);background:#fff;font-size:10px;line-height:16px;text-align:center;cursor:pointer;color:var(--mut);z-index:2}
+.gnode .gn-x{right:-7px}
+.gnode .gn-x:hover{background:#cf222e;color:#fff;border-color:#cf222e}
+.gnode .gn-l{left:-7px}
+.gnode .gn-l:hover{background:#0969da;color:#fff;border-color:#0969da}
+.gnode .gn-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+#gempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:#96a0aa;font-size:14px;text-align:center;line-height:2}
+#gempty.hidden{display:none}
+
 th.sortable:hover{color:#1f2328}
 .sarr{font-size:10px;color:#0969da}
 tr:hover td{background:#f8f9fb}
@@ -343,6 +372,7 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
         <div class="fcol fcoltags" id="ftags"></div>
       </div>
     </div>
+    <button class="btn-dark" onclick="toggleGraphView()" id="gviewbtn">🕸 图库</button>
     <button class="btn-dark" onclick="openLocal()">🖥 本地仓库</button>
     <button class="btn-dark" onclick="toggleAI()"><span class="ric" id="aiboticon"></span>AI 助手</button>
     <span id="whoami" style="font-size:12px;color:var(--mut)"></span>
@@ -394,6 +424,23 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 <tbody id="tb"></tbody>
 </table>
 </main>
+
+<div id="gview" class="hidden">
+  <div id="gtoolbar">
+    <input id="gaddinput" list="grepolist" placeholder="输入仓库名添加节点…"><datalist id="grepolist"></datalist>
+    <button class="sbtn" onclick="graphAddNode()">+ 添加</button>
+    <button class="sbtn" onclick="graphAutoLayout()">自动整理</button>
+    <button class="sbtn plain" onclick="toggleGraphView()">返回表格</button>
+    <span id="ghint">拖节点摆位 · 空白拖动平移 · 滚轮缩放 · 点节点左上角 ⇄ 再点目标节点连线（按住 Shift=双向）· 双击节点写任务 · 点连线改说明/删除</span>
+  </div>
+  <div id="gstage">
+    <div id="gcanvas">
+      <svg id="gsvg"></svg>
+      <div id="gnodes"></div>
+    </div>
+    <div id="gempty" class="hidden">图库还是空的<br>在上面输入仓库名，把项目一个个摆上来</div>
+  </div>
+</div>
 
 <aside id="ai">
   <div class="tabs">
@@ -717,6 +764,7 @@ function render(){
   renderTagMenu();
   for(const r of filtered()) if(brCache[r.full_name]) fillBrSum(r.full_name);
   queueBranches();
+  if(gviewOn&&gloaded&&!document.querySelector('.gnode.dragging'))renderGraph();
 }
 /* 标签筛选右栏：聚合全部仓库的自定义标签（标记类 topics 除外），按使用频率排序 */
 function renderTagMenu(){
@@ -1239,6 +1287,216 @@ async function execDelete(){
   }
   prog.insertAdjacentHTML('beforeend','<div style="margin-top:8px;font-weight:700">完成：'+(list.length-fail)+' 删除'+(fail?'，'+fail+' 失败（可能没申请 delete_repo 权限）':'')+'</div>');
   setTimeout(()=>{closeModal();load();toast(fail?'删除完成，但有 '+fail+' 个失败':'已删除 '+ (list.length-fail) +' 个仓库',fail?'warn':'success')},1200);
+}
+
+/* ===== 项目图库：节点=项目，边=关系，graph.json 存同步仓漫游 ===== */
+const NODE_W=200,NODE_H=70;
+let gviewOn=false,gloaded=false,graph={nodes:{},edges:[]},gpan={x:60,y:50},gzoom=1,glinkSrc=null,gstageInit=false;
+function toggleGraphView(){
+  gviewOn=!gviewOn;
+  $('gview').classList.toggle('hidden',!gviewOn);
+  document.querySelector('main').classList.toggle('hidden',gviewOn);
+  $('gviewbtn').textContent=gviewOn?'🕸 表格':'🕸 图库';
+  if(gviewOn){
+    if(!gstageInit){gstageInit=true;setupGraphStage()}
+    if(!gloaded)loadGraph();else renderGraph();
+  }
+}
+async function loadGraph(){
+  const r=await api('/api/graph');
+  if(r.error){toast('图库加载失败：'+r.error,'error');return}
+  graph={nodes:r.nodes||{},edges:r.edges||[]};
+  gloaded=true;
+  renderGraph();
+}
+let gsaveChain=Promise.resolve(),gsaveTimer=null;
+function saveGraph(){
+  clearTimeout(gsaveTimer);
+  gsaveTimer=setTimeout(()=>{
+    gsaveChain=gsaveChain.then(async()=>{
+      const r=await api('/api/graph',{method:'POST',body:graph});
+      if(r.error)toast('图库保存失败：'+r.error,'error');
+    }).catch(e=>toast('图库保存失败：'+e.message,'error'));
+  },500);
+}
+function applyTransform(){$('gcanvas').style.transform='translate('+gpan.x+'px,'+gpan.y+'px) scale('+gzoom+')'}
+function renderGraph(){
+  applyTransform();
+  const names=Object.keys(graph.nodes);
+  $('gempty').classList.toggle('hidden',names.length>0);
+  // 候选仓库 datalist
+  $('grepolist').innerHTML=repos.filter(r=>!graph.nodes[r.full_name]).map(r=>'<option value="'+esc(r.full_name)+'">'+esc(r.description||'')+'</option>').join('');
+  // 节点
+  const box=$('gnodes');
+  box.innerHTML=names.map(repo=>{
+    const n=graph.nodes[repo];
+    const r=repos.find(x=>x.full_name===repo);
+    const m=r?markOf(r):null;
+    const color={core:'#1a7f37',watching:'#9a6700',parked:'#8b949e',done:'#0969da'}[m]||'#d0d7de';
+    const date=r?(r.pushed_at||'').slice(0,10):'';
+    const nm=repo.split('/')[1]||repo;
+    return '<div class="gnode'+(glinkSrc===repo?' linksrc':'')+'" data-repo="'+esc(repo)+'" style="left:'+n.x+'px;top:'+n.y+'px">'
+      +'<span class="gn-x" title="从图库移除（不影响仓库）" data-act="x">×</span>'
+      +'<span class="gn-l" title="连线：点我，再点目标节点" data-act="l">⇄</span>'
+      +'<div class="gn-t"><span class="gn-dot" style="background:'+color+'"></span><a href="https://github.com/'+esc(repo)+'" target="_blank" onclick="event.stopPropagation()" title="'+esc(repo)+'">'+esc(nm)+'</a></div>'
+      +(n.note?'<div class="gn-note">'+esc(n.note)+'</div>':'<div class="gn-note empty">双击写任务/说明…</div>')
+      +'<div class="gn-meta"><span>'+esc(repo.split('/')[0])+'</span><span>'+date+'</span></div>'
+      +'</div>';
+  }).join('');
+  box.querySelectorAll('.gnode').forEach(el=>{
+    el.addEventListener('pointerdown',e=>nodeDragStart(e,el));
+    el.addEventListener('click',e=>nodeClick(e,el));
+    el.addEventListener('dblclick',e=>{
+      if(e.target.closest('.gn-x,.gn-l,a'))return;
+      graphEditNote(el.dataset.repo);
+    });
+    el.querySelector('.gn-x').addEventListener('click',e=>{e.stopPropagation();graphRemoveNode(el.dataset.repo)});
+    el.querySelector('.gn-l').addEventListener('click',e=>{e.stopPropagation();graphLinkStart(e,el.dataset.repo)});
+  });
+  renderEdges();
+}
+function renderEdges(){
+  const svg=$('gsvg');
+  let h='<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#8b949e"/></marker></defs>';
+  h+=graph.edges.map((e,i)=>{
+    const a=graph.nodes[e.from],b=graph.nodes[e.to];
+    if(!a||!b)return '';
+    const x1=a.x+NODE_W/2,y1=a.y+NODE_H/2,x2=b.x+NODE_W/2,y2=b.y+NODE_H/2;
+    return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr)"'+(e.dir==='both'?' marker-start="url(#arr)"':'')+'/>'
+      +'<line class="ehit" data-ei="'+i+'" x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="rgba(0,0,0,0)" stroke-width="14"><title>点击编辑说明/删除</title></line>'
+      +(e.label?'<text x="'+((x1+x2)/2)+'" y="'+((y1+y2)/2-5)+'" font-size="10" fill="#57606a" text-anchor="middle" style="pointer-events:none">'+esc(e.label)+'</text>':'');
+  }).join('');
+  svg.innerHTML=h;
+  svg.querySelectorAll('.ehit').forEach(el=>el.addEventListener('click',e=>{e.stopPropagation();graphEditEdge(+el.dataset.ei)}));
+}
+/* --- 节点拖拽（带点击/拖拽区分：移动超 4px 才算拖拽） --- */
+function nodeDragStart(e,el){
+  if(e.target.closest('.gn-x,.gn-l,a'))return;
+  e.preventDefault();
+  e.stopPropagation();
+  const repo=el.dataset.repo,n=graph.nodes[repo];
+  if(!n)return;
+  const sx=e.clientX,sy=e.clientY,ox=n.x,oy=n.y;
+  let moved=false;
+  const move=ev=>{
+    const dx=(ev.clientX-sx)/gzoom,dy=(ev.clientY-sy)/gzoom;
+    if(Math.abs(dx)+Math.abs(dy)>4)moved=true;
+    if(!moved)return;
+    el._moved=true;
+    n.x=ox+dx;n.y=oy+dy;
+    el.style.left=n.x+'px';el.style.top=n.y+'px';
+    renderEdges();
+  };
+  const up=()=>{
+    el.classList.remove('dragging');
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',up);
+    if(moved)saveGraph();
+    setTimeout(()=>{el._moved=false},50);
+  };
+  el.classList.add('dragging');
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',up);
+}
+function nodeClick(e,el){
+  if(el._moved)return;
+  if(e.target.closest('.gn-x,.gn-l,a'))return;
+  if(glinkSrc&&glinkSrc!==el.dataset.repo)graphCompleteLink(el.dataset.repo,e.shiftKey);
+}
+/* --- 连线 --- */
+function graphLinkStart(e,repo){
+  if(glinkSrc===repo){glinkSrc=null;renderGraph();toast('已取消连线','info');return}
+  glinkSrc=repo;
+  renderGraph();
+  toast('连线模式：点击目标节点完成连线（按住 Shift=双向），再点一次 ⇄ 取消','info');
+}
+function graphCompleteLink(target,both){
+  const from=glinkSrc;glinkSrc=null;
+  if(from===target){renderGraph();return}
+  const dup=graph.edges.some(x=>(x.from===from&&x.to===target)||(x.from===target&&x.to===from));
+  if(dup){toast('这两个节点已经有连线了','warn');renderGraph();return}
+  graph.edges.push({from,to:target,dir:both?'both':'fwd',label:''});
+  renderGraph();saveGraph();
+  toast('已连线：'+from.split('/')[1]+' → '+target.split('/')[1]+(both?'（双向）':''),'success');
+}
+async function graphEditEdge(i){
+  const e=graph.edges[i];if(!e)return;
+  const cur=e.label||'';
+  const t=await uiPrompt({title:'连线说明',msg:e.from+' → '+e.to+'（留空并确认 = 删除这条连线）',value:cur,placeholder:'比如：数据流向、依赖关系'});
+  if(t==null)return;
+  if(!t.trim()){
+    if(!await uiConfirm('删除这条连线？',{title:'删除连线',danger:true,okText:'删除'}))return;
+    graph.edges.splice(i,1);
+  }else e.label=t.trim().slice(0,120);
+  renderGraph();saveGraph();
+}
+/* --- 节点增删改 --- */
+function graphAddNode(){
+  const v=$('gaddinput').value.trim();
+  if(!v)return;
+  const r=repos.find(x=>x.full_name===v)||repos.find(x=>x.name===v);
+  if(!r){toast('没找到这个仓库：'+v,'warn');return}
+  if(graph.nodes[r.full_name]){toast('已经在图上了','warn');return}
+  const st=$('gstage').getBoundingClientRect();
+  const cx=(st.width/2-gpan.x)/gzoom-NODE_W/2,cy=(st.height/2-gpan.y)/gzoom-NODE_H/2;
+  const jitter=Object.keys(graph.nodes).length%5*26;
+  graph.nodes[r.full_name]={x:Math.round(cx+jitter),y:Math.round(cy+jitter*0.6),note:''};
+  $('gaddinput').value='';
+  renderGraph();saveGraph();
+  toast('已加入图库：'+r.full_name,'success');
+}
+async function graphRemoveNode(repo){
+  if(!await uiConfirm('把「'+repo+'」从图库移除？\n只移除节点和它的连线，仓库本身不受影响。',{title:'移除节点',danger:true,okText:'移除'}))return;
+  delete graph.nodes[repo];
+  graph.edges=graph.edges.filter(e=>e.from!==repo&&e.to!==repo);
+  renderGraph();saveGraph();
+}
+async function graphEditNote(repo){
+  const n=graph.nodes[repo];if(!n)return;
+  const t=await uiPrompt({title:'节点任务 / 说明',msg:repo+' —— 写清这个项目节点要做什么、现在做到哪了',value:n.note,placeholder:'比如：完成 RSS 抓取容错重试，补单元测试'});
+  if(t==null)return;
+  n.note=t.slice(0,500);
+  renderGraph();saveGraph();
+}
+async function graphAutoLayout(){
+  const names=Object.keys(graph.nodes);
+  if(!names.length)return;
+  if(!await uiConfirm('按最近 push 顺序重新网格排列全部节点？手动摆的位置会被覆盖。',{title:'自动整理'}))return;
+  const sorted=names.slice().sort((a,b)=>{
+    const ra=repos.find(x=>x.full_name===a),rb=repos.find(x=>x.full_name===b);
+    return ((rb&&rb.pushed_at)||'').localeCompare((ra&&ra.pushed_at)||'');
+  });
+  const cols=Math.max(2,Math.ceil(Math.sqrt(sorted.length)));
+  sorted.forEach((repo,i)=>{
+    graph.nodes[repo].x=60+(i%cols)*250;
+    graph.nodes[repo].y=50+Math.floor(i/cols)*140;
+  });
+  renderGraph();saveGraph();
+  toast('已按最近活跃度重新排列','success');
+}
+/* --- 画布平移缩放 --- */
+function setupGraphStage(){
+  const st=$('gstage');
+  st.addEventListener('pointerdown',e=>{
+    if(e.target.closest('.gnode')||e.target.closest('.ehit'))return;
+    e.preventDefault();
+    st.classList.add('panning');
+    const sx=e.clientX,sy=e.clientY,ox=gpan.x,oy=gpan.y;
+    const move=ev=>{gpan.x=ox+ev.clientX-sx;gpan.y=oy+ev.clientY-sy;applyTransform()};
+    const up=()=>{st.classList.remove('panning');window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up)};
+    window.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',up);
+  });
+  st.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const rect=st.getBoundingClientRect();
+    const mx=e.clientX-rect.left,my=e.clientY-rect.top;
+    const z0=gzoom;
+    gzoom=Math.max(0.3,Math.min(2.5,gzoom*(e.deltaY<0?1.12:0.89)));
+    gpan.x=mx-(mx-gpan.x)*(gzoom/z0);
+    gpan.y=my-(my-gpan.y)*(gzoom/z0);
+    applyTransform();
+  },{passive:false});
 }
 
 /* ===== 分支摘要：一次批量请求拿全部（服务端合并 GraphQL + 10 分钟缓存），页内缓存兜底 ===== */
