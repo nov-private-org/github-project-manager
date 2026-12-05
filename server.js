@@ -1519,6 +1519,87 @@ function needAuth(res) {
   return false;
 }
 
+
+/* ===== 想法管线演练场（合并自 cloud/dev-server.mjs，同端口同服务） =====
+   直接驱动 cloud/worker.js 真实管线逻辑；token/模型配置与看板同源。 */
+let labWorker = null;
+async function labPipeline() {
+  if (!labWorker) labWorker = await import('./cloud/worker.js');
+  return labWorker;
+}
+const labKvStore = new Map();
+const labKv = {
+  async get(k, type) { const v = labKvStore.get(k); if (v == null) return null; return type === 'json' ? JSON.parse(v) : v; },
+  async put(k, v) { labKvStore.set(k, String(v)); },
+  async delete(k) { labKvStore.delete(k); },
+};
+function labCatalog() {
+  return models().providers.filter(p => p.enabled).map(p => ({
+    id: p.id, name: p.name, host: String(p.baseUrl || '').replace(/https?:\/\//, '').split('/')[0],
+    providerFree: !!p.free,
+    models: (p.models || []).map(m => ({
+      id: m,
+      free: !!(p.freeModels || []).includes(m),
+      default: m === p.defaultModel,
+    })),
+  }));
+}
+function labEnv(body) {
+  const ms = models();
+  const prov = ms.providers.find(p => p.id === body.providerId && p.enabled)
+    || ms.providers.find(p => p.id === 'modelscope' && p.enabled)
+    || ms.providers.filter(p => p.enabled)[0];
+  if (!prov) throw new Error('没有可用的模型供应商，请先在设置里配置');
+  const picked = body.model && (prov.models || []).includes(body.model) ? body.model : prov.defaultModel;
+  const freebies = (prov.freeModels || []).filter(m => m !== picked);
+  const chain = body.freeFallback === false ? picked : [picked, ...freebies].join(',');
+  const tok = token();
+  if (!tok) { const e = new Error('GitHub 登录已失效，请重新登录'); e.status = 401; throw e; }
+  return {
+    GITHUB_TOKEN: tok,
+    LLM_BASE_URL: prov.baseUrl,
+    LLM_API_KEY: prov.apiKey,
+    LLM_MODEL: chain,
+    IDEA_KV: labKv,
+    _provider: prov.name,
+    _pickedFree: (prov.freeModels || []).includes(picked),
+  };
+}
+const labDryDeps = {
+  async createIssue(token2, repo) { return { html_url: `https://github.com/${repo}/issues/演练`, number: 0 }; },
+  async deleteIssue() { return null; },
+  async closeIssue() { return { state: 'closed' }; },
+};
+/* 供应商活性探测：只探免费模型，缓存 10 分钟，后台刷新 */
+let labProbe = {}, labProbeAt = 0, labProbing = false;
+async function probeLabProviders() {
+  if (labProbing) return;
+  labProbing = true;
+  try {
+    for (const p of models().providers.filter(x => x.enabled)) {
+      const freebie = (p.freeModels || []).includes(p.defaultModel) ? p.defaultModel : (p.freeModels || [])[0];
+      if (!freebie) { labProbe[p.id] = { state: 'unknown', note: '无免费模型可探' }; continue; }
+      const t0 = Date.now();
+      try {
+        const r = await fetch(String(p.baseUrl).replace(/\/$/, '') + '/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(20000),
+          headers: { Authorization: 'Bearer ' + p.apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: freebie, messages: [{ role: 'user', content: '好' }], max_tokens: 3 }),
+        });
+        const d = await r.json().catch(() => null);
+        const txt = d && d.choices && d.choices[0] && d.choices[0].message;
+        labProbe[p.id] = txt
+          ? { state: 'ok', latencyMs: Date.now() - t0, probed: freebie }
+          : { state: 'dead', note: JSON.stringify(d).slice(0, 80), probed: freebie };
+      } catch (e) {
+        labProbe[p.id] = { state: 'dead', note: e.message, probed: freebie };
+      }
+    }
+    labProbeAt = Date.now();
+  } finally { labProbing = false; }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -1851,7 +1932,59 @@ const server = http.createServer(async (req, res) => {
         return json(res, s);
       }
 
+      /* ---- 想法管线演练场 ---- */
+      if (p === '/api/lab/config') {
+        if (Date.now() - labProbeAt > 600e3) void probeLabProviders();
+        const cat = labCatalog().map(pr => ({ ...pr, probe: labProbe[pr.id] || { state: 'probing' } }));
+        const a = auth();
+        return json(res, { token: { ok: !!a, user: a ? a.login : '' }, catalog: cat });
+      }
+      if (p === '/api/lab/say' && POST) {
+        const { processIdea } = await labPipeline();
+        const dry = body.dry !== false;
+        const env = labEnv(body);
+        const t0 = Date.now();
+        const replies = [];
+        await processIdea(env, String(body.text || ''), async (kind, payload) => { replies.push({ kind, payload }); });
+        for (const rep of replies) {
+          if (rep.kind !== 'card') continue;
+          const act = (rep.payload.elements || []).find(e => e.tag === 'action');
+          const id = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
+          if (id) rep.draft = await labKv.get('draft_' + id, 'json');
+        }
+        return json(res, {
+          replies, dry,
+          meta: { llm: env._llm || null, provider: env._provider, pickedFree: env._pickedFree, latencyMs: Date.now() - t0 },
+        });
+      }
+      if (p === '/api/lab/action' && POST) {
+        const { handleCardAction, reclassify } = await labPipeline();
+        const dry = body.dry !== false;
+        const env = labEnv(body);
+        const deps = dry ? labDryDeps : {};
+        const t0 = Date.now();
+        const ret = await handleCardAction(env, { value: body.value }, '你（演练场）', deps);
+        if (ret.toast && ret.toast.reclassify) {
+          const rc = ret.toast.reclassify;
+          delete ret.toast.reclassify;
+          const card = await reclassify(env, rc.id, rc.repo);
+          if (card) {
+            const act = (card.elements || []).find(e => e.tag === 'action');
+            const id = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
+            const draft = id ? await labKv.get('draft_' + id, 'json') : null;
+            return json(res, { toast: ret.toast, card, draft, reclassified: true, meta: { llm: env._llm || null, provider: env._provider, latencyMs: Date.now() - t0 } });
+          }
+          return json(res, { toast: { type: 'warning', content: '改派重起草失败' } });
+        }
+        return json(res, ret);
+      }
+
       return json(res, { error: 'not found' }, 404);
+    }
+
+    if (p === '/lab') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'test-ui.html')));
     }
 
     if (p === '/' || p === '/index.html') {

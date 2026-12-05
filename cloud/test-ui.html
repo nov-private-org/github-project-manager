@@ -9,6 +9,8 @@
 body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;height:100vh;display:flex;flex-direction:column}
 .topbar{background:#1f2329;color:#fff;padding:8px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .topbar h1{font-size:15px;font-weight:600;white-space:nowrap}
+.backbtn{color:#aeb8c4;text-decoration:none;font-size:12px;padding:3px 10px;border:1px solid #4a5568;border-radius:6px;white-space:nowrap}
+.backbtn:hover{color:#fff;border-color:#8f959e}
 .chip{font-size:11px;padding:2px 9px;border-radius:10px;background:#37414f;color:#aeb8c4}
 .chip.ok{background:#14532d;color:#7ddf9e}.chip.bad{background:#5f1d1d;color:#f5a3a3}
 .mselbox{display:flex;align-items:center;gap:6px}
@@ -93,6 +95,7 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 </head>
 <body>
 <div class="topbar">
+  <a href="/" class="backbtn">← 看板</a>
   <h1>💡 想法管线 · 演练场</h1>
   <div class="mselbox">
     <label>模型</label>
@@ -201,7 +204,7 @@ function paidModal(p,m,cb){
 }
 
 /* ---------- 配置加载 ---------- */
-fetch('/api/config').then(r=>r.json()).then(c=>{
+fetch('/api/lab/config',{headers:{'x-repo-board':'1'}}).then(r=>r.json()).then(c=>{
   catalog=c.catalog||[];
   buildPicker();
   const t=$('#chipToken');
@@ -386,7 +389,7 @@ async function doAction(value,cardEl,btnRow){
   [...btnRow.children].forEach(b=>b.disabled=true);
   toast('执行中…');
   try{
-    const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({value,dry,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
+    const r=await fetch('/api/lab/action',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({value,dry,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
     if(r.error){toast('出错：'+r.error);[...btnRow.children].forEach(b=>b.disabled=false);return}
     if(r.card){
       const fresh=renderCard(r.card,r.draft,r.meta);
@@ -414,7 +417,7 @@ async function send(){
   const typing=addBotText('🤖 '+mname+' 分类起草中… 0s');
   const timer=setInterval(()=>{const b=typing.querySelector('.bubble');if(b)b.textContent='🤖 '+mname+' 分类起草中… '+Math.round((Date.now()-t0)/1000)+'s'},1000);
   try{
-    const r=await fetch('/api/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,dry,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
+    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({text,dry,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
     clearInterval(timer);typing.remove();
     if(r.error){addBotText('管线错误：'+r.error)}
     else if(!r.replies||!r.replies.length){addBotText('（管线没有任何回复——这是个 bug）')}
