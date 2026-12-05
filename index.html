@@ -26,6 +26,9 @@ main{padding:14px 20px;flex:2;min-width:0;overflow:auto}
 table{border-collapse:collapse;width:100%;background:#fff}
 th,td{border-bottom:1px solid var(--bd);padding:7px 10px;text-align:left;vertical-align:top;font-size:13px}
 th{font-size:12px;color:var(--mut);background:#fff;position:sticky;top:0;z-index:2}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:#1f2328}
+.sarr{font-size:10px;color:#0969da}
 tr:hover td{background:#f8f9fb}
 tr.selected td{background:#ddf4ff}
 a{color:#0969da;text-decoration:none;font-weight:600}
@@ -387,7 +390,7 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
   <span id="batchmsg" style="font-size:12px;color:#ffa657"></span>
 </div>
 <table>
-<thead><tr><th style="width:30px"><input type="checkbox" id="selall" onclick="toggleSelAll(this)"></th><th style="width:180px">仓库 / 圈子</th><th>用途 / description（点击编辑，保存即写回GitHub）</th><th style="width:190px">标记</th><th style="width:80px">最近push</th><th style="width:150px">开发分支（最新/最活跃）</th></tr></thead>
+<thead><tr><th style="width:30px"><input type="checkbox" id="selall" onclick="toggleSelAll(this)"></th><th style="width:180px" class="sortable" onclick="setSort('name')">仓库 / 圈子<span class="sarr" id="sa-name"></span></th><th>用途 / description（点击编辑，保存即写回GitHub）</th><th style="width:190px">标记</th><th style="width:80px" class="sortable" onclick="setSort('push')">最近push<span class="sarr" id="sa-push"></span></th><th style="width:150px" class="sortable" onclick="setSort('br')">开发分支（最新/最活跃）<span class="sarr" id="sa-br"></span></th></tr></thead>
 <tbody id="tb"></tbody>
 </table>
 </main>
@@ -641,6 +644,38 @@ async function load(){
   render();
 }
 
+/* ===== 列排序：点表头切换，默认 最近push 降序 ===== */
+let sortKey='push',sortDir=-1;
+function setSort(k){
+  if(sortKey===k)sortDir=-sortDir;
+  else{sortKey=k;sortDir=(k==='name'?1:-1)}
+  render();
+}
+function brLatestDate(fn){
+  const d=brCache[fn];
+  if(!d||!Array.isArray(d))return '';
+  let m='';
+  for(const b of d){const dt=(b.target&&b.target.committedDate)||'';if(dt>m)m=dt}
+  return m;
+}
+function sortRows(list){
+  return list.slice().sort((a,b)=>{
+    let r=0;
+    if(sortKey==='name')r=a.name.localeCompare(b.name);
+    else if(sortKey==='br')r=brLatestDate(a.full_name).localeCompare(brLatestDate(b.full_name));
+    else r=(a.pushed_at||'').localeCompare(b.pushed_at||'');
+    r*=sortDir===1?1:-1;
+    if(!r)r=(b.pushed_at||'').localeCompare(a.pushed_at||'');
+    return r;
+  });
+}
+function renderSortArrows(){
+  for(const k of ['name','push','br']){
+    const e=$('sa-'+k);
+    if(e)e.textContent=sortKey===k?(sortDir===1?' ▲':' ▼'):'';
+  }
+}
+
 function filtered(){
   const q=$('search').value.trim().toLowerCase();
   return repos.filter(r=>{
@@ -657,7 +692,8 @@ function filtered(){
 }
 
 function render(){
-  const rows=filtered().map(r=>{
+  renderSortArrows();
+  const rows=sortRows(filtered()).map(r=>{
     const m=markOf(r);
     const recent=r.pushed_at>='2026-10-01';
     const sel=selected.has(r.full_name);
@@ -1221,7 +1257,7 @@ function queueBranches(){
     .catch(()=>{for(const n of need)brCache[n]={error:true}})
     .finally(()=>{
       for(const n of need){brPending.delete(n);fillBrSum(n)}
-      queueBranches();
+      if(sortKey==='br')render();else queueBranches();
     });
 }
 function fillBrSum(repo){
