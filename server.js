@@ -630,6 +630,7 @@ function normSkills(g) {
       desc: String(s.desc || '').slice(0, 120),
       content: String(s.content || '').slice(0, 8000),
       builtin: !!s.builtin,
+      ...(s.src && typeof s.src === 'object' ? { src: { repo: String(s.src.repo || '').slice(0, 100), path: String(s.src.path || '').slice(0, 200) } } : {}),
     });
   }
   return out;
@@ -1525,6 +1526,98 @@ function needAuth(res) {
 
 
 
+
+/* ===== 社区技能商店：爬开源社区的 SKILL.md，内存+磁盘双缓存（1h） ===== */
+const COMMUNITY_SEEDS = [
+  { repo: 'anthropics/skills', official: true },
+  { repo: 'coreyhaines31/marketingskills' },
+  { repo: 'Imbad0202/academic-research-skills' },
+  { repo: 'Nutlope/hallmark' },
+];
+const COMMUNITY_CACHE = path.join(os.homedir(), '.repo-board', 'community-skills.json');
+let commMem = null, commAt = 0, commFetching = null;
+
+function yamlScalar(lines, key) {
+  const m = lines.match(new RegExp('^' + key + ':\\s*(.*)$', 'm'));
+  if (!m) return '';
+  let v = m[1].trim();
+  if (/^[>|]-?$/.test(v)) {
+    /* 块标量：跟随后续缩进行 */
+    const rest = lines.slice(lines.indexOf(m[0]) + m[0].length).split('\n').slice(1);
+    const collected = [];
+    for (const l of rest) {
+      if (/^\s+\S/.test(l)) collected.push(l.trim());
+      else if (l.trim() === '') { if (collected.length) break; }
+      else break;
+    }
+    v = collected.join(' ');
+  }
+  return v.replace(/^["']|["']$/g, '').trim();
+}
+function parseSkillMd(text, fallbackName) {
+  const out = { name: fallbackName, desc: '' };
+  const fm = String(text).match(/^---\s*\n([\s\S]*?)\n---/);
+  if (fm) {
+    const nm = yamlScalar(fm[1], 'name');
+    const ds = yamlScalar(fm[1], 'description');
+    if (nm) out.name = nm;
+    if (ds) out.desc = ds;
+  }
+  if (!out.desc) {
+    const body = String(text).replace(/^---[\s\S]*?---/, '');
+    const para = body.split('\n').find(l => l.trim() && !l.trim().startsWith('#'));
+    out.desc = (para || '').trim().slice(0, 100);
+  }
+  return out;
+}
+
+async function crawlSkillRepo(seed) {
+  try {
+    const info = await gh('GET', '/repos/' + seed.repo);
+    const branch = info.default_branch || 'main';
+    const tree = await gh('GET', `/repos/${seed.repo}/git/trees/${branch}?recursive=1`);
+    const paths = (tree.tree || []).filter(x => x.type === 'blob' && /(^|\/)SKILL\.md$/i.test(x.path)).slice(0, 25);
+    const skills = await Promise.all(paths.map(async x => {
+      try {
+        const r = await fetch(`https://raw.githubusercontent.com/${seed.repo}/${branch}/${x.path}`, { signal: AbortSignal.timeout(12000) });
+        if (!r.ok) return null;
+        const content = await r.text();
+        const dirName = x.path.split('/').slice(-2, -1)[0] || x.path;
+        const meta = parseSkillMd(content, dirName);
+        return {
+          repo: seed.repo, path: x.path, official: !!seed.official,
+          name: String(meta.name || dirName).slice(0, 40), desc: String(meta.desc || '').slice(0, 120),
+          content: content.slice(0, 8000),
+        };
+      } catch { return null; }
+    }));
+    return skills.filter(Boolean);
+  } catch { return []; }
+}
+
+async function communitySkills(force) {
+  if (!force && commMem && Date.now() - commAt < 3600e3) return commMem;
+  if (!force && !commMem) {
+    try {
+      const disk = JSON.parse(fs.readFileSync(COMMUNITY_CACHE, 'utf8'));
+      if (Date.now() - disk.at < 3600e3 && Array.isArray(disk.skills)) { commMem = disk.skills; commAt = disk.at; return commMem; }
+    } catch {}
+  }
+  if (commFetching) return commFetching;
+  commFetching = (async () => {
+    try {
+      const results = await Promise.all(COMMUNITY_SEEDS.map(crawlSkillRepo));
+      const all = results.flat().slice(0, 80);
+      if (all.length) {
+        commMem = all; commAt = Date.now();
+        try { writeJson(COMMUNITY_CACHE, { at: commAt, skills: all }); } catch {}
+      }
+      return commMem || [];
+    } finally { commFetching = null; }
+  })();
+  return commFetching;
+}
+
 /* ===== 本地 CLI 推理后端：pi / doubao / claude，订阅制白嫖，本地优先 =====
    CLI 被抽象成与 HTTP 供应商同形的 pseudo-provider（cli 字段标记），
    自动混入 pickProviders 链首位；chatOnce 按 cli 字段分派到 spawn 实现。 */
@@ -2011,8 +2104,12 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/skills' && !POST) {
         return json(res, await ensureSkillsLoaded());
       }
-      if (p === '/api/skills' && POST) {
+      if (p === '/api/skills' && (POST || req.method === 'PUT')) {
         return json(res, await saveSkills(body));
+      }
+      if (p === '/api/skills/community') {
+        const force = url.searchParams.get('refresh') === '1';
+        return json(res, { skills: await communitySkills(force), at: commAt });
       }
       if (p === '/api/chat' && POST) {
         const history = Array.isArray(body.messages) ? body.messages : [];

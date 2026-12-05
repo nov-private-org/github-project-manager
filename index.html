@@ -268,6 +268,17 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 .skitem .skn{font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px}
 .skitem .skd{font-size:11px;color:#8f959e;margin-top:2px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .skbi{font-size:9px;background:#e8f5e9;color:#2e7d32;padding:0 5px;border-radius:6px;font-weight:400}
+.sktab{padding:4px 12px;border-radius:8px;border:1px solid #dee0e3;background:#fff;font-size:12px;cursor:pointer}
+.sktab.on{background:#1f2329;color:#fff;border-color:#1f2329}
+.commitem{border:1px solid #e4e7ed;border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;transition:border-color .15s}
+.commitem:hover{border-color:#3370ff}
+.commitem .cn{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
+.commitem .cd{font-size:12px;color:#646a73;margin-top:3px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.commitem .cm{font-size:10px;color:#8f959e;margin-top:4px;display:flex;align-items:center;gap:8px}
+.offbadge{font-size:9px;background:#fff7e0;color:#9a6700;padding:0 6px;border-radius:6px;border:1px solid #ffe8a3}
+.cinstall{margin-left:auto;font-size:11px;padding:3px 12px;border-radius:6px;border:1px solid #3370ff;background:#3370ff;color:#fff;cursor:pointer;white-space:nowrap}
+.cinstall.done{background:#f2f3f5;border-color:#dee0e3;color:#8f959e;cursor:default}
+.commprev{margin-top:8px;background:#f7f9fc;border-radius:8px;padding:10px;font-size:11px;font-family:ui-monospace,monospace;white-space:pre-wrap;max-height:200px;overflow-y:auto;line-height:1.5;color:#454b52}
 .skeditor{flex:1;display:flex;flex-direction:column;padding:12px;min-width:0}
 .skeditor textarea{flex:1;border:1px solid #dee0e3;border-radius:8px;padding:10px;font-size:13px;font-family:ui-monospace,monospace;resize:none;outline:none;line-height:1.6}
 .skeditor textarea:focus{border-color:#3370ff}
@@ -1752,6 +1763,72 @@ async function openSkills(){
   }catch(e){toast('技能加载失败：'+e.message,'err')}
 }
 function closeSkills(){$('skmodal').style.display='none'}
+/* ===== 社区商店 ===== */
+let commData=null,commLoading=false,commExpanded=-1;
+function skTab(w){
+  $('skmine').style.display=w==='mine'?'flex':'none';
+  $('skstore').style.display=w==='store'?'flex':'none';
+  $('sktab-mine').classList.toggle('on',w==='mine');
+  $('sktab-store').classList.toggle('on',w==='store');
+  if(w==='store'&&!commData)loadCommunity(false);
+}
+async function loadCommunity(force){
+  if(commLoading)return;
+  commLoading=true;
+  $('commlist').innerHTML='<div style="color:#8f959e;font-size:12px;text-align:center;padding:30px">🛒 正在从开源社区抓取技能包（GitHub 官方+高星社区仓库）…</div>';
+  try{
+    const d=await api('/api/skills/community'+(force?'?refresh=1':''));
+    commData=Array.isArray(d.skills)?d.skills:[];
+    renderCommList();
+  }catch(e){
+    $('commlist').innerHTML='<div style="color:#dc2626;font-size:12px;text-align:center;padding:30px">抓取失败：'+esc(e.message)+'<br><br><button class="gbtn" onclick="loadCommunity(true)">重试</button></div>';
+  }finally{commLoading=false}
+}
+function renderCommList(){
+  const el=$('commlist');if(!commData)return;
+  const q=($('sksearch').value||'').toLowerCase().trim();
+  const installed=new Set((skillsData.skills||[]).filter(s=>s.src).map(s=>s.src.repo+':'+s.src.path));
+  const rows=[];
+  let shown=0;
+  for(let i=0;i<commData.length;i++){
+    const s=commData[i];
+    if(q&&!(s.name+' '+s.desc+' '+s.repo).toLowerCase().includes(q))continue;
+    shown++;
+    const has=installed.has(s.repo+':'+s.path);
+    const exp=commExpanded===i;
+    rows.push('<div class="commitem" onclick="commToggle('+i+')">'
+      +'<div class="cn">'+esc(s.official?'🏅':'📦')+' '+esc(s.name)+(s.official?'<span class="offbadge">官方</span>':'')
+      +(has?'<button class="cinstall done">✓ 已装</button>':'<button class="cinstall" onclick="event.stopPropagation();installComm('+i+')">安装</button>')
+      +'</div><div class="cd">'+esc(s.desc)+'</div>'
+      +'<div class="cm">'+esc(s.repo)+' · '+esc(s.path)+'</div>'
+      +(exp?'<div class="commprev">'+esc(s.content.slice(0,1500))+(s.content.length>1500?'\n\n…（安装后可见全文）':'')+'</div>':'')
+      +'</div>');
+  }
+  $('commcount').textContent=shown+' / '+commData.length+' 个技能';
+  el.innerHTML=rows.join('')||'<div style="color:#8f959e;font-size:12px;text-align:center;padding:30px">'+(commData.length?'没有匹配「'+esc(q)+'」的技能':'社区货源空空如也——网络不通或 GitHub 限流，点「刷新货源」重试')+'</div>';
+}
+function commToggle(i){
+  commExpanded=commExpanded===i?-1:i;
+  renderCommList();
+}
+async function installComm(i){
+  const s=commData[i];
+  if(!s)return;
+  const entry={id:'cm-'+Date.now().toString(36),name:s.name.slice(0,30),icon:s.official?'🏅':'📦',desc:s.desc,content:s.content,src:{repo:s.repo,path:s.path}};
+  const backup=JSON.parse(JSON.stringify(skillsData));
+  skillsData.skills.push(entry);
+  try{
+    const r=await api('/api/skills',{method:'POST',body:skillsData});
+    if(!r||!Array.isArray(r.skills))throw new Error((r&&r.error)||'保存失败');
+    skillsData=r;
+    toast('✓ 已装「'+entry.name+'」——聊天输 /'+entry.name+' 直接唤起');
+    renderCommList();
+  }catch(e){
+    skillsData=backup;
+    toast('安装失败：'+e.message,'err');
+  }
+}
+
 function renderSkList(){
   const el=$('sklist');el.innerHTML='';
   for(const s of skillsData.skills){
@@ -2079,13 +2156,25 @@ boot();
   <div class="mbox" style="background:#fff;border-radius:12px;overflow:hidden">
     <div style="padding:12px 16px;border-bottom:1px solid #e4e7ed;display:flex;align-items:center;gap:10px">
       <b style="font-size:15px">🎯 技能包</b>
-      <span style="font-size:11px;color:#8f959e">云端同步 · 聊天里输 / 唤起 · 支持模糊查询</span>
+      <button class="sktab on" id="sktab-mine" onclick="skTab('mine')">我的技能</button>
+      <button class="sktab" id="sktab-store" onclick="skTab('store')">🛒 社区商店</button>
+      <span style="font-size:11px;color:#8f959e">云端同步 · 聊天里输 / 唤起</span>
       <button class="gbtn" style="margin-left:auto" onclick="newSkill()">＋ 新建</button>
       <button class="gbtn" onclick="closeSkills()">关闭</button>
     </div>
-    <div class="skwrap">
+    <div class="skwrap" id="skmine">
       <div class="sklist" id="sklist"></div>
       <div class="skeditor" id="skeditor"><div style="color:#8f959e;font-size:13px;margin:auto">← 选一个技能查看/编辑，或新建</div></div>
+    </div>
+    <div class="skwrap" id="skstore" style="display:none">
+      <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+        <div style="padding:8px 12px;border-bottom:1px solid #eff0f1;display:flex;gap:8px;align-items:center">
+          <input id="sksearch" placeholder="搜索社区技能…" oninput="renderCommList()" style="flex:1;border:1px solid #dee0e3;border-radius:6px;padding:6px 10px;font-size:12px;outline:none">
+          <span id="commcount" style="font-size:11px;color:#8f959e;white-space:nowrap"></span>
+          <button class="gbtn" onclick="loadCommunity(true)">↻ 刷新货源</button>
+        </div>
+        <div id="commlist" style="flex:1;overflow-y:auto;padding:10px 14px"></div>
+      </div>
     </div>
   </div>
 </div>
