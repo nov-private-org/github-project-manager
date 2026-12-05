@@ -582,6 +582,131 @@ async function deleteCircleRemote(name) {
   return mutateCircles(data => { data.circles = data.circles.filter(x => x.name !== name); });
 }
 
+/* ===== 技能包：skills.json 与 circles.json/graphs.json 同住同步仓，同套「远端为真相、本地为缓存」机制。
+   结构 {skills:[{id,name,icon,desc,content,builtin}]}：聊天里用 / 唤起，模糊查询，选中后注入对话上下文。
+   预置技能在远端为空时自动播种；用户可改可删可加，全设备漫游 ===== */
+const SKILLS_FILE = path.join(CONF_DIR, 'skills.json');
+let skillsMem = null;
+let skillsLoading = null;
+const SKILL_SEEDS = [
+  { id: 'desc-doctor', name: '描述医生', icon: '🩺', builtin: true,
+    desc: '体检仓库描述，把敷衍/缺失的描述重写成高质量版本',
+    content: `你是仓库描述医生。用户会给你仓库名或现有描述（也可能让你直接分析当前看板里的仓库）。对每个仓库：
+1. 先判断现有描述的问题：缺失/敷衍/看不懂在干嘛/没有价值主张
+2. 按这个公式重写：「一句话价值主张（谁用来干什么）+ 核心能力 2-3 点 + 关键技术栈」
+3. 中文为主，不超过 80 字，禁用「这是一个」「本项目」这类废话开头
+4. 输出格式：仓库名 → 新描述，逐条列出，附一句改写理由
+描述质量直接决定想法管线的分类准确性，你的产出会被认真使用。` },
+  { id: 'clean-advisor', name: '清仓顾问', icon: '🧹', builtin: true,
+    desc: '按体积/新鲜度/重复度/不可替代性给本地仓库去留建议',
+    content: `你是本地仓库清仓顾问。用户会描述或粘贴本地仓库扫描结果。对每个仓库按四维评估：
+1. 体积成本：占多少磁盘，值不值这个价
+2. 新鲜度：最后提交距今多久，超 1 年未动且非自己的重点标记为「冷」
+3. 重复度：同一仓库多处克隆的，只保留最新最干净的一份
+4. 不可替代性：自己的原创仓（有未推送 commit 的）= 绝不可删；他人/fork 的 = 随时可再克隆，删除零成本
+输出分三档：「放心删」（附预计释放空间）、「建议归档观察」、「打死别动」。直接给结论，不和稀泥。` },
+  { id: 'idea-anatomy', name: '想法解剖', icon: '🔬', builtin: true,
+    desc: '把一闪而过的想法拆成可验证的最小行动路径',
+    content: `你是想法解剖师。用户丢来一个原始想法，你严格按五段式拆解：
+1. 问题本质：这个想法真正解决的痛点是什么（一句话，不许复述原话）
+2. 目标用户：谁会真的用/付钱，具体到人群画像
+3. 现有方案：用户现在怎么解决这个问题的（包括「忍着」这个选项）
+4. 最小验证：48 小时内能做的、成本最低的验证动作是什么
+5. 风险清单：最可能让这件事黄掉的 2-3 个原因
+要求：每段不超过 3 行；没有信息就标「未知」并指出该补什么调研；禁止空洞鼓励，结尾给「值得做/观望/劝退」的明确判断和一句理由。` },
+];
+function normSkills(g) {
+  const out = { skills: [] };
+  const arr = g && Array.isArray(g.skills) ? g.skills : [];
+  for (const s of arr) {
+    if (!s || typeof s !== 'object') continue;
+    const name = String(s.name || '').trim();
+    if (!name || name.length > 30) continue;
+    out.skills.push({
+      id: String(s.id || name).replace(/[^\w-]/g, '-').slice(0, 40),
+      name,
+      icon: String(s.icon || '🔧').slice(0, 4),
+      desc: String(s.desc || '').slice(0, 120),
+      content: String(s.content || '').slice(0, 8000),
+      builtin: !!s.builtin,
+    });
+  }
+  return out;
+}
+async function remoteReadSkills() {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  try {
+    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/skills.json`);
+    const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+    return { data: normSkills(JSON.parse(text)), sha: d.sha };
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+}
+async function remoteWriteSkills(data, sha) {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  const body = { message: 'chore: sync skills (repo-board)', content: Buffer.from(JSON.stringify(data, null, 2)).toString('base64') };
+  if (sha) body.sha = sha;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/skills.json`, { body });
+      return d && d.content && d.content.sha;
+    } catch (e) {
+      /* sha 冲突：重读最新 sha 再来 */
+      if (e.status === 409 || e.status === 422) {
+        const r = await remoteReadSkills();
+        body.sha = r ? r.sha : undefined;
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('skills 写入冲突重试耗尽');
+}
+async function ensureSkillsLoaded() {
+  if (skillsMem && Date.now() - skillsMem.t < 60000) return skillsMem.data;
+  if (skillsLoading) return skillsLoading;
+  skillsLoading = (async () => {
+    try {
+      const r = await remoteReadSkills();
+      if (r) {
+        /* 远端有：若缺新预置技能则补齐 */
+        const missing = SKILL_SEEDS.filter(sd => !r.data.skills.some(s => s.id === sd.id));
+        if (missing.length) {
+          r.data.skills.push(...missing.map(s => ({ ...s })));
+          const sha = await remoteWriteSkills(r.data, r.sha);
+          skillsMem = { data: r.data, sha, t: Date.now() };
+        } else {
+          skillsMem = { data: r.data, sha: r.sha, t: Date.now() };
+        }
+      } else {
+        /* 远端空：播种预置技能 */
+        const data = normSkills({ skills: SKILL_SEEDS });
+        const sha = await remoteWriteSkills(data, null);
+        skillsMem = { data, sha, t: Date.now() };
+      }
+      writeJson(SKILLS_FILE, skillsMem.data);
+      return skillsMem.data;
+    } catch (e) {
+      /* 离线降级本地缓存 */
+      const local = readJson(SKILLS_FILE, null);
+      if (local) return normSkills(local);
+      return normSkills({ skills: SKILL_SEEDS });
+    } finally { skillsLoading = null; }
+  })();
+  return skillsLoading;
+}
+async function saveSkills(data) {
+  const norm = normSkills(data);
+  const sha = await remoteWriteSkills(norm, skillsMem ? skillsMem.sha : null);
+  skillsMem = { data: norm, sha, t: Date.now() };
+  writeJson(SKILLS_FILE, norm);
+  return norm;
+}
+
 /* ===== 项目图库·多快照：graphs.json 与 circles.json 同住一个同步仓，同套「远端为真相、本地为缓存、sha 冲突重试」机制。
    结构 {current, snapshots:{name:{nodes,edges}}}：一个快照=一条副业赛道，通用仓库可出现在多个快照里。
    nodes 以仓库全名为键：{ "owner/repo": {x,y,note} }；edges: [{from,to,dir,label}]，dir 只有 fwd/both。
@@ -1652,6 +1777,12 @@ const server = http.createServer(async (req, res) => {
         } catch (err) { return json(res, { ok: false, ms: Date.now() - t0, error: err.message }); }
       }
 
+      if (p === '/api/skills' && !POST) {
+        return json(res, await ensureSkillsLoaded());
+      }
+      if (p === '/api/skills' && POST) {
+        return json(res, await saveSkills(body));
+      }
       if (p === '/api/chat' && POST) {
         const history = Array.isArray(body.messages) ? body.messages : [];
         if (!history.length) return json(res, { error: '没有对话内容' }, 400);

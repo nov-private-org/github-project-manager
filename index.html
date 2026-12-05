@@ -257,6 +257,32 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 .fmenu.cols .fcol{min-width:128px;padding:2px}
 .fmenu.cols .fcol+.fcol{border-left:1px solid var(--bd)}
 .fcoltags{max-height:300px;overflow:auto}
+
+/* ===== 技能包 ===== */
+.skmodal .mbox{width:820px;max-width:94vw;height:70vh;display:flex;flex-direction:column}
+.skwrap{flex:1;display:flex;min-height:0}
+.sklist{width:230px;border-right:1px solid #e4e7ed;overflow-y:auto;padding:8px}
+.skitem{padding:9px 10px;border-radius:8px;cursor:pointer;margin-bottom:4px;border:1px solid transparent}
+.skitem:hover{background:#f2f3f5}
+.skitem.on{background:#eff4ff;border-color:#3370ff}
+.skitem .skn{font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px}
+.skitem .skd{font-size:11px;color:#8f959e;margin-top:2px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.skbi{font-size:9px;background:#e8f5e9;color:#2e7d32;padding:0 5px;border-radius:6px;font-weight:400}
+.skeditor{flex:1;display:flex;flex-direction:column;padding:12px;min-width:0}
+.skeditor textarea{flex:1;border:1px solid #dee0e3;border-radius:8px;padding:10px;font-size:13px;font-family:ui-monospace,monospace;resize:none;outline:none;line-height:1.6}
+.skeditor textarea:focus{border-color:#3370ff}
+.skrow{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap}
+.skrow input{border:1px solid #dee0e3;border-radius:6px;padding:6px 9px;font-size:12px;outline:none}
+/* 斜杠唤起 */
+.slashpop{position:absolute;bottom:100%;left:0;right:0;background:#fff;border:1px solid #dee0e3;border-radius:10px;box-shadow:0 -4px 20px rgba(31,35,41,.12);margin-bottom:6px;max-height:260px;overflow-y:auto;z-index:50;display:none}
+.slashpop .spitem{padding:9px 12px;cursor:pointer;display:flex;align-items:center;gap:8px;border-bottom:1px solid #f2f3f5}
+.slashpop .spitem:last-child{border-bottom:none}
+.slashpop .spitem:hover,.slashpop .spitem.hot{background:#eff4ff}
+.slashpop .spn{font-size:13px;font-weight:600}
+.slashpop .spd{font-size:11px;color:#8f959e;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skchip{display:inline-flex;align-items:center;gap:5px;background:#eff4ff;color:#3370ff;font-size:12px;padding:3px 10px;border-radius:12px;margin-bottom:6px;font-weight:600}
+.skchip .x{cursor:pointer;opacity:.6;font-weight:400}
+.skchip .x:hover{opacity:1}
 /* ===== 本地仓库扫描视图 ===== */
 .lmodal{background:#fff;border-radius:12px;width:min(1060px,94vw);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,.3)}
 .lmhead{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--bd)}
@@ -375,6 +401,7 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
     </div>
     <button class="btn-dark" onclick="toggleGraphView()" id="gviewbtn">🕸 图库</button>
     <button class="btn-dark" onclick="openLocal()">🖥 本地仓库</button>
+    <button class="btn-dark" onclick="openSkills()">🎯 技能</button>
     <button class="btn-dark" onclick="toggleAI()"><span class="ric" id="aiboticon"></span>AI 助手</button>
     <span id="whoami" style="font-size:12px;color:var(--mut)"></span>
     <button class="sbtn plain" onclick="logout()">退出登录</button>
@@ -1713,6 +1740,176 @@ function cancelAction(mi,ai){
   if(m&&m.actions&&m.actions[ai]){m.actions[ai].state='idle';renderChat()}
 }
 function clearChat(){chatHist=[];renderChat()}
+
+/* ===== 技能包 ===== */
+let skillsData={skills:[]},skSel=null,activeSkill=null;
+async function openSkills(){
+  $('skmodal').style.display='flex';
+  try{
+    skillsData=await api('/api/skills');
+    renderSkList();
+  }catch(e){toast('技能加载失败：'+e.message,'err')}
+}
+function closeSkills(){$('skmodal').style.display='none'}
+function renderSkList(){
+  const el=$('sklist');el.innerHTML='';
+  for(const s of skillsData.skills){
+    const d=document.createElement('div');
+    d.className='skitem'+(skSel&&skSel.id===s.id?' on':'');
+    d.innerHTML='<div class="skn">'+esc(s.icon)+' '+esc(s.name)+(s.builtin?'<span class="skbi">预置</span>':'')+'</div><div class="skd">'+esc(s.desc)+'</div>';
+    d.onclick=()=>selectSkill(s.id);
+    el.appendChild(d);
+  }
+}
+function selectSkill(id){
+  const s=skillsData.skills.find(x=>x.id===id);
+  if(!s)return;
+  skSel=s;
+  renderSkList();
+  $('skeditor').innerHTML=
+    '<div class="skrow" style="margin-top:0;margin-bottom:8px">'+
+    '<input id="ske-icon" style="width:46px" value="'+esc(s.icon)+'" placeholder="图标" maxlength="2">'+
+    '<input id="ske-name" style="flex:1" value="'+esc(s.name)+'" placeholder="技能名" maxlength="30">'+
+    '</div>'+
+    '<div class="skrow" style="margin-top:0;margin-bottom:8px"><input id="ske-desc" style="flex:1" value="'+esc(s.desc)+'" placeholder="一句话说明（斜杠列表里显示）" maxlength="120"></div>'+
+    '<textarea id="ske-content" placeholder="技能指令内容：AI 被唤起后严格按这个执行"></textarea>'+
+    '<div class="skrow">'+
+    '<button class="gbtn primary" onclick="saveSkill()">💾 保存</button>'+
+    '<button class="gbtn" onclick="dlSkill()">⬇ 下载 .md</button>'+
+    (s.builtin?'':'<button class="gbtn" style="color:#dc2626" onclick="delSkill()">删除</button>')+
+    '<span style="font-size:11px;color:#8f959e;margin-left:auto">保存即同步云端</span>'+
+    '</div>';
+  $('ske-content').value=s.content;
+}
+async function saveSkill(){
+  if(!skSel)return;
+  skSel.icon=$('ske-icon').value.trim()||'🔧';
+  skSel.name=$('ske-name').value.trim()||skSel.name;
+  skSel.desc=$('ske-desc').value.trim();
+  skSel.content=$('ske-content').value;
+  try{
+    skillsData=await api('/api/skills',{method:'PUT',body:skillsData});
+    toast('✓ 已保存并同步云端');
+    renderSkList();
+  }catch(e){toast('保存失败：'+e.message,'err')}
+}
+function newSkill(){
+  const s={id:'custom-'+Date.now().toString(36),name:'新技能',icon:'✨',desc:'',content:'',builtin:false};
+  skillsData.skills.push(s);
+  selectSkill(s.id);
+}
+async function delSkill(){
+  if(!skSel)return;
+  if(!await uiConfirm('删除技能「'+skSel.name+'」？云端同步删除，所有设备生效。'))return;
+  skillsData.skills=skillsData.skills.filter(x=>x.id!==skSel.id);
+  try{
+    skillsData=await api('/api/skills',{method:'PUT',body:skillsData});
+    skSel=null;$('skeditor').innerHTML='<div style="color:#8f959e;font-size:13px;margin:auto">← 选一个技能查看/编辑，或新建</div>';
+    renderSkList();toast('已删除');
+  }catch(e){toast('删除失败：'+e.message,'err')}
+}
+function dlSkill(){
+  if(!skSel)return;
+  const md='# /'+skSel.name+' '+skSel.icon+'\n\n> '+skSel.desc+'\n\n'+skSel.content+'\n';
+  const blob=new Blob([md],{type:'text/markdown'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=skSel.id+'.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ===== 斜杠唤起 + 模糊查询 ===== */
+let slashOpen=false,slashHot=0;
+function fuzzyScore(q,target){
+  /* 子序列匹配打分：连续命中加分，命中越靠前越好 */
+  q=q.toLowerCase();target=target.toLowerCase();
+  let qi=0,score=0,streak=0,firstHit=-1;
+  for(let ti=0;ti<target.length&&qi<q.length;ti++){
+    if(target[ti]===q[qi]){
+      if(firstHit<0)firstHit=ti;
+      streak++;score+=streak*2;
+      qi++;
+    }else streak=0;
+  }
+  if(qi<q.length)return -1;
+  return score-(firstHit*0.5);
+}
+function ensureSlashpop(){
+  let pop=$('slashpop');
+  if(pop)return pop;
+  pop=document.createElement('div');
+  pop.id='slashpop';pop.className='slashpop';
+  const ta=$('chattext');
+  ta.parentElement.style.position='relative';
+  ta.parentElement.appendChild(pop);
+  return pop;
+}
+function slashFilter(q){
+  const out=[];
+  for(const s of skillsData.skills){
+    const hay=s.name+' '+s.desc+' '+s.id;
+    const sc=fuzzyScore(q,hay);
+    if(sc>=0||!q)out.push({s,sc:q?sc:0});
+  }
+  out.sort((a,b)=>b.sc-a.sc);
+  return out.map(x=>x.s);
+}
+async function onSlashInput(){
+  const ta=$('chattext');
+  const v=ta.value;
+  const pop=ensureSlashpop();
+  if(!v.startsWith('/')){
+    pop.style.display='none';slashOpen=false;
+    return;
+  }
+  /* 懒加载技能库 */
+  if(!skillsData.skills.length){
+    try{skillsData=await api('/api/skills')}catch(e){}
+  }
+  const q=v.slice(1).split(/[\s\n]/)[0];
+  const hits=slashFilter(q);
+  if(!hits.length){pop.style.display='none';slashOpen=false;return}
+  slashOpen=true;slashHot=0;
+  pop.innerHTML='';
+  hits.slice(0,8).forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='spitem'+(i===0?' hot':'');
+    d.innerHTML='<span>'+esc(s.icon)+'</span><span class="spn">/'+esc(s.name)+'</span><span class="spd">'+esc(s.desc)+'</span>';
+    d.onmousedown=(e)=>{e.preventDefault();pickSkill(s)};
+    pop.appendChild(d);
+  });
+  pop.style.display='block';
+}
+function pickSkill(s){
+  activeSkill=s;
+  const ta=$('chattext');
+  ta.value='';
+  ensureSlashpop().style.display='none';
+  slashOpen=false;
+  renderSkChip();
+  ta.focus();
+}
+function renderSkChip(){
+  let chip=$('skchip');
+  if(chip)chip.remove();
+  if(!activeSkill)return;
+  const ta=$('chattext');
+  chip=document.createElement('div');
+  chip.id='skchip';chip.className='skchip';
+  chip.innerHTML=esc(activeSkill.icon)+' /'+esc(activeSkill.name)+' <span class="x" onclick="activeSkill=null;renderSkChip()">✕</span>';
+  ta.parentElement.insertBefore(chip,ta);
+}
+/* 挂载斜杠监听（在 sendChat 键监听之后追加）*/
+$('chattext').addEventListener('input',onSlashInput);
+$('chattext').addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&slashOpen){ensureSlashpop().style.display='none';slashOpen=false;e.stopPropagation()}
+  if(e.key==='Enter'&&slashOpen&&!e.shiftKey){
+    const first=ensureSlashpop().querySelector('.spitem');
+    if(first){e.preventDefault();e.stopPropagation();first.dispatchEvent(new MouseEvent('mousedown'))}
+  }
+},true);
+
 async function sendChat(){
   const ta=$('chattext');const text=ta.value.trim();
   if(!text||chatBusy)return;
@@ -1724,7 +1921,12 @@ async function sendChat(){
   const wtick=setInterval(()=>{w.textContent='⏳ 思考中… '+Math.round((Date.now()-wt0)/1000)+'s（要操作 GitHub/圈子时会多轮调用，耐心等）'},1000);
   const [providerId,model]=($('chatmodel').value||'|').split('|');
   try{
-    const r=await api('/api/chat',{method:'POST',body:{messages:chatHist.map(m=>({role:m.role,content:m.content})),providerId:providerId||undefined,model:model||undefined}});
+    const msgs=chatHist.map(m=>({role:m.role,content:m.content}));
+    if(activeSkill){
+      msgs.unshift({role:'system',content:'用户通过斜杠命令调用了技能【/'+activeSkill.name+'】。你必须严格按以下技能说明执行任务，技能说明优先级高于一般闲聊：\n\n'+activeSkill.content});
+    }
+    const r=await api('/api/chat',{method:'POST',body:{messages:msgs,providerId:providerId||undefined,model:model||undefined}});
+    if(activeSkill&&chatHist.length){chatHist[chatHist.length-2]._skill=activeSkill.name;activeSkill=null;renderSkChip()}
     if(r.error)chatHist.push({role:'assistant',content:'出错了：'+r.error,err:true});
     else{
       chatHist.push({role:'assistant',content:r.reply,steps:r.steps,actions:(r.actions||[]).map(a=>({...a,state:'idle'})),via:r.provider?r.provider+'/'+r.model:''});
@@ -1871,5 +2073,21 @@ async function delProject(){
 $('aiboticon').innerHTML=robotSVG(15);
 boot();
 </script>
+
+<div class="modal-mask skmodal" id="skmodal" style="display:none" onclick="if(event.target===this)closeSkills()">
+  <div class="mbox" style="background:#fff;border-radius:12px;overflow:hidden">
+    <div style="padding:12px 16px;border-bottom:1px solid #e4e7ed;display:flex;align-items:center;gap:10px">
+      <b style="font-size:15px">🎯 技能包</b>
+      <span style="font-size:11px;color:#8f959e">云端同步 · 聊天里输 / 唤起 · 支持模糊查询</span>
+      <button class="gbtn" style="margin-left:auto" onclick="newSkill()">＋ 新建</button>
+      <button class="gbtn" onclick="closeSkills()">关闭</button>
+    </div>
+    <div class="skwrap">
+      <div class="sklist" id="sklist"></div>
+      <div class="skeditor" id="skeditor"><div style="color:#8f959e;font-size:13px;margin:auto">← 选一个技能查看/编辑，或新建</div></div>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
