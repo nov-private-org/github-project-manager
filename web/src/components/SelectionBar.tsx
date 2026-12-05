@@ -144,7 +144,7 @@ export default function SelectionBar() {
         onOk: async close => {
           if (typed !== '确认删除') { message.warning('请输入「确认删除」四字'); return Promise.reject(); }
           await runBatch('删除中', async repo => {
-            try { await api.deleteRepos([repo]); return true; } catch { return false; }
+            try { await api.deleteRepo(repo); return true; } catch { return false; }
           });
           useBoard.getState().loadRepos();
           setSelection([]);

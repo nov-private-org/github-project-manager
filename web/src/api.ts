@@ -31,7 +31,7 @@ export const api = {
   archive: (repo: string, archived: boolean) => req('/api/archive', { method: 'POST', body: { repo, archived } }),
   visibility: (repo: string, priv: boolean) => req('/api/visibility', { method: 'POST', body: { repo, private: priv } }),
   rename: (repo: string, name: string) => req('/api/rename', { method: 'POST', body: { repo, name } }),
-  deleteRepos: (repos: string[]) => req<{ job: string }>('/api/delete', { method: 'POST', body: { repos } }),
+  deleteRepo: (repo: string) => req('/api/delete', { method: 'POST', body: { repo } }),
 
   circles: () => req<import('./types').CirclesResp>('/api/circles'),
   circleSync: () => req<import('./types').CirclesResp>('/api/circles/sync', { method: 'POST', body: {} }),
@@ -41,15 +41,15 @@ export const api = {
 
   clone: (repos: string[], dir: string, update: boolean) => req<{ job: string; total: number }>('/api/clone', { method: 'POST', body: { repos, dir, update } }),
   cloneStatus: (job: string) => req<Record<string, unknown>>('/api/clone?job=' + encodeURIComponent(job)),
-  pickDir: () => req<{ path?: string; canceled?: boolean }>('/api/pick-dir', { method: 'POST', body: {} }),
+  pickDir: () => req<{ path?: string; cancelled?: boolean }>('/api/pick-dir', { method: 'POST', body: {} }),
 
   localRepos: (refresh = false) => req<{ scanning: boolean; at: number; repos: import('./types').LocalRepo[] }>('/api/local/repos' + (refresh ? '?refresh=1' : '')),
   localReveal: (path: string) => req('/api/local/reveal', { method: 'POST', body: { path } }),
-  localPull: (path: string) => req('/api/local/pull', { method: 'POST', body: { path } }),
-  localTrash: (path: string) => req('/api/local/trash', { method: 'POST', body: { path } }),
+  localPull: (path: string) => req('/api/local/pull', { method: 'POST', body: { paths: [path] } }),
+  localTrash: (path: string) => req('/api/local/trash', { method: 'POST', body: { paths: [path] } }),
 
   chat: (messages: { role: string; content: string }[], providerId?: string, model?: string) =>
-    req<{ reply: string; actions?: import('./types').ChatAction[]; events?: import('./types').ChatEvent[] }>('/api/chat', { method: 'POST', body: { messages, providerId, model } }),
+    req<{ reply: string; actions?: import('./types').ChatAction[]; steps?: unknown[]; provider?: string; model?: string }>('/api/chat', { method: 'POST', body: { messages, providerId, model } }),
   chatAction: (type: string, repo: string) => req<{ ok?: boolean; message?: string }>('/api/chat/action', { method: 'POST', body: { type, repo } }),
 
   skills: () => req<{ skills: import('./types').Skill[] }>('/api/skills'),
@@ -58,14 +58,14 @@ export const api = {
 
   models: () => req<{ providers: import('./types').ModelProvider[] }>('/api/models'),
   saveProvider: (body: Record<string, unknown>) => req('/api/models', { method: 'POST', body }),
-  testModel: (providerId: string, model: string) => req<{ ok?: boolean; error?: string; latencyMs?: number }>('/api/models/test', { method: 'POST', body: { providerId, model } }),
+  testModel: (providerId: string, model: string) => req<{ ok?: boolean; error?: string; latencyMs?: number }>('/api/models/test', { method: 'POST', body: { id: providerId, model } }),
 
   generate: (prompt: string, name: string, providerId?: string, model?: string) => req<{ job: string }>('/api/generate', { method: 'POST', body: { prompt, name, providerId, model } }),
   genStatus: (job: string) => req<import('./types').GenJob>('/api/generate?job=' + encodeURIComponent(job)),
   projects: () => req<{ projects: import('./types').Project[] }>('/api/projects'),
   projectFile: (name: string, path: string) => req<{ content: string }>('/api/projects/file?name=' + encodeURIComponent(name) + '&path=' + encodeURIComponent(path)),
-  pushProject: (body: { name: string; owner: string; repo: string; private: boolean; message: string }) => req<{ job?: string; url?: string }>('/api/projects/push', { method: 'POST', body }),
-  deleteProject: (name: string) => req('/api/projects', { method: 'DELETE' }),
+  pushProject: (body: { name: string; owner?: string; repoName: string; private: boolean; commitMessage?: string }) => req<{ job?: string; url?: string }>('/api/projects/push', { method: 'POST', body }),
+  deleteProject: (name: string) => req('/api/projects?name=' + encodeURIComponent(name), { method: 'DELETE' }),
 
   graph: () => req<import('./types').GraphResp>('/api/graph'),
   saveGraph: (body: unknown) => req('/api/graph', { method: 'POST', body }),

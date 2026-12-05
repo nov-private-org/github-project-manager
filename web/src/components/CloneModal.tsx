@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, Input, Modal, Space, Typography } from 'antd';
 import { api } from '../api';
 
-interface CloneEvent { repo?: string; state?: string; text?: string; done?: boolean; error?: string; finished?: boolean; ok?: number; fail?: number }
 
 export default function CloneModal({ open, onClose, repos }: { open: boolean; onClose: () => void; repos: string[] }) {
   const [dir, setDir] = useState('~/github');
@@ -26,7 +25,7 @@ export default function CloneModal({ open, onClose, repos }: { open: boolean; on
     stop.current = false;
     setLines([]);
     try {
-      const r = await api.clone(repos, dir, update);
+      const r = await api.clone(repos, dir, update) as { job: string; dir?: string };
       if (r.dir) setDir(r.dir);
       const seen = new Set<string>();
       for (;;) {
@@ -34,15 +33,18 @@ export default function CloneModal({ open, onClose, repos }: { open: boolean; on
         await new Promise(x => setTimeout(x, 700));
         let s: Record<string, unknown>;
         try { s = await api.cloneStatus(r.job) as Record<string, unknown>; } catch { continue; }
-        const events = (s.events || []) as CloneEvent[];
-        for (const ev of events) {
-          const key = JSON.stringify(ev);
+        const results = (s.results || []) as { repo: string; ok: boolean; msg: string; skipped?: boolean }[];
+        for (const it of results) {
+          const key = it.repo + '|' + it.msg;
           if (seen.has(key)) continue;
           seen.add(key);
-          if (ev.repo) setLines(ls => [...ls, { text: `${ev.repo}：${ev.state || ''}`, state: ev.state === 'ok' ? 'ok' : ev.state === 'fail' ? 'fail' : 'run' }]);
+          setLines(ls => [...ls, { text: `${it.repo}：${it.msg}`, state: it.ok ? 'ok' : 'fail' }]);
         }
-        if (s.done || events.some(e => e.finished)) {
-          setLines(ls => [...ls, { text: `✓ 完成（成功 ${String(s.ok ?? '?')}，失败 ${String(s.fail ?? '?')}）`, state: 'ok' }]);
+        if (s.finished) {
+          const okN = results.filter(x => x.ok).length;
+          const failN = results.length - okN;
+          if (s.error) setLines(ls => [...ls, { text: '✗ ' + String(s.error), state: 'fail' }]);
+          else setLines(ls => [...ls, { text: `✓ 全部结束：成功 ${okN} / ${String(s.total ?? results.length)}${failN ? `，失败 ${failN}` : ''}`, state: failN ? 'fail' : 'ok' }]);
           setRunning(false);
           return;
         }

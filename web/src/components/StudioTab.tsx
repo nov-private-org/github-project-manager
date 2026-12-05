@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Input, Select, Space, Tag, Typography, App } from 'antd';
 import { api } from '../api';
+import { useBoard } from '../store';
 
 interface Step { tool?: string; text?: string; state?: string; msg?: string; name?: string }
-interface Proj { name: string; dir?: string; description?: string; files?: string[]; model?: string; pushed?: string }
+interface Proj { name: string; dir?: string; description?: string; files?: { path: string; size: number }[]; model?: string; pushed?: string }
 
 export default function StudioTab() {
   const { message } = App.useApp();
@@ -105,7 +106,7 @@ export default function StudioTab() {
     if (!sel || pushing) return;
     setPushing(true);
     try {
-      const r = await api.pushProject({ name: sel.name, owner: pushOwner.trim(), repo: pushRepo.trim() || sel.name, private: pushPriv, message: pushMsg.trim() });
+      const r = await api.pushProject({ name: sel.name, owner: pushOwner.trim() || undefined, repoName: pushRepo.trim() || sel.name, private: pushPriv, commitMessage: pushMsg.trim() || undefined });
       const jobId = (r as { job?: string }).job;
       if (jobId) {
         /* 推送也是 job：复用 generate 轮询端点形状（同构） */
@@ -134,10 +135,7 @@ export default function StudioTab() {
     }
   };
 
-  const useBoardReload = async () => {
-    const { useBoard } = await import('../store');
-    useBoard.getState().loadRepos();
-  };
+  const useBoardReload = () => { useBoard.getState().loadRepos(); };
 
   const delProj = () => {
     if (!sel) return;
@@ -204,7 +202,7 @@ export default function StudioTab() {
           <b>{sel.name}</b> <span style={{ color: '#8f959e', fontSize: 12 }}>{sel.description}</span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
             {(sel.files || []).map(f => (
-              <Tag key={f} style={{ cursor: 'pointer' }} color={fileContent?.path === f ? 'blue' : 'default'} onClick={() => viewFile(f)}>{f}</Tag>
+              <Tag key={f.path} style={{ cursor: 'pointer' }} color={fileContent?.path === f.path ? 'blue' : 'default'} onClick={() => viewFile(f.path)}>{f.path}</Tag>
             ))}
           </div>
           {fileContent && (
