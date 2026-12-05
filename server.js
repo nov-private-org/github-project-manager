@@ -48,7 +48,19 @@ function settings() {
   }, readJson(SETTINGS_FILE, {}));
 }
 function auth() { const a = readJson(AUTH_FILE, null); return a && a.access_token ? a : null; }
-function token() { const a = auth(); return a ? a.access_token : null; }
+
+/* 安全策略：闲置超过 6 小时会话作废——本地销毁凭证，refresh 续命链随之断裂，必须重新登录。
+   GitHub 侧 access token 本身 8 小时即死，这道闸门保证链子无论如何滚不过一个夜晚。 */
+const SESSION_IDLE_MS = 6 * 3600e3;
+function token() {
+  const a = auth();
+  if (!a) return null;
+  const now = Date.now();
+  const last = Date.parse(a.last_used || a.obtained_at || '') || 0;
+  if (now - last > SESSION_IDLE_MS) { try { fs.rmSync(AUTH_FILE, { force: true }); } catch {} return null; }
+  if (now - last > 60e3) writeJson(AUTH_FILE, { ...a, last_used: new Date(now).toISOString() });
+  return a.access_token;
+}
 function models() { const m = readJson(MODELS_FILE, null); return m && Array.isArray(m.providers) ? m : { providers: DEFAULT_PROVIDERS.map(p => ({ ...p })) }; }
 function circles() { const c = readJson(CIRCLES_FILE, { circles: [] }); if (!Array.isArray(c.circles)) c.circles = []; return c; }
 function staged() { const s = readJson(STAGED_FILE, { projects: [] }); if (!Array.isArray(s.projects)) s.projects = []; return s; }
@@ -58,6 +70,32 @@ function redact(s) {
   if (a) t = t.split(a.access_token).join('***');
   for (const p of models().providers) if (p.apiKey) t = t.split(p.apiKey).join('***');
   return t.replace(/\b(gho|ghp|ghu|ghs|ghr)_[A-Za-z0-9]+/g, '***').replace(/github_pat_[A-Za-z0-9_]+/g, '***');
+}
+
+/* ===== token 自动续命：access token 8 小时过期，refresh token 6 个月滚动续期。
+   旋转式（用一次旧 refresh 即作废），必须单飞+原子落盘，否则并发刷新会互相掐死链子 ===== */
+let refreshInflight = null;
+async function refreshAccessToken() {
+  const a = auth();
+  if (!a || !a.refresh_token) return null;
+  if (refreshInflight) return refreshInflight;
+  const p = (async () => {
+    try {
+      const { clientId } = settings();
+      const res = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: clientId, grant_type: 'refresh_token', refresh_token: a.refresh_token }),
+      });
+      const d = await res.json();
+      if (!d.access_token) return null;
+      writeJson(AUTH_FILE, { ...a, access_token: d.access_token, refresh_token: d.refresh_token || a.refresh_token, expires_in: d.expires_in || 0, scopes: d.scope || a.scopes, obtained_at: new Date().toISOString() });
+      return d.access_token;
+    } catch { return null; }
+  })();
+  refreshInflight = p;
+  try { return await p; } finally { refreshInflight = null; }
 }
 
 /* ===== GitHub API：用自己登录换来的 token，不碰本机 gh 登录态 ===== */
@@ -83,7 +121,16 @@ async function gh(method, pathname, opts = {}) {
       const text = await res.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-      if (!res.ok) { const e = new Error((data && data.message) || ('HTTP ' + res.status)); e.status = res.status; throw e; }
+      if (!res.ok) {
+        if (res.status === 401 && !opts._rf) {
+          const nt = await refreshAccessToken();
+          if (nt) return gh(method, pathname, { ...opts, _rf: 1 });
+        }
+        const e = new Error((data && data.message) || ('HTTP ' + res.status));
+        e.status = res.status;
+        if (res.status === 401) { try { fs.rmSync(AUTH_FILE, { force: true }); } catch {} e.message = '登录已失效且无法自动续期，请重新登录'; }
+        throw e;
+      }
       return data;
     } catch (e) {
       if (e.status) throw e;
@@ -262,7 +309,8 @@ async function devicePoll(deviceCode) {
   });
   const d = await res.json();
   if (!d.access_token) return { ok: false, error: d.error || 'unknown', interval: d.interval };
-  const rec = { access_token: d.access_token, scopes: d.scope || '', login: '', obtained_at: new Date().toISOString() };
+  const nowIso = new Date().toISOString();
+  const rec = { access_token: d.access_token, refresh_token: d.refresh_token || '', expires_in: d.expires_in || 0, scopes: d.scope || '', login: '', obtained_at: nowIso, last_used: nowIso };
   writeJson(AUTH_FILE, rec);
   try {
     const me = await gh('GET', '/user');
@@ -367,31 +415,171 @@ async function localStatus(dir, repos) {
   return out;
 }
 
-/* ===== 圈子：纯本地元数据，绝不写 GitHub、不碰仓库代码 ===== */
+/* ===== 圈子：GitHub 私有同步仓 repo-board-circles-sync 里的 circles.json 是真相，本地文件只是离线缓存。
+   换台设备登录即漫游；写操作永远基于远端最新状态改完写回（sha 冲突自动重试），多设备不互相覆盖。
+   旧名 repo-board-sync 的同步仓会被自动改名收编到新名，用户无感 ===== */
+const SYNC_REPO = 'repo-board-circles-sync';
+const LEGACY_SYNC_REPO = 'repo-board-sync';
+const SYNC_MARK = 'Git Project Manager 专用';
+const SYNC_DESC = SYNC_MARK + '：本仓库存放该工具的「圈子」分组数据，用于多设备云同步（自动生成，请勿删除或归档）';
+let syncMem = null;
+let syncLoading = null;
+let syncRepoName = null;
+/* 同步状态：界面右上角云芯片读这个，让漫游不再是黑盒 */
+let syncState = { state: 'pending', repo: '', at: 0, err: '' };
+function setSync(state, err) { syncState = { state, repo: syncRepoName || '', at: Date.now(), err: err || '' }; }
 function normCircle(n) {
   const s = String(n || '').trim();
   if (!s || s.length > 40) throw bad('圈子名不能为空，且不超过 40 个字符');
   if (/[\u0000-\u001f\/\\]/.test(s)) throw bad('圈子名不能包含 / \\ 或控制字符');
   return s;
 }
-function findCircle(name) { return circles().circles.find(c => c.name === name) || null; }
-function saveCircle(name, note) {
-  const c = circles();
-  let e = c.circles.find(x => x.name === name);
-  if (e) { if (note != null) e.note = String(note).slice(0, 120); }
-  else { e = { name, note: String(note || '').slice(0, 120), repos: [], created_at: new Date().toISOString() }; c.circles.push(e); }
-  writeJson(CIRCLES_FILE, c);
-  return c;
+function guardSyncRepo(repo) {
+  if (/\/repo-board-(circles-)?sync(-\d+)?$/i.test(String(repo || ''))) {
+    throw bad('「' + SYNC_REPO + '」是圈子同步数据仓库，删了/归档了圈子就全丢了，本工具拒绝对它下手。真要处置请到 github.com 手动操作');
+  }
 }
-function editCircleRepos(name, repos, op) {
-  const c = circles();
-  const e = c.circles.find(x => x.name === name);
-  if (!e) throw bad('圈子不存在：' + name, 404);
-  const set = new Set(e.repos);
-  for (const r of repos) { if (!REPO_RE.test(r)) continue; if (op === 'remove') set.delete(r); else set.add(r); }
-  e.repos = [...set];
-  writeJson(CIRCLES_FILE, c);
-  return c;
+let syncRepoOwner = '';
+/* 旧名同步仓收编：返回第一个带专用标记且名字未被重定向污染的旧式仓库名 */
+async function findLegacySyncRepo(login) {
+  for (let i = 0; i < 10; i++) {
+    const name = i === 0 ? LEGACY_SYNC_REPO : LEGACY_SYNC_REPO + '-' + i;
+    let r = null;
+    try { r = await gh('GET', `/repos/${login}/${name}`); } catch (e) { if (e.status !== 404) throw e; }
+    /* r.name!==name 说明命中的是改名后的 301 重定向，不是真身，跳过 */
+    if (r && r.name === name && String(r.description || '').includes(SYNC_MARK)) return name;
+  }
+  return null;
+}
+async function ensureSyncRepo() {
+  const a = auth();
+  if (syncRepoName && syncRepoOwner === a.login) return syncRepoName;
+  syncRepoName = null;
+  for (let i = 0; i < 10; i++) {
+    const name = i === 0 ? SYNC_REPO : SYNC_REPO + '-' + i;
+    let r = null;
+    try { r = await gh('GET', `/repos/${a.login}/${name}`); } catch (e) { if (e.status !== 404) throw e; }
+    if (!r) {
+      const legacy = await findLegacySyncRepo(a.login);
+      if (legacy) {
+        /* 旧版同步仓直接改名收编，数据零搬迁 */
+        await gh('PATCH', `/repos/${a.login}/${legacy}`, { body: { name, description: SYNC_DESC } });
+      } else {
+        await gh('POST', '/user/repos', { body: { name, private: true, auto_init: true, description: SYNC_DESC } });
+      }
+      syncRepoName = name; syncRepoOwner = a.login;
+      return name;
+    }
+    if (String(r.description || '').includes(SYNC_MARK)) { syncRepoName = name; syncRepoOwner = a.login; return name; }
+    /* 存在但不是我们的同步仓：撞名，顺延试下一个 */
+  }
+  throw new Error(SYNC_REPO + ' 系列名字全被占了，请手动腾出 ' + SYNC_REPO + ' 或 ' + SYNC_REPO + '-1');
+}
+async function remoteReadCircles() {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  try {
+    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/circles.json`);
+    const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+    const data = JSON.parse(text);
+    return { data: data && Array.isArray(data.circles) ? { circles: data.circles } : { circles: [] }, sha: d.sha };
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+}
+async function remoteWriteCircles(data, sha) {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  const body = { message: 'chore: sync circles (repo-board)', content: Buffer.from(JSON.stringify({ circles: data.circles }, null, 2)).toString('base64') };
+  if (sha) body.sha = sha;
+  const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/circles.json`, { body });
+  return d && d.content && d.content.sha;
+}
+function cacheCircles(data, sha) {
+  syncMem = { data, sha: sha || null, t: Date.now() };
+  writeJson(CIRCLES_FILE, { circles: data.circles, migrated: true });
+}
+async function loadCirclesRemote() {
+  await ensureSyncRepo();
+  const r = await remoteReadCircles();
+  const local = circles();
+  if (!r) {
+    const data = { circles: local.circles || [] };
+    let sha = null;
+    if (data.circles.length) sha = await remoteWriteCircles(data, null);
+    cacheCircles(data, sha);
+    return data;
+  }
+  if (!local.migrated && (local.circles || []).length) {
+    /* 一次性迁移：把这台机器上云同步出现之前就有的本地圈子并进远端（同名圈子仓库取并集） */
+    const names = new Set(r.data.circles.map(c => c.name));
+    let dirty = false;
+    for (const lc of local.circles) {
+      const rc = r.data.circles.find(x => x.name === lc.name);
+      if (!rc) { r.data.circles.push(lc); dirty = true; }
+      else {
+        const merged = [...new Set([...rc.repos, ...lc.repos])];
+        if (merged.length !== rc.repos.length) { rc.repos = merged; dirty = true; }
+      }
+    }
+    let sha = r.sha;
+    if (dirty) sha = await remoteWriteCircles(r.data, r.sha);
+    cacheCircles(r.data, sha);
+    return r.data;
+  }
+  cacheCircles(r.data, r.sha);
+  return r.data;
+}
+async function ensureCirclesLoaded() {
+  if (syncMem && Date.now() - syncMem.t < 60000) return syncMem.data;
+  if (syncLoading) return syncLoading;
+  syncLoading = (async () => {
+    try { const d = await loadCirclesRemote(); setSync('ok'); return d; }
+    catch (e) { setSync('offline', e.message); return circles(); }
+    finally { syncLoading = null; }
+  })();
+  return syncLoading;
+}
+async function mutateCircles(fn) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fresh = await remoteReadCircles();
+      const data = fresh ? fresh.data : { circles: [] };
+      const sha = fresh ? fresh.sha : null;
+      fn(data);
+      const newSha = await remoteWriteCircles(data, sha);
+      cacheCircles(data, newSha);
+      setSync('ok');
+      return data;
+    } catch (e) {
+      if (attempt === 0 && (e.status === 409 || e.status === 422)) continue;
+      throw e;
+    }
+  }
+}
+async function findCircleAsync(name) {
+  const d = await ensureCirclesLoaded();
+  return d.circles.find(c => c.name === name) || null;
+}
+async function saveCircleRemote(name, note) {
+  return mutateCircles(data => {
+    let e = data.circles.find(x => x.name === name);
+    if (e) { if (note != null) e.note = String(note).slice(0, 120); }
+    else data.circles.push({ name, note: String(note || '').slice(0, 120), repos: [], created_at: new Date().toISOString() });
+  });
+}
+async function editCircleReposRemote(name, repos, op) {
+  return mutateCircles(data => {
+    const e = data.circles.find(x => x.name === name);
+    if (!e) throw bad('圈子不存在：' + name, 404);
+    const set = new Set(e.repos);
+    for (const r of repos) { if (!REPO_RE.test(r)) continue; if (op === 'remove') set.delete(r); else set.add(r); }
+    e.repos = [...set];
+  });
+}
+async function deleteCircleRemote(name) {
+  return mutateCircles(data => { data.circles = data.circles.filter(x => x.name !== name); });
 }
 
 /* ===== 多模型网关：默认不花钱，只有勾了「只用免费额度」的供应商才会被调用 ===== */
@@ -511,10 +699,11 @@ async function runTool(name, args = {}) {
   const s = settings();
   const list = names => (Array.isArray(names) ? names : []).filter(r => REPO_RE.test(r));
   const circleRepos = c => { if (!c) throw new Error('圈子不存在：' + args.circle); return c.repos; };
+  const findCircle = async n => findCircleAsync(n);
   const summary = results => ({ ok: results.every(r => r.ok), total: results.length, failed: results.filter(r => !r.ok).length, results });
   switch (name) {
     case 'list_circles':
-      return circles().circles.map(c => ({ name: c.name, note: c.note || '', repos: c.repos.length }));
+      return (await ensureCirclesLoaded()).circles.map(c => ({ name: c.name, note: c.note || '', repos: c.repos.length }));
     case 'list_repos': {
       const all = await listRepos();
       const q = String(args.query || '').trim().toLowerCase();
@@ -530,19 +719,17 @@ async function runTool(name, args = {}) {
     case 'repo_info': return repoInfo(String(args.repo || ''));
     case 'list_files': return listRepoFiles(String(args.repo || ''), args.path);
     case 'read_file': return readRepoFile(String(args.repo || ''), args.path, args.ref);
-    case 'create_circle': return saveCircle(normCircle(args.name), args.note);
+    case 'create_circle': return saveCircleRemote(normCircle(args.name), args.note);
     case 'delete_circle': {
       if (args.confirm !== true) return { ok: false, msg: '需要用户明确确认后才能删除圈子' };
-      const c = circles();
-      c.circles = c.circles.filter(x => x.name !== normCircle(args.name));
-      writeJson(CIRCLES_FILE, c);
-      return { ok: true, circles: c.circles.map(x => x.name) };
+      await deleteCircleRemote(normCircle(args.name));
+      return { ok: true, circles: (await ensureCirclesLoaded()).circles.map(x => x.name) };
     }
-    case 'add_to_circle': return editCircleRepos(normCircle(args.circle), list(args.repos), 'add');
-    case 'remove_from_circle': return editCircleRepos(normCircle(args.circle), list(args.repos), 'remove');
+    case 'add_to_circle': return editCircleReposRemote(normCircle(args.circle), list(args.repos), 'add');
+    case 'remove_from_circle': return editCircleReposRemote(normCircle(args.circle), list(args.repos), 'remove');
     case 'clone_circle':
     case 'pull_circle': {
-      const repos = circleRepos(findCircle(normCircle(args.circle)));
+      const repos = circleRepos(await findCircle(normCircle(args.circle)));
       if (!repos.length) return { ok: false, msg: '这个圈子还没有仓库' };
       const dir = resolveDir(args.dir, s.cloneDir);
       fs.mkdirSync(dir, { recursive: true });
@@ -556,7 +743,7 @@ async function runTool(name, args = {}) {
       return Object.assign({ dir }, summary(await cloneAll(repos, dir, !!args.update)));
     }
     case 'local_status': {
-      const repos = circleRepos(findCircle(normCircle(args.circle)));
+      const repos = circleRepos(await findCircle(normCircle(args.circle)));
       const dir = resolveDir(args.dir, s.cloneDir);
       return { dir, repos: await localStatus(dir, repos) };
     }
@@ -578,6 +765,7 @@ function cleanActions(arr) {
 }
 async function runAction(type, repo) {
   if (!REPO_RE.test(repo || '')) throw bad('仓库名非法');
+  guardSyncRepo(repo);
   if (type === 'delete_repo') {
     try { await gh('DELETE', `/repos/${repo}`); }
     catch (e) {
@@ -597,7 +785,7 @@ async function runAction(type, repo) {
 
 async function agentChat(history, opts = {}) {
   const s = settings();
-  const cs = circles().circles;
+  const cs = (await ensureCirclesLoaded()).circles;
   const sys = [
     '你是 repo-board 的本机助手，帮用户管理 GitHub 仓库和「圈子」（仓库的本地分组，纯本地标记）。用户要的是简单快捷：少解释、多做事、说人话。',
     '可用工具：', TOOL_DOC, '',
@@ -847,12 +1035,12 @@ const server = http.createServer(async (req, res) => {
         return json(res, { ok: true });
       }
       if (p === '/api/auth/start' && POST) {
-        const scopes = ['repo', 'read:org'];
+        const scopes = ['repo', 'read:org', 'offline_access'];
         if (body.deleteScope) scopes.push('delete_repo');
         return json(res, await deviceStart(scopes));
       }
       if (p === '/api/auth/poll' && POST) return json(res, await devicePoll(String(body.device_code || '')));
-      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); return json(res, { ok: true }); }
+      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); syncMem = null; syncRepoName = null; syncRepoOwner = ''; return json(res, { ok: true }); }
 
       if (needAuth(res)) return;
 
@@ -883,12 +1071,14 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/archive' && POST) {
         if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
         const arch = !!body.archived;
+        guardSyncRepo(body.repo);
         await gh('PATCH', `/repos/${body.repo}`, { body: { archived: arch } });
         patchRepoCache(body.repo, { archived: arch });
         return json(res, { ok: true });
       }
       if (p === '/api/delete' && POST) {
         if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        guardSyncRepo(body.repo);
         await gh('DELETE', `/repos/${body.repo}`);
         dropRepoCache(body.repo);
         return json(res, { ok: true });
@@ -912,15 +1102,11 @@ const server = http.createServer(async (req, res) => {
         return json(res, { finished: job.finished, total: job.total, done: job.done, results: job.results, dir: job.dir, error: job.error });
       }
 
-      if (p === '/api/circles' && !POST && !DEL) return json(res, circles());
-      if (p === '/api/circles' && POST) return json(res, saveCircle(normCircle(body.name), body.note));
-      if (p === '/api/circles' && DEL) {
-        const c = circles();
-        c.circles = c.circles.filter(x => x.name !== normCircle(url.searchParams.get('name')));
-        writeJson(CIRCLES_FILE, c);
-        return json(res, c);
-      }
-      if (p === '/api/circles/repos' && POST) return json(res, editCircleRepos(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'));
+      if (p === '/api/circles' && !POST && !DEL) { const d = await ensureCirclesLoaded(); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/circles/sync' && POST) { syncMem = null; const d = await ensureCirclesLoaded(); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/circles' && POST) { const d = await saveCircleRemote(normCircle(body.name), body.note); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/circles' && DEL) { const d = await deleteCircleRemote(normCircle(url.searchParams.get('name'))); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/circles/repos' && POST) { const d = await editCircleReposRemote(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'); return json(res, { ...d, sync: syncState }); }
 
       if (p === '/api/models' && !POST) {
         const used = usageToday();
@@ -1037,7 +1223,9 @@ const server = http.createServer(async (req, res) => {
     }
     json(res, { error: 'not found' }, 404);
   } catch (e) {
-    json(res, { error: redact(e.message) }, e.status || 500);
+    const out = { error: redact(e.message) };
+    if (e.status === 401) out.needAuth = true;
+    json(res, out, e.status || 500);
   }
 });
 

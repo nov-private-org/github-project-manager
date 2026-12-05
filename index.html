@@ -146,7 +146,9 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 .gbtn{background:#1f2328;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-size:14px;cursor:pointer;font-weight:700}
 .gbtn:hover{background:#33383f}
 .gbtn:disabled{background:#8b949e;cursor:not-allowed}
-.gcode{font-family:ui-monospace,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#f6f8fa;border:2px dashed #0969da;border-radius:8px;padding:14px;margin:8px 0;color:#0969da;user-select:all}
+.gcode{font-family:ui-monospace,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#f6f8fa;border:2px dashed #0969da;border-radius:8px;padding:14px;margin:8px 0;color:#0969da;user-select:all;cursor:pointer}
+.gcopy{display:block;width:100%;box-sizing:border-box;text-align:center;background:#fff;border:1px solid #d0d7de;color:#1f2328;border-radius:6px;padding:9px;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px}
+.gcopy:hover{background:#f6f8fa}
 .gbtn2{display:block;text-align:center;background:#0969da;color:#fff;border-radius:6px;padding:9px;font-size:14px;font-weight:700;text-decoration:none;margin-bottom:8px}
 .gbtn2:hover{background:#0a5cc0;text-decoration:none}
 .gwait{font-size:12px;color:#bf8700;text-align:center}
@@ -165,6 +167,27 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 .chathint{font-size:12px;color:var(--mut);background:#f6f8fa;border:1px solid var(--bd);border-radius:6px;padding:8px;line-height:1.6;margin-bottom:8px}
 #chatlog{flex:1;overflow:auto;border:1px solid var(--bd);border-radius:6px;padding:8px;background:#fbfcfd;min-height:120px}
 .msg{margin-bottom:10px;font-size:13px;line-height:1.6}
+.msg.bot{display:flex;gap:7px}
+.msg .rav{width:26px;height:26px;flex:none;margin-top:1px}
+.msg .rcol{flex:1;min-width:0}
+.aibtn{display:inline-flex;align-items:center;gap:5px}
+.aibtn .ric{display:inline-flex;width:16px;height:16px}
+.fdrop{position:relative}
+.fbtn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--bd);background:#fff;border-radius:14px;padding:3px 11px;font-size:12px;cursor:pointer;white-space:nowrap;color:var(--fg);font-family:inherit}
+.fbtn:hover{background:#f6f8fa}
+.farr{font-size:9px;color:var(--mut)}
+.fmenu{position:absolute;right:0;top:calc(100% + 5px);background:#fff;border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px rgba(31,35,40,.16);padding:4px;z-index:60;min-width:112px}
+.fitem{padding:5px 12px;font-size:12px;border-radius:5px;cursor:pointer;white-space:nowrap}
+.fitem:hover{background:#f6f8fa}
+.fitem.on{font-weight:700;color:#0969da;background:#ddf4ff}
+.fsep{padding:6px 12px 2px;font-size:10px;color:var(--mut);font-weight:700;border-top:1px solid var(--bd);margin-top:4px}
+.fsep:first-child{border-top:0;margin-top:0}
+.fmenu.lft{right:auto;left:0}
+.fbtn-sel{background:#1f2328;color:#fff;border-color:#1f2328}
+.fbtn-sel .farr{color:#fff}
+.syncchip{margin-left:auto}
+.sync-ok{color:#1a7f37;border-color:#1a7f37;font-weight:700}
+.sync-warn{color:#bf8700;border-color:#bf8700;font-weight:700}
 .msg .who{font-size:11px;color:var(--mut);font-weight:700;margin-bottom:2px}
 .msg.user .bubble{background:#ddf4ff;border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
 .msg.bot .bubble{background:#f0f3f6;border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
@@ -217,7 +240,8 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
     <button class="gbtn" id="gstart" onclick="startLogin()">开始登录 GitHub</button>
     <div id="gcode" class="hidden">
       <div class="gstep">第二步：在 GitHub 页面输入这个 8 位验证码</div>
-      <div class="gcode" id="usercode">--------</div>
+      <div class="gcode" id="usercode" title="点击复制" onclick="copyUserCode()">--------</div>
+      <button class="gcopy" id="gcopybtn" onclick="copyUserCode()">📋 复制验证码</button>
       <a class="gbtn2" id="gurl" target="_blank" href="https://github.com/login/device">打开 github.com/login/device</a>
       <div class="gwait" id="gwait">等待你完成授权…</div>
     </div>
@@ -238,16 +262,23 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
   <span id="status"></span>
   <div class="filters">
     <input id="search" placeholder="搜索…" oninput="render()">
-    <span class="chip on" data-f="all" onclick="setF(this)">全部</span>
-    <span class="chip" data-f="unmarked" onclick="setF(this)">未梳理</span>
-    <span class="chip" data-f="core" onclick="setF(this)">核心</span>
-    <span class="chip" data-f="watching" onclick="setF(this)">观望</span>
-    <span class="chip" data-f="parked" onclick="setF(this)">弃置</span>
-    <span class="chip" data-f="done" onclick="setF(this)">完结</span>
-    <span class="chip" data-f="priv" onclick="setF(this)">只看私仓</span>
-    <span class="chip" data-f="active" onclick="setF(this)">未归档</span>
-    <span class="chip" data-f="archived" onclick="setF(this)">已归档</span>
-    <button class="sbtn plain" onclick="toggleAI()">AI 助手</button>
+    <div class="fdrop">
+      <button class="fbtn" id="fbtn" onclick="toggleFMenu(event)"><span id="flabel">全部</span><span class="farr">▾</span></button>
+      <div class="fmenu hidden" id="fmenu">
+        <div class="fitem on" data-f="all" onclick="pickF(this)">全部</div>
+        <div class="fitem" data-f="unmarked" onclick="pickF(this)">未梳理</div>
+        <div class="fsep">标记</div>
+        <div class="fitem" data-f="core" onclick="pickF(this)">核心</div>
+        <div class="fitem" data-f="watching" onclick="pickF(this)">观望</div>
+        <div class="fitem" data-f="parked" onclick="pickF(this)">弃置</div>
+        <div class="fitem" data-f="done" onclick="pickF(this)">完结</div>
+        <div class="fsep">状态</div>
+        <div class="fitem" data-f="priv" onclick="pickF(this)">只看私仓</div>
+        <div class="fitem" data-f="active" onclick="pickF(this)">未归档</div>
+        <div class="fitem" data-f="archived" onclick="pickF(this)">已归档</div>
+      </div>
+    </div>
+    <button class="sbtn plain aibtn" onclick="toggleAI()"><span class="ric" id="aiboticon"></span>AI 助手</button>
     <span id="whoami" style="font-size:12px;color:var(--mut)"></span>
     <button class="sbtn plain" onclick="logout()">退出登录</button>
   </div>
@@ -256,6 +287,7 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
   <span class="cblabel">圈子</span>
   <span id="circlechips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
   <span class="chip add" onclick="newCircle()">+ 新建圈子</span>
+  <button class="chip syncchip" id="syncchip" onclick="forceSync()" title="圈子云端同步状态">☁️ …</button>
   <span id="circleops" class="hidden">
     <button class="sbtn ok" onclick="cloneCircle()">⬇ 拉取该圈子</button>
     <button class="sbtn danger" onclick="delCircle()">删除圈子</button>
@@ -415,6 +447,16 @@ async function startLogin(){
     pollLogin(r.device_code,(r.interval||5)*1000);
   }catch(e){$('gerr').textContent='请求失败：'+e.message;btn.disabled=false}
 }
+async function copyUserCode(){
+  const code=$('usercode').textContent.trim();
+  const btn=$('gcopybtn');
+  try{
+    if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(code);
+    else{const ta=document.createElement('textarea');ta.value=code;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+    btn.textContent='✓ 已复制，去 GitHub 页面粘贴';
+  }catch(e){btn.textContent='复制失败，请手动选中'}
+  setTimeout(()=>{btn.textContent='📋 复制验证码'},2000);
+}
 async function pollLogin(deviceCode,interval){
   for(;;){
     await new Promise(r=>setTimeout(r,interval));
@@ -439,7 +481,40 @@ async function logout(){
 /* ===== 看板 ===== */
 function markOf(r){return (r.topics||[]).find(t=>MARK_SET.has(t))||null}
 function circlesOf(repo){return circles.filter(c=>c.repos.includes(repo)).map(c=>c.name)}
-function setF(el){filter=el.dataset.f;document.querySelectorAll('.chip[data-f]').forEach(c=>c.classList.toggle('on',c===el||(filter!=='priv'&&c.dataset.f===filter)));if(filter==='priv')document.querySelector('.chip[data-f=all]').classList.remove('on');render()}
+/* 腾讯云风格浅色机器人：白蓝配色圆头 + 天线 + 耳罩，内联 SVG 零依赖 */
+function robotSVG(sz){
+  return '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">'
+    +'<line x1="24" y1="5" x2="24" y2="10.5" stroke="#54aeff" stroke-width="2.5" stroke-linecap="round"/>'
+    +'<circle cx="24" cy="4.5" r="2.8" fill="#54aeff"/>'
+    +'<rect x="3.5" y="19" width="5.5" height="11" rx="2.7" fill="#b6e3ff"/>'
+    +'<rect x="39" y="19" width="5.5" height="11" rx="2.7" fill="#b6e3ff"/>'
+    +'<rect x="7" y="10" width="34" height="28" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="2.6"/>'
+    +'<circle cx="17.5" cy="22.5" r="3.2" fill="#0969da"/>'
+    +'<circle cx="30.5" cy="22.5" r="3.2" fill="#0969da"/>'
+    +'<circle cx="18.6" cy="21.4" r="1" fill="#fff"/>'
+    +'<circle cx="31.6" cy="21.4" r="1" fill="#fff"/>'
+    +'<path d="M18 29.5 Q24 34 30 29.5" stroke="#0969da" stroke-width="2.4" stroke-linecap="round" fill="none"/>'
+    +'<rect x="16" y="39.5" width="16" height="4.5" rx="2.2" fill="#b6e3ff"/>'
+    +'</svg>';
+}
+function toggleFMenu(e){
+  e.stopPropagation();
+  const c=$('cmenu');if(c)c.classList.add('hidden');
+  $('fmenu').classList.toggle('hidden');
+}
+document.addEventListener('click',e=>{
+  for(const id of ['fmenu','cmenu']){
+    const m=$(id);
+    if(m&&!m.classList.contains('hidden')&&!e.target.closest('.fdrop'))m.classList.add('hidden');
+  }
+});
+function pickF(el){
+  filter=el.dataset.f;
+  $('flabel').textContent=el.textContent;
+  document.querySelectorAll('.fitem').forEach(x=>x.classList.toggle('on',x===el));
+  $('fmenu').classList.add('hidden');
+  render();
+}
 function status(t,err){const e=$('status');e.textContent=t;e.classList.toggle('err',!!err)}
 function showErr(t){const b=$('errbanner');b.style.display='block';b.innerHTML='⚠ 数据加载失败：'+esc(t)+'<button onclick="load()">重试</button>'}
 function hideErr(){$('errbanner').style.display='none'}
@@ -635,15 +710,52 @@ async function batchArchive(arch){
 async function loadCircles(){
   const r=await api('/api/circles');
   circles=r.circles||[];
+  updateSyncChip(r.sync);
   renderCircles();
   render();
 }
+function circleChip(c){
+  return `<span class="chip ${circleFilter===c.name?'on':''}" title="${esc(c.note||'')}" onclick="setCircle(${uq(c.name)})">${esc(c.name)} · ${c.repos.length}</span>`;
+}
 function renderCircles(){
-  $('circlechips').innerHTML='<span class="chip '+(circleFilter?'':'on')+'" onclick="setCircle(\'\')">全部</span>'+
-    circles.map(c=>`<span class="chip ${circleFilter===c.name?'on':''}" title="${esc(c.note||'')}" onclick="setCircle(${uq(c.name)})">${esc(c.name)} · ${c.repos.length}</span>`).join('');
+  const vis=circles.slice(0,2),rest=circles.slice(2);
+  let html='<span class="chip '+(circleFilter?'':'on')+'" onclick="setCircle(\'\')">全部</span>'+vis.map(circleChip).join('');
+  if(rest.length){
+    const sel=rest.find(c=>c.name===circleFilter);
+    html+='<span class="fdrop"><button class="fbtn'+(sel?' fbtn-sel':'')+'" onclick="toggleCMenu(event)"><span>'+(sel?esc(sel.name)+' · '+sel.repos.length:'更多 +'+rest.length)+'</span><span class="farr">▾</span></button>'
+      +'<span class="fmenu lft hidden" id="cmenu">'+rest.map(c=>'<div class="fitem'+(circleFilter===c.name?' on':'')+'" data-name="'+esc(c.name)+'" title="'+esc(c.note||'')+'" onclick="pickCircle(this)">'+esc(c.name)+' · '+c.repos.length+'</div>').join('')+'</span></span>';
+  }
+  $('circlechips').innerHTML=html;
   $('circleops').classList.toggle('hidden',!circleFilter);
   const opts='<option value="">选择圈子…</option>'+circles.map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
   $('batchcircle').innerHTML=opts;
+}
+function toggleCMenu(e){
+  e.stopPropagation();
+  $('fmenu').classList.add('hidden');
+  const m=$('cmenu');if(m)m.classList.toggle('hidden');
+}
+function pickCircle(el){setCircle(el.dataset.name)}
+function updateSyncChip(s){
+  const el=$('syncchip');if(!el)return;
+  if(!s){el.textContent='☁️ …';return}
+  if(s.state==='ok'){
+    el.textContent='☁️ 圈子已同步';
+    el.className='chip syncchip sync-ok';
+    el.title='圈子存放在你的私有仓库「'+(s.repo||'repo-board-circles-sync')+'」里自动漫游\n到 github.com 你的仓库列表里能找到它（私有，别删）\n点击立即重新同步';
+  }else if(s.state==='syncing'||s.state==='pending'){
+    el.textContent='☁️ 同步中…';el.className='chip syncchip';el.title='正在与云端同步';
+  }else{
+    el.textContent='☁️ 离线·本地缓存';
+    el.className='chip syncchip sync-warn';
+    el.title='连不上 GitHub，暂用本地缓存副本\n'+(s.err||'')+'\n点击重试同步';
+  }
+}
+async function forceSync(){
+  const el=$('syncchip');el.textContent='☁️ 同步中…';el.className='chip syncchip';
+  const r=await api('/api/circles/sync',{method:'POST'});
+  if(r.error){updateSyncChip({state:'offline',err:r.error});return}
+  circles=r.circles||circles;updateSyncChip(r.sync);renderCircles();render();
 }
 function setCircle(name){circleFilter=name;renderCircles();render()}
 async function newCircle(){
@@ -652,14 +764,14 @@ async function newCircle(){
   const note=prompt('备注（可留空）','')||'';
   const r=await api('/api/circles',{method:'POST',body:{name,note}});
   if(r.error){alert(r.error);return}
-  circles=r.circles;circleFilter=name.trim();renderCircles();render();
+  circles=r.circles;circleFilter=name.trim();updateSyncChip(r.sync);renderCircles();render();
 }
 async function delCircle(){
   if(!circleFilter)return;
   if(!confirm('删除圈子「'+circleFilter+'」？\n只会删掉这个本地分组标记，仓库本身和代码都不受影响。'))return;
   const r=await api('/api/circles?name='+encodeURIComponent(circleFilter),{method:'DELETE'});
   if(r.error){alert(r.error);return}
-  circles=r.circles;circleFilter='';renderCircles();render();
+  circles=r.circles;circleFilter='';updateSyncChip(r.sync);renderCircles();render();
 }
 async function batchCircle(op){
   const name=$('batchcircle').value;
@@ -897,7 +1009,7 @@ function renderChat(){
     if(m.role==='user')return '<div class="msg user"><div class="who">你</div><div class="bubble">'+esc(m.content)+'</div></div>';
     const steps=(m.steps||[]).map(s=>'<details><summary>执行了 '+esc(s.tool)+'</summary><pre>'+esc(JSON.stringify(s.args))+'\n\n'+esc(JSON.stringify(s.result,null,1).slice(0,3000))+'</pre></details>').join('');
     const acts=(m.actions||[]).map((a,ai)=>renderAction(mi,ai,a)).join('');
-    return '<div class="msg bot '+(m.err?'err':'')+'"><div class="who">AI'+(m.via?' · '+esc(m.via):'')+'</div><div class="bubble">'+esc(m.content)+'</div>'+acts+steps+'</div>';
+    return '<div class="msg bot '+(m.err?'err':'')+'"><div class="rav">'+robotSVG(26)+'</div><div class="rcol"><div class="who">AI'+(m.via?' · '+esc(m.via):'')+'</div><div class="bubble">'+esc(m.content)+'</div>'+acts+steps+'</div></div>';
   }).join('');
   box.scrollTop=box.scrollHeight;
 }
@@ -1071,6 +1183,7 @@ async function delProject(){
   await loadProjects();
 }
 
+$('aiboticon').innerHTML=robotSVG(15);
 boot();
 </script>
 </body>
