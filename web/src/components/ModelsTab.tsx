@@ -1,12 +1,12 @@
 /* ===== 模型页：多供应商网关卡片（免费闸门/密钥/限额/测试） ===== */
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Input, Space, Typography, App } from 'antd';
+import { Alert, Button, Card, Checkbox, Input, Space, Tag, Typography, App } from 'antd';
 import { api } from '../api';
 
 interface Provider {
   id: string; name: string; baseUrl: string; models: string[];
   freeModels: string[]; defaultModel: string; enabled: boolean; free: boolean;
-  dailyLimit: number; usedToday: number; autoOff: string; hasKey: boolean; keyHint: string;
+  dailyLimit: number; usedToday: number; autoOff: string; hasKey: boolean; keyHint: string; cli?: boolean;
 }
 
 export default function ModelsTab() {
@@ -65,7 +65,17 @@ export default function ModelsTab() {
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         多模型网关。<b>默认不花钱</b>：只有勾了「只用免费额度」的供应商才会被调用。API Key 只写本机 <code>~/.repo-board/models.json</code>（0600），页面只显示末 4 位。
       </Typography.Text>
-      {providers.map(p => (
+      {providers.map(p => p.cli ? (
+        <Card key={p.id} size="small" style={{ marginTop: 10, borderLeft: '3px solid #1a7f37' }}
+          title={<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b>{p.name}</b><Tag color="green">本地CLI·零成本</Tag><span style={{ marginLeft: 'auto', fontSize: 11, color: '#8f959e' }}>优先于云端 API</span></div>}
+        >
+          <div style={{ fontSize: 12, color: '#57606a' }}>
+            本机命令行agent，走订阅额度、边际成本为零，<b>默认最先尝试</b>，失败才降级云端免费 API。
+            可用模型 {p.models.length} 个，默认 <code>{p.defaultModel}</code>。
+            速度偏慢（每次 20-90 秒冷启动）——嫌慢可在对话页手动选云端模型。配置跟随 CLI 自身，无需在此维护。
+          </div>
+        </Card>
+      ) : (
         <Card key={p.id} size="small" style={{ marginTop: 10, opacity: val(p, 'enabled') ? 1 : 0.6 }}
           title={
             <div style={{ display: 'flex', alignItems: 'center' }}>

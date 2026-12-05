@@ -23,10 +23,26 @@ export default function GraphView() {
   const stageRef = useRef<HTMLDivElement>(null);
   const dirty = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const pendingG = useRef<GraphData | null>(null);
+
+  const flushSave = useCallback(async () => {
+    if (dirty.current) { clearTimeout(dirty.current); dirty.current = null; }
+    if (pendingG.current) {
+      const g = pendingG.current;
+      pendingG.current = null;
+      await api.saveGraph(g).catch(e => message.error('图库保存失败：' + (e as Error).message));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const persist = useCallback((g: GraphData) => {
+    pendingG.current = g;
     if (dirty.current) clearTimeout(dirty.current);
     dirty.current = setTimeout(() => {
-      api.saveGraph(g).catch(e => message.error('图库保存失败：' + (e as Error).message));
+      dirty.current = null;
+      const snap = pendingG.current;
+      pendingG.current = null;
+      if (snap) api.saveGraph(snap).catch(e => message.error('图库保存失败：' + (e as Error).message));
     }, 600);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -176,6 +192,7 @@ export default function GraphView() {
       onOk: async () => {
         if (!nm.trim()) return Promise.reject();
         try {
+          await flushSave();
           await api.graphSwitch(nm.trim());
           await load();
         } catch (e) { message.error((e as Error).message); return Promise.reject(); }
@@ -185,6 +202,7 @@ export default function GraphView() {
 
   const switchSnap = async (v: string) => {
     try {
+      await flushSave();
       await api.graphSwitch(v);
       await load();
     } catch (e) { message.error((e as Error).message); }

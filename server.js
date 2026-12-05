@@ -897,7 +897,7 @@ function noProviderReason() {
     else if (p.enabled === false) why.push(p.name + '：已停用' + (p.autoOff ? '（' + p.autoOff + '）' : ''));
     else if (p.free !== true) why.push(p.name + '：未勾选「只用免费额度」');
     else if (!allowedModels(p).length) why.push(p.name + '：没填「允许调用的免费模型」');
-    else if ((used[p.id] || 0) >= (p.dailyLimit || 100)) why.push(p.name + '：今日调用已达上限 ' + (p.dailyLimit || 100));
+    else if ((used[p.id] || 0) >= (p.dailyLimit ?? 100)) why.push(p.name + '：今日调用已达上限 ' + (p.dailyLimit ?? 100));
   }
   return why.join('；') || '请在右侧「模型」里配置';
 }
@@ -923,7 +923,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
 function pickProviders(preferredId) {
   const used = usageToday();
   const cli = cliProviders().filter(p => (used[p.id] || 0) < (p.dailyLimit || 9999));
-  const apis = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (used[p.id] || 0) < (p.dailyLimit || 100));
+  const apis = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (p.dailyLimit ?? 100) > 0 && (used[p.id] || 0) < (p.dailyLimit ?? 100));
   const all = [...cli, ...apis];
   const pref = all.find(p => p.id === preferredId);
   return pref ? [pref, ...all.filter(p => p !== pref)] : all;
@@ -1178,8 +1178,10 @@ async function agentChat(history, opts = {}) {
     '当前圈子：' + (cs.length ? cs.map(c => `${c.name}(${c.repos.length}个)`).join('、') : '（还没有圈子）'),
     '当前图库快照：' + (await ensureGraphsLoaded().catch(()=>({current:'未知'}))).current,
   ].join('\n');
-  const msgs = [{ role: 'system', content: sys }].concat(
-    history.slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }))
+  const sysExtra = history.filter(m => m.role === 'system').map(m => String(m.content || '').slice(0, 6000));
+  const convo = history.filter(m => m.role !== 'system').slice(-12);
+  const msgs = [{ role: 'system', content: sys }, ...sysExtra.map(c => ({ role: 'system', content: c }))].concat(
+    convo.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }))
   );
   const steps = [];
   let used = { provider: null, model: null };
@@ -1517,7 +1519,8 @@ async function readBody(req) {
     chunks.push(c);
   }
   const t = Buffer.concat(chunks).toString('utf8');
-  return t ? JSON.parse(t) : {};
+  if (!t) return {};
+  try { return JSON.parse(t); } catch { const e = new Error('请求体不是合法 JSON'); e.status = 400; throw e; }
 }
 function needAuth(res) {
   if (!token()) { json(res, { error: '尚未登录 GitHub', needAuth: true }, 401); return true; }
@@ -1850,7 +1853,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
-      const body = POST ? await readBody(req) : {};
+      const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
       if (p === '/api/version') return json(res, { v: BOOT_VERSION });
       if (p === '/api/auth/status') {
@@ -1905,8 +1908,9 @@ const server = http.createServer(async (req, res) => {
         /* 4 路并发 git pull --ff-only：快进得了就更新，快进了不了明报，绝不制造合并提交 */
         for (let i = 0; i < todo.length; i += 4) {
           await Promise.all(todo.slice(i, i + 4).map(async t => {
-            const out = await runCmd('git', ['-C', t.path, 'pull', '--ff-only'], 90000);
-            if (out == null) { t.ok = false; t.status = 'failed'; t.msg = '网络或 git 执行失败（可能远端不可达/凭证过期）'; return; }
+            const g = await runGit([...CRED, '-C', t.path, 'pull', '--ff-only'], { timeout: 90000 });
+            const out = (g.out || '') + '\n' + (g.err || '');
+            if (!out.trim()) { t.ok = false; t.status = 'failed'; t.msg = '网络或 git 执行失败（可能远端不可达/凭证过期）'; return; }
             if (/Already up[ -]to[ -]date/i.test(out)) { t.ok = true; t.status = 'uptodate'; t.msg = '已是最新'; return; }
             if (/Updating|Fast-forward/i.test(out)) { t.ok = true; t.status = 'updated'; t.msg = '已更新'; return; }
             if (/not possible to fast-forward|Not possible to fast-forward|divergent|fatal|error/i.test(out)) {
@@ -1980,7 +1984,7 @@ const server = http.createServer(async (req, res) => {
         const d = await gh('PATCH', `/repos/${body.repo}`, { body: { name: nn } });
         const newFull = owner + '/' + nn;
         dropRepoCache(body.repo);
-        patchRepoCache(newFull, {});
+        if (repoCacheData && d && d.full_name) repoCacheData.data.unshift(slim(d));
         /* 圈子引用跟着搬，否则圈子里悬空一个死名字 */
         try {
           await mutateCircles(data => {
@@ -2065,7 +2069,8 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/models' && !POST) {
         const used = usageToday();
-        return json(res, { providers: models().providers.map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: allowedModels(pr), defaultModel: pr.defaultModel || '', enabled: pr.enabled !== false, free: pr.free === true, dailyLimit: pr.dailyLimit || 100, usedToday: used[pr.id] || 0, autoOff: pr.autoOff || '', hasKey: !!pr.apiKey, keyHint: pr.apiKey ? pr.apiKey.slice(-4) : '' })) });
+        const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: true, dailyLimit: 9999, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));
+        return json(res, { providers: [...cliPub, ...models().providers.map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: allowedModels(pr), defaultModel: pr.defaultModel || '', enabled: pr.enabled !== false, free: pr.free === true, dailyLimit: pr.dailyLimit ?? 100, usedToday: used[pr.id] || 0, autoOff: pr.autoOff || '', hasKey: !!pr.apiKey, keyHint: pr.apiKey ? pr.apiKey.slice(-4) : '' }))] });
       }
       if (p === '/api/models' && POST) {
         const m = models();

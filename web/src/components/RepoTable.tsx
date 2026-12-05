@@ -187,7 +187,7 @@ export default function RepoTable() {
       sorter: true,
       sortOrder: sortKey === 'push' ? (sortAsc ? 'ascend' : 'descend') : null,
       render: (_, r) => {
-        const recent = r.pushed_at >= '2026-10-01';
+        const recent = r.pushed_at >= new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
         return <span style={{ fontSize: 12, color: recent ? '#1a7f37' : '#8f959e', fontWeight: recent ? 600 : 400 }}>{(r.pushed_at || '').slice(0, 10)}</span>;
       },
     },
