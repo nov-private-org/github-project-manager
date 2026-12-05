@@ -1,0 +1,24 @@
+name = "idea-pipe"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# 先跑一次：npx wrangler kv namespace create IDEA_KV，把返回的 id 填到下面
+[[kv_namespaces]]
+binding = "IDEA_KV"
+id = "TODO_FILL_KV_NAMESPACE_ID"
+
+[vars]
+# OpenAI 兼容协议的模型端点（默认智谱，可换 DeepSeek 等）
+LLM_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
+LLM_MODEL = "glm-4.5-flash"
+
+# ===== 以下用 npx wrangler secret put XXX 配置，不要写进这个文件 =====
+# FEISHU_APP_ID          飞书应用 App ID
+# FEISHU_APP_SECRET      飞书应用 App Secret
+# FEISHU_VERIFICATION_TOKEN  事件订阅 Verification Token
+# FEISHU_ENCRYPT_KEY     （可选）加密策略 Encrypt Key，配了就启用验签+解密
+# GITHUB_TOKEN           读写仓库+建 issue 的 GitHub token（repo 权限）
+# LLM_API_KEY            模型 key
+# IDEA_API_TOKEN         /idea Web 接口的自定义口令（自己随便定一个复杂串）
+# DEVIN_API_KEY          （可选）不配则卡片不显示「生成 PR」按钮
+# DEVIN_ORG_ID           （可选）Devin Settings → Devin API 页面顶部的 org id

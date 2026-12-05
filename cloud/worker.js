@@ -1,0 +1,235 @@
+/* ===== 想法管线 Worker：飞书事件入口 + Web 输入 API ===== */
+import { classifyIdea } from './pipeline.js';
+import { fetchRepoIndex, createIssue } from './github.js';
+import { verifySignature, decryptEvent, tenantToken, replyCard, replyText, fsApi, draftCard, resultCard } from './feishu.js';
+import { devinConfigured, dispatchPr } from './devin.js';
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+/* OpenAI 兼容协议调模型：逗号分隔的降级链，限流/失败自动换下一个（免费档限流是常态） */
+async function llmCall(env) {
+  const base = (env.LLM_BASE_URL || 'https://open.bigmodel.cn/api/paas/v4').replace(/\/$/, '');
+  const chain = (env.LLM_MODEL || 'glm-4.5-flash,glm-4.5-air').split(',').map(s => s.trim()).filter(Boolean);
+  return async messages => {
+    let lastErr = '';
+    for (const model of chain) {
+      try {
+        const res = await fetch(base + '/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(60000),
+          headers: { Authorization: 'Bearer ' + env.LLM_API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages, temperature: 0.3 }),
+        });
+        const d = await res.json().catch(() => null);
+        const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+        if (text) return text;
+        lastErr = model + ': ' + JSON.stringify(d).slice(0, 150);
+      } catch (e) { lastErr = model + ': ' + e.message; }
+    }
+    throw new Error('模型链全部失败 — ' + lastErr);
+  };
+}
+
+async function repoIndex(env) {
+  const cached = await env.IDEA_KV.get('repo_index', 'json');
+  if (cached && Date.now() - cached.at < 30 * 60e3) return cached.repos;
+  const repos = await fetchRepoIndex(env.GITHUB_TOKEN);
+  await env.IDEA_KV.put('repo_index', JSON.stringify({ at: Date.now(), repos }), { expirationTtl: 86400 });
+  return repos;
+}
+
+/* 想法处理主流程：分类 → 存草稿 → 回卡片 */
+async function processIdea(env, ideaText, replyFn) {
+  try {
+    const repos = await repoIndex(env);
+    const r = await classifyIdea(ideaText, repos, llmCall(env));
+    if (!r.ok) { await replyFn('text', '想法分类失败：' + r.error); return; }
+    if (!r.issue_title) { await replyFn('text', '这个想法我没法整理出可执行的内容，能再说具体一点吗？'); return; }
+    const id = crypto.randomUUID().slice(0, 8);
+    await env.IDEA_KV.put('draft_' + id, JSON.stringify({
+      idea: r.idea, target: r.target, confidence: r.confidence, reason: r.reason,
+      issue_title: r.issue_title, issue_body: r.issue_body, alternatives: r.alternatives, ts: Date.now(),
+    }), { expirationTtl: 86400 });
+    await replyFn('card', draftCard({
+      id, idea: r.idea, target: r.target, confidence: r.confidence, reason: r.reason,
+      issue_title: r.issue_title, issue_body: r.issue_body, alternatives: r.alternatives,
+      canPr: devinConfigured(env),
+    }));
+  } catch (e) {
+    try { await replyFn('text', '管线出错：' + e.message); } catch {}
+  }
+}
+
+/* 卡片按钮动作 */
+async function handleCardAction(env, action, operatorName) {
+  const v = action.value || {};
+  if (!v.id) return { toast: { type: 'warning', content: '卡片已过期' } };
+  const draft = await env.IDEA_KV.get('draft_' + v.id, 'json');
+  if (!draft) return { toast: { type: 'warning', content: '草稿已过期（24h），请重新发一遍想法' } };
+
+  if (v.a === 'drop') {
+    await env.IDEA_KV.delete('draft_' + v.id);
+    return { card: resultCard({ kind: 'drop', idea: draft.idea }) };
+  }
+  if (v.a === 'alt') {
+    /* 改派：异步重新起草，先回执提示 */
+    return { toast: { type: 'info', content: '改派 ' + v.repo + '，重新起草中…', reclassify: { id: v.id, repo: v.repo } } };
+  }
+  if (v.a === 'mk_issue' || v.a === 'mk_pr') {
+    const repo = v.repo || draft.target;
+    if (!repo) return { toast: { type: 'warning', content: '没有目标项目' } };
+    try {
+      const body = draft.issue_body + `\n\n---\n> 💡 原始想法：${draft.idea}\n> 由想法管线自动创建${operatorName ? '，' + operatorName + ' 确认' : ''}`;
+      const issue = await createIssue(env.GITHUB_TOKEN, repo, draft.issue_title, body);
+      let sessionUrl = '';
+      if (v.a === 'mk_pr') {
+        try {
+          const sess = await dispatchPr(env, repo, { title: draft.issue_title, body: draft.issue_body }, draft.idea);
+          sessionUrl = sess.url || '';
+        } catch (e) {
+          return { card: resultCard({ kind: 'error', msg: 'issue 已建（' + issue.html_url + '），但 Devin 派发失败：' + e.message }) };
+        }
+      }
+      await env.IDEA_KV.delete('draft_' + v.id);
+      return { card: resultCard({ kind: v.a === 'mk_pr' ? 'pr' : 'issue', idea: draft.idea, repo, issueUrl: issue.html_url, sessionUrl }) };
+    } catch (e) {
+      return { card: resultCard({ kind: 'error', msg: '建 issue 失败：' + e.message + '（' + repo + '，检查 token 权限）' }) };
+    }
+  }
+  return { toast: { type: 'warning', content: '未知动作' } };
+}
+
+/* 改派重起草（后台）：换指定项目重跑管线，更新原卡片 */
+async function reclassifyAndUpdate(env, id, forcedRepo, fsToken, messageId) {
+  const draft = await env.IDEA_KV.get('draft_' + id, 'json');
+  if (!draft) return;
+  const repos = await repoIndex(env);
+  const hit = repos.find(r => r.full_name === forcedRepo);
+  if (!hit) return;
+  const r = await classifyIdea('用 ' + forcedRepo.split('/')[1] + ' 想想 ' + draft.idea, repos, llmCall(env));
+  if (!r.ok) return;
+  await env.IDEA_KV.put('draft_' + id, JSON.stringify({
+    idea: r.idea, target: forcedRepo, confidence: r.confidence, reason: r.reason,
+    issue_title: r.issue_title, issue_body: r.issue_body, alternatives: draft.alternatives, ts: Date.now(),
+  }), { expirationTtl: 86400 });
+  const card = draftCard({
+    id, idea: r.idea, target: forcedRepo, confidence: r.confidence, reason: r.reason,
+    issue_title: r.issue_title, issue_body: r.issue_body, alternatives: draft.alternatives,
+    canPr: devinConfigured(env),
+  });
+  try {
+    await fsApi(fsToken, 'PUT', '/im/v1/messages/' + messageId, { msg_type: 'interactive', content: JSON.stringify(card) });
+  } catch {}
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+
+    if (url.pathname === '/health' || url.pathname === '/') {
+      return json({ ok: true, service: 'idea-pipe', devin: devinConfigured(env) });
+    }
+
+    /* Web 端想法输入（画布/看板将来用） */
+    if (url.pathname === '/idea' && req.method === 'POST') {
+      const body = await req.json().catch(() => null);
+      if (!body || body.token !== env.IDEA_API_TOKEN) return json({ error: 'unauthorized' }, 401);
+      if (!body.text || !String(body.text).trim()) return json({ error: 'text 为空' }, 400);
+      try {
+        const repos = await repoIndex(env);
+        const r = await classifyIdea(String(body.text).trim(), repos, llmCall(env));
+        return json(r);
+      } catch (e) { return json({ error: e.message }, 500); }
+    }
+
+    /* 飞书事件入口 */
+    if (url.pathname === '/feishu/event' && req.method === 'POST') {
+      const raw = await req.text();
+      let payload = raw;
+      /* 加密事件：先验签再解密 */
+      if (env.FEISHU_ENCRYPT_KEY) {
+        const okSig = await verifySignature(req, raw, env.FEISHU_ENCRYPT_KEY);
+        if (!okSig) return json({ error: 'bad signature' }, 401);
+        try {
+          const wrap = JSON.parse(raw);
+          if (wrap.encrypt) payload = await decryptEvent(env.FEISHU_ENCRYPT_KEY, wrap.encrypt);
+        } catch (e) { return json({ error: 'decrypt failed' }, 400); }
+      }
+      let ev;
+      try { ev = JSON.parse(payload); } catch { return json({ error: 'bad json' }, 400); }
+
+      /* URL 验证握手 */
+      if (ev.type === 'url_verification') return json({ challenge: ev.challenge });
+
+      /* Verification Token 校验（未配加密时兜底） */
+      if (!env.FEISHU_ENCRYPT_KEY && env.FEISHU_VERIFICATION_TOKEN) {
+        const tk = ev.token || (ev.header && ev.header.token);
+        if (tk !== env.FEISHU_VERIFICATION_TOKEN) return json({ error: 'bad token' }, 401);
+      }
+
+      /* 事件去重 */
+      const evId = (ev.header && ev.header.event_id) || ev.uuid || '';
+      if (evId) {
+        if (await env.IDEA_KV.get('ev_' + evId)) return json({ ok: true, dedupe: true });
+        await env.IDEA_KV.put('ev_' + evId, '1', { expirationTtl: 86400 });
+      }
+
+      const evType = (ev.header && ev.header.event_type) || ev.type || '';
+
+      /* 消息事件：@机器人的文本 */
+      if (evType === 'im.message.receive_v1') {
+        const msg = ev.event && ev.event.message;
+        if (!msg || msg.message_type !== 'text') return json({ ok: true, skip: 'not text' });
+        let text = '';
+        try { text = JSON.parse(msg.content).text || ''; } catch { return json({ ok: true, skip: 'bad content' }); }
+        text = text.replace(/@_user_\d+/g, '').trim();
+        if (!text) {
+          ctx.waitUntil((async () => {
+            try {
+              const tk = await tenantToken(env, env.IDEA_KV);
+              await replyText(tk, msg.message_id, '在群里 @我 直接说想法就行，比如：「给 pain-radar 加个竞品截图对比功能」。我会判断归哪个项目管，起草好 issue 给你确认。');
+            } catch {}
+          })());
+          return json({ ok: true });
+        }
+        const messageId = msg.message_id;
+        ctx.waitUntil((async () => {
+          const tk = await tenantToken(env, env.IDEA_KV);
+          await processIdea(env, text, async (kind, payload) => {
+            if (kind === 'card') await replyCard(tk, messageId, payload);
+            else await replyText(tk, messageId, payload);
+          });
+        })());
+        return json({ ok: true });
+      }
+
+      /* 卡片按钮回调 */
+      if (evType === 'card.action.trigger' || ev.action) {
+        const action = ev.event ? (ev.event.action || {}) : (ev.action || {});
+        const operatorName = ev.event && ev.event.operator ? (ev.event.operator.name || '') : '';
+        const ret = await handleCardAction(env, action, operatorName);
+        /* 改派需要后台重跑 */
+        if (ret.toast && ret.toast.reclassify) {
+          const rc = ret.toast.reclassify;
+          const messageId = ev.event && ev.event.context ? ev.event.context.message_id : '';
+          delete ret.toast.reclassify;
+          if (messageId) {
+            ctx.waitUntil((async () => {
+              try {
+                const tk = await tenantToken(env, env.IDEA_KV);
+                await reclassifyAndUpdate(env, rc.id, rc.repo, tk, messageId);
+              } catch {}
+            })());
+          }
+        }
+        return json(ret);
+      }
+
+      return json({ ok: true, skip: evType || 'unknown' });
+    }
+
+    return json({ error: 'not found' }, 404);
+  },
+};
