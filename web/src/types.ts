@@ -1,0 +1,148 @@
+/* ===== 共享类型：与 server.js API 契约对齐 ===== */
+export interface Repo {
+  full_name: string;
+  name: string;
+  description: string | null;
+  private: boolean;
+  fork: boolean;
+  archived: boolean;
+  language: string | null;
+  topics: string[];
+  pushed_at: string;
+  updated_at: string;
+  stargazers_count: number;
+  owner: string;
+  created_at: string;
+  size: number;
+  open_issues_count: number;
+  html_url: string;
+  default_branch: string;
+}
+
+export type Mark = 'core' | 'watching' | 'parked' | 'done';
+export const MARKS: [Mark, string][] = [['core', '核心'], ['watching', '观望'], ['parked', '弃置'], ['done', '完结']];
+
+export interface Circle {
+  name: string;
+  note?: string;
+  repos: string[];
+}
+export interface CirclesResp {
+  circles: Circle[];
+  marks?: Record<string, Mark>;
+  tags?: Record<string, string[]>;
+  sync?: SyncState;
+}
+export interface SyncState {
+  state: 'ok' | 'syncing' | 'error' | 'off' | string;
+  msg?: string;
+}
+
+export interface BranchNode {
+  name: string;
+  target?: {
+    committedDate?: string;
+    all?: { totalCount: number };
+    recent?: { totalCount: number };
+  };
+}
+export type BranchInfo = BranchNode[] | { error: string };
+
+export interface ChatMsg {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  actions?: ChatAction[];
+  events?: ChatEvent[];
+}
+export interface ChatAction {
+  type: string;
+  repo: string;
+  label: string;
+  done?: boolean;
+}
+export interface ChatEvent {
+  type: 'try' | 'ok' | 'fail';
+  provider: string;
+  model: string;
+  error?: string;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  content: string;
+  builtin?: boolean;
+  src?: { repo: string; path: string };
+}
+export interface CommunitySkill {
+  repo: string;
+  path: string;
+  official: boolean;
+  name: string;
+  desc: string;
+  content: string;
+}
+
+export interface ModelProvider {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey?: string;
+  enabled: boolean;
+  free: boolean;
+  freeModels: string[];
+  defaultModel: string;
+  models: string[];
+  dailyLimit?: number;
+  note?: string;
+  cli?: boolean;
+}
+
+export interface GenJob {
+  id: string;
+  steps?: GenStep[];
+  done?: boolean;
+  error?: string;
+  name?: string;
+}
+export interface GenStep { text: string; state: 'run' | 'ok' | 'fail' }
+export interface Project {
+  name: string;
+  desc?: string;
+  files?: string[];
+  dir?: string;
+  pushed?: string;
+}
+
+export interface LocalRepo {
+  name: string;
+  path: string;
+  sizeMB: number;
+  mtime: string;
+  remote?: string;
+  linked?: string | null;
+  dirty?: boolean;
+  ahead?: number;
+  behind?: number;
+}
+
+export interface GraphNode { x: number; y: number; note?: string }
+export interface GraphEdge { from: string; to: string; label?: string; dir?: 'both' }
+export interface GraphData { nodes: Record<string, GraphNode>; edges: GraphEdge[] }
+export interface GraphResp {
+  nodes: Record<string, GraphNode>;
+  edges: GraphEdge[];
+  current: string;
+  snapshots: string[];
+  sync?: SyncState;
+}
+
+export interface AuthStatus {
+  authenticated: boolean;
+  login: string;
+  clientId: string;
+  cloneDir: string;
+  projectsDir: string;
+}

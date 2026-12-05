@@ -2234,9 +2234,25 @@ const server = http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'test-ui.html')));
     }
 
+    /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
     if (p === '/' || p === '/index.html') {
+      const dist = path.join(__dirname, 'web', 'dist', 'index.html');
+      const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(target));
+    }
+    if (p === '/legacy' || p === '/legacy.html') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+    }
+    if (p.startsWith('/assets/')) {
+      const fp = path.join(__dirname, 'web', 'dist', p);
+      if (!fp.startsWith(path.join(__dirname, 'web', 'dist')) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
+        return json(res, { error: 'not found' }, 404);
+      }
+      const mime = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.html': 'text/html' }[path.extname(fp)] || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=31536000, immutable' });
+      return res.end(fs.readFileSync(fp));
     }
     json(res, { error: 'not found' }, 404);
   } catch (e) {

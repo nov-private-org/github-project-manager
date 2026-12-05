@@ -1,0 +1,52 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - heading "📦 仓库看板" [level=1] [ref=e4]
+    - generic [ref=e5]:
+      - generic [ref=e6]: "- 私仓"
+      - generic [ref=e7]: "- 公仓"
+      - generic [ref=e8]: "- fork"
+      - generic [ref=e9]: "- 组织"
+      - generic [ref=e10]: "- 未梳理"
+    - generic [ref=e11]: 正在从 GitHub 实时读取…
+    - generic [ref=e12]:
+      - textbox "搜索…" [ref=e13]
+      - button "全部 ▾" [ref=e15] [cursor=pointer]:
+        - generic [ref=e16]: 全部
+        - generic [ref=e17]: ▾
+      - button "AI 助手" [ref=e18] [cursor=pointer]
+      - generic [ref=e31]: "@cloud-prg"
+      - button "退出登录" [ref=e32] [cursor=pointer]
+  - generic [ref=e33]:
+    - generic [ref=e34]: 圈子
+    - generic [ref=e35] [cursor=pointer]: + 新建圈子
+  - generic [ref=e36]:
+    - main [ref=e37]:
+      - table [ref=e38]:
+        - rowgroup [ref=e39]:
+          - row [ref=e40]:
+            - columnheader [ref=e41]:
+              - checkbox [ref=e42] [cursor=pointer]
+            - columnheader "仓库 / 圈子" [ref=e43]
+            - columnheader "用途 / description（点击编辑，保存即写回GitHub）" [ref=e44]
+            - columnheader "标记" [ref=e45]
+            - columnheader "最近push" [ref=e46]
+            - columnheader "开发分支（最新/最活跃）" [ref=e47]
+        - rowgroup
+    - complementary [ref=e48]:
+      - generic [ref=e49]:
+        - generic [ref=e50] [cursor=pointer]: 对话
+        - generic [ref=e51] [cursor=pointer]: 建项目
+        - generic [ref=e52] [cursor=pointer]: 模型
+        - generic "收起" [ref=e53] [cursor=pointer]: ✕
+      - generic [ref=e54]:
+        - generic [ref=e55]: 直接说人话就行：「帮我找创业自媒体相关的项目」（会按描述和 README 语义搜索）、「把 pain-radar 加到副业A圈子」、「把副业A拉到本地」、「xxx 是干嘛的」、「删除 xxx」（会给你按钮，你亲手点才执行）。名字说不全也没事，我会模糊匹配。
+        - generic [ref=e57]:
+          - generic [ref=e58]:
+            - combobox [ref=e59]:
+              - option "智谱 · glm-4.5-flash" [selected]
+              - option "智谱 · glm-4.7-flash"
+              - option "魔搭 · Qwen/Qwen3.5-27B"
+              - option "魔搭 · ZhipuAI/GLM-4.7-Flash"
+            - button "清空" [ref=e60] [cursor=pointer]
+          - textbox "比如：把「副业A」圈子拉到 ~/github" [ref=e61]
+          - button "发送" [ref=e62] [cursor=pointer]

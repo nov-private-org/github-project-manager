@@ -1,0 +1,87 @@
+/* ===== 应用骨架：登录门 / 顶栏 / 圈子栏 / 主区（表格|图库） / AI 抽屉 / 版本看门狗 ===== */
+import { useEffect, useState, useCallback } from 'react';
+import { App as AntApp, Button, Result } from 'antd';
+import { useBoard } from './store';
+import { api } from './api';
+import Gate from './components/Gate';
+import Topbar from './components/Topbar';
+import CircleBar from './components/CircleBar';
+import RepoTable from './components/RepoTable';
+import GraphView from './components/GraphView';
+import ChatPanel from './components/ChatPanel';
+import SkillsModal from './components/SkillsModal';
+import LocalReposModal from './components/LocalReposModal';
+
+export default function App() {
+  const { authed, setAuthed, loadRepos, loadCircles, view, aiOpen } = useBoard();
+  const { message } = AntApp.useApp();
+  const [verBanner, setVerBanner] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+
+  useEffect(() => {
+    api.authStatus()
+      .then(s => {
+        setAuthed(s.authenticated, s.login);
+        if (s.authenticated) { loadRepos(); loadCircles(); }
+      })
+      .catch(() => setAuthed(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* 版本看门狗：服务更新后提示刷新 */
+  useEffect(() => {
+    let myVer: string | null = null;
+    let alive = true;
+    const chk = async () => {
+      try {
+        const d = await api.version();
+        if (!alive) return;
+        if (!myVer) myVer = d.v;
+        else if (d.v !== myVer) setVerBanner(true);
+      } catch { /* 离线时静默 */ }
+    };
+    chk();
+    const t = setInterval(chk, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  const onAuth = useCallback((login: string) => {
+    setAuthed(true, login);
+    loadRepos();
+    loadCircles();
+    message.success('登录成功');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (authed === null) return null;
+  if (!authed) return <Gate onAuth={onAuth} />;
+
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      {verBanner && (
+        <Button
+          type="text" block
+          style={{ background: '#b45309', color: '#fff', borderRadius: 0, height: 36, fontWeight: 600 }}
+          onClick={() => location.reload()}
+        >
+          ⚠️ 看板已在后台更新，此页面是旧版——点击此处刷新
+        </Button>
+      )}
+      <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} />
+      <CircleBar />
+      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          {view === 'table' ? <RepoTable /> : <GraphView />}
+        </div>
+        {aiOpen && <ChatPanel />}
+      </div>
+      <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
+      <LocalReposModal open={localOpen} onClose={() => setLocalOpen(false)} />
+    </div>
+  );
+}
+
+export function ErrResult({ err }: { err: string }) {
+  return <Result status="warning" title="加载失败" subTitle={err} />;
+}

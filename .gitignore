@@ -1,6 +1,3 @@
-server.log
-nohup.out
 node_modules/
-.DS_Store
-.commandcode/
-.playwright-cli/
+web/node_modules/
+web/dist/

@@ -1,0 +1,74 @@
+/* ===== API 客户端：统一 x-repo-board 防伪头，错误即 throw ===== */
+async function req<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const r = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'x-repo-board': '1', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const t = await r.text();
+  let d: Record<string, unknown> = {};
+  try { d = t ? JSON.parse(t) : {}; } catch { d = { error: t.slice(0, 300) }; }
+  if (!r.ok || (d && typeof d.error === 'string' && d.error)) {
+    const e = new Error(String(d.error || `HTTP ${r.status}`));
+    (e as { needAuth?: boolean }).needAuth = !!d.needAuth;
+    throw e;
+  }
+  return d as T;
+}
+
+export const api = {
+  version: () => req<{ v: string }>('/api/version'),
+  authStatus: () => req<import('./types').AuthStatus>('/api/auth/status'),
+  authClient: (clientId: string) => req('/api/auth/client', { method: 'POST', body: { clientId } }),
+  authStart: (deleteScope: boolean) => req<{ device_code: string; user_code: string; verification_uri: string; interval: number }>('/api/auth/start', { method: 'POST', body: { deleteScope } }),
+  authPoll: (device_code: string) => req<{ ok?: boolean; pending?: boolean; error?: string }>('/api/auth/poll', { method: 'POST', body: { device_code } }),
+  logout: () => req('/api/auth/logout', { method: 'POST', body: {} }),
+
+  repos: () => req<import('./types').Repo[]>('/api/repos'),
+  branches: (repos: string[]) => req<{ repos: Record<string, import('./types').BranchInfo> }>('/api/branches?repos=' + encodeURIComponent(repos.join(','))),
+  setDescription: (repo: string, description: string) => req('/api/description', { method: 'POST', body: { repo, description } }),
+  setTopics: (repo: string, topics: string[]) => req('/api/topics', { method: 'POST', body: { repo, topics } }),
+  archive: (repo: string, archived: boolean) => req('/api/archive', { method: 'POST', body: { repo, archived } }),
+  visibility: (repo: string, priv: boolean) => req('/api/visibility', { method: 'POST', body: { repo, private: priv } }),
+  rename: (repo: string, name: string) => req('/api/rename', { method: 'POST', body: { repo, name } }),
+  deleteRepos: (repos: string[]) => req<{ job: string }>('/api/delete', { method: 'POST', body: { repos } }),
+
+  circles: () => req<import('./types').CirclesResp>('/api/circles'),
+  circleSync: () => req<import('./types').CirclesResp>('/api/circles/sync', { method: 'POST', body: {} }),
+  circleSave: (name: string, note?: string) => req<import('./types').CirclesResp>('/api/circles', { method: 'POST', body: { name, note } }),
+  circleDelete: (name: string) => req<import('./types').CirclesResp>('/api/circles?name=' + encodeURIComponent(name), { method: 'DELETE' }),
+  circleRepos: (name: string, repos: string[], op: 'add' | 'remove') => req<import('./types').CirclesResp>('/api/circles/repos', { method: 'POST', body: { name, repos, op } }),
+
+  clone: (repos: string[], dir: string, update: boolean) => req<{ job: string; total: number }>('/api/clone', { method: 'POST', body: { repos, dir, update } }),
+  cloneStatus: (job: string) => req<Record<string, unknown>>('/api/clone?job=' + encodeURIComponent(job)),
+  pickDir: () => req<{ path?: string; canceled?: boolean }>('/api/pick-dir', { method: 'POST', body: {} }),
+
+  localRepos: (refresh = false) => req<{ scanning: boolean; at: number; repos: import('./types').LocalRepo[] }>('/api/local/repos' + (refresh ? '?refresh=1' : '')),
+  localReveal: (path: string) => req('/api/local/reveal', { method: 'POST', body: { path } }),
+  localPull: (path: string) => req('/api/local/pull', { method: 'POST', body: { path } }),
+  localTrash: (path: string) => req('/api/local/trash', { method: 'POST', body: { path } }),
+
+  chat: (messages: { role: string; content: string }[], providerId?: string, model?: string) =>
+    req<{ reply: string; actions?: import('./types').ChatAction[]; events?: import('./types').ChatEvent[] }>('/api/chat', { method: 'POST', body: { messages, providerId, model } }),
+  chatAction: (type: string, repo: string) => req<{ ok?: boolean; message?: string }>('/api/chat/action', { method: 'POST', body: { type, repo } }),
+
+  skills: () => req<{ skills: import('./types').Skill[] }>('/api/skills'),
+  saveSkills: (data: { skills: import('./types').Skill[] }) => req<{ skills: import('./types').Skill[] }>('/api/skills', { method: 'POST', body: data }),
+  community: (refresh = false) => req<{ skills: import('./types').CommunitySkill[]; at: number }>('/api/skills/community' + (refresh ? '?refresh=1' : '')),
+
+  models: () => req<{ providers: import('./types').ModelProvider[] }>('/api/models'),
+  saveProvider: (body: Record<string, unknown>) => req('/api/models', { method: 'POST', body }),
+  testModel: (providerId: string, model: string) => req<{ ok?: boolean; error?: string; latencyMs?: number }>('/api/models/test', { method: 'POST', body: { providerId, model } }),
+
+  generate: (prompt: string, name: string, providerId?: string, model?: string) => req<{ job: string }>('/api/generate', { method: 'POST', body: { prompt, name, providerId, model } }),
+  genStatus: (job: string) => req<import('./types').GenJob>('/api/generate?job=' + encodeURIComponent(job)),
+  projects: () => req<{ projects: import('./types').Project[] }>('/api/projects'),
+  projectFile: (name: string, path: string) => req<{ content: string }>('/api/projects/file?name=' + encodeURIComponent(name) + '&path=' + encodeURIComponent(path)),
+  pushProject: (body: { name: string; owner: string; repo: string; private: boolean; message: string }) => req<{ job?: string; url?: string }>('/api/projects/push', { method: 'POST', body }),
+  deleteProject: (name: string) => req('/api/projects', { method: 'DELETE' }),
+
+  graph: () => req<import('./types').GraphResp>('/api/graph'),
+  saveGraph: (body: unknown) => req('/api/graph', { method: 'POST', body }),
+  graphSwitch: (name: string) => req('/api/graph/switch', { method: 'POST', body: { name } }),
+  graphDrop: (name: string) => req('/api/graph/drop', { method: 'POST', body: { name } }),
+};

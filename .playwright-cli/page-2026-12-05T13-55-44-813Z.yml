@@ -1,0 +1,62 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - link "← 看板" [ref=f1e3] [cursor=pointer]:
+      - /url: /
+    - heading "💡 想法管线 · 演练场" [level=1] [ref=f1e4]
+    - generic [ref=f1e5]:
+      - generic [ref=f1e6]: 模型
+      - combobox [ref=f1e7]:
+        - option "deepseek-v4-pro 💰 ·默认"
+        - option "ernie-5.1 💰"
+        - option "glm-5.4 💰"
+        - option "qwen3.5-27b 💰"
+        - option "ernie-5.5-flash-preview 💰"
+        - option "lingdt-3.0-flash 💰"
+        - option "glm-5.3-flash 💰"
+        - option "deepseek-v4.1-flash-1017 💰"
+        - option "glm-4.5-flash 🆓 ·默认"
+        - option "glm-4.7-flash 🆓"
+        - option "glm-4.5 💰"
+        - option "glm-4.5-air 💰"
+        - option "glm-4.6 💰"
+        - option "glm-4.7 💰"
+        - option "glm-5 💰"
+        - option "glm-5-turbo 💰"
+        - option "glm-5.1 💰"
+        - option "glm-5.2 💰"
+        - option "glm-5.3 💰"
+        - option "glm-5.3-flash 💰"
+        - option "glm-5.4 💰"
+        - option "Qwen/Qwen3.5-27B 🆓 ·默认" [selected]
+        - option "ZhipuAI/GLM-4.7-Flash 🆓"
+        - option "Qwen/Qwen3.5-122B-A10B 💰"
+        - option "Qwen/Qwen3.8-27B 💰"
+        - option "deepseek-ai/DeepSeek-V4.1-Flash 💰"
+        - option "moonshotai/Kimi-K3.1-Pro 💰"
+        - option "MiniMax/MiniMax-M3 💰"
+      - generic [ref=f1e8]: 🆓 免费
+    - generic [ref=f1e9] [cursor=pointer]:
+      - checkbox "失败自动降级(仅免费模型)" [checked] [ref=f1e10]
+      - text: 失败自动降级(仅免费模型)
+    - generic [ref=f1e11]: ✓ GitHub cloud-prg
+    - generic [ref=f1e12]: 演练
+  - generic [ref=f1e15]:
+    - generic [ref=f1e16]: 管线
+    - text: ：💡 想法
+    - generic [ref=f1e17]: →
+    - text: 🧠 LLM 归类+起草规格
+    - generic [ref=f1e18]: →
+    - text: 🃏 卡片等你确认
+    - generic [ref=f1e19]: →
+    - text: ✅ 建 issue 就完事
+    - generic [ref=f1e20]: ｜
+    - text: 模型是你选的这一个，全程透明
+  - generic [ref=f1e21]: 演练场 v2：模型现在由你点名，免费/付费有标、有护栏；回复按「归类依据 → 五小节规格 → 实际调用元数据」精细渲染。默认走魔搭免费模型。
+  - generic [ref=f1e24]:
+    - generic [ref=f1e25]:
+      - generic [ref=f1e26] [cursor=pointer]: 给 pain-radar 加个竞品截图对比功能
+      - generic [ref=f1e27] [cursor=pointer]: 用 pure-sport 想想：加月度训练量趋势图
+      - generic [ref=f1e28] [cursor=pointer]: 做一个扫本地磁盘找重复文件的命令行工具
+    - generic [ref=f1e29]:
+      - textbox "把想法直接砸进来，回车发送" [ref=f1e30]
+      - button "发送" [ref=f1e31] [cursor=pointer]

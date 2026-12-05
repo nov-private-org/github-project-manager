@@ -1,0 +1,765 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - heading "📦 仓库看板" [level=1] [ref=e4]
+    - generic [ref=e5]:
+      - generic [ref=e6]: 23 私仓
+      - generic [ref=e7]: 10 公仓
+      - generic [ref=e8]: 3 fork
+      - generic [ref=e9]: 5 组织
+      - generic [ref=e10]: 5 未梳理
+    - generic [ref=e11]: 共 36 个仓库 · 数据实时来自 GitHub · 22:05:28
+    - generic [ref=e12]:
+      - textbox "搜索…" [ref=e13]
+      - button "全部 ▾" [ref=e15] [cursor=pointer]:
+        - generic [ref=e16]: 全部
+        - generic [ref=e17]: ▾
+      - button "🕸 图库" [ref=e18] [cursor=pointer]
+      - button "🖥 本地仓库" [ref=e19] [cursor=pointer]
+      - button "🎯 技能" [ref=e20] [cursor=pointer]
+      - button "💡 想法" [ref=e21] [cursor=pointer]
+      - button "AI 助手" [ref=e22] [cursor=pointer]
+      - generic [ref=e34]: "@cloud-prg"
+      - button "退出登录" [ref=e35] [cursor=pointer]
+  - generic [ref=e36]:
+    - generic [ref=e37]: 圈子
+    - generic [ref=e38]:
+      - generic [ref=e39] [cursor=pointer]: 全部
+      - generic [ref=e40] [cursor=pointer]: 健身app · 5
+      - generic [ref=e41] [cursor=pointer]: 看盘 · 2
+      - button "更多 +3 ▾" [ref=e43] [cursor=pointer]:
+        - generic [ref=e44]: 更多 +3
+        - generic [ref=e45]: ▾
+    - generic [ref=e46] [cursor=pointer]: + 新建圈子
+    - button "☁️ 圈子已同步" [ref=e47] [cursor=pointer]
+  - generic [ref=e49]:
+    - main [ref=e50]:
+      - table [ref=e51]:
+        - rowgroup [ref=e52]:
+          - row [ref=e53]:
+            - columnheader [ref=e54]:
+              - checkbox [ref=e55] [cursor=pointer]
+            - columnheader "仓库 / 圈子" [ref=e56] [cursor=pointer]
+            - columnheader "用途 / description（点击编辑，保存即写回GitHub）" [ref=e57]
+            - columnheader "标记" [ref=e58]
+            - columnheader "最近push ▼" [ref=e59] [cursor=pointer]
+            - columnheader "开发分支（最新/最活跃）" [ref=e60] [cursor=pointer]
+        - rowgroup [ref=e61]:
+          - row [ref=e62]:
+            - cell [ref=e63]:
+              - checkbox [ref=e64] [cursor=pointer]
+            - cell "github-project-manager 公 nov-private-org +标签" [ref=e65]:
+              - link "github-project-manager" [ref=e66] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/github-project-manager
+              - generic [ref=e67]: 公
+              - generic [ref=e68]: nov-private-org
+              - generic [ref=e69]: +标签
+            - cell "A light project with fullstack in explore to show the projects which in your github repositories and organization." [ref=e70]
+            - cell [ref=e72]:
+              - button "核心" [ref=e73] [cursor=pointer]
+              - button "观望" [ref=e74] [cursor=pointer]
+              - button "弃置" [ref=e75] [cursor=pointer]
+              - button "完结" [ref=e76] [cursor=pointer]
+            - cell "2026-12-05" [ref=e77]
+            - cell "… 详情" [ref=e78]:
+              - generic [ref=e79]: …
+              - button "详情" [ref=e80] [cursor=pointer]
+          - row [ref=e81]:
+            - cell [ref=e82]:
+              - checkbox [ref=e83] [cursor=pointer]
+            - cell "persona-game 私 nov-private-org 看盘 money× +标签" [ref=e84]:
+              - link "persona-game" [ref=e85] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/persona-game
+              - generic [ref=e86]: 私
+              - generic [ref=e87]: nov-private-org
+              - generic [ref=e88]: 看盘
+              - generic [ref=e90]:
+                - generic [ref=e91]: money×
+                - text: +标签
+            - cell "（可商业化）八仙---量化战法回测项目，根据实时行情得出最佳战法" [ref=e92]
+            - cell [ref=e94]:
+              - button "核心" [ref=e95] [cursor=pointer]
+              - button "观望" [ref=e96] [cursor=pointer]
+              - button "弃置" [ref=e97] [cursor=pointer]
+              - button "完结" [ref=e98] [cursor=pointer]
+            - cell "2026-12-05" [ref=e99]
+            - cell "… 详情" [ref=e100]:
+              - generic [ref=e101]: …
+              - button "详情" [ref=e102] [cursor=pointer]
+          - row [ref=e103]:
+            - cell [ref=e104]:
+              - checkbox [ref=e105] [cursor=pointer]
+            - cell "repo-board-circles-sync 私 +标签" [ref=e106]:
+              - link "repo-board-circles-sync" [ref=e107] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/repo-board-circles-sync
+              - generic [ref=e108]: 私
+              - generic [ref=e109]: +标签
+            - cell "Git Project Manager 专用：本仓库存放该工具的「圈子」分组数据，用于多设备云同步（自动生成，请勿删除或归档）" [ref=e110]
+            - cell [ref=e112]:
+              - button "核心" [ref=e113] [cursor=pointer]
+              - button "观望" [ref=e114] [cursor=pointer]
+              - button "弃置" [ref=e115] [cursor=pointer]
+              - button "完结" [ref=e116] [cursor=pointer]
+            - cell "2026-12-05" [ref=e117]
+            - cell "… 详情" [ref=e118]:
+              - generic [ref=e119]: …
+              - button "详情" [ref=e120] [cursor=pointer]
+          - row [ref=e121]:
+            - cell [ref=e122]:
+              - checkbox [ref=e123] [cursor=pointer]
+            - cell "self-media-plan 私 自媒体 创业 money× +标签" [ref=e124]:
+              - link "self-media-plan" [ref=e125] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/self-media-plan
+              - generic [ref=e126]: 私
+              - generic [ref=e127]: 自媒体 创业
+              - generic [ref=e129]:
+                - generic [ref=e130]: money×
+                - text: +标签
+            - cell "（可商业化）自媒体 创业的想法都会在这" [ref=e131]
+            - cell [ref=e133]:
+              - button "核心" [ref=e134] [cursor=pointer]
+              - button "观望" [ref=e135] [cursor=pointer]
+              - button "弃置" [ref=e136] [cursor=pointer]
+              - button "完结" [ref=e137] [cursor=pointer]
+            - cell "2026-12-05" [ref=e138]
+            - cell "… 详情" [ref=e139]:
+              - generic [ref=e140]: …
+              - button "详情" [ref=e141] [cursor=pointer]
+          - row [ref=e142]:
+            - cell [ref=e143]:
+              - checkbox [ref=e144] [cursor=pointer]
+            - cell "pure-sport 私 健身app 创业产品 +标签" [ref=e145]:
+              - link "pure-sport" [ref=e146] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/pure-sport
+              - generic [ref=e147]: 私
+              - generic [ref=e148]:
+                - generic [ref=e149]: 健身app
+                - generic [ref=e150]: 创业产品
+              - generic [ref=e151]: +标签
+            - cell "极简力量训练记录：只做重量、次数、组数的网页 MVP" [ref=e152]
+            - cell [ref=e154]:
+              - button "核心" [ref=e155] [cursor=pointer]
+              - button "观望" [ref=e156] [cursor=pointer]
+              - button "弃置" [ref=e157] [cursor=pointer]
+              - button "完结" [ref=e158] [cursor=pointer]
+            - cell "2026-12-04" [ref=e159]
+            - cell "… 详情" [ref=e160]:
+              - generic [ref=e161]: …
+              - button "详情" [ref=e162] [cursor=pointer]
+          - row [ref=e163]:
+            - cell [ref=e164]:
+              - checkbox [ref=e165] [cursor=pointer]
+            - cell "video-transcriber 私 创业产品 +标签" [ref=e166]:
+              - link "video-transcriber" [ref=e167] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/video-transcriber
+              - generic [ref=e168]: 私
+              - generic [ref=e169]: 创业产品
+              - generic [ref=e171]: +标签
+            - cell "视频转写浏览器插件：长视频转文字并提炼技术笔记（私域 MVP 探针）" [ref=e172]
+            - cell [ref=e174]:
+              - button "核心" [ref=e175] [cursor=pointer]
+              - button "观望" [ref=e176] [cursor=pointer]
+              - button "弃置" [ref=e177] [cursor=pointer]
+              - button "完结" [ref=e178] [cursor=pointer]
+            - cell "2026-12-04" [ref=e179]
+            - cell "… 详情" [ref=e180]:
+              - generic [ref=e181]: …
+              - button "详情" [ref=e182] [cursor=pointer]
+          - row [ref=e183]:
+            - cell [ref=e184]:
+              - checkbox [ref=e185] [cursor=pointer]
+            - cell "competitor-flow 私 nov-private-org 健身app +标签" [ref=e186]:
+              - link "competitor-flow" [ref=e187] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/competitor-flow
+              - generic [ref=e188]: 私
+              - generic [ref=e189]: nov-private-org
+              - generic [ref=e190]: 健身app
+              - generic [ref=e192]: +标签
+            - cell "竞品调研研究流（Keep 跑一遍）" [ref=e193]
+            - cell [ref=e195]:
+              - button "核心" [ref=e196] [cursor=pointer]
+              - button "观望" [ref=e197] [cursor=pointer]
+              - button "弃置" [ref=e198] [cursor=pointer]
+              - button "完结" [ref=e199] [cursor=pointer]
+            - cell "2026-12-04" [ref=e200]
+            - cell "… 详情" [ref=e201]:
+              - generic [ref=e202]: …
+              - button "详情" [ref=e203] [cursor=pointer]
+          - row [ref=e204]:
+            - cell [ref=e205]:
+              - checkbox [ref=e206] [cursor=pointer]
+            - cell "general-scan 私 nov-private-org 健身app +标签" [ref=e207]:
+              - link "general-scan" [ref=e208] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/general-scan
+              - generic [ref=e209]: 私
+              - generic [ref=e210]: nov-private-org
+              - generic [ref=e211]: 健身app
+              - generic [ref=e213]: +标签
+            - cell "泛扫描" [ref=e214]
+            - cell [ref=e216]:
+              - button "核心" [ref=e217] [cursor=pointer]
+              - button "观望" [ref=e218] [cursor=pointer]
+              - button "弃置" [ref=e219] [cursor=pointer]
+              - button "完结" [ref=e220] [cursor=pointer]
+            - cell "2026-12-04" [ref=e221]
+            - cell "… 详情" [ref=e222]:
+              - generic [ref=e223]: …
+              - button "详情" [ref=e224] [cursor=pointer]
+          - row [ref=e225]:
+            - cell [ref=e226]:
+              - checkbox [ref=e227] [cursor=pointer]
+            - cell "pain-radar 私 nov-private-org 健身app +标签" [ref=e228]:
+              - link "pain-radar" [ref=e229] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/pain-radar
+              - generic [ref=e230]: 私
+              - generic [ref=e231]: nov-private-org
+              - generic [ref=e232]: 健身app
+              - generic [ref=e234]: +标签
+            - cell "1. 痛点雷达专扫描 → （首选，成本最低、原型已验证，优先开发）" [ref=e235]
+            - cell [ref=e237]:
+              - button "核心" [ref=e238] [cursor=pointer]
+              - button "观望" [ref=e239] [cursor=pointer]
+              - button "弃置" [ref=e240] [cursor=pointer]
+              - button "完结" [ref=e241] [cursor=pointer]
+            - cell "2026-12-04" [ref=e242]
+            - cell "… 详情" [ref=e243]:
+              - generic [ref=e244]: …
+              - button "详情" [ref=e245] [cursor=pointer]
+          - row [ref=e246]:
+            - cell [ref=e247]:
+              - checkbox [ref=e248] [cursor=pointer]
+            - cell "tomato-clock 私 +标签" [ref=e249]:
+              - link "tomato-clock" [ref=e250] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/tomato-clock
+              - generic [ref=e251]: 私
+              - generic [ref=e252]: +标签
+            - cell "A simple and beautiful web-based Pomodoro timer." [ref=e253]
+            - cell [ref=e255]:
+              - button "核心" [ref=e256] [cursor=pointer]
+              - button "观望" [ref=e257] [cursor=pointer]
+              - button "弃置" [ref=e258] [cursor=pointer]
+              - button "完结" [ref=e259] [cursor=pointer]
+            - cell "2026-12-04" [ref=e260]
+            - cell "… 详情" [ref=e261]:
+              - generic [ref=e262]: …
+              - button "详情" [ref=e263] [cursor=pointer]
+          - row [ref=e264]:
+            - cell [ref=e265]:
+              - checkbox [ref=e266] [cursor=pointer]
+            - cell "pure-sport-publish 私 nov-private-org 健身app +标签" [ref=e267]:
+              - link "pure-sport-publish" [ref=e268] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/pure-sport-publish
+              - generic [ref=e269]: 私
+              - generic [ref=e270]: nov-private-org
+              - generic [ref=e271]: 健身app
+              - generic [ref=e273]: +标签
+            - cell "pure-sport 内容发布测试" [ref=e274]
+            - cell [ref=e276]:
+              - button "核心" [ref=e277] [cursor=pointer]
+              - button "观望" [ref=e278] [cursor=pointer]
+              - button "弃置" [ref=e279] [cursor=pointer]
+              - button "完结" [ref=e280] [cursor=pointer]
+            - cell "2026-12-04" [ref=e281]
+            - cell "… 详情" [ref=e282]:
+              - generic [ref=e283]: …
+              - button "详情" [ref=e284] [cursor=pointer]
+          - row [ref=e285]:
+            - cell [ref=e286]:
+              - checkbox [ref=e287] [cursor=pointer]
+            - cell "fish-box 私 做游戏 money× +标签" [ref=e288]:
+              - link "fish-box" [ref=e289] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/fish-box
+              - generic [ref=e290]: 私
+              - generic [ref=e291]: 做游戏
+              - generic [ref=e293]:
+                - generic [ref=e294]: money×
+                - text: +标签
+            - cell "任何做游戏的想法都会存放在这里" [ref=e295]
+            - cell [ref=e297]:
+              - button "核心" [ref=e298] [cursor=pointer]
+              - button "观望" [ref=e299] [cursor=pointer]
+              - button "弃置" [ref=e300] [cursor=pointer]
+              - button "完结" [ref=e301] [cursor=pointer]
+            - cell "2026-12-03" [ref=e302]
+            - cell "… 详情" [ref=e303]:
+              - generic [ref=e304]: …
+              - button "详情" [ref=e305] [cursor=pointer]
+          - row [ref=e306]:
+            - cell [ref=e307]:
+              - checkbox [ref=e308] [cursor=pointer]
+            - cell "four-same 私 nov-private-org 看盘 money× +标签" [ref=e309]:
+              - link "four-same" [ref=e310] [cursor=pointer]:
+                - /url: https://github.com/nov-private-org/four-same
+              - generic [ref=e311]: 私
+              - generic [ref=e312]: nov-private-org
+              - generic [ref=e313]: 看盘
+              - generic [ref=e315]:
+                - generic [ref=e316]: money×
+                - text: +标签
+            - cell "（可商业化）四条----网页看盘工具，决策先锋&资讯催化&AI解读" [ref=e317]
+            - cell [ref=e319]:
+              - button "核心" [ref=e320] [cursor=pointer]
+              - button "观望" [ref=e321] [cursor=pointer]
+              - button "弃置" [ref=e322] [cursor=pointer]
+              - button "完结" [ref=e323] [cursor=pointer]
+            - cell "2026-12-02" [ref=e324]
+            - cell "… 详情" [ref=e325]:
+              - generic [ref=e326]: …
+              - button "详情" [ref=e327] [cursor=pointer]
+          - row [ref=e328]:
+            - cell [ref=e329]:
+              - checkbox [ref=e330] [cursor=pointer]
+            - cell "agent-board 私 nov-ai-story +标签" [ref=e331]:
+              - link "agent-board" [ref=e332] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/agent-board
+              - generic [ref=e333]: 私
+              - generic [ref=e334]: nov-ai-story
+              - generic [ref=e335]: +标签
+            - cell "可以查看宿主机上定时任务有哪些的一个网页版AI看版" [ref=e336]
+            - cell [ref=e338]:
+              - button "核心" [ref=e339] [cursor=pointer]
+              - button "观望" [ref=e340] [cursor=pointer]
+              - button "弃置" [ref=e341] [cursor=pointer]
+              - button "完结" [ref=e342] [cursor=pointer]
+            - cell "2026-11-24" [ref=e343]
+            - cell "… 详情" [ref=e344]:
+              - generic [ref=e345]: …
+              - button "详情" [ref=e346] [cursor=pointer]
+          - row [ref=e347]:
+            - cell [ref=e348]:
+              - checkbox [ref=e349] [cursor=pointer]
+            - cell "meeting-best 私 nov-ai-story 创业产品 money× +标签" [ref=e350]:
+              - link "meeting-best" [ref=e351] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/meeting-best
+              - generic [ref=e352]: 私
+              - generic [ref=e353]: nov-ai-story
+              - generic [ref=e354]: 创业产品
+              - generic [ref=e356]:
+                - generic [ref=e357]: money×
+                - text: +标签
+            - cell "（可商业化）Meeting Best · 本地 Markdown 讲稿与交互架构图编辑器的 Codex 技能" [ref=e358]
+            - cell [ref=e360]:
+              - button "核心" [ref=e361] [cursor=pointer]
+              - button "观望" [ref=e362] [cursor=pointer]
+              - button "弃置" [ref=e363] [cursor=pointer]
+              - button "完结" [ref=e364] [cursor=pointer]
+            - cell "2026-11-24" [ref=e365]
+            - cell "… 详情" [ref=e366]:
+              - generic [ref=e367]: …
+              - button "详情" [ref=e368] [cursor=pointer]
+          - row [ref=e369]:
+            - cell [ref=e370]:
+              - checkbox [ref=e371] [cursor=pointer]
+            - cell "privacy-screen 私 +标签" [ref=e372]:
+              - link "privacy-screen" [ref=e373] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/privacy-screen
+              - generic [ref=e374]: 私
+              - generic [ref=e375]: +标签
+            - cell "用于linux远程时，自主锁屏用的，因为linux的远程软件被控时锁屏功能不支持" [ref=e376]
+            - cell [ref=e378]:
+              - button "核心" [ref=e379] [cursor=pointer]
+              - button "观望" [ref=e380] [cursor=pointer]
+              - button "弃置" [ref=e381] [cursor=pointer]
+              - button "完结" [ref=e382] [cursor=pointer]
+            - cell "2026-11-20" [ref=e383]
+            - cell "… 详情" [ref=e384]:
+              - generic [ref=e385]: …
+              - button "详情" [ref=e386] [cursor=pointer]
+          - row [ref=e387]:
+            - cell [ref=e388]:
+              - checkbox [ref=e389] [cursor=pointer]
+            - cell "23d-assets-flow 私 nov-ai-story +标签" [ref=e390]:
+              - link "23d-assets-flow" [ref=e391] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/23d-assets-flow
+              - generic [ref=e392]: 私
+              - generic [ref=e393]: nov-ai-story
+              - generic [ref=e394]: +标签
+            - cell "2d 3d资产工作台，支撑自动化生成 涵盖运营 游戏等赛道业务" [ref=e395]
+            - cell [ref=e397]:
+              - button "核心" [ref=e398] [cursor=pointer]
+              - button "观望" [ref=e399] [cursor=pointer]
+              - button "弃置" [ref=e400] [cursor=pointer]
+              - button "完结" [ref=e401] [cursor=pointer]
+            - cell "2026-11-14" [ref=e402]
+            - cell "… 详情" [ref=e403]:
+              - generic [ref=e404]: …
+              - button "详情" [ref=e405] [cursor=pointer]
+          - row [ref=e406]:
+            - cell [ref=e407]:
+              - checkbox [ref=e408] [cursor=pointer]
+            - cell "one-life 私 viral-spread +标签" [ref=e409]:
+              - link "one-life" [ref=e410] [cursor=pointer]:
+                - /url: https://github.com/viral-spread/one-life
+              - generic [ref=e411]: 私
+              - generic [ref=e412]: viral-spread
+              - generic [ref=e413]: +标签
+            - cell "赛道研究 80亿分之一的模拟实现，浏览器里的单机人生模拟。" [ref=e414]
+            - cell [ref=e416]:
+              - button "核心" [ref=e417] [cursor=pointer]
+              - button "观望" [ref=e418] [cursor=pointer]
+              - button "弃置" [ref=e419] [cursor=pointer]
+              - button "完结" [ref=e420] [cursor=pointer]
+            - cell "2026-11-08" [ref=e421]
+            - cell "… 详情" [ref=e422]:
+              - generic [ref=e423]: …
+              - button "详情" [ref=e424] [cursor=pointer]
+          - row [ref=e425]:
+            - cell [ref=e426]:
+              - checkbox [ref=e427] [cursor=pointer]
+            - cell "simple-resume 公 创业产品 antd× money× react× tailwindcss× xrender× +标签" [ref=e428]:
+              - link "simple-resume" [ref=e429] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/simple-resume
+              - generic [ref=e430]: 公
+              - generic [ref=e431]: 创业产品
+              - generic [ref=e433]:
+                - generic [ref=e434]: antd×
+                - generic [ref=e435]: money×
+                - generic [ref=e436]: react×
+                - generic [ref=e437]: tailwindcss×
+                - generic [ref=e438]: xrender×
+                - text: +标签
+            - cell "（可商业化）可编辑简历，主打一个便捷" [ref=e439]
+            - cell [ref=e441]:
+              - button "核心" [ref=e442] [cursor=pointer]
+              - button "观望" [ref=e443] [cursor=pointer]
+              - button "弃置" [ref=e444] [cursor=pointer]
+              - button "完结" [ref=e445] [cursor=pointer]
+            - cell "2026-11-05" [ref=e446]
+            - cell "… 详情" [ref=e447]:
+              - generic [ref=e448]: …
+              - button "详情" [ref=e449] [cursor=pointer]
+          - row [ref=e450]:
+            - cell [ref=e451]:
+              - checkbox [ref=e452] [cursor=pointer]
+            - cell "CreatPPT 公 fork +标签" [ref=e453]:
+              - link "CreatPPT" [ref=e454] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/CreatPPT
+              - generic [ref=e455]: 公
+              - generic [ref=e456]: fork
+              - generic [ref=e457]: +标签
+            - 'cell "Agent-first web presentation workspace: turn briefs into editable slide decks and export native PPTX on demand." [ref=e458]'
+            - cell [ref=e460]:
+              - button "核心" [ref=e461] [cursor=pointer]
+              - button "观望" [ref=e462] [cursor=pointer]
+              - button "弃置" [ref=e463] [cursor=pointer]
+              - button "完结" [ref=e464] [cursor=pointer]
+            - cell "2026-10-25" [ref=e465]
+            - cell "… 详情" [ref=e466]:
+              - generic [ref=e467]: …
+              - button "详情" [ref=e468] [cursor=pointer]
+          - row [ref=e469]:
+            - cell [ref=e470]:
+              - checkbox [ref=e471] [cursor=pointer]
+            - cell "pc-builder 公 +标签" [ref=e472]:
+              - link "pc-builder" [ref=e473] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/pc-builder
+              - generic [ref=e474]: 公
+              - generic [ref=e475]: +标签
+            - cell "物理级 PC 组装模拟器：3D 拖拽装配 + 热阻网络求解 + 完整桌面环境" [ref=e476]
+            - cell [ref=e478]:
+              - button "核心" [ref=e479] [cursor=pointer]
+              - button "观望" [ref=e480] [cursor=pointer]
+              - button "弃置" [ref=e481] [cursor=pointer]
+              - button "完结" [ref=e482] [cursor=pointer]
+            - cell "2026-10-25" [ref=e483]
+            - cell "… 详情" [ref=e484]:
+              - generic [ref=e485]: …
+              - button "详情" [ref=e486] [cursor=pointer]
+          - row [ref=e487]:
+            - cell [ref=e488]:
+              - checkbox [ref=e489] [cursor=pointer]
+            - cell "magic-ppt-html 私 nov-ai-story +标签" [ref=e490]:
+              - link "magic-ppt-html" [ref=e491] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/magic-ppt-html
+              - generic [ref=e492]: 私
+              - generic [ref=e493]: nov-ai-story
+              - generic [ref=e494]: +标签
+            - cell "让ppt内容呈现在html里操作" [ref=e495]
+            - cell [ref=e497]:
+              - button "核心" [ref=e498] [cursor=pointer]
+              - button "观望" [ref=e499] [cursor=pointer]
+              - button "弃置" [ref=e500] [cursor=pointer]
+              - button "完结" [ref=e501] [cursor=pointer]
+            - cell "2026-09-21" [ref=e502]
+            - cell "… 详情" [ref=e503]:
+              - generic [ref=e504]: …
+              - button "详情" [ref=e505] [cursor=pointer]
+          - row [ref=e506]:
+            - cell [ref=e507]:
+              - checkbox [ref=e508] [cursor=pointer]
+            - cell "open-ppt 公 nov-ai-story +标签" [ref=e509]:
+              - link "open-ppt" [ref=e510] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/open-ppt
+              - generic [ref=e511]: 公
+              - generic [ref=e512]: nov-ai-story
+              - generic [ref=e513]: +标签
+            - 'cell "HTML architecture briefings: teaching blueprint plus interactive slides" [ref=e514]'
+            - cell [ref=e516]:
+              - button "核心" [ref=e517] [cursor=pointer]
+              - button "观望" [ref=e518] [cursor=pointer]
+              - button "弃置" [ref=e519] [cursor=pointer]
+              - button "完结" [ref=e520] [cursor=pointer]
+            - cell "2026-09-09" [ref=e521]
+            - cell "… 详情" [ref=e522]:
+              - generic [ref=e523]: …
+              - button "详情" [ref=e524] [cursor=pointer]
+          - row [ref=e525]:
+            - cell [ref=e526]:
+              - checkbox [ref=e527] [cursor=pointer]
+            - cell "review-push 公 nov-ai-story +标签" [ref=e528]:
+              - link "review-push" [ref=e529] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/review-push
+              - generic [ref=e530]: 公
+              - generic [ref=e531]: nov-ai-story
+              - generic [ref=e532]: +标签
+            - cell "点击填写用途…" [ref=e533]
+            - cell [ref=e535]:
+              - button "核心" [ref=e536] [cursor=pointer]
+              - button "观望" [ref=e537] [cursor=pointer]
+              - button "弃置" [ref=e538] [cursor=pointer]
+              - button "完结" [ref=e539] [cursor=pointer]
+            - cell "2026-09-08" [ref=e540]
+            - cell "… 详情" [ref=e541]:
+              - generic [ref=e542]: …
+              - button "详情" [ref=e543] [cursor=pointer]
+          - row [ref=e544]:
+            - cell [ref=e545]:
+              - checkbox [ref=e546] [cursor=pointer]
+            - cell "OpenMAIC 公 fork +标签" [ref=e547]:
+              - link "OpenMAIC" [ref=e548] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/OpenMAIC
+              - generic [ref=e549]: 公
+              - generic [ref=e550]: fork
+              - generic [ref=e551]: +标签
+            - cell "Open Multi-Agent Interactive Classroom — Get an immersive, multi-agent learning experience in just one click" [ref=e552]
+            - cell [ref=e554]:
+              - button "核心" [ref=e555] [cursor=pointer]
+              - button "观望" [ref=e556] [cursor=pointer]
+              - button "弃置" [ref=e557] [cursor=pointer]
+              - button "完结" [ref=e558] [cursor=pointer]
+            - cell "2026-09-02" [ref=e559]
+            - cell "… 详情" [ref=e560]:
+              - generic [ref=e561]: …
+              - button "详情" [ref=e562] [cursor=pointer]
+          - row [ref=e563]:
+            - cell [ref=e564]:
+              - checkbox [ref=e565] [cursor=pointer]
+            - cell "nov-team-skills 私 nov-team +标签" [ref=e566]:
+              - link "nov-team-skills" [ref=e567] [cursor=pointer]:
+                - /url: https://github.com/nov-team/nov-team-skills
+              - generic [ref=e568]: 私
+              - generic [ref=e569]: nov-team
+              - generic [ref=e570]: +标签
+            - cell "Private synchronized collection of nov-team Agent skills" [ref=e571]
+            - cell [ref=e573]:
+              - button "核心" [ref=e574] [cursor=pointer]
+              - button "观望" [ref=e575] [cursor=pointer]
+              - button "弃置" [ref=e576] [cursor=pointer]
+              - button "完结" [ref=e577] [cursor=pointer]
+            - cell "2026-08-26" [ref=e578]
+            - cell "… 详情" [ref=e579]:
+              - generic [ref=e580]: …
+              - button "详情" [ref=e581] [cursor=pointer]
+          - row [ref=e582]:
+            - cell [ref=e583]:
+              - checkbox [ref=e584] [cursor=pointer]
+            - cell "skills-visual-manager 公 nov-ai-story +标签" [ref=e585]:
+              - link "skills-visual-manager" [ref=e586] [cursor=pointer]:
+                - /url: https://github.com/nov-ai-story/skills-visual-manager
+              - generic [ref=e587]: 公
+              - generic [ref=e588]: nov-ai-story
+              - generic [ref=e589]: +标签
+            - cell "Local HTML UI to inspect, delete, and union-sync AI agent skills across platforms." [ref=e590]
+            - cell [ref=e592]:
+              - button "核心" [ref=e593] [cursor=pointer]
+              - button "观望" [ref=e594] [cursor=pointer]
+              - button "弃置" [ref=e595] [cursor=pointer]
+              - button "完结" [ref=e596] [cursor=pointer]
+            - cell "2026-08-22" [ref=e597]
+            - cell "… 详情" [ref=e598]:
+              - generic [ref=e599]: …
+              - button "详情" [ref=e600] [cursor=pointer]
+          - row [ref=e601]:
+            - cell [ref=e602]:
+              - checkbox [ref=e603] [cursor=pointer]
+            - cell "temp-tax-pwa 私 +标签" [ref=e604]:
+              - link "temp-tax-pwa" [ref=e605] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/temp-tax-pwa
+              - generic [ref=e606]: 私
+              - generic [ref=e607]: +标签
+            - cell "个税app页面编辑器" [ref=e608]
+            - cell [ref=e610]:
+              - button "核心" [ref=e611] [cursor=pointer]
+              - button "观望" [ref=e612] [cursor=pointer]
+              - button "弃置" [ref=e613] [cursor=pointer]
+              - button "完结" [ref=e614] [cursor=pointer]
+            - cell "2026-07-23" [ref=e615]
+            - cell "… 详情" [ref=e616]:
+              - generic [ref=e617]: …
+              - button "详情" [ref=e618] [cursor=pointer]
+          - row [ref=e619]:
+            - cell [ref=e620]:
+              - checkbox [ref=e621] [cursor=pointer]
+            - cell "simple-erp 私 +标签" [ref=e622]:
+              - link "simple-erp" [ref=e623] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/simple-erp
+              - generic [ref=e624]: 私
+              - generic [ref=e625]: +标签
+            - cell "私人商用-货物管理后台" [ref=e626]
+            - cell [ref=e628]:
+              - button "核心" [ref=e629] [cursor=pointer]
+              - button "观望" [ref=e630] [cursor=pointer]
+              - button "弃置" [ref=e631] [cursor=pointer]
+              - button "完结" [ref=e632] [cursor=pointer]
+            - cell "2026-05-06" [ref=e633]
+            - cell "… 详情" [ref=e634]:
+              - generic [ref=e635]: …
+              - button "详情" [ref=e636] [cursor=pointer]
+          - row [ref=e637]:
+            - cell [ref=e638]:
+              - checkbox [ref=e639] [cursor=pointer]
+            - cell "frontend-interview-skill 公 Witcher-xiang +标签" [ref=e640]:
+              - link "frontend-interview-skill" [ref=e641] [cursor=pointer]:
+                - /url: https://github.com/Witcher-xiang/frontend-interview-skill
+              - generic [ref=e642]: 公
+              - generic [ref=e643]: Witcher-xiang
+              - generic [ref=e644]: +标签
+            - cell "点击填写用途…" [ref=e645]
+            - cell [ref=e647]:
+              - button "核心" [ref=e648] [cursor=pointer]
+              - button "观望" [ref=e649] [cursor=pointer]
+              - button "弃置" [ref=e650] [cursor=pointer]
+              - button "完结" [ref=e651] [cursor=pointer]
+            - cell "2026-05-06" [ref=e652]
+            - cell "… 详情" [ref=e653]:
+              - generic [ref=e654]: …
+              - button "详情" [ref=e655] [cursor=pointer]
+          - row [ref=e656]:
+            - cell [ref=e657]:
+              - checkbox [ref=e658] [cursor=pointer]
+            - cell "simple-erp-server 私 +标签" [ref=e659]:
+              - link "simple-erp-server" [ref=e660] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/simple-erp-server
+              - generic [ref=e661]: 私
+              - generic [ref=e662]: +标签
+            - cell "同simple-erp对应的服务端（基于express）" [ref=e663]
+            - cell [ref=e665]:
+              - button "核心" [ref=e666] [cursor=pointer]
+              - button "观望" [ref=e667] [cursor=pointer]
+              - button "弃置" [ref=e668] [cursor=pointer]
+              - button "完结" [ref=e669] [cursor=pointer]
+            - cell "2026-05-05" [ref=e670]
+            - cell "… 详情" [ref=e671]:
+              - generic [ref=e672]: …
+              - button "详情" [ref=e673] [cursor=pointer]
+          - row [ref=e674]:
+            - cell [ref=e675]:
+              - checkbox [ref=e676] [cursor=pointer]
+            - cell "drawio 私 +标签" [ref=e677]:
+              - link "drawio" [ref=e678] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/drawio
+              - generic [ref=e679]: 私
+              - generic [ref=e680]: +标签
+            - cell "流程图存放" [ref=e681]
+            - cell [ref=e683]:
+              - button "核心" [ref=e684] [cursor=pointer]
+              - button "观望" [ref=e685] [cursor=pointer]
+              - button "弃置" [ref=e686] [cursor=pointer]
+              - button "完结" [ref=e687] [cursor=pointer]
+            - cell "2025-01-16" [ref=e688]
+            - cell "… 详情" [ref=e689]:
+              - generic [ref=e690]: …
+              - button "详情" [ref=e691] [cursor=pointer]
+          - row [ref=e692]:
+            - cell [ref=e693]:
+              - checkbox [ref=e694] [cursor=pointer]
+            - cell "ysz-ui 公 已归档 +标签" [ref=e695]:
+              - link "ysz-ui" [ref=e696] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/ysz-ui
+              - generic [ref=e697]: 公
+              - generic [ref=e698]: 已归档
+              - generic [ref=e699]: +标签
+            - cell "这是一个基于vite vue3搭建的PC端组件库。它记录日常开发中遇到的需求组件，或是在技术社区中所遇到、值得去实现的组件。" [ref=e700]
+            - cell [ref=e702]:
+              - button "核心" [ref=e703] [cursor=pointer]
+              - button "观望" [ref=e704] [cursor=pointer]
+              - button "弃置" [ref=e705] [cursor=pointer]
+              - button "完结" [ref=e706] [cursor=pointer]
+            - cell "2024-04-22" [ref=e707]
+            - cell "… 详情" [ref=e708]:
+              - generic [ref=e709]: …
+              - button "详情" [ref=e710] [cursor=pointer]
+          - row [ref=e711]:
+            - cell [ref=e712]:
+              - checkbox [ref=e713] [cursor=pointer]
+            - cell "js-book 公 已归档 +标签" [ref=e714]:
+              - link "js-book" [ref=e715] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/js-book
+              - generic [ref=e716]: 公
+              - generic [ref=e717]: 已归档
+              - generic [ref=e718]: +标签
+            - cell "用vuepress搭建的个人博客，用于记录、梳理所学的前端知识。" [ref=e719]
+            - cell [ref=e721]:
+              - button "核心" [ref=e722] [cursor=pointer]
+              - button "观望" [ref=e723] [cursor=pointer]
+              - button "弃置" [ref=e724] [cursor=pointer]
+              - button "完结" [ref=e725] [cursor=pointer]
+            - cell "2024-03-19" [ref=e726]
+            - cell "… 详情" [ref=e727]:
+              - generic [ref=e728]: …
+              - button "详情" [ref=e729] [cursor=pointer]
+          - row [ref=e730]:
+            - cell [ref=e731]:
+              - checkbox [ref=e732] [cursor=pointer]
+            - cell "EbbinghausTable 公 +标签" [ref=e733]:
+              - link "EbbinghausTable" [ref=e734] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/EbbinghausTable
+              - generic [ref=e735]: 公
+              - generic [ref=e736]: +标签
+            - cell "基于艾宾浩斯遗忘曲线原理，用vue3、vite、ts、unocss、js-export-excel、xlsx、moment、制作的小项目，支持添加、删除，表格导出下载、表格导入。" [ref=e737]
+            - cell [ref=e739]:
+              - button "核心" [ref=e740] [cursor=pointer]
+              - button "观望" [ref=e741] [cursor=pointer]
+              - button "弃置" [ref=e742] [cursor=pointer]
+              - button "完结" [ref=e743] [cursor=pointer]
+            - cell "2022-10-11" [ref=e744]
+            - cell "… 详情" [ref=e745]:
+              - generic [ref=e746]: …
+              - button "详情" [ref=e747] [cursor=pointer]
+          - row [ref=e748]:
+            - cell [ref=e749]:
+              - checkbox [ref=e750] [cursor=pointer]
+            - cell "frontend-question 公 fork 已归档 +标签" [ref=e751]:
+              - link "frontend-question" [ref=e752] [cursor=pointer]:
+                - /url: https://github.com/cloud-prg/frontend-question
+              - generic [ref=e753]: 公
+              - generic [ref=e754]: fork
+              - generic [ref=e755]: 已归档
+              - generic [ref=e756]: +标签
+            - cell "🍓你不知道的前端知识" [ref=e757]
+            - cell [ref=e759]:
+              - button "核心" [ref=e760] [cursor=pointer]
+              - button "观望" [ref=e761] [cursor=pointer]
+              - button "弃置" [ref=e762] [cursor=pointer]
+              - button "完结" [ref=e763] [cursor=pointer]
+            - cell "2022-03-08" [ref=e764]
+            - cell "… 详情" [ref=e765]:
+              - generic [ref=e766]: …
+              - button "详情" [ref=e767] [cursor=pointer]
+    - complementary [ref=e768]:
+      - generic [ref=e769]:
+        - generic [ref=e770] [cursor=pointer]: 对话
+        - generic [ref=e771] [cursor=pointer]: 建项目
+        - generic [ref=e772] [cursor=pointer]: 模型
+        - generic "收起" [ref=e773] [cursor=pointer]: ✕
+      - generic [ref=e774]:
+        - generic [ref=e775]: 直接说人话就行：「帮我找创业自媒体相关的项目」（会按描述和 README 语义搜索）、「把 pain-radar 加到副业A圈子」、「把副业A拉到本地」、「xxx 是干嘛的」、「删除 xxx」（会给你按钮，你亲手点才执行）。名字说不全也没事，我会模糊匹配。
+        - generic [ref=e777]:
+          - generic [ref=e778]:
+            - combobox [ref=e779]:
+              - option "智谱 · glm-4.5-flash" [selected]
+              - option "智谱 · glm-4.7-flash"
+              - option "魔搭 · Qwen/Qwen3.5-27B"
+              - option "魔搭 · ZhipuAI/GLM-4.7-Flash"
+            - button "清空" [ref=e780] [cursor=pointer]
+          - textbox "比如：把「副业A」圈子拉到 ~/github" [ref=e781]
+          - button "发送" [ref=e782] [cursor=pointer]
