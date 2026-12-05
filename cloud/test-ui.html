@@ -164,7 +164,7 @@ function buildPicker(){
   if(saved&&[...selEl.options].some(o=>o.value===saved))init=saved;
   else{
     /* 默认选「探测活着」的免费默认模型；并列时魔搭优先（实测最稳） */
-    const scored=catalog.map(p=>({p,score:(p.probe&&p.probe.state==='ok'?0:5)+(p.id==='modelscope'?0:1)})).sort((a,b)=>a.score-b.score);
+    const scored=catalog.map(p=>({p,score:(p.cli?-10:0)+(p.probe&&p.probe.state==='ok'?0:5)+(p.id==='modelscope'?0:1)})).sort((a,b)=>a.score-b.score);
     outer:for(const {p} of scored)for(const m of p.models)if(m.free&&m.default){init=p.id+'|'+m.id;break outer}
     if(!init)outer:for(const {p} of scored)for(const m of p.models)if(m.free){init=p.id+'|'+m.id;break outer}
     if(!init&&selEl.options.length)init=selEl.options[0].value;

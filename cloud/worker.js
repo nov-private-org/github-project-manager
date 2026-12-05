@@ -9,6 +9,8 @@ function json(data, status = 200) {
 
 /* OpenAI 兼容协议调模型：逗号分隔的降级链，限流/失败自动换下一个（免费档限流是常态） */
 export function llmCall(env) {
+  /* 本地注入缝：本地宿主（repo-board）可注入 CLI 实现，云端永远走下面的 HTTP 路径 */
+  if (env && typeof env._llmImpl === 'function') return env._llmImpl;
   const base = (env.LLM_BASE_URL || 'https://open.bigmodel.cn/api/paas/v4').replace(/\/$/, '');
   const chain = (env.LLM_MODEL || 'glm-4.5-flash,glm-4.5-air').split(',').map(s => s.trim()).filter(Boolean);
   return async messages => {

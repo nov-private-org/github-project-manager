@@ -7,6 +7,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const PORT = Number(process.env.PORT || 8935);
+const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
 const CONF_DIR = process.env.REPO_BOARD_HOME || path.join(os.homedir(), '.repo-board');
 const AUTH_FILE = path.join(CONF_DIR, 'auth.json');
 const SETTINGS_FILE = path.join(CONF_DIR, 'settings.json');
@@ -901,6 +902,7 @@ function noProviderReason() {
 }
 
 async function chatOnce(provider, model, messages, opts = {}) {
+  if (provider.cli) return cliChat(provider.cli, model, messages, opts);
   const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
     method: 'POST',
     signal: AbortSignal.timeout(opts.timeout || 180000),
@@ -919,7 +921,9 @@ async function chatOnce(provider, model, messages, opts = {}) {
 }
 function pickProviders(preferredId) {
   const used = usageToday();
-  const all = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (used[p.id] || 0) < (p.dailyLimit || 100));
+  const cli = cliProviders().filter(p => (used[p.id] || 0) < (p.dailyLimit || 9999));
+  const apis = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (used[p.id] || 0) < (p.dailyLimit || 100));
+  const all = [...cli, ...apis];
   const pref = all.find(p => p.id === preferredId);
   return pref ? [pref, ...all.filter(p => p !== pref)] : all;
 }
@@ -1520,6 +1524,122 @@ function needAuth(res) {
 }
 
 
+
+/* ===== 本地 CLI 推理后端：pi / doubao / claude，订阅制白嫖，本地优先 =====
+   CLI 被抽象成与 HTTP 供应商同形的 pseudo-provider（cli 字段标记），
+   自动混入 pickProviders 链首位；chatOnce 按 cli 字段分派到 spawn 实现。 */
+function cliComposePrompt(messages) {
+  const sys = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+  const convo = messages.filter(m => m.role !== 'system')
+    .map(m => (m.role === 'user' ? '用户' : '助手') + '：' + m.content).join('\n\n');
+  return (sys ? sys + '\n\n---\n\n' : '') + convo + '\n\n（直接输出最终回答，不要解释过程，不要使用任何工具）';
+}
+function cliArgs(cli, model, prompt) {
+  if (cli === 'pi') {
+    const a = ['-p', '--no-tools', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-context-files', '--no-prompt-templates'];
+    if (model && model !== 'default') a.push('--model', model);
+    a.push(prompt);
+    return a;
+  }
+  if (cli === 'doubao') {
+    const a = ['-p', prompt];
+    if (model && model !== 'default') a.push('--model', model);
+    return a;
+  }
+  if (cli === 'claude') {
+    const a = ['-p', prompt, '--output-format', 'text'];
+    if (model && model !== 'default') a.push('--model', model);
+    return a;
+  }
+  return null;
+}
+function cliChat(cli, model, messages, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const prompt = cliComposePrompt(messages);
+    const args = cliArgs(cli, model, prompt);
+    if (!args) return reject(new Error('未知 CLI：' + cli));
+    const bin = cliBin[cli];
+    if (!bin) return reject(new Error('CLI 未安装：' + cli));
+    /* doubao 等 CLI 要求 stdin 必须是 tty/pipe/常规文件（execFile 的 socketpair 不认），
+       统一走 bash 重定向 /dev/null 形态；prompt 用 printf %s 管道喂给变量替换易注入，
+       改用位置参数传参最安全。args 数组逐个作为 bash 的位置参数 $1..$n */
+    const script = 'exec "$0" "$@" < /dev/null';
+    execFile('bash', ['-c', script, bin, ...args], {
+      timeout: opts.timeout || 150000,
+      maxBuffer: 4 * 1024 * 1024,
+      env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' },
+    }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(cli + ' 调用失败：' + (err.killed ? '超时' : redact((stderr || err.message || '').slice(0, 150)))));
+      /* CLI 输出常带 spinner/ANSI/横幅，剥掉控制序列取正文 */
+      const clean = String(stdout).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
+      if (!clean) return reject(new Error(cli + ' 返回内容为空'));
+      resolve(clean);
+    });
+  });
+}
+/* CLI 探测：which + 模型清单，缓存 10 分钟，后台刷新 */
+const cliBin = {};
+let cliProvCache = [], cliProbeAt = 0, cliProbing = false;
+function whichSync(bin) {
+  try {
+    const r = require('child_process').execFileSync('which', [bin], { encoding: 'utf8', timeout: 3000 }).trim();
+    return r || null;
+  } catch { return null; }
+}
+function cliExecSync(bin, args, timeoutMs = 15000) {
+  try {
+    return require('child_process').execFileSync('bash', ['-c', 'exec "$0" "$@" < /dev/null', bin, ...args], { encoding: 'utf8', timeout: timeoutMs, env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' }, stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch { return null; }
+}
+async function probeClis() {
+  if (cliProbing) return;
+  cliProbing = true;
+  try {
+    const out = [];
+    const piBin = whichSync('pi'), dbBin = whichSync('doubao'), clBin = whichSync('claude');
+    if (piBin) cliBin.pi = piBin; else delete cliBin.pi;
+    if (dbBin) cliBin.doubao = dbBin; else delete cliBin.doubao;
+    if (clBin) cliBin.claude = clBin; else delete cliBin.claude;
+    if (dbBin) {
+      /* doubao model list 输出：每行「id  名称  (default)?  efforts:...」 */
+      const raw = cliExecSync(dbBin, ['model', 'list']) || '';
+      const dmodels = [];
+      let dft = '';
+      for (const line of raw.split('\n')) {
+        const m = line.match(/^\s*(\d+\s+)?([\w.-]+)\s{2,}.*?(\(default\))?\s*efforts:/);
+        if (m) { dmodels.push(m[2]); if (m[3]) dft = m[2]; }
+      }
+      if (!dmodels.length) dmodels.push('default');
+      out.push({
+        id: 'cli-doubao', name: '豆包CLI·本地', cli: 'doubao', baseUrl: 'cli://doubao', apiKey: 'cli',
+        free: true, enabled: true, dailyLimit: 9999,
+        models: dmodels.slice(0, 20), defaultModel: dft || dmodels[0], freeModels: dmodels.slice(0, 20),
+      });
+    }
+    if (piBin) {
+      out.push({
+        id: 'cli-pi', name: 'pi CLI·本地', cli: 'pi', baseUrl: 'cli://pi', apiKey: 'cli',
+        free: true, enabled: true, dailyLimit: 9999,
+        models: ['default'], defaultModel: 'default', freeModels: ['default'],
+      });
+    }
+    if (clBin) {
+      out.push({
+        id: 'cli-claude', name: 'Claude CLI·本地', cli: 'claude', baseUrl: 'cli://claude', apiKey: 'cli',
+        free: true, enabled: true, dailyLimit: 9999,
+        models: ['default', 'opus', 'sonnet', 'haiku'], defaultModel: 'default', freeModels: ['default', 'opus', 'sonnet', 'haiku'],
+      });
+    }
+    cliProvCache = out;
+    cliProbeAt = Date.now();
+  } finally { cliProbing = false; }
+}
+function cliProviders() {
+  if (!cliProbeAt) void probeClis();
+  else if (Date.now() - cliProbeAt > 600e3 && !cliProbing) void probeClis();
+  return cliProvCache;
+}
+
 /* ===== 想法管线演练场（合并自 cloud/dev-server.mjs，同端口同服务） =====
    直接驱动 cloud/worker.js 真实管线逻辑；token/模型配置与看板同源。 */
 let labWorker = null;
@@ -1534,7 +1654,12 @@ const labKv = {
   async delete(k) { labKvStore.delete(k); },
 };
 function labCatalog() {
-  return models().providers.filter(p => p.enabled).map(p => ({
+  const cli = cliProviders().map(p => ({
+    id: p.id, name: p.name, host: '本地CLI', cli: true,
+    providerFree: true,
+    models: p.models.map(m => ({ id: m, free: true, default: m === p.defaultModel })),
+  }));
+  const apis = models().providers.filter(p => p.enabled).map(p => ({
     id: p.id, name: p.name, host: String(p.baseUrl || '').replace(/https?:\/\//, '').split('/')[0],
     providerFree: !!p.free,
     models: (p.models || []).map(m => ({
@@ -1543,10 +1668,14 @@ function labCatalog() {
       default: m === p.defaultModel,
     })),
   }));
+  return [...cli, ...apis];
 }
 function labEnv(body) {
+  const cliProvs = cliProviders();
   const ms = models();
-  const prov = ms.providers.find(p => p.id === body.providerId && p.enabled)
+  const allProvs = [...cliProvs, ...ms.providers];
+  const prov = allProvs.find(p => p.id === body.providerId && p.enabled)
+    || cliProvs[0]
     || ms.providers.find(p => p.id === 'modelscope' && p.enabled)
     || ms.providers.filter(p => p.enabled)[0];
   if (!prov) throw new Error('没有可用的模型供应商，请先在设置里配置');
@@ -1555,15 +1684,35 @@ function labEnv(body) {
   const chain = body.freeFallback === false ? picked : [picked, ...freebies].join(',');
   const tok = token();
   if (!tok) { const e = new Error('GitHub 登录已失效，请重新登录'); e.status = 401; throw e; }
-  return {
+  const env = {
     GITHUB_TOKEN: tok,
     LLM_BASE_URL: prov.baseUrl,
     LLM_API_KEY: prov.apiKey,
     LLM_MODEL: chain,
     IDEA_KV: labKv,
     _provider: prov.name,
-    _pickedFree: (prov.freeModels || []).includes(picked),
+    _pickedFree: true,
   };
+  if (prov.cli) {
+    env._pickedFree = true;
+    delete env.LLM_BASE_URL; delete env.LLM_API_KEY;
+    env._llmImpl = async messages => {
+      const t0 = Date.now();
+      const attempts = [];
+      let lastErr = null;
+      for (const m of chain.split(',').map(s => s.trim()).filter(Boolean)) {
+        try {
+          const text = await cliChat(prov.cli, m, messages, {});
+          env._llm = { model: prov.cli + ':' + m, attempts, fallback: attempts.length > 0, latencyMs: Date.now() - t0, cli: true };
+          return text;
+        } catch (e) { attempts.push(m + '✗'); lastErr = e; }
+      }
+      throw lastErr || new Error('CLI 模型链全部失败');
+    };
+  } else {
+    env._pickedFree = (prov.freeModels || []).includes(picked);
+  }
+  return env;
 }
 const labDryDeps = {
   async createIssue(token2, repo) { return { html_url: `https://github.com/${repo}/issues/演练`, number: 0 }; },
@@ -1610,6 +1759,7 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = POST ? await readBody(req) : {};
 
+      if (p === '/api/version') return json(res, { v: BOOT_VERSION });
       if (p === '/api/auth/status') {
         const a = auth(), s = settings();
         return json(res, { authenticated: !!a, login: a ? a.login : '', clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
@@ -1999,4 +2149,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => console.log(`repo-board: http://127.0.0.1:${PORT}`));
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`repo-board: http://127.0.0.1:${PORT}`);
+  probeClis().then(() => console.log('CLI探测:', cliProvCache.map(p => p.id).join(' ') || '无本地CLI'));
+});

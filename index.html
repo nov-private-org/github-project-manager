@@ -2090,5 +2090,28 @@ boot();
   </div>
 </div>
 
+<script>
+/* 版本看门狗：服务重启/页面更新后，陈旧标签页自动提示刷新（防"点了没反应"类灵异） */
+(function(){
+  var myVer=null;
+  async function chkVer(){
+    try{
+      var r=await fetch('/api/version',{headers:{'x-repo-board':'1'}});
+      var d=await r.json();
+      if(!d.v)return;
+      if(!myVer){myVer=d.v;return}
+      if(d.v!==myVer&&!document.getElementById('verbanner')){
+        var b=document.createElement('div');
+        b.id='verbanner';
+        b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;text-align:center;padding:8px;font-size:13px;cursor:pointer;font-weight:600';
+        b.textContent='⚠️ 看板已在后台更新，此页面是旧版——点击此处刷新（功能失灵都是它害的）';
+        b.onclick=function(){location.reload()};
+        document.body.appendChild(b);
+      }
+    }catch(e){}
+  }
+  chkVer();setInterval(chkVer,30000);
+})();
+</script>
 </body>
 </html>
