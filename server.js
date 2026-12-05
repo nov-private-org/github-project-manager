@@ -991,6 +991,142 @@ async function pushProjectWork(name, o, emit) {
   return { ok: true, repo: repo.full_name, url: repo.html_url };
 }
 
+/* ===== 本地仓库扫描：后台无感遍历常见目录找出所有 .git 仓库，按 remote 对照 GitHub 账号分类。
+   剪枝 node_modules/隐藏目录/系统目录，扫到仓库即停不深入；扫盘结果落盘缓存，重开秒出 ===== */
+const SCAN_FILE = path.join(CONF_DIR, 'local-scan.json');
+const SCAN_PRUNE = new Set(['node_modules', 'Library', 'Applications', 'Pictures', 'Music', 'Movies', '.Trash', '.cache', '.npm', '.cargo', '.rustup', 'venv', '.venv', 'dist', 'build']);
+const SCAN_MAX_DEPTH = 7;
+let scanMem = readJson(SCAN_FILE, null);
+let scanInflight = null;
+
+function scanRoots() {
+  const home = os.homedir();
+  const s = settings();
+  const candidates = ['Desktop', 'Documents', 'Downloads', 'Developer', 'github', 'code', 'projects', 'repos', 'dev', 'work', 'src', 'Sites', 'repo-board-projects']
+    .map(d => path.join(home, d));
+  for (const d of [s.cloneDir, s.projectsDir]) if (d) candidates.push(resolveDir(d, d));
+  const seen = new Set(); const out = [];
+  for (const c of candidates) {
+    try {
+      const real = fs.realpathSync(c);
+      if (!seen.has(real) && fs.statSync(real).isDirectory()) { seen.add(real); out.push(real); }
+    } catch {}
+  }
+  /* 根互为包含关系时只留最外层，避免重复扫 */
+  return out.filter(r => !out.some(o => o !== r && r.startsWith(o + path.sep)));
+}
+
+async function walkForRepos(root, depth, acc, budget) {
+  if (depth > SCAN_MAX_DEPTH || acc.count > budget) return;
+  let entries;
+  try { entries = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return; }
+  if (entries.some(e => e.name === '.git')) {
+    acc.repos.push(root);
+    return; /* 仓库内部不再深入（嵌套仓库极少见，省下大量 IO） */
+  }
+  const subs = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    if (e.name.startsWith('.') || SCAN_PRUNE.has(e.name)) continue;
+    subs.push(e.name);
+    acc.count++;
+  }
+  /* 分批并发，避免文件描述符风暴 */
+  for (let i = 0; i < subs.length; i += 8) {
+    await Promise.all(subs.slice(i, i + 8).map(n => walkForRepos(path.join(root, n), depth + 1, acc, budget)));
+  }
+}
+
+function parseGitRemote(repoPath) {
+  try {
+    const cfg = fs.readFileSync(path.join(repoPath, '.git', 'config'), 'utf8');
+    const m = cfg.match(/\[remote "origin"\][^\[]*?url\s*=\s*(\S+)/) || cfg.match(/\[remote "[^"]+"\][^\[]*?url\s*=\s*(\S+)/);
+    if (!m) return null;
+    const u = m[1].trim();
+    const gh = u.match(/github\.com[:/]([^/:\s]+)\/([^/\s]+?)(?:\.git)?$/);
+    if (gh) return gh[1] + '/' + gh[2];
+    return null;
+  } catch { return null; }
+}
+
+async function runCmd(cmd, args, timeoutMs) {
+  return new Promise(resolve => {
+    const { execFile } = require('child_process');
+    execFile(cmd, args, { timeout: timeoutMs || 10000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      resolve(err ? null : String(stdout));
+    });
+  });
+}
+
+async function enrichRepo(p) {
+  const rec = { path: p, name: path.basename(p), remote: parseGitRemote(p), sizeKB: 0, lastCommit: 0, dirty: 0, cls: 'local' };
+  const [log, st, du] = await Promise.all([
+    runCmd('git', ['-C', p, 'log', '-1', '--format=%ct']),
+    runCmd('git', ['-C', p, 'status', '--porcelain']),
+    runCmd('du', ['-sk', p], 20000),
+  ]);
+  if (log && log.trim()) rec.lastCommit = parseInt(log.trim(), 10) || 0;
+  if (st != null) rec.dirty = st.trim() ? st.trim().split('\n').length : 0;
+  if (du) { const m = du.trim().match(/^(\d+)/); if (m) rec.sizeKB = parseInt(m[1], 10); }
+  return rec;
+}
+
+function classifyLocal(rec, ghRepos, login) {
+  if (!rec.remote) return 'local';
+  const owner = rec.remote.split('/')[0].toLowerCase();
+  const myOwners = new Set([String(login || '').toLowerCase()]);
+  for (const r of ghRepos || []) if (r.owner) myOwners.add(String(r.owner).toLowerCase());
+  if (!myOwners.has(owner)) return 'others';
+  const hit = (ghRepos || []).find(r => String(r.full_name).toLowerCase() === rec.remote.toLowerCase());
+  if (hit && hit.fork) return 'fork';
+  return 'mine';
+}
+
+async function runLocalScan() {
+  const acc = { repos: [], count: 0 };
+  const roots = scanRoots();
+  await Promise.all(roots.map(r => walkForRepos(r, 0, acc, 200000)));
+  /* 并发 enrich，8 路 */
+  const out = [];
+  const paths = [...new Set(acc.repos)];
+  for (let i = 0; i < paths.length; i += 8) {
+    out.push(...await Promise.all(paths.slice(i, i + 8).map(enrichRepo)));
+  }
+  let ghRepos = [], login = '';
+  try { const d = await listRepos(); ghRepos = d.repos || d || []; const a = auth(); login = a ? a.login : ''; } catch {}
+  for (const rec of out) rec.cls = classifyLocal(rec, ghRepos, login);
+  out.sort((a, b) => (b.lastCommit || 0) - (a.lastCommit || 0));
+  scanMem = { at: Date.now(), repos: out };
+  writeJson(SCAN_FILE, scanMem);
+  return scanMem;
+}
+
+function ensureLocalScan(force) {
+  if (scanInflight) return scanInflight;
+  if (!force && scanMem) return Promise.resolve(scanMem);
+  scanInflight = (async () => {
+    try { return await runLocalScan(); }
+    finally { scanInflight = null; }
+  })();
+  return scanInflight;
+}
+
+/* 移到废纸篓：重重校验，绝不让路径逃出 home */
+async function trashRepo(repoPath) {
+  const home = os.homedir();
+  if (!repoPath || typeof repoPath !== 'string') throw bad('路径为空');
+  let real;
+  try { real = fs.realpathSync(repoPath); } catch { throw bad('路径不存在：' + repoPath); }
+  if (real !== home && !real.startsWith(home + path.sep)) throw bad('只允许清理 home 目录下的仓库');
+  if (real === home || real.split(path.sep).length < home.split(path.sep).length + 2) throw bad('路径层级太浅，拒绝操作');
+  for (const root of scanRoots()) if (real === root) throw bad('不允许整个端掉扫描根目录，请挑选里面的具体仓库');
+  if (!fs.existsSync(path.join(real, '.git'))) throw bad('该目录不是 git 仓库');
+  const trash = path.join(home, '.Trash');
+  let target = path.join(trash, path.basename(real) + '-' + Date.now());
+  await fs.promises.rename(real, target);
+  return target;
+}
+
 /* ===== HTTP ===== */
 function json(res, data, code = 200) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1045,6 +1181,30 @@ const server = http.createServer(async (req, res) => {
       if (needAuth(res)) return;
 
       if (p === '/api/repos') return json(res, await listRepos());
+      if (p === '/api/local/repos') {
+        const stale = url.searchParams.get('refresh') === '1';
+        if (!scanMem || stale) void ensureLocalScan(stale);
+        return json(res, { scanning: !!scanInflight || !scanMem, at: scanMem ? scanMem.at : 0, repos: scanMem ? scanMem.repos : [] });
+      }
+      if (p === '/api/local/reveal' && POST) {
+        const rp = String(body.path || '');
+        const home = os.homedir();
+        let real = '';
+        try { real = fs.realpathSync(rp); } catch { return json(res, { error: '路径不存在' }, 400); }
+        if (real !== home && !real.startsWith(home + path.sep)) return json(res, { error: '越界路径' }, 400);
+        require('child_process').execFile('open', ['-R', real], () => {});
+        return json(res, { ok: true });
+      }
+      if (p === '/api/local/trash' && POST) {
+        const results = [];
+        for (const rp of body.paths || []) {
+          try { await trashRepo(rp); results.push({ path: rp, ok: true }); }
+          catch (e) { results.push({ path: rp, ok: false, error: e.message }); }
+        }
+        scanMem = null; try { fs.rmSync(SCAN_FILE, { force: true }); } catch {}
+        void ensureLocalScan(true);
+        return json(res, { results });
+      }
       if (p === '/api/branches') {
         const many = url.searchParams.get('repos');
         if (many) return json(res, { repos: await listBranchesBatch(String(many).split(',')) });
@@ -1075,6 +1235,35 @@ const server = http.createServer(async (req, res) => {
         await gh('PATCH', `/repos/${body.repo}`, { body: { archived: arch } });
         patchRepoCache(body.repo, { archived: arch });
         return json(res, { ok: true });
+      }
+      if (p === '/api/visibility' && POST) {
+        if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        guardSyncRepo(body.repo);
+        const priv = !!body.private;
+        await gh('PATCH', `/repos/${body.repo}`, { body: { private: priv } });
+        patchRepoCache(body.repo, { private: priv });
+        return json(res, { ok: true });
+      }
+      if (p === '/api/rename' && POST) {
+        if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);
+        guardSyncRepo(body.repo);
+        const nn = String(body.name || '').trim();
+        if (!/^[A-Za-z0-9._-]{1,100}$/.test(nn) || nn.startsWith('.') || nn.startsWith('-')) return json(res, { error: '新名字非法：仅限字母/数字/.-_，不能以 . 或 - 开头' }, 400);
+        const owner = body.repo.split('/')[0];
+        const d = await gh('PATCH', `/repos/${body.repo}`, { body: { name: nn } });
+        const newFull = owner + '/' + nn;
+        dropRepoCache(body.repo);
+        patchRepoCache(newFull, {});
+        /* 圈子引用跟着搬，否则圈子里悬空一个死名字 */
+        try {
+          await mutateCircles(data => {
+            for (const c of data.circles) {
+              const i = c.repos.indexOf(body.repo);
+              if (i >= 0) c.repos[i] = newFull;
+            }
+          });
+        } catch {}
+        return json(res, { ok: true, full_name: (d && d.full_name) || newFull });
       }
       if (p === '/api/delete' && POST) {
         if (!REPO_RE.test(body.repo || '')) return json(res, { error: '仓库名非法' }, 400);

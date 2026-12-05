@@ -188,6 +188,65 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 .syncchip{margin-left:auto}
 .sync-ok{color:#1a7f37;border-color:#1a7f37;font-weight:700}
 .sync-warn{color:#bf8700;border-color:#bf8700;font-weight:700}
+/* ===== 消息提示系统：顶部居中大号 toast，成功/失败/警告分明 ===== */
+#toasts{position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+.toast{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:13px 22px;font-size:15px;font-weight:600;color:var(--fg);box-shadow:0 10px 34px rgba(31,35,40,.22),0 0 0 1px rgba(31,35,40,.05);pointer-events:auto;animation:tin .3s cubic-bezier(.21,1.02,.55,1.05);max-width:72vw;line-height:1.5}
+.toast.out{animation:tout .22s forwards}
+.toast .tic{width:22px;height:22px;flex:none;display:flex;align-items:center}
+.toast.success .tic{color:#1a7f37}
+.toast.error .tic{color:#cf222e}
+.toast.warn .tic{color:#bf8700}
+.toast.info .tic{color:#0969da}
+@keyframes tin{from{opacity:0;transform:translateY(-18px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateY(-12px) scale(.94)}}
+/* ===== 深色关键按钮：AI助手/本地仓库/云同步，深底浅字打反差 ===== */
+.btn-dark{background:#1f2328!important;color:#fff!important;border:1px solid #1f2328!important;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit}
+.btn-dark:hover{background:#32383f!important}
+.btn-dark .ric{display:inline-flex;width:16px;height:16px}
+.syncchip{margin-left:auto;background:#1f2328;color:#fff;border-color:#1f2328;display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.syncchip .sdot{width:7px;height:7px;border-radius:50%;flex:none}
+.sync-ok .sdot{background:#3fb950;box-shadow:0 0 5px #3fb950}
+.sync-warn .sdot{background:#d29922;box-shadow:0 0 5px #d29922}
+.syncchip.sync-ok,.syncchip.sync-warn{color:#fff;border-color:#1f2328}
+/* ===== 确认/输入弹窗：告别浏览器原生 alert/confirm/prompt ===== */
+.cfbox{background:#fff;border-radius:12px;padding:22px 24px;width:420px;max-width:92vw;box-shadow:0 16px 48px rgba(0,0,0,.25)}
+.cfbox .cftitle{font-size:15px;font-weight:800;margin-bottom:10px}
+.cfbox .cfmsg{font-size:13.5px;line-height:1.7;color:var(--fg);white-space:pre-wrap;margin-bottom:16px}
+.cfbox input[type=text]{width:100%;box-sizing:border-box;font-size:14px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;margin-bottom:16px}
+.cfrow{display:flex;gap:10px;justify-content:flex-end}
+.cfbtn{border:1px solid var(--bd);background:#fff;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
+.cfbtn.primary{background:#1f2328;color:#fff;border-color:#1f2328}
+.cfbtn.primary:hover{background:#32383f}
+.cfbtn.dangerb{background:#cf222e;color:#fff;border-color:#cf222e}
+.cfbtn.dangerb:hover{background:#a40e26}
+/* ===== 筛选下拉两栏：左标记右标签 ===== */
+.fmenu.cols{display:flex;gap:0;min-width:300px}
+.fmenu.cols .fcol{min-width:128px;padding:2px}
+.fmenu.cols .fcol+.fcol{border-left:1px solid var(--bd)}
+.fcoltags{max-height:300px;overflow:auto}
+/* ===== 本地仓库扫描视图 ===== */
+.lmodal{background:#fff;border-radius:12px;width:min(1060px,94vw);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,.3)}
+.lmhead{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--bd)}
+.lmhead h3{margin:0;font-size:15px}
+.lmstats{display:flex;gap:8px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--bd);font-size:12px;align-items:center}
+.lmstat{border:1px solid var(--bd);border-radius:12px;padding:3px 10px;background:#f6f8fa}
+.lmstat b{margin-right:2px}
+.lmbody{flex:1;overflow:auto;padding:0 18px 14px}
+.lmbody table{width:100%;border-collapse:collapse;font-size:12.5px}
+.lmbody th{position:sticky;top:0;background:#f6f8fa;text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd);font-size:12px;color:var(--mut);z-index:1}
+.lmbody td{padding:7px 10px;border-bottom:1px solid #eef1f4;vertical-align:middle}
+.lmpath{color:var(--mut);font-size:11px;font-family:ui-monospace,Menlo,monospace}
+.cls{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700}
+.cls-mine{background:#ddf4ff;color:#0969da}
+.cls-fork{background:#fff8c5;color:#9a6700}
+.cls-others{background:#f0f3f6;color:#57606a}
+.cls-local{background:#efeaff;color:#8250df}
+.dirtyb{color:#bf8700;font-weight:700}
+.cleanb{color:#1a7f37}
+.lmbtns{display:flex;gap:6px}
+.lmempty{padding:36px;text-align:center;color:var(--mut)}
+.chip,.sbtn,.fbtn,.mk{transition:background .15s,border-color .15s,color .15s}
+
 .msg .who{font-size:11px;color:var(--mut);font-weight:700;margin-bottom:2px}
 .msg.user .bubble{background:#ddf4ff;border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
 .msg.bot .bubble{background:#f0f3f6;border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
@@ -264,21 +323,25 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
     <input id="search" placeholder="搜索…" oninput="render()">
     <div class="fdrop">
       <button class="fbtn" id="fbtn" onclick="toggleFMenu(event)"><span id="flabel">全部</span><span class="farr">▾</span></button>
-      <div class="fmenu hidden" id="fmenu">
-        <div class="fitem on" data-f="all" onclick="pickF(this)">全部</div>
-        <div class="fitem" data-f="unmarked" onclick="pickF(this)">未梳理</div>
-        <div class="fsep">标记</div>
-        <div class="fitem" data-f="core" onclick="pickF(this)">核心</div>
-        <div class="fitem" data-f="watching" onclick="pickF(this)">观望</div>
-        <div class="fitem" data-f="parked" onclick="pickF(this)">弃置</div>
-        <div class="fitem" data-f="done" onclick="pickF(this)">完结</div>
-        <div class="fsep">状态</div>
-        <div class="fitem" data-f="priv" onclick="pickF(this)">只看私仓</div>
-        <div class="fitem" data-f="active" onclick="pickF(this)">未归档</div>
-        <div class="fitem" data-f="archived" onclick="pickF(this)">已归档</div>
+      <div class="fmenu cols hidden" id="fmenu">
+        <div class="fcol">
+          <div class="fitem on" data-f="all" onclick="pickF(this)">全部</div>
+          <div class="fitem" data-f="unmarked" onclick="pickF(this)">未梳理</div>
+          <div class="fsep">标记</div>
+          <div class="fitem" data-f="core" onclick="pickF(this)">核心</div>
+          <div class="fitem" data-f="watching" onclick="pickF(this)">观望</div>
+          <div class="fitem" data-f="parked" onclick="pickF(this)">弃置</div>
+          <div class="fitem" data-f="done" onclick="pickF(this)">完结</div>
+          <div class="fsep">状态</div>
+          <div class="fitem" data-f="priv" onclick="pickF(this)">只看私仓</div>
+          <div class="fitem" data-f="active" onclick="pickF(this)">未归档</div>
+          <div class="fitem" data-f="archived" onclick="pickF(this)">已归档</div>
+        </div>
+        <div class="fcol fcoltags" id="ftags"></div>
       </div>
     </div>
-    <button class="sbtn plain aibtn" onclick="toggleAI()"><span class="ric" id="aiboticon"></span>AI 助手</button>
+    <button class="btn-dark" onclick="openLocal()">🖥 本地仓库</button>
+    <button class="btn-dark" onclick="toggleAI()"><span class="ric" id="aiboticon"></span>AI 助手</button>
     <span id="whoami" style="font-size:12px;color:var(--mut)"></span>
     <button class="sbtn plain" onclick="logout()">退出登录</button>
   </div>
@@ -308,8 +371,18 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
   <button class="sbtn" onclick="batchMark('done')">标为完结</button>
   <input id="batchtag" placeholder="自定义标签(英文/拼音)">
   <button class="sbtn" onclick="batchAddTag()">加标签</button>
-  <button class="sbtn warn" onclick="batchArchive(true)">批量归档</button>
-  <button class="sbtn danger" onclick="openDeleteModal()">批量删除</button>
+  <span class="fdrop">
+    <button class="fbtn" style="background:transparent;color:#fff;border-color:#57606a" onclick="toggleOpsMenu(event)">⚙ 仓库操作 <span class="farr" style="color:#9da7b3">▾</span></button>
+    <span class="fmenu hidden" id="opsmenu">
+      <div class="fitem" onclick="opsPick('priv')">🔒 设为私有</div>
+      <div class="fitem" onclick="opsPick('pub')">🌐 设为公开</div>
+      <div class="fitem" onclick="opsPick('rename')">✏️ 重命名（单选）</div>
+      <div class="fsep">状态</div>
+      <div class="fitem" onclick="opsPick('arch')">📦 归档</div>
+      <div class="fitem" onclick="opsPick('unarch')">📤 取消归档</div>
+      <div class="fitem" style="color:#cf222e" onclick="opsPick('del')">🗑 删除仓库…</div>
+    </span>
+  </span>
   <button class="sbtn" onclick="clearSel()">取消选择</button>
   <span id="batchmsg" style="font-size:12px;color:#ffa657"></span>
 </div>
@@ -364,6 +437,31 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 </div>
 </div>
 
+<div id="toasts"></div>
+<div class="modal" id="cfmodal">
+  <div class="cfbox">
+    <div class="cftitle" id="cftitle">确认</div>
+    <div class="cfmsg" id="cfmsg"></div>
+    <div id="cfinputwrap" style="display:none"><input type="text" id="cfinput"></div>
+    <div class="cfrow">
+      <button class="cfbtn" id="cfcancel">取消</button>
+      <button class="cfbtn primary" id="cfok">确定</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="localmodal">
+  <div class="lmodal">
+    <div class="lmhead">
+      <h3>🖥 本地仓库扫描</h3>
+      <span id="lmscanstate" style="font-size:12px;color:var(--mut)"></span>
+      <span style="flex:1"></span>
+      <button class="sbtn" onclick="rescanLocal()">↻ 重新扫描</button>
+      <button class="sbtn plain" onclick="$('localmodal').classList.remove('show')">关闭 ✕</button>
+    </div>
+    <div class="lmstats" id="lmstats"></div>
+    <div class="lmbody" id="lmbody"></div>
+  </div>
+</div>
 <div class="modal" id="modal">
   <div class="mbox">
     <h2 class="red">⚠ 批量删除仓库（不可恢复！）</h2>
@@ -484,18 +582,19 @@ function circlesOf(repo){return circles.filter(c=>c.repos.includes(repo)).map(c=
 /* 腾讯云风格浅色机器人：白蓝配色圆头 + 天线 + 耳罩，内联 SVG 零依赖 */
 function robotSVG(sz){
   return '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">'
-    +'<line x1="24" y1="5" x2="24" y2="10.5" stroke="#54aeff" stroke-width="2.5" stroke-linecap="round"/>'
-    +'<circle cx="24" cy="4.5" r="2.8" fill="#54aeff"/>'
-    +'<rect x="3.5" y="19" width="5.5" height="11" rx="2.7" fill="#b6e3ff"/>'
-    +'<rect x="39" y="19" width="5.5" height="11" rx="2.7" fill="#b6e3ff"/>'
-    +'<rect x="7" y="10" width="34" height="28" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="2.6"/>'
-    +'<circle cx="17.5" cy="22.5" r="3.2" fill="#0969da"/>'
-    +'<circle cx="30.5" cy="22.5" r="3.2" fill="#0969da"/>'
-    +'<circle cx="18.6" cy="21.4" r="1" fill="#fff"/>'
-    +'<circle cx="31.6" cy="21.4" r="1" fill="#fff"/>'
-    +'<path d="M18 29.5 Q24 34 30 29.5" stroke="#0969da" stroke-width="2.4" stroke-linecap="round" fill="none"/>'
-    +'<rect x="16" y="39.5" width="16" height="4.5" rx="2.2" fill="#b6e3ff"/>'
-    +'</svg>';
+  +'<defs><linearGradient id="cyg'+sz+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#0a5cc0"/></linearGradient>'
+  +'<linearGradient id="cyh'+sz+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcecfb"/></linearGradient></defs>'
+  +'<rect x="22.2" y="2.2" width="3.6" height="3.6" rx="0.9" transform="rotate(45 24 4)" fill="#22d3ee"/>'
+  +'<path d="M24 6.5 L24 10" stroke="#0a5cc0" stroke-width="2.2" stroke-linecap="round"/>'
+  +'<path d="M4.5 20.5 L8.5 18.5 L8.5 29.5 L4.5 27.5 Z" fill="#0a5cc0"/>'
+  +'<path d="M43.5 20.5 L39.5 18.5 L39.5 29.5 L43.5 27.5 Z" fill="#0a5cc0"/>'
+  +'<rect x="8" y="9" width="32" height="29" rx="9" fill="url(#cyh'+sz+')" stroke="#0a5cc0" stroke-width="2.4"/>'
+  +'<rect x="12.5" y="16.5" width="23" height="10.5" rx="5.2" fill="#161b22"/>'
+  +'<rect x="16" y="19.6" width="6.4" height="4.2" rx="2.1" fill="url(#cyg'+sz+')"/>'
+  +'<rect x="25.6" y="19.6" width="6.4" height="4.2" rx="2.1" fill="url(#cyg'+sz+')"/>'
+  +'<rect x="20" y="30.8" width="8" height="2.2" rx="1.1" fill="#22d3ee" opacity="0.85"/>'
+  +'<rect x="17" y="39.5" width="14" height="4.5" rx="2.2" fill="#0a5cc0"/>'
+  +'</svg>';
 }
 function toggleFMenu(e){
   e.stopPropagation();
@@ -503,7 +602,7 @@ function toggleFMenu(e){
   $('fmenu').classList.toggle('hidden');
 }
 document.addEventListener('click',e=>{
-  for(const id of ['fmenu','cmenu']){
+  for(const id of ['fmenu','cmenu','opsmenu']){
     const m=$(id);
     if(m&&!m.classList.contains('hidden')&&!e.target.closest('.fdrop'))m.classList.add('hidden');
   }
@@ -550,6 +649,7 @@ function filtered(){
     if(filter==='priv')return r.private&&!r.fork;
     if(filter==='active')return !r.archived;
     if(filter==='archived')return !!r.archived;
+    if(filter.startsWith('tag:'))return (r.topics||[]).includes(filter.slice(4));
     if(filter==='unmarked')return !markOf(r)&&!r.fork;
     if(['core','watching','parked','done'].includes(filter))return markOf(r)===filter;
     return true;
@@ -578,8 +678,19 @@ function render(){
   }).join('');
   $('tb').innerHTML=rows||'<tr><td colspan="6" style="color:var(--mut);padding:20px">没有匹配的仓库</td></tr>';
   updateSelBar();
+  renderTagMenu();
   for(const r of filtered()) if(brCache[r.full_name]) fillBrSum(r.full_name);
   queueBranches();
+}
+/* 标签筛选右栏：聚合全部仓库的自定义标签（标记类 topics 除外），按使用频率排序 */
+function renderTagMenu(){
+  const box=$('ftags');if(!box)return;
+  const cnt={};
+  for(const r of repos)for(const t of (r.topics||[]))if(!MARK_SET.has(t))cnt[t]=(cnt[t]||0)+1;
+  const tags=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+  if(!tags.length){box.innerHTML='<div class="fsep">标签</div><div style="padding:6px 12px;font-size:11px;color:var(--mut)">还没有自定义标签</div>';return}
+  const cur=filter.startsWith('tag:')?filter.slice(4):'';
+  box.innerHTML='<div class="fsep">标签</div>'+tags.slice(0,40).map(t=>'<div class="fitem'+(cur===t?' on':'')+'" data-f="tag:'+esc(t)+'" onclick="pickF(this)">'+esc(t)+' · '+cnt[t]+'</div>').join('');
 }
 
 /* ===== 选择 ===== */
@@ -591,6 +702,62 @@ function updateSelBar(){
   $('selbar').classList.toggle('show',n>0);
   $('selcnt').textContent=n;
   $('batchmsg').textContent='';
+}
+
+/* ===== 消息提示系统：顶部居中大号 toast ===== */
+const TICONS={
+  success:'<svg viewBox="0 0 22 22" width="22" height="22" fill="none"><circle cx="11" cy="11" r="10" fill="currentColor" opacity=".14"/><path d="M6.5 11.5l3 3 6-6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  error:'<svg viewBox="0 0 22 22" width="22" height="22" fill="none"><circle cx="11" cy="11" r="10" fill="currentColor" opacity=".14"/><path d="M7.5 7.5l7 7M14.5 7.5l-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  warn:'<svg viewBox="0 0 22 22" width="22" height="22" fill="none"><circle cx="11" cy="11" r="10" fill="currentColor" opacity=".14"/><path d="M11 6.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="11" cy="15.6" r="1.3" fill="currentColor"/></svg>',
+  info:'<svg viewBox="0 0 22 22" width="22" height="22" fill="none"><circle cx="11" cy="11" r="10" fill="currentColor" opacity=".14"/><path d="M11 10v5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="11" cy="6.8" r="1.3" fill="currentColor"/></svg>'
+};
+function toast(msg,type,ms){
+  type=type||'info';
+  ms=ms||(type==='error'?4500:type==='warn'?3600:2600);
+  const el=document.createElement('div');
+  el.className='toast '+type;
+  el.innerHTML='<span class="tic">'+(TICONS[type]||TICONS.info)+'</span><span>'+esc(msg)+'</span>';
+  $('toasts').appendChild(el);
+  setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),240)},ms);
+}
+/* ===== 现代化确认/输入弹窗（Promise 化），彻底告别原生 alert/confirm/prompt ===== */
+function uiConfirm(msg,opts){
+  opts=opts||{};
+  return new Promise(resolve=>{
+    const m=$('cfmodal');
+    $('cftitle').textContent=opts.title||'确认操作';
+    $('cfmsg').textContent=msg;
+    $('cfinputwrap').style.display='none';
+    const ok=$('cfok');
+    ok.textContent=opts.okText||'确定';
+    ok.className='cfbtn '+(opts.danger?'dangerb':'primary');
+    m.classList.add('show');
+    const done=v=>{m.classList.remove('show');ok.onclick=null;$('cfcancel').onclick=null;m.onclick=null;resolve(v)};
+    ok.onclick=()=>done(true);
+    $('cfcancel').onclick=()=>done(false);
+    m.onclick=e=>{if(e.target===m)done(false)};
+  });
+}
+function uiPrompt(opts){
+  opts=opts||{};
+  return new Promise(resolve=>{
+    const m=$('cfmodal');
+    $('cftitle').textContent=opts.title||'输入';
+    $('cfmsg').textContent=opts.msg||'';
+    $('cfinputwrap').style.display='block';
+    const inp=$('cfinput');
+    inp.value=opts.value||'';inp.placeholder=opts.placeholder||'';
+    const ok=$('cfok');
+    ok.textContent=opts.okText||'确定';
+    ok.className='cfbtn primary';
+    m.classList.add('show');
+    setTimeout(()=>inp.focus(),60);
+    const done=v=>{m.classList.remove('show');ok.onclick=null;$('cfcancel').onclick=null;m.onclick=null;inp.onkeydown=null;resolve(v)};
+    ok.onclick=()=>done(inp.value);
+    inp.onkeydown=e=>{if(e.key==='Enter')done(inp.value)};
+    $('cfcancel').onclick=()=>done(null);
+    m.onclick=e=>{if(e.target===m)done(null)};
+  });
 }
 
 /* ===== 编辑与标记 ===== */
@@ -612,9 +779,10 @@ async function saveDesc(e,repo){
   const sv=cell.querySelector('.saving');
   sv.textContent=' 写回GitHub中…';
   const res=await api('/api/description',{method:'POST',body:{repo,description:val}});
-  if(res.error){sv.textContent=' 失败: '+res.error;return}
+  if(res.error){sv.textContent=' 失败: '+res.error;toast('用途写回失败：'+res.error,'error');return}
   repos.find(x=>x.full_name===repo).description=val;
   render();
+  toast('用途已写回 GitHub','success');
 }
 async function putTopics(repo,topics){
   return api('/api/topics',{method:'POST',body:{repo,topics}});
@@ -625,7 +793,7 @@ async function setMark(repo,key,btn){
   const topics=markOf(r)===key?cur:[...cur,key];
   btn.textContent='…';
   const res=await putTopics(repo,topics);
-  if(res.error){alert('写入失败: '+res.error);render();return}
+  if(res.error){toast('标记写入失败：'+res.error,'error');render();return}
   r.topics=topics;
   $('nunmarked').textContent=repos.filter(x=>!x.fork).filter(x=>!markOf(x)).length;
   render();
@@ -635,24 +803,26 @@ async function setMark(repo,key,btn){
 function validTag(t){return /^[a-z0-9][a-z0-9-]{0,49}$/.test(t)}
 async function addTag(repo){
   const r=repos.find(x=>x.full_name===repo);
-  let t=prompt('添加自定义标签（GitHub topics 限制：小写英文/数字/连字符，不支持中文）\n例如: quant, game, mvp, skill');
+  let t=await uiPrompt({title:'添加自定义标签',msg:'GitHub topics 原生限制：小写英文/数字/连字符，不支持中文\n（中文归类请写在用途描述或圈子里）',placeholder:'例如 quant, game, mvp, skill'});
   if(!t)return;
   t=t.trim().toLowerCase().replace(/\s+/g,'-');
-  if(!validTag(t)){alert('标签 "'+t+'" 不符合 GitHub topics 格式：\n只能是小写字母、数字、连字符，且不能以连字符开头。\n（GitHub 原生限制，中文标签请写在 description 里）');return}
-  if((r.topics||[]).includes(t)){alert('标签已存在');return}
+  if(!validTag(t)){toast('标签格式不符：只能是小写字母、数字、连字符，且不能以连字符开头','warn',4200);return}
+  if((r.topics||[]).includes(t)){toast('这个标签已经存在','warn');return}
   const topics=[...(r.topics||[]),t];
   const res=await putTopics(repo,topics);
-  if(res.error){alert('写入失败: '+res.error);return}
+  if(res.error){toast('标签写入失败：'+res.error,'error');return}
   r.topics=topics;
   render();
+  toast('标签「'+t+'」已加到 '+repo.split('/')[1],'success');
 }
 async function removeTag(repo,tag){
   const r=repos.find(x=>x.full_name===repo);
   const topics=(r.topics||[]).filter(t=>t!==tag);
   const res=await putTopics(repo,topics);
-  if(res.error){alert('写入失败: '+res.error);return}
+  if(res.error){toast('标签移除失败：'+res.error,'error');return}
   r.topics=topics;
   render();
+  toast('标签「'+tag+'」已移除','success');
 }
 
 /* ===== 批量操作 ===== */
@@ -668,7 +838,9 @@ async function runBatch(label,work,failNote){
     done++;batchMsg(label+' '+done+'/'+list.length+(fail?' · 失败'+fail:''));
   }
   render();
-  batchMsg('完成：'+(list.length-fail)+' 成功'+(fail?'，'+fail+' 失败'+(failNote||''):''));
+  const sum=(list.length-fail)+' 个成功'+(fail?'，'+fail+' 个失败'+(failNote||''):'');
+  batchMsg('完成：'+sum);
+  toast(label.replace(/中$/,'')+'完成：'+sum,fail?'warn':'success',3200);
 }
 async function batchMark(key){
   await runBatch('批量标记中',async repo=>{
@@ -696,7 +868,10 @@ async function batchAddTag(){
   });
 }
 async function batchArchive(arch){
-  if(!confirm('确定归档这 '+selected.size+' 个仓库吗？\n归档后仓库变为只读，但可以随时在 GitHub 上恢复（unarchive）。'))return;
+  const msg=arch
+    ?'确定归档这 '+selected.size+' 个仓库吗？\n归档后仓库变为只读，但随时可以在 GitHub 上取消归档恢复。'
+    :'确定取消归档这 '+selected.size+' 个仓库吗？\n仓库将恢复为可读写状态。';
+  if(!await uiConfirm(msg,{title:arch?'批量归档':'取消归档',danger:arch}))return;
   await runBatch('批量归档中',async repo=>{
     const res=await api('/api/archive',{method:'POST',body:{repo,archived:arch}});
     if(res.error)return 1;
@@ -704,6 +879,154 @@ async function batchArchive(arch){
     if(r)r.archived=arch;
     return 0;
   },'（可能是权限不足）');
+}
+
+/* ===== 本地仓库扫描视图 ===== */
+let localRepos=[],localScanning=false,localAt=0;
+const lsel=new Set();
+const CLS_CN={mine:'自己的',fork:'Fork',others:'他人的',local:'纯本地'};
+function fmtSize(kb){
+  if(!kb)return '—';
+  if(kb>1024*1024)return (kb/1024/1024).toFixed(1)+' GB';
+  if(kb>1024)return Math.round(kb/1024)+' MB';
+  return kb+' KB';
+}
+function fmtTs(epoch){
+  if(!epoch)return '—';
+  return new Date(epoch*1000).toISOString().slice(0,10);
+}
+function openLocal(){
+  $('localmodal').classList.add('show');
+  loadLocal(false);
+}
+function rescanLocal(){
+  $('lmscanstate').textContent='扫描中…';
+  localRepos=[];renderLocal();
+  loadLocal(true);
+}
+async function loadLocal(refresh){
+  try{
+    const r=await api('/api/local/repos'+(refresh?'?refresh=1':''));
+    if(r.error){$('lmscanstate').textContent='扫描失败：'+r.error;return}
+    localScanning=!!r.scanning;
+    if(r.repos&&r.repos.length){localRepos=r.repos;localAt=r.at}
+    $('lmscanstate').textContent=localScanning?'扫描中…（后台遍历磁盘，结果陆续更新）':('扫描于 '+new Date(localAt).toLocaleTimeString());
+    renderLocal();
+    if(localScanning&&$('localmodal').classList.contains('show'))setTimeout(()=>loadLocal(false),1500);
+  }catch(e){$('lmscanstate').textContent='请求失败：'+e.message}
+}
+function renderLocal(){
+  const stats=$('lmstats'),body=$('lmbody');
+  const cnt={mine:0,fork:0,others:0,local:0};
+  let totalKB=0;
+  for(const r of localRepos){cnt[r.cls]=(cnt[r.cls]||0)+1;totalKB+=r.sizeKB||0}
+  stats.innerHTML='<span class="lmstat"><b>'+localRepos.length+'</b>个仓库</span>'
+    +'<span class="lmstat" style="color:#0969da">自己的 <b>'+cnt.mine+'</b></span>'
+    +'<span class="lmstat" style="color:#9a6700">Fork <b>'+cnt.fork+'</b></span>'
+    +'<span class="lmstat" style="color:#57606a">他人的 <b>'+cnt.others+'</b></span>'
+    +'<span class="lmstat" style="color:#8250df">纯本地 <b>'+cnt.local+'</b></span>'
+    +'<span class="lmstat">总占用 <b>'+fmtSize(totalKB)+'</b></span>'
+    +'<span style="flex:1"></span>'
+    +'<button class="sbtn" onclick="lselAll(true)">全选</button>'
+    +'<button class="sbtn" onclick="lselAll(false)">清空</button>'
+    +'<button class="sbtn danger" id="ltrashbtn" onclick="trashSelected()">移到废纸篓'+(lsel.size?' ('+lsel.size+')':'')+'</button>';
+  if(!localRepos.length){
+    body.innerHTML='<div class="lmempty">'+(localScanning?'⏳ 正在扫描磁盘，第一次需要十几秒…':'还没有扫描结果，点「重新扫描」')+'</div>';
+    return;
+  }
+  const rows=localRepos.map((r,i)=>{
+    const inSel=lsel.has(r.path);
+    return '<tr class="'+(inSel?'selected':'')+'">'
+      +'<td style="width:30px"><input type="checkbox" '+(inSel?'checked':'')+' onclick="ltoggle('+i+',this)"></td>'
+      +'<td><b>'+esc(r.name)+'</b>'+(r.remote?' <a href="https://github.com/'+esc(r.remote)+'" target="_blank" style="font-size:11px;color:var(--mut)">'+esc(r.remote)+'</a>':'')+'<div class="lmpath">'+esc(r.path)+'</div></td>'
+      +'<td><span class="cls cls-'+r.cls+'">'+CLS_CN[r.cls]+'</span></td>'
+      +'<td>'+fmtSize(r.sizeKB)+'</td>'
+      +'<td>'+fmtTs(r.lastCommit)+'</td>'
+      +'<td>'+(r.dirty?'<span class="dirtyb">● '+r.dirty+' 处未提交</span>':'<span class="cleanb">干净</span>')+'</td>'
+      +'<td><div class="lmbtns"><button class="sbtn" onclick="revealLocal('+i+')">访达</button></div></td>'
+      +'</tr>';
+  }).join('');
+  body.innerHTML='<table><thead><tr><th></th><th>仓库 / 路径</th><th>分类</th><th>大小</th><th>最后提交</th><th>工作区</th><th>操作</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+function ltoggle(i,cb){
+  const p=localRepos[i].path;
+  cb.checked?lsel.add(p):lsel.delete(p);
+  renderLocal();
+}
+function lselAll(v){
+  lsel.clear();
+  if(v)for(const r of localRepos)lsel.add(r.path);
+  renderLocal();
+}
+async function revealLocal(i){
+  await api('/api/local/reveal',{method:'POST',body:{path:localRepos[i].path}});
+}
+async function trashSelected(){
+  const list=[...lsel];
+  if(!list.length){toast('先勾选要清理的仓库','warn');return}
+  const dirtyOnes=list.map(p=>localRepos.find(r=>r.path===p)).filter(r=>r&&r.dirty>0);
+  let msg='把选中的 '+list.length+' 个本地仓库移到废纸篓？\n只删本地副本，GitHub 上的远端仓库不受任何影响。\n废纸篓里还可以抢救回来。';
+  if(dirtyOnes.length)msg+='\n\n⚠️ 注意：其中 '+dirtyOnes.length+' 个有未提交的改动（'+dirtyOnes.slice(0,3).map(r=>r.name).join('、')+(dirtyOnes.length>3?'…':'')+'），删掉就找不回这些改动了！';
+  if(!await uiConfirm(msg,{title:'清理本地仓库',danger:true,okText:'移到废纸篓'}))return;
+  const r=await api('/api/local/trash',{method:'POST',body:{paths:list}});
+  if(r.error){toast('清理失败：'+r.error,'error');return}
+  const okN=(r.results||[]).filter(x=>x.ok).length;
+  const failN=(r.results||[]).filter(x=>!x.ok);
+  const okPaths=new Set((r.results||[]).filter(x=>x.ok).map(x=>x.path));
+  localRepos=localRepos.filter(x=>!okPaths.has(x.path));
+  for(const p of okPaths)lsel.delete(p);
+  renderLocal();
+  if(failN.length)toast('移入废纸篓 '+okN+' 个，失败 '+failN.length+' 个：'+(failN[0].error||''),'warn',4500);
+  else toast('已把 '+okN+' 个仓库移到废纸篓，释放空间不删远端','success');
+  loadLocal(true);
+}
+
+/* ===== 仓库操作下拉：可见性/重命名/归档/删除 ===== */
+function toggleOpsMenu(e){
+  e.stopPropagation();
+  $('fmenu').classList.add('hidden');
+  const c=$('cmenu');if(c)c.classList.add('hidden');
+  $('opsmenu').classList.toggle('hidden');
+}
+async function opsPick(kind){
+  $('opsmenu').classList.add('hidden');
+  const n=selected.size;
+  if(!n){toast('先勾选仓库','warn');return}
+  if(kind==='priv'||kind==='pub'){
+    const toPriv=kind==='priv';
+    const msg=toPriv
+      ?'把 '+n+' 个仓库设为【私有】？\n私有后只有你和被授权的人能看到。'
+      :'把 '+n+' 个仓库设为【公开】？\n\n注意：公开后代码对全世界可见，包括历史提交！请确认里面没有密钥和隐私信息。';
+    if(!await uiConfirm(msg,{title:toPriv?'设为私有':'设为公开',danger:!toPriv,okText:toPriv?'设为私有':'我确认，设为公开'}))return;
+    await runBatch(toPriv?'设为私有中':'设为公开中',async repo=>{
+      const res=await api('/api/visibility',{method:'POST',body:{repo,private:toPriv}});
+      if(res.error)return 1;
+      const r=repos.find(x=>x.full_name===repo);
+      if(r)r.private=toPriv;
+      return 0;
+    },'（组织仓库可能权限不足）');
+    return;
+  }
+  if(kind==='arch')return batchArchive(true);
+  if(kind==='unarch')return batchArchive(false);
+  if(kind==='del')return openDeleteModal();
+  if(kind==='rename'){
+    if(n!==1){toast('重命名一次只能操作一个仓库','warn');return}
+    const repo=[...selected][0];
+    const cur=repo.split('/')[1];
+    const nn=await uiPrompt({title:'重命名仓库',msg:'把「'+cur+'」重命名为：（GitHub 会自动做旧名跳转）',value:cur});
+    if(!nn||nn.trim()===cur)return;
+    const r=await api('/api/rename',{method:'POST',body:{repo,name:nn.trim()}});
+    if(r.error){toast('重命名失败：'+r.error,'error');return}
+    const nf=r.full_name||(repo.split('/')[0]+'/'+nn.trim());
+    const rec=repos.find(x=>x.full_name===repo);
+    if(rec){rec.full_name=nf;rec.name=nf.split('/')[1]}
+    selected.delete(repo);selected.add(nf);
+    await loadCircles();
+    render();
+    toast('已重命名为「'+nf+'」，圈子引用已同步更新','success');
+    return;
+  }
 }
 
 /* ===== 圈子：纯本地标记，不写 GitHub、不碰代码 ===== */
@@ -738,40 +1061,43 @@ function toggleCMenu(e){
 function pickCircle(el){setCircle(el.dataset.name)}
 function updateSyncChip(s){
   const el=$('syncchip');if(!el)return;
-  if(!s){el.textContent='☁️ …';return}
+  const dot='<span class="sdot"></span>';
+  if(!s){el.innerHTML=dot+'☁️ …';return}
   if(s.state==='ok'){
-    el.textContent='☁️ 圈子已同步';
+    el.innerHTML=dot+'☁️ 圈子已同步';
     el.className='chip syncchip sync-ok';
     el.title='圈子存放在你的私有仓库「'+(s.repo||'repo-board-circles-sync')+'」里自动漫游\n到 github.com 你的仓库列表里能找到它（私有，别删）\n点击立即重新同步';
   }else if(s.state==='syncing'||s.state==='pending'){
-    el.textContent='☁️ 同步中…';el.className='chip syncchip';el.title='正在与云端同步';
+    el.innerHTML=dot+'☁️ 同步中…';el.className='chip syncchip';el.title='正在与云端同步';
   }else{
-    el.textContent='☁️ 离线·本地缓存';
+    el.innerHTML=dot+'☁️ 离线·本地缓存';
     el.className='chip syncchip sync-warn';
     el.title='连不上 GitHub，暂用本地缓存副本\n'+(s.err||'')+'\n点击重试同步';
   }
 }
 async function forceSync(){
-  const el=$('syncchip');el.textContent='☁️ 同步中…';el.className='chip syncchip';
+  const el=$('syncchip');el.innerHTML='<span class="sdot"></span>☁️ 同步中…';el.className='chip syncchip';
   const r=await api('/api/circles/sync',{method:'POST'});
   if(r.error){updateSyncChip({state:'offline',err:r.error});return}
   circles=r.circles||circles;updateSyncChip(r.sync);renderCircles();render();
 }
 function setCircle(name){circleFilter=name;renderCircles();render()}
 async function newCircle(){
-  const name=prompt('新建圈子（纯本地标记，不会改动任何仓库）\n比如：副业A、副业B、通用基建');
+  const name=await uiPrompt({title:'新建圈子',msg:'圈子是云端漫游的分组标记，不会改动任何仓库本身',placeholder:'比如：副业A、副业B、通用基建'});
   if(!name)return;
-  const note=prompt('备注（可留空）','')||'';
+  const note=await uiPrompt({title:'圈子备注',msg:'一句话说明这个圈子是干嘛的（可留空）',placeholder:'可留空'})||'';
   const r=await api('/api/circles',{method:'POST',body:{name,note}});
-  if(r.error){alert(r.error);return}
+  if(r.error){toast('建圈子失败：'+r.error,'error');return}
   circles=r.circles;circleFilter=name.trim();updateSyncChip(r.sync);renderCircles();render();
+  toast('圈子「'+name.trim()+'」已创建并同步到云端','success');
 }
 async function delCircle(){
   if(!circleFilter)return;
-  if(!confirm('删除圈子「'+circleFilter+'」？\n只会删掉这个本地分组标记，仓库本身和代码都不受影响。'))return;
+  if(!await uiConfirm('删除圈子「'+circleFilter+'」？\n只删除分组标记，仓库本身和代码都不受影响。',{title:'删除圈子',danger:true,okText:'删除'}))return;
   const r=await api('/api/circles?name='+encodeURIComponent(circleFilter),{method:'DELETE'});
-  if(r.error){alert(r.error);return}
+  if(r.error){toast('删除失败：'+r.error,'error');return}
   circles=r.circles;circleFilter='';updateSyncChip(r.sync);renderCircles();render();
+  toast('圈子已删除，云端已同步','success');
 }
 async function batchCircle(op){
   const name=$('batchcircle').value;
@@ -779,20 +1105,21 @@ async function batchCircle(op){
   const list=[...selected];
   if(!list.length)return;
   const r=await api('/api/circles/repos',{method:'POST',body:{name,repos:list,op}});
-  if(r.error){batchMsg('失败：'+r.error);return}
+  if(r.error){batchMsg('失败：'+r.error);toast('圈子操作失败：'+r.error,'error');return}
   circles=r.circles;renderCircles();render();
   batchMsg((op==='add'?'已加入':'已移出')+'「'+name+'」：'+list.length+' 个');
+  toast((op==='add'?'✓ 已把 '+list.length+' 个仓库加入圈子「'+name+'」':'✓ 已把 '+list.length+' 个仓库移出圈子「'+name+'」'),'success');
 }
 function cloneCircle(){
   const c=circles.find(x=>x.name===circleFilter);
-  if(!c||!c.repos.length){alert('这个圈子还没有仓库');return}
+  if(!c||!c.repos.length){toast('这个圈子还没有仓库，先把仓库加进来','warn');return}
   openCloneModal(c.repos,'圈子「'+c.name+'」');
 }
 
 /* ===== 克隆到本地 ===== */
 function openCloneModal(list,title){
   cloneList=list||[...selected];
-  if(!cloneList.length){alert('先勾选要克隆的仓库');return}
+  if(!cloneList.length){toast('先勾选要克隆的仓库','warn');return}
   $('clonedir').value=cloneDir||'~/github';
   $('clonereps').innerHTML='<div style="color:var(--mut);margin-bottom:4px">'+(title||('已选 '+cloneList.length+' 个仓库'))+'</div>'+cloneList.map(r=>'<div>⬇ '+esc(r)+'</div>').join('');
   $('cloneprog').innerHTML='';
@@ -875,7 +1202,7 @@ async function execDelete(){
     }
   }
   prog.insertAdjacentHTML('beforeend','<div style="margin-top:8px;font-weight:700">完成：'+(list.length-fail)+' 删除'+(fail?'，'+fail+' 失败（可能没申请 delete_repo 权限）':'')+'</div>');
-  setTimeout(()=>{closeModal();load()},1500);
+  setTimeout(()=>{closeModal();load();toast(fail?'删除完成，但有 '+fail+' 个失败':'已删除 '+ (list.length-fail) +' 个仓库',fail?'warn':'success')},1200);
 }
 
 /* ===== 分支摘要：一次批量请求拿全部（服务端合并 GraphQL + 10 分钟缓存），页内缓存兜底 ===== */
@@ -1150,7 +1477,7 @@ async function pushProject(){
   if(!curProject)return;
   const el=$('pushres');
   const targetRepo=(($('pushowner').value.trim()?$('pushowner').value.trim()+'/':'')+$('pushrepo').value.trim());
-  if(!confirm('确认把「'+curProject+'」推送到 GitHub（'+targetRepo+'）？'))return;
+  if(!await uiConfirm('确认把「'+curProject+'」推送到 GitHub（'+targetRepo+'）？',{title:'推送项目',okText:'推送'}))return;
   el.className='genmsg';el.textContent='推送任务已提交…';
   $('pushsteps').innerHTML='';$('pushsteps').classList.remove('show');
   $('pushbtn').disabled=true;
@@ -1176,11 +1503,12 @@ async function pushProject(){
 }
 async function delProject(){
   if(!curProject)return;
-  if(!confirm('删除本地项目「'+curProject+'」？（只在本地删除，还没推送的改动会丢失）'))return;
+  if(!await uiConfirm('删除本地项目「'+curProject+'」？\n只在本地删除，还没推送的改动会丢失。',{title:'删除本地项目',danger:true,okText:'删除'}))return;
   const r=await api('/api/projects?name='+encodeURIComponent(curProject),{method:'DELETE'});
-  if(r.error){alert(r.error);return}
+  if(r.error){toast('删除失败：'+r.error,'error');return}
   curProject=null;$('projview').classList.add('hidden');
   await loadProjects();
+  toast('本地项目已删除','success');
 }
 
 $('aiboticon').innerHTML=robotSVG(15);
