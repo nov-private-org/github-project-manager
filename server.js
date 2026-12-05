@@ -582,12 +582,42 @@ async function deleteCircleRemote(name) {
   return mutateCircles(data => { data.circles = data.circles.filter(x => x.name !== name); });
 }
 
-/* ===== 项目图库：graph.json 与 circles.json 同住一个同步仓，同套「远端为真相、本地为缓存、sha 冲突重试」机制。
-   nodes 以仓库全名为键：{ "owner/repo": {x,y,note} }；edges: [{from,to,dir,label}]，dir 只有 fwd/both ===== */
+/* ===== 项目图库·多快照：graphs.json 与 circles.json 同住一个同步仓，同套「远端为真相、本地为缓存、sha 冲突重试」机制。
+   结构 {current, snapshots:{name:{nodes,edges}}}：一个快照=一条副业赛道，通用仓库可出现在多个快照里。
+   nodes 以仓库全名为键：{ "owner/repo": {x,y,note} }；edges: [{from,to,dir,label}]，dir 只有 fwd/both。
+   旧版单图 graph.json 首次访问自动迁移为「默认」快照 ===== */
 const GRAPH_FILE = path.join(CONF_DIR, 'graph.json');
+const GRAPHS_FILE = path.join(CONF_DIR, 'graphs.json');
 let graphMem = null;
 let graphLoading = null;
 function graphLocal() { const g = readJson(GRAPH_FILE, null); return normGraph(g || {}); }
+function normSnapName(n) {
+  const s = String(n || '').trim();
+  if (!s || s.length > 40) throw bad('快照名不能为空，且不超过 40 个字符');
+  if (/[\u0000-\u001f\/\\]/.test(s)) throw bad('快照名不能包含 / \\ 或控制字符');
+  return s;
+}
+function normGraphs(g) {
+  const out = { current: '默认', snapshots: {} };
+  if (g && typeof g === 'object') {
+    if (typeof g.current === 'string' && g.current.trim()) out.current = g.current.trim().slice(0, 40);
+    const snaps = g.snapshots && typeof g.snapshots === 'object' ? g.snapshots : {};
+    for (const k of Object.keys(snaps)) {
+      try { out.snapshots[normSnapName(k)] = normGraph(snaps[k]); } catch (e) { /* 跳过坏快照 */ }
+    }
+  }
+  if (!Object.keys(out.snapshots).length) out.snapshots['默认'] = { nodes: {}, edges: [] };
+  if (!out.snapshots[out.current]) out.current = Object.keys(out.snapshots)[0];
+  return out;
+}
+function graphsLocal() {
+  const g = readJson(GRAPHS_FILE, null);
+  if (g) return normGraphs(g);
+  /* 本地旧版单图缓存迁移 */
+  const old = readJson(GRAPH_FILE, null);
+  if (old && (old.nodes || old.edges)) return normGraphs({ current: '默认', snapshots: { '默认': old } });
+  return normGraphs({});
+}
 function normGraph(g) {
   const out = { nodes: {}, edges: [] };
   const rawNodes = g && g.nodes && typeof g.nodes === 'object' ? g.nodes : {};
@@ -615,60 +645,75 @@ function normGraph(g) {
   out.edges = out.edges.filter(e => out.nodes[e.from] && out.nodes[e.to]);
   return out;
 }
-async function remoteReadGraph() {
+async function remoteReadGraphs() {
   const a = auth();
   const repo = await ensureSyncRepo();
   try {
-    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/graph.json`);
+    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/graphs.json`);
     const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
-    return { data: normGraph(JSON.parse(text)), sha: d.sha };
+    return { data: normGraphs(JSON.parse(text)), sha: d.sha, fresh: true };
   } catch (e) {
     if (e.status === 404) return null;
     throw e;
   }
 }
-async function remoteWriteGraph(data, sha) {
+async function remoteWriteGraphs(data, sha) {
   const a = auth();
   const repo = await ensureSyncRepo();
-  const body = { message: 'chore: sync graph (repo-board)', content: Buffer.from(JSON.stringify(data, null, 2)).toString('base64') };
+  const body = { message: 'chore: sync graphs (repo-board)', content: Buffer.from(JSON.stringify(data, null, 2)).toString('base64') };
   if (sha) body.sha = sha;
-  const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/graph.json`, { body });
+  const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/graphs.json`, { body });
   return d && d.content && d.content.sha;
 }
-function cacheGraph(data, sha) {
-  graphMem = { data, sha: sha || null, t: Date.now() };
-  writeJson(GRAPH_FILE, data);
+/* 一次性迁移：远端有旧版 graph.json 且没有 graphs.json 时，收编为「默认」快照 */
+async function remoteReadLegacyGraph() {
+  const a = auth();
+  const repo = await ensureSyncRepo();
+  try {
+    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/graph.json`);
+    const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+    return normGraph(JSON.parse(text));
+  } catch (e) { return null; }
 }
-async function loadGraphRemote() {
-  const r = await remoteReadGraph();
+function cacheGraphs(data, sha) {
+  graphMem = { data, sha: sha || null, t: Date.now() };
+  writeJson(GRAPHS_FILE, data);
+}
+async function loadGraphsRemote() {
+  const r = await remoteReadGraphs();
   if (!r) {
-    const data = graphLocal();
-    let sha = null;
-    if (Object.keys(data.nodes).length) sha = await remoteWriteGraph(data, null);
-    cacheGraph(data, sha);
+    const legacy = await remoteReadLegacyGraph();
+    const data = legacy && Object.keys(legacy.nodes).length
+      ? normGraphs({ current: '默认', snapshots: { '默认': legacy } })
+      : graphsLocal();
+    const sha = await remoteWriteGraphs(data, null);
+    cacheGraphs(data, sha);
     return data;
   }
-  cacheGraph(r.data, r.sha);
+  cacheGraphs(r.data, r.sha);
   return r.data;
 }
-async function ensureGraphLoaded() {
+async function ensureGraphsLoaded() {
   if (graphMem && Date.now() - graphMem.t < 60000) return graphMem.data;
   if (graphLoading) return graphLoading;
   graphLoading = (async () => {
-    try { return await loadGraphRemote(); }
-    catch (e) { return graphLocal(); }
+    try { return await loadGraphsRemote(); }
+    catch (e) { return graphsLocal(); }
     finally { graphLoading = null; }
   })();
   return graphLoading;
 }
-async function writeGraphRemote(input) {
-  const clean = normGraph(input);
+async function mutateGraphs(fn) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const fresh = await remoteReadGraph();
+      const fresh = await remoteReadGraphs();
+      const data = fresh ? fresh.data : graphsLocal();
       const sha = fresh ? fresh.sha : null;
-      const newSha = await remoteWriteGraph(clean, sha);
-      cacheGraph(clean, newSha);
+      fn(data);
+      normGraphs(data); /* 校验不抛异常即可，写回前再整体规范一次 */
+      const clean = normGraphs(data);
+      const newSha = await remoteWriteGraphs(clean, sha);
+      cacheGraphs(clean, newSha);
       setSync('ok');
       return clean;
     } catch (e) {
@@ -676,6 +721,15 @@ async function writeGraphRemote(input) {
       throw e;
     }
   }
+}
+/* 当前快照读写（界面与工具共用） */
+function curSnap(data) {
+  if (!data.snapshots[data.current]) data.snapshots[data.current] = { nodes: {}, edges: [] };
+  return data.snapshots[data.current];
+}
+async function writeCurGraph(input) {
+  const clean = normGraph(input);
+  return mutateGraphs(data => { data.snapshots[data.current] = clean; });
 }
 
 /* ===== 多模型网关：默认不花钱，只有勾了「只用免费额度」的供应商才会被调用 ===== */
@@ -789,7 +843,71 @@ const TOOL_DOC = [
   'clone_repos: 克隆指定仓库。args: {repos:[...], dir?, update?}',
   'pull_circle: 把圈子里已克隆的仓库更新到最新。args: {circle, dir?}',
   'local_status: 查看圈子仓库在本地的工作区状态。args: {circle, dir?}',
+  'read_graph: 读取当前快照的图库（节点+连线+任务备注）。无参数。',
+  'graph_apply: 往当前快照批量放节点/连线（merge 增量，或 replace 整图重排）。args: {nodes:[{repo,note?}],edges:[{from,to,dir?,label?}],mode?}',
+  'list_snapshots: 列出全部图库快照（一个快照=一条赛道）。无参数。',
+  'switch_snapshot: 切换/新建当前快照。args: {name}',
+  'dispatch_requirement: 把需求下发到某个仓库（开 GitHub issue，标题自动带 [赛道] 前缀，正文自动附专家指令）。args: {repo,requirement,track?,title?}',
 ].join('\n');
+
+/* ===== 需求下发：在目标仓库开 issue，标题带赛道前缀——通用仓库跨赛道服务时靠前缀区分 ===== */
+const EXPERT_SUFFIX = '你是这个领域的顶尖人物，用最顶尖的思维做事：先看同行和社区里最好的做法，再动手。';
+async function dispatchRequirement(args) {
+  const repo = String(args.repo || '');
+  if (!REPO_RE.test(repo)) throw bad('仓库名非法');
+  guardSyncRepo(repo);
+  const req = String(args.requirement || args.body || '').trim();
+  if (!req) throw bad('需求内容不能为空');
+  if (req.length > 8000) throw bad('需求内容太长（8000 字以内）');
+  let track = String(args.track || '').trim();
+  if (!track) { const d = await ensureGraphsLoaded(); track = d.current; }
+  track = track.slice(0, 40);
+  const sum = String(args.title || '').trim() || req.split('\n')[0].slice(0, 50);
+  const title = ('[' + track + '] ' + sum).slice(0, 120);
+  const body = req + '\n\n---\n' + EXPERT_SUFFIX + '\n\n<sub>本需求由 repo-board 图库下发，归属赛道「' + track + '」。同名通用仓库可能服务多条赛道，动手前先确认这条 issue 的前缀。</sub>';
+  const d = await gh('POST', `/repos/${repo}/issues`, { body: { title, body } });
+  return { ok: true, issue: d.html_url, number: d.number, title, repo, track };
+}
+/* 图操作：merge 语义——节点 upsert（缺坐标自动级联摆位），边去重后追加 */
+async function graphApply(args) {
+  const inNodes = Array.isArray(args.nodes) ? args.nodes : [];
+  const inEdges = Array.isArray(args.edges) ? args.edges : [];
+  const mode = args.mode === 'replace' ? 'replace' : 'merge';
+  const all = await listRepos();
+  const known = new Set(all.map(r => r.full_name));
+  const skipped = [];
+  return mutateGraphs(data => {
+    const cur = curSnap(data);
+    if (mode === 'replace') { cur.nodes = {}; cur.edges = []; }
+    let cx = 80, cy = 60;
+    const keys = Object.keys(cur.nodes);
+    if (keys.length) { cx = Math.max(...keys.map(k => cur.nodes[k].x)) + 240; cy = 60; }
+    let placed = 0;
+    for (const n of inNodes.slice(0, 60)) {
+      const repo = String(n && n.repo || '');
+      if (!REPO_RE.test(repo)) { skipped.push(repo || '(空)'); continue; }
+      if (!known.has(repo)) { skipped.push(repo + '(仓库不存在)'); continue; }
+      if (!cur.nodes[repo]) {
+        cur.nodes[repo] = {
+          x: Number.isFinite(Number(n.x)) ? Number(n.x) : cx + (placed % 4) * 240,
+          y: Number.isFinite(Number(n.y)) ? Number(n.y) : cy + Math.floor(placed / 4) * 140,
+          note: ''
+        };
+        placed++;
+      }
+      if (n.note != null) cur.nodes[repo].note = String(n.note).slice(0, 500);
+    }
+    let added = 0;
+    for (const e of inEdges.slice(0, 120)) {
+      if (!e || !cur.nodes[e.from] || !cur.nodes[e.to] || e.from === e.to) continue;
+      const dup = cur.edges.some(x => (x.from === e.from && x.to === e.to) || (x.from === e.to && x.to === e.from));
+      if (dup) continue;
+      cur.edges.push({ from: e.from, to: e.to, dir: e.dir === 'both' ? 'both' : 'fwd', label: String(e.label || '').slice(0, 120) });
+      added++;
+    }
+    data._report = { ok: true, snapshot: data.current, nodes: Object.keys(cur.nodes).length, edgesAdded: added, skipped };
+  });
+}
 
 async function runTool(name, args = {}) {
   const s = settings();
@@ -843,6 +961,33 @@ async function runTool(name, args = {}) {
       const dir = resolveDir(args.dir, s.cloneDir);
       return { dir, repos: await localStatus(dir, repos) };
     }
+    case 'read_graph': {
+      const d = await ensureGraphsLoaded();
+      const cur = curSnap(d);
+      return {
+        snapshot: d.current,
+        snapshots: Object.keys(d.snapshots),
+        nodes: Object.entries(cur.nodes).map(([repo, n]) => ({ repo, note: n.note || '' })),
+        edges: cur.edges.map(e => ({ from: e.from, to: e.to, dir: e.dir, label: e.label || '' })),
+      };
+    }
+    case 'graph_apply': {
+      const r = await graphApply(args);
+      return r._report || { ok: true };
+    }
+    case 'list_snapshots': {
+      const d = await ensureGraphsLoaded();
+      return { current: d.current, snapshots: Object.keys(d.snapshots).map(n => ({ name: n, nodes: Object.keys(d.snapshots[n].nodes).length })) };
+    }
+    case 'switch_snapshot': {
+      const nm = normSnapName(args.name);
+      const d = await mutateGraphs(data => {
+        if (!data.snapshots[nm]) data.snapshots[nm] = { nodes: {}, edges: [] };
+        data.current = nm;
+      });
+      return { ok: true, current: d.current, created: true };
+    }
+    case 'dispatch_requirement': return dispatchRequirement(args);
     default: return { ok: false, msg: '不允许的操作：' + name };
   }
 }
@@ -883,7 +1028,8 @@ async function agentChat(history, opts = {}) {
   const s = settings();
   const cs = (await ensureCirclesLoaded()).circles;
   const sys = [
-    '你是 repo-board 的本机助手，帮用户管理 GitHub 仓库和「圈子」（仓库的本地分组，纯本地标记）。用户要的是简单快捷：少解释、多做事、说人话。',
+    '你是 repo-board 的本机助手，帮用户管理 GitHub 仓库、「圈子」和「图库」。用户要的是简单快捷：少解释、多做事、说人话。',
+    '图库的核心概念：节点=项目仓库，连线=项目间关系（依赖/数据流）。「快照」= 一条副业赛道（比如「体育产品」「超级简历」）：每条赛道一张图谱，通用仓库（如痛点寻找）可以同时出现在多条赛道里当共享基础设施。',
     '可用工具：', TOOL_DOC, '',
     '输出必须是单个 JSON 对象，不要 markdown、不要多余文字：',
     '{"reply":"给用户的中文回复"}',
@@ -895,9 +1041,12 @@ async function agentChat(history, opts = {}) {
     '- 找某个主题/方向的项目（比如「创业自媒体相关的项目」）：先用 list_repos 拿全量列表（含描述和标签，limit 可以拉到 200），自己按语义判断哪些相关，不要只靠 query 关键词死板匹配；描述看不清的再用 repo_info 读 README',
     '- 查询、加圈子、移出圈子、克隆这类非破坏性操作：直接做，不要反问确认，做完一句话汇报结果',
     '- 删除仓库不可恢复，你没有直接删除的工具：先用 list_repos/repo_info 确认是哪个仓库，然后在 actions 里放 delete_repo 按钮（label 写「永久删除 xxx」），同时给一个 archive_repo 归档按钮作为更安全的替代，reply 里一句话说清后果',
+    '- 用户让「生成/规划/整理图库」或描述一条赛道结构时：先 list_repos 了解有哪些仓库（含描述），按语义判断哪些属于这条赛道、谁是核心谁是通用基建、它们之间什么依赖关系，然后一次 graph_apply 放进去（节点写清 note 任务说明，edges 标清方向和 label）；用户没说清赛道名就用当前快照',
+    '- 用户下发需求到某个项目时：用 dispatch_requirement 开 issue，track 默认当前快照名，不用手动加前缀（工具自动加）。通用仓库服务多条赛道，全靠标题前缀区分，所以绝不自己手写前缀',
     '- reply 简短说人话，别堆砌技术细节，别复述工具 JSON',
     '默认克隆目录是 ' + s.cloneDir + '。',
     '当前圈子：' + (cs.length ? cs.map(c => `${c.name}(${c.repos.length}个)`).join('、') : '（还没有圈子）'),
+    '当前图库快照：' + (await ensureGraphsLoaded().catch(()=>({current:'未知'}))).current,
   ].join('\n');
   const msgs = [{ role: 'system', content: sys }].concat(
     history.slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }))
@@ -905,7 +1054,7 @@ async function agentChat(history, opts = {}) {
   const steps = [];
   let used = { provider: null, model: null };
   for (let i = 0; i < 4; i++) {
-    const r = await chatWithFallback(msgs, { ...opts, maxTokens: 1500, temperature: 0.2 });
+    const r = await chatWithFallback(msgs, { ...opts, maxTokens: 3000, temperature: 0.2 });
     used = { provider: r.provider, model: r.model };
     const j = parseJsonLoose(r.text);
     if (!j) return { reply: r.text, steps, ...used };
@@ -1392,10 +1541,44 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/circles' && POST) { const d = await saveCircleRemote(normCircle(body.name), body.note); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles' && DEL) { const d = await deleteCircleRemote(normCircle(url.searchParams.get('name'))); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles/repos' && POST) { const d = await editCircleReposRemote(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'); return json(res, { ...d, sync: syncState }); }
-      if (p === '/api/graph' && !POST) { const d = await ensureGraphLoaded(); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/graph' && !POST) {
+        const d = await ensureGraphsLoaded();
+        const cur = curSnap(d);
+        return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+      }
       if (p === '/api/graph' && POST) {
-        try { const d = await writeGraphRemote(body); return json(res, { ...d, sync: syncState }); }
-        catch (e) { return json(res, { error: '图库写入云端失败：' + e.message }, 502); }
+        try {
+          const d = await writeCurGraph(body);
+          const cur = curSnap(d);
+          return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+        } catch (e) { return json(res, { error: '图库写入云端失败：' + e.message }, 502); }
+      }
+      if (p === '/api/graph/switch' && POST) {
+        try {
+          const name = normSnapName(body.name);
+          const d = await mutateGraphs(data => {
+            if (!data.snapshots[name]) data.snapshots[name] = { nodes: {}, edges: [] };
+            data.current = name;
+          });
+          const cur = curSnap(d);
+          return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+        } catch (e) { return json(res, { error: e.message }, 400); }
+      }
+      if (p === '/api/graph/drop' && POST) {
+        try {
+          const name = normSnapName(body.name);
+          const d = await mutateGraphs(data => {
+            if (Object.keys(data.snapshots).length <= 1) throw bad('至少保留一个快照');
+            delete data.snapshots[name];
+            if (data.current === name) data.current = Object.keys(data.snapshots)[0];
+          });
+          const cur = curSnap(d);
+          return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+        } catch (e) { return json(res, { error: e.message }, 400); }
+      }
+      if (p === '/api/dispatch' && POST) {
+        try { return json(res, await dispatchRequirement(body)); }
+        catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
       if (p === '/api/models' && !POST) {

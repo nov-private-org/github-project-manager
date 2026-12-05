@@ -32,6 +32,7 @@ th.sortable{cursor:pointer;user-select:none}
 #gview.hidden{display:none}
 #gtoolbar{padding:8px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--bd);background:#fff;flex-wrap:wrap}
 #gtoolbar input{border:1px solid var(--bd);border-radius:6px;padding:4px 8px;font-size:12px;width:170px}
+#gtoolbar select{border:1px solid #0969da;border-radius:6px;padding:4px 6px;font-size:12px;font-weight:700;color:#0969da;background:#fff;max-width:140px}
 #ghint{font-size:11px;color:var(--mut);line-height:1.5}
 #gstage{flex:1;position:relative;overflow:hidden;cursor:grab;background-image:radial-gradient(circle,#d8dee6 1px,transparent 1px);background-size:26px 26px}
 #gstage.panning{cursor:grabbing}
@@ -427,6 +428,8 @@ input[type=checkbox]{width:15px;height:15px;cursor:pointer;vertical-align:middle
 
 <div id="gview" class="hidden">
   <div id="gtoolbar">
+    <select id="gsnap" onchange="graphSwitchSnap(this.value)" title="快照=赛道：每条赛道一张图谱"></select>
+    <button class="sbtn" onclick="graphNewSnap()" title="新建一条赛道">+ 快照</button>
     <input id="gaddinput" list="grepolist" placeholder="输入仓库名添加节点…"><datalist id="grepolist"></datalist>
     <button class="sbtn" onclick="graphAddNode()">+ 添加</button>
     <button class="sbtn" onclick="graphAutoLayout()">自动整理</button>
@@ -1307,7 +1310,28 @@ async function loadGraph(){
   if(r.error){toast('图库加载失败：'+r.error,'error');return}
   graph={nodes:r.nodes||{},edges:r.edges||[]};
   gloaded=true;
+  renderSnapList(r.current,r.snapshots);
   renderGraph();
+}
+function renderSnapList(current,list){
+  const sel=$('gsnap');
+  if(!sel)return;
+  sel.innerHTML=(list&&list.length?list:[current||'默认']).map(n=>'<option value="'+esc(n)+'"'+(n===current?' selected':'')+'>'+esc(n)+'</option>').join('');
+}
+async function graphSwitchSnap(name){
+  if(!name)return;
+  const r=await api('/api/graph/switch',{method:'POST',body:{name}});
+  if(r.error){toast('切换快照失败：'+r.error,'error');return}
+  graph={nodes:r.nodes||{},edges:r.edges||[]};
+  gloaded=true;
+  renderSnapList(r.current,r.snapshots);
+  renderGraph();
+  toast('已切到赛道「'+r.current+'」','success');
+}
+async function graphNewSnap(){
+  const t=await uiPrompt({title:'新建快照（赛道）',msg:'一个快照=一条副业赛道。每条赛道一张图谱，通用仓库可以跨赛道共享。',placeholder:'比如：体育产品、超级简历、视频转文字'});
+  if(!t||!t.trim())return;
+  graphSwitchSnap(t.trim());
 }
 let gsaveChain=Promise.resolve(),gsaveTimer=null;
 function saveGraph(){
@@ -1668,7 +1692,10 @@ async function sendChat(){
     if(r.error)chatHist.push({role:'assistant',content:'出错了：'+r.error,err:true});
     else{
       chatHist.push({role:'assistant',content:r.reply,steps:r.steps,actions:(r.actions||[]).map(a=>({...a,state:'idle'})),via:r.provider?r.provider+'/'+r.model:''});
-      if(r.steps&&r.steps.length){await loadCircles();}
+      if(r.steps&&r.steps.length){
+        await loadCircles();
+        if(r.steps.some(x=>/^(graph_apply|switch_snapshot|dispatch_requirement)$/.test(x.tool))&&gloaded)await loadGraph();
+      }
     }
   }catch(e){chatHist.push({role:'assistant',content:'请求失败：'+e.message,err:true})}
   clearInterval(wtick);w.style.display='none';
