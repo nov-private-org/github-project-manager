@@ -1014,6 +1014,7 @@ function renderLocal(){
     +'<span class="lmstat" style="color:#8250df">纯本地 <b>'+cnt.local+'</b></span>'
     +'<span class="lmstat">总占用 <b>'+fmtSize(totalKB)+'</b></span>'
     +'<span style="flex:1"></span>'
+    +'<button class="sbtn ok" onclick="pullSelected()">⬇ 批量更新'+(lsel.size?' ('+lsel.size+')':'（全部）')+'</button>'
     +'<button class="sbtn" onclick="lselAll(true)">全选</button>'
     +'<button class="sbtn" onclick="lselAll(false)">清空</button>'
     +'<button class="sbtn danger" id="ltrashbtn" onclick="trashSelected()">移到废纸篓'+(lsel.size?' ('+lsel.size+')':'')+'</button>';
@@ -1030,7 +1031,7 @@ function renderLocal(){
       +'<td>'+fmtSize(r.sizeKB)+'</td>'
       +'<td>'+fmtTs(r.lastCommit)+'</td>'
       +'<td>'+(r.dirty?'<span class="dirtyb">● '+r.dirty+' 处未提交</span>':'<span class="cleanb">干净</span>')+'</td>'
-      +'<td><div class="lmbtns"><button class="sbtn" onclick="revealLocal('+i+')">访达</button></div></td>'
+      +'<td><div class="lmbtns"><button class="sbtn" onclick="revealLocal('+i+')">访达</button>'+pullBadge(r)+'</div></td>'
       +'</tr>';
   }).join('');
   body.innerHTML='<table><thead><tr><th></th><th>仓库 / 路径</th><th>分类</th><th>大小</th><th>最后提交</th><th>工作区</th><th>操作</th></tr></thead><tbody>'+rows+'</tbody></table>';
@@ -1047,6 +1048,41 @@ function lselAll(v){
 }
 async function revealLocal(i){
   await api('/api/local/reveal',{method:'POST',body:{path:localRepos[i].path}});
+}
+const pullResults={};
+function pullBadge(r){
+  const p=pullResults[r.path];
+  if(!p)return '';
+  if(p.status==='updated')return '<span class="cleanb" style="font-size:11px;font-weight:700">✓ 已更新</span>';
+  if(p.status==='uptodate')return '<span style="font-size:11px;color:var(--mut)">已是最新</span>';
+  return '<span class="dirtyb" style="font-size:11px" title="'+esc(p.msg||'')+'">✗ 失败</span>';
+}
+async function pullSelected(){
+  const list=lsel.size?[...lsel]:localRepos.map(r=>r.path);
+  if(!list.length){toast('没有可更新的仓库','warn');return}
+  const withDirty=list.map(p=>localRepos.find(r=>r.path===p)).filter(r=>r&&r.dirty>0);
+  let msg='对 '+list.length+' 个本地仓库执行 git pull？\n使用 --ff-only 安全模式：能快进就更新，本地有分叉的会明确报出来，绝不会制造合并提交或覆盖你的改动。';
+  if(withDirty.length)msg+='\n\n提示：'+withDirty.length+' 个仓库有未提交改动，若与远端冲突会跳过并标注。';
+  if(!await uiConfirm(msg,{title:'批量更新本地仓库',okText:'开始更新'}))return;
+  $('lmscanstate').textContent='批量更新中…（网络拉取，仓库多的话要一两分钟）';
+  const r=await api('/api/local/pull',{method:'POST',body:{paths:list}});
+  if(r.error){$('lmscanstate').textContent='';toast('更新请求失败：'+r.error,'error');return}
+  let upd=0,up2d=0,fail=0;
+  for(const x of r.results||[]){
+    pullResults[x.path]={status:x.status,msg:x.msg};
+    if(x.status==='updated')upd++;
+    else if(x.status==='uptodate')up2d++;
+    else fail++;
+  }
+  renderLocal();
+  const fails=(r.results||[]).filter(x=>x.status==='failed');
+  $('lmscanstate').textContent='';
+  if(fail){
+    toast('更新完成：'+upd+' 个拉到了新代码，'+up2d+' 个已是最新，'+fail+' 个失败（行内有原因，常见的首条：'+(fails[0].msg||'')+'）','warn',5200);
+  }else{
+    toast(upd?'✓ 更新完成：'+upd+' 个拉到了新代码，'+up2d+' 个本来就是最新':'✓ 全部已是最新，没有新提交','success');
+  }
+  setTimeout(()=>loadLocal(true),2500);
 }
 async function trashSelected(){
   const list=[...lsel];

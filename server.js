@@ -1297,8 +1297,9 @@ function parseGitRemote(repoPath) {
 async function runCmd(cmd, args, timeoutMs) {
   return new Promise(resolve => {
     const { execFile } = require('child_process');
-    execFile(cmd, args, { timeout: timeoutMs || 10000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
-      resolve(err ? null : String(stdout));
+    execFile(cmd, args, { timeout: timeoutMs || 10000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      const out = String(stdout || '') + String(stderr || '');
+      resolve(err && !out.trim() ? null : out);
     });
   });
 }
@@ -1439,6 +1440,38 @@ const server = http.createServer(async (req, res) => {
         if (real !== home && !real.startsWith(home + path.sep)) return json(res, { error: '越界路径' }, 400);
         require('child_process').execFile('open', ['-R', real], () => {});
         return json(res, { ok: true });
+      }
+      if (p === '/api/local/pull' && POST) {
+        const home = os.homedir();
+        const targets = [];
+        for (const rp of body.paths || []) {
+          try {
+            const real = fs.realpathSync(String(rp || ''));
+            if (real !== home && !real.startsWith(home + path.sep)) { targets.push({ path: rp, ok: false, status: 'failed', msg: '越界路径' }); continue; }
+            if (!fs.existsSync(path.join(real, '.git'))) { targets.push({ path: rp, ok: false, status: 'failed', msg: '不是 git 仓库' }); continue; }
+            targets.push({ path: real, ok: null, status: '', msg: '' });
+          } catch { targets.push({ path: rp, ok: false, status: 'failed', msg: '路径不存在' }); }
+        }
+        const todo = targets.filter(t => t.ok === null);
+        /* 4 路并发 git pull --ff-only：快进得了就更新，快进了不了明报，绝不制造合并提交 */
+        for (let i = 0; i < todo.length; i += 4) {
+          await Promise.all(todo.slice(i, i + 4).map(async t => {
+            const out = await runCmd('git', ['-C', t.path, 'pull', '--ff-only'], 90000);
+            if (out == null) { t.ok = false; t.status = 'failed'; t.msg = '网络或 git 执行失败（可能远端不可达/凭证过期）'; return; }
+            if (/Already up[ -]to[ -]date/i.test(out)) { t.ok = true; t.status = 'uptodate'; t.msg = '已是最新'; return; }
+            if (/Updating|Fast-forward/i.test(out)) { t.ok = true; t.status = 'updated'; t.msg = '已更新'; return; }
+            if (/not possible to fast-forward|Not possible to fast-forward|divergent|fatal|error/i.test(out)) {
+              t.ok = false; t.status = 'failed';
+              t.msg = /local changes|would be overwritten/i.test(out) ? '本地有未提交改动挡住更新' : '无法快进（本地与远端已分叉），需要手动处理';
+              return;
+            }
+            t.ok = true; t.status = 'updated'; t.msg = '已更新';
+          }));
+        }
+        for (const t of targets) if (t.ok === null) { t.ok = false; t.status = 'failed'; t.msg = t.msg || '未知失败'; }
+        scanMem = null; try { fs.rmSync(SCAN_FILE, { force: true }); } catch {}
+        void ensureLocalScan(true);
+        return json(res, { results: targets });
       }
       if (p === '/api/local/trash' && POST) {
         const results = [];
