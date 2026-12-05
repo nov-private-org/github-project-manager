@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>想法管线 · 本地演练场</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;height:100vh;display:flex;flex-direction:column}
+.topbar{background:#1f2329;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.topbar h1{font-size:15px;font-weight:600}
+.chip{font-size:11px;padding:2px 9px;border-radius:10px;background:#37414f;color:#aeb8c4}
+.chip.ok{background:#14532d;color:#7ddf9e}.chip.bad{background:#5f1d1d;color:#f5a3a3}
+.modebox{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:#aeb8c4}
+.switch{position:relative;width:110px;height:26px;border-radius:13px;background:#16a34a;cursor:pointer;display:flex;align-items:center;transition:background .2s;user-select:none}
+.switch.real{background:#dc2626}
+.switch .knob{position:absolute;width:52px;height:20px;border-radius:10px;background:#fff;top:3px;left:3px;transition:left .2s;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#16a34a}
+.switch.real .knob{left:55px;color:#dc2626}
+#chat{flex:1;overflow-y:auto;padding:20px calc(50% - 380px)}
+@media(max-width:800px){#chat{padding:14px}}
+.msg{display:flex;margin-bottom:14px}
+.msg.user{justify-content:flex-end}
+.bubble{max-width:78%;padding:10px 14px;border-radius:12px;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.user .bubble{background:#3370ff;color:#fff;border-bottom-right-radius:3px}
+.bot .bubble{background:#fff;border:1px solid #e4e7ed;border-bottom-left-radius:3px}
+/* 飞书卡片仿真 */
+.fscard{background:#fff;border:1px solid #dee0e3;border-radius:8px;max-width:640px;box-shadow:0 2px 8px rgba(31,35,41,.08);overflow:hidden}
+.fshead{padding:10px 14px;font-weight:600;font-size:14px;border-bottom:1px solid #eff0f1;display:flex;align-items:center;gap:8px}
+.fshead::before{content:'';width:4px;height:16px;border-radius:2px;background:var(--hc,#3370ff)}
+.fshead.blue{--hc:#3370ff}.fshead.green{--hc:#34c759}.fshead.red{--hc:#f54a45}.fshead.grey{--hc:#8f959e}
+.fsbody{padding:12px 14px}
+.fsmd{font-size:13px;line-height:1.75;color:#1f2329;margin-bottom:10px;word-break:break-word}
+.fsmd code{background:#f2f3f5;padding:1px 6px;border-radius:4px;font-size:12px;color:#d43d2f;font-family:ui-monospace,monospace}
+.fsmd a{color:#3370ff;text-decoration:none}
+.fsmd .mdh{font-weight:700;margin-top:6px;display:block}
+.fshr{border:none;border-top:1px solid #eff0f1;margin:10px 0}
+.fsactions{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 6px}
+.fsbtn{padding:7px 14px;border-radius:6px;font-size:13px;cursor:pointer;border:1px solid #dee0e3;background:#fff;color:#1f2329;transition:filter .15s}
+.fsbtn:hover{filter:brightness(.95)}
+.fsbtn.primary{background:#3370ff;border-color:#3370ff;color:#fff}
+.fsbtn.danger{background:#f54a45;border-color:#f54a45;color:#fff}
+.fsbtn:disabled{opacity:.45;cursor:not-allowed}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1f2329;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:99;box-shadow:0 4px 14px rgba(0,0,0,.25);animation:tin .25s}
+@keyframes tin{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+.inputbar{padding:12px calc(50% - 380px) 16px;background:#fff;border-top:1px solid #e4e7ed}
+@media(max-width:800px){.inputbar{padding:12px 14px}}
+.examples{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.ex{font-size:11px;color:#3370ff;background:#eff4ff;padding:3px 9px;border-radius:10px;cursor:pointer}
+.ex:hover{background:#dce9ff}
+.inputrow{display:flex;gap:8px}
+.inputrow textarea{flex:1;border:1px solid #dee0e3;border-radius:8px;padding:9px 12px;font-size:14px;resize:none;height:44px;font-family:inherit;outline:none}
+.inputrow textarea:focus{border-color:#3370ff}
+.inputrow button{background:#3370ff;color:#fff;border:none;border-radius:8px;padding:0 20px;font-size:14px;cursor:pointer}
+.inputrow button:disabled{opacity:.4}
+.typing{color:#8f959e;font-size:13px;padding:8px 14px}
+.warn-banner{background:#fef2f2;color:#dc2626;font-size:12px;padding:6px 18px;text-align:center;display:none}
+details{margin:4px 0}summary{cursor:pointer;color:#3370ff;font-size:12px}
+.fullbody{background:#f7f8fa;border-radius:6px;padding:10px;margin-top:6px;font-size:12px;white-space:pre-wrap;max-height:300px;overflow-y:auto;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>💡 想法管线 · 本地演练场</h1>
+  <span class="chip" id="chipModel">模型 …</span>
+  <span class="chip" id="chipToken">token …</span>
+  <div class="modebox">
+    <span id="modeLabel">演练=不真建issue</span>
+    <div class="switch" id="sw"><div class="knob" id="knob">演练</div></div>
+  </div>
+</div>
+<div class="warn-banner" id="warnReal">⚠️ 实战模式：点「建 issue」会在你的 GitHub 仓库里真实创建 issue</div>
+<div id="chat"></div>
+<div class="inputbar">
+  <div class="examples">
+    <span class="ex">给 pain-radar 加个竞品截图对比功能</span>
+    <span class="ex">用 pure-sport 想想：加月度训练量趋势图</span>
+    <span class="ex">做一个扫本地磁盘找重复文件的命令行工具</span>
+  </div>
+  <div class="inputrow">
+    <textarea id="inp" placeholder="把想法直接砸进来，回车发送（Shift+回车换行）"></textarea>
+    <button id="send">发送</button>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+let dry=true;
+const chat=$('#chat');
+
+/* 配置 */
+fetch('/api/config').then(r=>r.json()).then(c=>{
+  $('#chipModel').textContent='🧠 '+c.model+' @ '+c.base;
+  const t=$('#chipToken');
+  if(c.token.ok){t.textContent='✓ GitHub '+c.token.user;t.classList.add('ok')}
+  else{t.textContent='✗ token 失效（真建issue会失败）';t.classList.add('bad')}
+});
+
+/* 模式开关 */
+$('#sw').onclick=()=>{
+  dry=!dry;
+  $('#sw').classList.toggle('real',!dry);
+  $('#knob').textContent=dry?'演练':'实战';
+  $('#warnReal').style.display=dry?'none':'block';
+  $('#modeLabel').textContent=dry?'演练=不真建issue':'实战=真实创建!';
+};
+
+/* 迷你 markdown：转义→代码→粗体→##小节→链接→换行 */
+function md(src){
+  let h=String(src).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  h=h.replace(/`([^`\n]+)`/g,'<code>$1</code>');
+  h=h.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  h=h.replace(/^(##+ .+)$/gm,'<span class="mdh">$1</span>');
+  h=h.replace(/(https?:\/\/[^\s<）]+)/g,'<a href="$1" target="_blank">$1</a>');
+  h=h.replace(/\n/g,'<br>');
+  return h;
+}
+
+/* 飞书卡片 JSON → DOM（仿真渲染，结构与真实卡片一致） */
+function renderCard(cardJson){
+  const card=document.createElement('div');card.className='fscard';
+  if(cardJson.header){
+    const h=document.createElement('div');
+    h.className='fshead '+(cardJson.header.template||'blue');
+    h.textContent=cardJson.header.title?cardJson.header.title.content:'';
+    card.appendChild(h);
+  }
+  const body=document.createElement('div');body.className='fsbody';
+  for(const el of cardJson.elements||[]){
+    if(el.tag==='markdown'){
+      const d=document.createElement('div');d.className='fsmd';d.innerHTML=md(el.content||'');
+      /* issue 正文长预览折叠 */
+      body.appendChild(d);
+    }else if(el.tag==='hr'){
+      const hr=document.createElement('hr');hr.className='fshr';body.appendChild(hr);
+    }else if(el.tag==='action'){
+      const row=document.createElement('div');row.className='fsactions';
+      for(const a of el.actions||[]){
+        if(a.tag!=='button')continue;
+        const b=document.createElement('button');
+        b.className='fsbtn '+(a.type||'default');
+        b.textContent=a.text?a.text.content:'?';
+        b.onclick=()=>doAction(a.value,card,row);
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+    }
+  }
+  card.appendChild(body);
+  return card;
+}
+
+function toast(text){
+  const t=document.createElement('div');t.className='toast';t.textContent=text;
+  document.body.appendChild(t);setTimeout(()=>t.remove(),3200);
+}
+
+function scrollEnd(){chat.scrollTop=chat.scrollHeight}
+
+function addUser(text){
+  const m=document.createElement('div');m.className='msg user';
+  m.innerHTML='<div class="bubble"></div>';
+  m.querySelector('.bubble').textContent=text;
+  chat.appendChild(m);scrollEnd();
+}
+function addBotText(text){
+  const m=document.createElement('div');m.className='msg bot';
+  m.innerHTML='<div class="bubble"></div>';
+  m.querySelector('.bubble').textContent=text;
+  chat.appendChild(m);scrollEnd();
+  return m;
+}
+function addBotCard(cardJson){
+  const m=document.createElement('div');m.className='msg bot';
+  const w=document.createElement('div');w.className='bubble';w.style.padding='0';w.style.border='none';w.style.background='transparent';w.style.maxWidth='92%';
+  w.appendChild(renderCard(cardJson));
+  m.appendChild(w);chat.appendChild(m);scrollEnd();
+  return w;
+}
+
+/* 按钮动作：真实走 handleCardAction */
+async function doAction(value,cardEl,btnRow){
+  [...btnRow.children].forEach(b=>b.disabled=true);
+  const label=[...btnRow.children].find(b=>b.value===undefined);
+  toast('执行中…');
+  try{
+    const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({value,dry})}).then(x=>x.json());
+    if(r.error){toast('出错：'+r.error);[...btnRow.children].forEach(b=>b.disabled=false);return}
+    if(r.card){
+      /* 卡片蜕变：结果卡或改派后的新草稿卡 */
+      const fresh=renderCard(r.card);
+      cardEl.replaceWith(fresh);
+      if(r.reclassified)toast('已改派，重新起草完成');
+    }
+    if(r.toast&&r.toast.content&&!r.reclassified)toast(r.toast.content);
+    scrollEnd();
+  }catch(e){
+    toast('网络错误：'+e.message);
+    [...btnRow.children].forEach(b=>b.disabled=false);
+  }
+}
+
+/* 发送想法 */
+let busy=false;
+async function send(){
+  const inp=$('#inp');const text=inp.value.trim();
+  if(!text||busy)return;
+  busy=true;$('#send').disabled=true;
+  inp.value='';addUser(text);
+  const t0=Date.now();
+  const typing=addBotText('🤖 分类管线运行中… 0s');
+  const timer=setInterval(()=>{typing.querySelector('.bubble').textContent='🤖 分类管线运行中… '+Math.round((Date.now()-t0)/1000)+'s（真实调 LLM，约 20-60 秒）'},1000);
+  try{
+    const r=await fetch('/api/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,dry})}).then(x=>x.json());
+    clearInterval(timer);typing.remove();
+    if(r.error){addBotText('管线错误：'+r.error)}
+    else if(!r.replies||!r.replies.length){addBotText('（管线没有任何回复——这是个 bug，告诉我）')}
+    else for(const rep of r.replies){
+      if(rep.kind==='card')addBotCard(rep.payload);
+      else addBotText(rep.payload);
+    }
+  }catch(e){clearInterval(timer);typing.remove();addBotText('网络错误：'+e.message)}
+  busy=false;$('#send').disabled=false;
+  scrollEnd();
+}
+$('#send').onclick=send;
+$('#inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+document.querySelectorAll('.ex').forEach(x=>x.onclick=()=>{$('#inp').value=x.textContent;$('#inp').focus()});
+
+addBotText('这里是飞书群聊的本地仿真——你发的想法会走真实管线（真实 LLM 分类、真实卡片 JSON、真实按钮动作），只是卡片渲染在浏览器里而不是飞书群里。默认演练模式：按钮全套可见（含🚀生成PR），但不会真建 issue。右上角切到「实战」则真实建仓。');
+</script>
+</body>
+</html>

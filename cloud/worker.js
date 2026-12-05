@@ -1,6 +1,6 @@
 /* ===== 想法管线 Worker：飞书事件入口 + Web 输入 API ===== */
 import { classifyIdea } from './pipeline.js';
-import { fetchRepoIndex, createIssue } from './github.js';
+import { fetchRepoIndex, createIssue, deleteIssue, closeIssue } from './github.js';
 import { verifySignature, decryptEvent, tenantToken, replyCard, replyText, fsApi, draftCard, resultCard } from './feishu.js';
 import { devinConfigured, dispatchPr } from './devin.js';
 
@@ -9,7 +9,7 @@ function json(data, status = 200) {
 }
 
 /* OpenAI 兼容协议调模型：逗号分隔的降级链，限流/失败自动换下一个（免费档限流是常态） */
-async function llmCall(env) {
+export function llmCall(env) {
   const base = (env.LLM_BASE_URL || 'https://open.bigmodel.cn/api/paas/v4').replace(/\/$/, '');
   const chain = (env.LLM_MODEL || 'glm-4.5-flash,glm-4.5-air').split(',').map(s => s.trim()).filter(Boolean);
   return async messages => {
@@ -32,7 +32,7 @@ async function llmCall(env) {
   };
 }
 
-async function repoIndex(env) {
+export async function repoIndex(env) {
   const cached = await env.IDEA_KV.get('repo_index', 'json');
   if (cached && Date.now() - cached.at < 30 * 60e3) return cached.repos;
   const repos = await fetchRepoIndex(env.GITHUB_TOKEN);
@@ -41,7 +41,7 @@ async function repoIndex(env) {
 }
 
 /* 想法处理主流程：分类 → 存草稿 → 回卡片 */
-async function processIdea(env, ideaText, replyFn) {
+export async function processIdea(env, ideaText, replyFn) {
   try {
     const repos = await repoIndex(env);
     const r = await classifyIdea(ideaText, repos, llmCall(env));
@@ -63,15 +63,36 @@ async function processIdea(env, ideaText, replyFn) {
 }
 
 /* 卡片按钮动作 */
-async function handleCardAction(env, action, operatorName) {
+export async function handleCardAction(env, action, operatorName, deps = {}) {
+  const mkIssue = deps.createIssue || createIssue;
+  const doDispatch = deps.dispatchPr || dispatchPr;
+  const delIssue = deps.deleteIssue || deleteIssue;
+  const clsIssue = deps.closeIssue || closeIssue;
   const v = action.value || {};
   if (!v.id) return { toast: { type: 'warning', content: '卡片已过期' } };
   const draft = await env.IDEA_KV.get('draft_' + v.id, 'json');
-  if (!draft) return { toast: { type: 'warning', content: '草稿已过期（24h），请重新发一遍想法' } };
+  if (!draft && v.a !== 'undo') return { toast: { type: 'warning', content: '草稿已过期（24h），请重新发一遍想法' } };
 
   if (v.a === 'drop') {
     await env.IDEA_KV.delete('draft_' + v.id);
     return { card: resultCard({ kind: 'drop', idea: draft.idea }) };
+  }
+  if (v.a === 'undo') {
+    const rec = await env.IDEA_KV.get('undo_' + v.id, 'json');
+    if (!rec) return { toast: { type: 'warning', content: '撤回窗口已过（6 小时），只能去 GitHub 手动关了' } };
+    let hardDeleted = false;
+    try {
+      await delIssue(env.GITHUB_TOKEN, rec.repo, rec.issue_number);
+      hardDeleted = true;
+    } catch {
+      try {
+        await clsIssue(env.GITHUB_TOKEN, rec.repo, rec.issue_number, '想法管线：创建者撤回，此 issue 作废关闭。');
+      } catch (e2) {
+        return { card: resultCard({ kind: 'error', msg: '撤回失败：' + e2.message + '，请到 GitHub 手动处理 ' + rec.issue_url }) };
+      }
+    }
+    await env.IDEA_KV.delete('undo_' + v.id);
+    return { card: resultCard({ kind: 'undone', hardDeleted, sessionUrl: rec.sessionUrl }) };
   }
   if (v.a === 'alt') {
     /* 改派：异步重新起草，先回执提示 */
@@ -82,18 +103,21 @@ async function handleCardAction(env, action, operatorName) {
     if (!repo) return { toast: { type: 'warning', content: '没有目标项目' } };
     try {
       const body = draft.issue_body + `\n\n---\n> 💡 原始想法：${draft.idea}\n> 由想法管线自动创建${operatorName ? '，' + operatorName + ' 确认' : ''}`;
-      const issue = await createIssue(env.GITHUB_TOKEN, repo, draft.issue_title, body);
+      const issue = await mkIssue(env.GITHUB_TOKEN, repo, draft.issue_title, body);
       let sessionUrl = '';
       if (v.a === 'mk_pr') {
         try {
-          const sess = await dispatchPr(env, repo, { title: draft.issue_title, body: draft.issue_body }, draft.idea);
+          const sess = await doDispatch(env, repo, { title: draft.issue_title, body: draft.issue_body }, draft.idea);
           sessionUrl = sess.url || '';
         } catch (e) {
           return { card: resultCard({ kind: 'error', msg: 'issue 已建（' + issue.html_url + '），但 Devin 派发失败：' + e.message }) };
         }
       }
       await env.IDEA_KV.delete('draft_' + v.id);
-      return { card: resultCard({ kind: v.a === 'mk_pr' ? 'pr' : 'issue', idea: draft.idea, repo, issueUrl: issue.html_url, sessionUrl }) };
+      await env.IDEA_KV.put('undo_' + v.id, JSON.stringify({
+        repo, issue_number: issue.number, issue_url: issue.html_url, sessionUrl, ts: Date.now(),
+      }), { expirationTtl: 6 * 3600 });
+      return { card: resultCard({ kind: v.a === 'mk_pr' ? 'pr' : 'issue', idea: draft.idea, repo, issueUrl: issue.html_url, sessionUrl, undoId: v.id }) };
     } catch (e) {
       return { card: resultCard({ kind: 'error', msg: '建 issue 失败：' + e.message + '（' + repo + '，检查 token 权限）' }) };
     }
@@ -101,24 +125,29 @@ async function handleCardAction(env, action, operatorName) {
   return { toast: { type: 'warning', content: '未知动作' } };
 }
 
-/* 改派重起草（后台）：换指定项目重跑管线，更新原卡片 */
-async function reclassifyAndUpdate(env, id, forcedRepo, fsToken, messageId) {
+/* 改派重起草：换指定项目重跑管线，返回新卡片（飞书场景由 reclassifyAndUpdate 负责 PUT 更新） */
+export async function reclassify(env, id, forcedRepo) {
   const draft = await env.IDEA_KV.get('draft_' + id, 'json');
-  if (!draft) return;
+  if (!draft) return null;
   const repos = await repoIndex(env);
   const hit = repos.find(r => r.full_name === forcedRepo);
-  if (!hit) return;
+  if (!hit) return null;
   const r = await classifyIdea('用 ' + forcedRepo.split('/')[1] + ' 想想 ' + draft.idea, repos, llmCall(env));
-  if (!r.ok) return;
+  if (!r.ok) return null;
   await env.IDEA_KV.put('draft_' + id, JSON.stringify({
     idea: r.idea, target: forcedRepo, confidence: r.confidence, reason: r.reason,
     issue_title: r.issue_title, issue_body: r.issue_body, alternatives: draft.alternatives, ts: Date.now(),
   }), { expirationTtl: 86400 });
-  const card = draftCard({
+  return draftCard({
     id, idea: r.idea, target: forcedRepo, confidence: r.confidence, reason: r.reason,
     issue_title: r.issue_title, issue_body: r.issue_body, alternatives: draft.alternatives,
     canPr: devinConfigured(env),
   });
+}
+
+async function reclassifyAndUpdate(env, id, forcedRepo, fsToken, messageId) {
+  const card = await reclassify(env, id, forcedRepo);
+  if (!card) return;
   try {
     await fsApi(fsToken, 'PUT', '/im/v1/messages/' + messageId, { msg_type: 'interactive', content: JSON.stringify(card) });
   } catch {}

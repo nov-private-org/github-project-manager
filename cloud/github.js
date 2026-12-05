@@ -36,3 +36,14 @@ export async function fetchRepoIndex(token) {
 export async function createIssue(token, repo, title, body) {
   return ghApi(token, 'POST', `/repos/${repo}/issues`, { title, body });
 }
+
+/* 真删 issue：owner/admin 权限可用，204 成功 */
+export async function deleteIssue(token, repo, number) {
+  return ghApi(token, 'DELETE', `/repos/${repo}/issues/${number}`);
+}
+
+/* 软撤回：关闭（not_planned）+ 留言说明 */
+export async function closeIssue(token, repo, number, comment) {
+  await ghApi(token, 'POST', `/repos/${repo}/issues/${number}/comments`, { body: comment });
+  return ghApi(token, 'PATCH', `/repos/${repo}/issues/${number}`, { state: 'closed', state_reason: 'not_planned' });
+}
