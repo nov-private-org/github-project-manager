@@ -1928,7 +1928,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, await deviceStart(scopes));
       }
       if (p === '/api/auth/poll' && POST) return json(res, await devicePoll(String(body.device_code || '')));
-      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); syncMem = null; syncRepoName = null; syncRepoOwner = ''; return json(res, { ok: true }); }
+      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); try { fs.rmSync(PAT_FILE, { force: true }); } catch {}; syncMem = null; syncRepoName = null; syncRepoOwner = ''; return json(res, { ok: true }); }
 
       if (needAuth(res)) return;
 
