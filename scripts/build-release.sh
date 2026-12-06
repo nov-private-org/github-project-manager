@@ -49,9 +49,9 @@ timeout /t 2 /nobreak >nul
 start "" http://127.0.0.1:8935
 BAT
 echo "$NOTE" > "$WSTAGE/README.txt"
-rm -f "$OUT/repo-board-${VER}-windows-x64.zip"
-(cd "$OUT/win" && zip -q -r "../repo-board-${VER}-windows-x64.zip" "repo-board")
-echo "  ✓ repo-board-${VER}-windows-x64.zip"
+rm -f "$OUT/repo-board-${VER}-x86_64-pc-windows-msvc.zip"
+(cd "$OUT/win" && zip -q -r "../repo-board-${VER}-x86_64-pc-windows-msvc.zip" "repo-board")
+echo "  ✓ repo-board-${VER}-x86_64-pc-windows-msvc.zip"
 
 ########## Linux DEB + tar.gz ##########
 echo "== Linux DEB =="
@@ -75,8 +75,8 @@ xdg-open http://127.0.0.1:8935 2>/dev/null &
 SH
 chmod +x "$TARSTAGE/start-repo-board.sh"
 echo "$NOTE" > "$TARSTAGE/README.txt"
-(cd "$OUT/linux-tar" && tar -czf "../repo-board-${VER}-linux-x64.tar.gz" "repo-board")
-echo "  ✓ repo-board-${VER}-linux-x64.tar.gz"
+(cd "$OUT/linux-tar" && tar -czf "../repo-board-${VER}-x86_64-unknown-linux-gnu.tar.gz" "repo-board")
+echo "  ✓ repo-board-${VER}-x86_64-unknown-linux-gnu.tar.gz"
 
 # DEB：/opt/repo-board + /usr/bin/repo-board + desktop 入口
 DROOT=$PWD/$OUT/debroot
@@ -122,8 +122,14 @@ mkdir -p "$CACHE/darwin"
 tar -xzf "$CACHE/node-$NV-darwin-arm64.tar.gz" -C "$CACHE/darwin" "node-$NV-darwin-arm64/bin/node" 2>/dev/null || true
 export EMBED_NODE="$PWD/$CACHE/darwin/node-$NV-darwin-arm64/bin/node"
 bash scripts/build-dmg.sh >/dev/null
-cp "build-dmg/仓库看板.dmg" "$OUT/repo-board-${VER}-macos-arm64.dmg"
-echo "  ✓ repo-board-${VER}-macos-arm64.dmg"
+cp "build-dmg/仓库看板.dmg" "$OUT/repo-board-${VER}-aarch64-apple-darwin.dmg"
+echo "  ✓ repo-board-${VER}-aarch64-apple-darwin.dmg"
+
+echo "== sha256 校验文件 =="
+for f in "$OUT"/repo-board-*.dmg "$OUT"/repo-board-*.zip "$OUT"/repo-board-*.tar.gz "$OUT"/repo-board_*.deb; do
+  (cd "$OUT" && echo "$(shasum -a 256 "$(basename "$f")" | cut -d' ' -f1)  $(basename "$f")" > "$(basename "$f").sha256")
+done
+echo "  ✓ .sha256 × 4"
 
 echo ""
 echo "== 产物清单 =="

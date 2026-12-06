@@ -20,12 +20,14 @@
 
 | 平台 | 包 | 用法 |
 |---|---|---|
-| macOS (Apple Silicon) | `repo-board-x.x.x-macos-arm64.dmg` | 拖进 Applications，启动台双击 |
-| Windows x64 | `repo-board-x.x.x-windows-x64.zip` | 解压，双击 `start-repo-board.bat` |
+| macOS (Apple Silicon) | `repo-board-x.x.x-aarch64-apple-darwin.dmg` | 拖进 Applications，启动台双击 |
+| Windows x64 | `repo-board-x.x.x-x86_64-pc-windows-msvc.zip` | 解压，双击 `start-repo-board.bat` |
 | Linux x64 | `repo-board_x.x.x_amd64.deb` | `sudo dpkg -i` 后应用菜单/命令行 `repo-board` |
-| Linux 免安装 | `repo-board-x.x.x-linux-x64.tar.gz` | 解压跑 `./start-repo-board.sh` |
+| Linux 免安装 | `repo-board-x.x.x-x86_64-unknown-linux-gnu.tar.gz` | 解压跑 `./start-repo-board.sh` |
 
 启动后浏览器自动打开 `http://127.0.0.1:8935`，按下面两步配置即可。
+
+> 每个包旁边都有同名 `.sha256` 校验文件，`shasum -a 256 -c xxx.sha256` 可验证下载完整性。
 
 ## 使用（源码方式）
 
