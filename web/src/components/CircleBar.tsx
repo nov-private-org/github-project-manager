@@ -51,7 +51,8 @@ export default function CircleBar() {
     try {
       const d = await api.circleSync();
       useBoard.setState({ circlesData: d });
-      message.success('已与云端同步');
+      if (d.sync?.state === 'ok') message.success('已与云端同步');
+      else message.warning('同步未完成：' + (d.sync?.err || '未知原因'));
     } catch (e) { message.error('同步失败：' + (e as Error).message); }
     setSyncing(false);
   };
@@ -84,7 +85,7 @@ export default function CircleBar() {
         title="圈子云端同步状态"
         onClick={forceSync}
       >
-        ☁️ {sync?.state === 'ok' ? '已同步' : sync?.state === 'syncing' ? '同步中' : sync?.msg || '同步'}
+        ☁️ {sync?.state === 'ok' ? '已同步' : sync?.state === 'syncing' ? '同步中' : sync?.err ? '同步失败·' + String(sync.err).slice(0, 30) : '同步'}
       </Button>
       {circleFilter && (
         <>

@@ -17,21 +17,50 @@ export function llmCall(env) {
   return async messages => {
     let lastErr = '';
     const attempts = [];
+    const wantStream = env && typeof env._onDelta === 'function';
     for (const model of chain) {
       try {
         const res = await fetch(base + '/chat/completions', {
           method: 'POST',
           signal: AbortSignal.timeout(60000),
           headers: { Authorization: 'Bearer ' + env.LLM_API_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, messages, temperature: 0.3, response_format: { type: 'json_object' }, enable_thinking: false }),
+          body: JSON.stringify({ model, messages, temperature: 0.3, response_format: { type: 'json_object' }, enable_thinking: false, ...(wantStream ? { stream: true } : {}) }),
         });
-        const d = await res.json().catch(() => null);
-        const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-        if (text) {
-          if (env) env._llm = { model, attempts, fallback: attempts.length > 0 };
-          return text;
+        if (wantStream && res.body) {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '', full = '';
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let idx;
+            while ((idx = buf.indexOf('\n\n')) >= 0) {
+              const ev = buf.slice(0, idx); buf = buf.slice(idx + 2);
+              for (const line of ev.split('\n')) {
+                if (!line.startsWith('data:')) continue;
+                const data = line.slice(5).trim();
+                if (!data || data === '[DONE]') continue;
+                try {
+                  const t = JSON.parse(data).choices?.[0]?.delta?.content;
+                  if (t) { full += t; env._onDelta(t); }
+                } catch {}
+              }
+            }
+          }
+          if (full) {
+            env._llm = { model, attempts, fallback: attempts.length > 0 };
+            return full;
+          }
+        } else {
+          const d = await res.json().catch(() => null);
+          const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+          if (text) {
+            if (env) env._llm = { model, attempts, fallback: attempts.length > 0 };
+            return text;
+          }
+          lastErr = model + ': ' + JSON.stringify(d).slice(0, 150);
         }
-        lastErr = model + ': ' + JSON.stringify(d).slice(0, 150);
       } catch (e) { lastErr = model + ': ' + e.message; }
       attempts.push(model + '✗');
     }

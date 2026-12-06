@@ -66,6 +66,16 @@ function token() {
   if (now - last > 60e3) writeJson(AUTH_FILE, { ...a, last_used: new Date(now).toISOString() });
   return a.access_token;
 }
+/* 当前登录名：OAuth 直取；PAT 兜底态 auth()=null，向 /user 问一次后缓存进内存（PAT 登录名稳定） */
+async function currentLogin() {
+  const a = auth();
+  if (a) return a.login || '';
+  if (!patToken()) return '';
+  if (!patLoginCache) {
+    try { const u = await gh('GET', '/user'); patLoginCache = u && u.login ? u.login : ''; } catch { patLoginCache = ''; }
+  }
+  return patLoginCache;
+}
 function models() { const m = readJson(MODELS_FILE, null); return m && Array.isArray(m.providers) ? m : { providers: DEFAULT_PROVIDERS.map(p => ({ ...p })) }; }
 function circles() { const c = readJson(CIRCLES_FILE, { circles: [] }); if (!Array.isArray(c.circles)) c.circles = []; return c; }
 function staged() { const s = readJson(STAGED_FILE, { projects: [] }); if (!Array.isArray(s.projects)) s.projects = []; return s; }
@@ -499,34 +509,35 @@ async function findLegacySyncRepo(login) {
   return null;
 }
 async function ensureSyncRepo() {
-  const a = auth();
-  if (syncRepoName && syncRepoOwner === a.login) return syncRepoName;
+  const login = await currentLogin();
+  if (!login) throw new Error('无法确定 GitHub 登录名');
+  if (syncRepoName && syncRepoOwner === login) return syncRepoName;
   syncRepoName = null;
   for (let i = 0; i < 10; i++) {
     const name = i === 0 ? SYNC_REPO : SYNC_REPO + '-' + i;
     let r = null;
-    try { r = await gh('GET', `/repos/${a.login}/${name}`); } catch (e) { if (e.status !== 404) throw e; }
+    try { r = await gh('GET', `/repos/${login}/${name}`); } catch (e) { if (e.status !== 404) throw e; }
     if (!r) {
-      const legacy = await findLegacySyncRepo(a.login);
+      const legacy = await findLegacySyncRepo(login);
       if (legacy) {
         /* 旧版同步仓直接改名收编，数据零搬迁 */
-        await gh('PATCH', `/repos/${a.login}/${legacy}`, { body: { name, description: SYNC_DESC } });
+        await gh('PATCH', `/repos/${login}/${legacy}`, { body: { name, description: SYNC_DESC } });
       } else {
         await gh('POST', '/user/repos', { body: { name, private: true, auto_init: true, description: SYNC_DESC } });
       }
-      syncRepoName = name; syncRepoOwner = a.login;
+      syncRepoName = name; syncRepoOwner = login;
       return name;
     }
-    if (String(r.description || '').includes(SYNC_MARK)) { syncRepoName = name; syncRepoOwner = a.login; return name; }
+    if (String(r.description || '').includes(SYNC_MARK)) { syncRepoName = name; syncRepoOwner = login; return name; }
     /* 存在但不是我们的同步仓：撞名，顺延试下一个 */
   }
   throw new Error(SYNC_REPO + ' 系列名字全被占了，请手动腾出 ' + SYNC_REPO + ' 或 ' + SYNC_REPO + '-1');
 }
 async function remoteReadCircles() {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   try {
-    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/circles.json`);
+    const d = await gh('GET', `/repos/${login}/${repo}/contents/circles.json`);
     const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
     const data = JSON.parse(text);
     return { data: data && Array.isArray(data.circles) ? { circles: data.circles } : { circles: [] }, sha: d.sha };
@@ -536,11 +547,11 @@ async function remoteReadCircles() {
   }
 }
 async function remoteWriteCircles(data, sha) {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   const body = { message: 'chore: sync circles (repo-board)', content: Buffer.from(JSON.stringify({ circles: data.circles }, null, 2)).toString('base64') };
   if (sha) body.sha = sha;
-  const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/circles.json`, { body });
+  const d = await gh('PUT', `/repos/${login}/${repo}/contents/circles.json`, { body });
   return d && d.content && d.content.sha;
 }
 function cacheCircles(data, sha) {
@@ -682,10 +693,10 @@ function normSkills(g) {
   return out;
 }
 async function remoteReadSkills() {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   try {
-    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/skills.json`);
+    const d = await gh('GET', `/repos/${login}/${repo}/contents/skills.json`);
     const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
     return { data: normSkills(JSON.parse(text)), sha: d.sha };
   } catch (e) {
@@ -694,13 +705,13 @@ async function remoteReadSkills() {
   }
 }
 async function remoteWriteSkills(data, sha) {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   const body = { message: 'chore: sync skills (repo-board)', content: Buffer.from(JSON.stringify(data, null, 2)).toString('base64') };
   if (sha) body.sha = sha;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/skills.json`, { body });
+      const d = await gh('PUT', `/repos/${login}/${repo}/contents/skills.json`, { body });
       return d && d.content && d.content.sha;
     } catch (e) {
       /* sha 冲突：重读最新 sha 再来 */
@@ -819,10 +830,10 @@ function normGraph(g) {
   return out;
 }
 async function remoteReadGraphs() {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   try {
-    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/graphs.json`);
+    const d = await gh('GET', `/repos/${login}/${repo}/contents/graphs.json`);
     const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
     return { data: normGraphs(JSON.parse(text)), sha: d.sha, fresh: true };
   } catch (e) {
@@ -831,19 +842,19 @@ async function remoteReadGraphs() {
   }
 }
 async function remoteWriteGraphs(data, sha) {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   const body = { message: 'chore: sync graphs (repo-board)', content: Buffer.from(JSON.stringify(data, null, 2)).toString('base64') };
   if (sha) body.sha = sha;
-  const d = await gh('PUT', `/repos/${a.login}/${repo}/contents/graphs.json`, { body });
+  const d = await gh('PUT', `/repos/${login}/${repo}/contents/graphs.json`, { body });
   return d && d.content && d.content.sha;
 }
 /* 一次性迁移：远端有旧版 graph.json 且没有 graphs.json 时，收编为「默认」快照 */
 async function remoteReadLegacyGraph() {
-  const a = auth();
+  const login = await currentLogin();
   const repo = await ensureSyncRepo();
   try {
-    const d = await gh('GET', `/repos/${a.login}/${repo}/contents/graph.json`);
+    const d = await gh('GET', `/repos/${login}/${repo}/contents/graph.json`);
     const text = Buffer.from(String(d.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
     return normGraph(JSON.parse(text));
   } catch (e) { return null; }
@@ -1372,11 +1383,11 @@ async function pushProjectWork(name, o, emit) {
   if (!NAME_RE.test(repoName)) throw bad('仓库名非法：' + repoName);
   const owner = String(o.owner || '').trim();
   if (owner && !NAME_RE.test(owner)) throw bad('账号/组织名非法：' + owner);
-  const a = auth();
-  const ownerLogin = owner || a.login;
+  const login = await currentLogin();
+  const ownerLogin = owner || login;
   if (!ownerLogin) throw bad('无法确定仓库归属账号；请填写账号/组织');
   const fullName = ownerLogin + '/' + repoName;
-  const createPath = owner && owner !== a.login
+  const createPath = owner && owner !== login
     ? '/orgs/' + encodeURIComponent(owner) + '/repos'
     : '/user/repos';
   emit('repo', 'run', '在 GitHub 创建仓库 ' + fullName + '…');
@@ -1399,7 +1410,7 @@ async function pushProjectWork(name, o, emit) {
   const msg = String(o.commitMessage || 'chore: initial commit (repo-board AI)').slice(0, 200);
   const add = await runGit(['add', '-A'], { cwd: p.dir });
   if (!add.ok) throw new Error('git add 失败：' + add.err);
-  const commit = await runGit(['-c', 'user.name=' + a.login, '-c', 'user.email=' + a.login + '@users.noreply.github.com', 'commit', '-m', msg], { cwd: p.dir });
+  const commit = await runGit(['-c', 'user.name=' + (login || 'repo-board'), '-c', 'user.email=' + (login || 'repo-board') + '@users.noreply.github.com', 'commit', '-m', msg], { cwd: p.dir });
   if (!commit.ok && !/nothing to commit/i.test(commit.err)) throw new Error('git commit 失败：' + commit.err);
   const remote = await runGit(['remote', 'add', 'origin', repo.clone_url], { cwd: p.dir });
   if (!remote.ok) await runGit(['remote', 'set-url', 'origin', repo.clone_url], { cwd: p.dir });
@@ -1856,11 +1867,6 @@ function labEnv(body) {
   }
   return env;
 }
-const labDryDeps = {
-  async createIssue(token2, repo) { return { html_url: `https://github.com/${repo}/issues/演练`, number: 0 }; },
-  async deleteIssue() { return null; },
-  async closeIssue() { return { state: 'closed' }; },
-};
 /* 供应商活性探测：只探免费模型，缓存 10 分钟，后台刷新 */
 let labProbe = {}, labProbeAt = 0, labProbing = false;
 async function probeLabProviders() {
@@ -1928,7 +1934,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, await deviceStart(scopes));
       }
       if (p === '/api/auth/poll' && POST) return json(res, await devicePoll(String(body.device_code || '')));
-      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); try { fs.rmSync(PAT_FILE, { force: true }); } catch {}; syncMem = null; syncRepoName = null; syncRepoOwner = ''; return json(res, { ok: true }); }
+      if (p === '/api/auth/logout' && POST) { fs.rmSync(AUTH_FILE, { force: true }); try { fs.rmSync(PAT_FILE, { force: true }); } catch {}; syncMem = null; syncRepoName = null; syncRepoOwner = ''; patLoginCache = null; return json(res, { ok: true }); }
 
       if (needAuth(res)) return;
 
@@ -2243,34 +2249,48 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/lab/config') {
         if (Date.now() - labProbeAt > 600e3) void probeLabProviders();
         const cat = labCatalog().map(pr => ({ ...pr, probe: labProbe[pr.id] || { state: 'probing' } }));
-        const a = auth();
-        return json(res, { token: { ok: !!a, user: a ? a.login : '' }, catalog: cat });
+        const login = await currentLogin();
+        return json(res, { token: { ok: !!login, user: login }, catalog: cat });
       }
       if (p === '/api/lab/say' && POST) {
         const { processIdea } = await labPipeline();
-        const dry = body.dry !== false;
         const env = labEnv(body);
         const t0 = Date.now();
-        const replies = [];
-        await processIdea(env, String(body.text || ''), async (kind, payload) => { replies.push({ kind, payload }); });
-        for (const rep of replies) {
-          if (rep.kind !== 'card') continue;
+        const attachDraft = async rep => {
+          if (rep.kind !== 'card') return;
           const act = (rep.payload.elements || []).find(e => e.tag === 'action');
           const id = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
           if (id) rep.draft = await labKv.get('draft_' + id, 'json');
+        };
+        /* 流式模式：SSE 把模型 token 增量和最终回复实时推给页面 */
+        if (body.stream) {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive' });
+          const send = o => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
+          env._onDelta = t => send({ t: 'delta', text: t });
+          try {
+            await processIdea(env, String(body.text || ''), async (kind, payload) => {
+              const rep = { kind, payload };
+              await attachDraft(rep);
+              send({ t: kind, payload: rep.payload, draft: rep.draft });
+            });
+            send({ t: 'meta', meta: { llm: env._llm || null, provider: env._provider, pickedFree: env._pickedFree, latencyMs: Date.now() - t0 } });
+            send({ t: 'done' });
+          } catch (e) { send({ t: 'error', error: e.message }); }
+          return res.end();
         }
+        const replies = [];
+        await processIdea(env, String(body.text || ''), async (kind, payload) => { replies.push({ kind, payload }); });
+        for (const rep of replies) await attachDraft(rep);
         return json(res, {
-          replies, dry,
+          replies, dry: false,
           meta: { llm: env._llm || null, provider: env._provider, pickedFree: env._pickedFree, latencyMs: Date.now() - t0 },
         });
       }
       if (p === '/api/lab/action' && POST) {
         const { handleCardAction, reclassify } = await labPipeline();
-        const dry = body.dry !== false;
         const env = labEnv(body);
-        const deps = dry ? labDryDeps : {};
         const t0 = Date.now();
-        const ret = await handleCardAction(env, { value: body.value }, '你（演练场）', deps);
+        const ret = await handleCardAction(env, { value: body.value }, '你（看板）', {});
         if (ret.toast && ret.toast.reclassify) {
           const rc = ret.toast.reclassify;
           delete ret.toast.reclassify;

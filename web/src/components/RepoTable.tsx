@@ -39,8 +39,10 @@ export default function RepoTable() {
   const {
     repos, branches, loadBranches, selection, setSelection, toggleSelect,
     filter, search, circleFilter, sortKey, sortAsc, setSort, markOf, tagsOf, circlesOf, setBatchMsg,
+    loadingRepos,
   } = useBoard();
   const [descSaving, setDescSaving] = useState('');
+  const [descEditing, setDescEditing] = useState('');
 
   const visible = useMemo(() => {
     const helpers = { filter, search, circleFilter, markOf, tagsOf, circlesOf };
@@ -148,7 +150,10 @@ export default function RepoTable() {
           style={{ margin: 0, fontSize: 13, color: r.description ? undefined : '#bfbfbf', maxWidth: 480 }}
           ellipsis={{ rows: 3, expandable: true, symbol: '展开' }}
           editable={descSaving === r.full_name ? false : {
-            onChange: (v: string) => saveDesc(r.full_name, v),
+            editing: descEditing === r.full_name,
+            onStart: () => setDescEditing(r.full_name),
+            onCancel: () => setDescEditing(''),
+            onChange: (v: string) => { setDescEditing(''); if (v !== (r.description || '')) saveDesc(r.full_name, v); },
             triggerType: ['text'],
             tooltip: '点击编辑',
           }}
@@ -208,6 +213,7 @@ export default function RepoTable() {
           size="small"
           columns={columns}
           dataSource={visible}
+          loading={loadingRepos}
           pagination={false}
           sticky
           onChange={(_, _f, sorter) => {
@@ -220,7 +226,7 @@ export default function RepoTable() {
           }}
           onRow={r => ({
             onClick: e => {
-              if ((e.target as HTMLElement).closest('a,button,input,.ant-typography-edit,span.ant-tag')) return;
+              if ((e.target as HTMLElement).closest('a,button,input,.ant-typography,span.ant-tag')) return;
               toggleSelect(r.full_name);
             },
           })}

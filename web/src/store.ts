@@ -117,7 +117,7 @@ export function repoVisible(r: Repo, s: Pick<BoardState, 'filter' | 'search' | '
   if (s.circleFilter && !s.circlesOf(r.full_name).includes(s.circleFilter)) return false;
   switch (s.filter) {
     case 'all': return true;
-    case 'unmarked': return !s.markOf(r.full_name);
+    case 'unmarked': return !r.fork && !s.markOf(r.full_name);
     case 'core': case 'watching': case 'parked': case 'done':
       return s.markOf(r.full_name) === s.filter;
     case 'priv': return r.private;

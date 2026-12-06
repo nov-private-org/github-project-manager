@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>想法管线 · 本地演练场</title>
+<title>想法管线 · 实战</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;height:100vh;display:flex;flex-direction:column}
@@ -14,21 +14,18 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 .chip{font-size:11px;padding:2px 9px;border-radius:10px;background:#37414f;color:#aeb8c4}
 .chip.ok{background:#14532d;color:#7ddf9e}.chip.bad{background:#5f1d1d;color:#f5a3a3}
 .mselbox{display:flex;align-items:center;gap:6px}
-.mselbox label{font-size:11px;color:#aeb8c4}
-#modelSel{background:#2b323c;color:#e8ecf1;border:1px solid #4a5568;border-radius:6px;font-size:12px;padding:4px 6px;max-width:300px}
+.modelbtn{background:#2b323c;color:#e8ecf1;border:1px solid #4a5568;border-radius:6px;font-size:12px;padding:4px 10px;cursor:pointer;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modelbtn:hover{border-color:#8f959e}
 .fbrow{display:flex;align-items:center;gap:4px;font-size:11px;color:#aeb8c4;cursor:pointer;user-select:none}
 .costbadge{font-size:10px;padding:1px 7px;border-radius:8px;font-weight:600}
 .costbadge.free{background:#14532d;color:#7ddf9e}
 .costbadge.paid{background:#78350f;color:#fbbf24}
-.modebox{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:#aeb8c4}
-.switch{position:relative;width:104px;height:26px;border-radius:13px;background:#16a34a;cursor:pointer;display:flex;align-items:center;user-select:none}
-.switch.real{background:#dc2626}
-.switch .knob{position:absolute;width:50px;height:20px;border-radius:10px;background:#fff;top:3px;left:3px;transition:left .2s;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#16a34a}
-.switch.real .knob{left:51px;color:#dc2626}
+.modebox{margin-left:auto}
+.realbadge{background:#dc2626;color:#fff;font-size:11px;font-weight:700;padding:4px 12px;border-radius:13px;white-space:nowrap}
 .pipelinebar{background:#2b323c;color:#8f959e;font-size:11px;padding:5px 18px;display:flex;gap:6px;align-items:center;overflow-x:auto;white-space:nowrap}
 .pipelinebar b{color:#c9d1d9;font-weight:600}
 .pipelinebar .arr{color:#4a5568}
-.warn-banner{background:#fef2f2;color:#dc2626;font-size:12px;padding:6px 18px;text-align:center;display:none}
+.warn-banner{background:#fef2f2;color:#dc2626;font-size:12px;padding:6px 18px;text-align:center}
 #chat{flex:1;overflow-y:auto;padding:20px calc(50% - 390px)}
 @media(max-width:820px){#chat{padding:14px}}
 .msg{display:flex;margin-bottom:14px}
@@ -91,28 +88,50 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 .modal .mrow{display:flex;gap:8px;justify-content:flex-end}
 .modal button{padding:7px 16px;border-radius:7px;font-size:13px;cursor:pointer;border:1px solid #dee0e3;background:#fff}
 .modal button.primary{background:#dc2626;border-color:#dc2626;color:#fff}
+/* 模型选择弹窗 */
+.mpick{background:#fff;border-radius:12px;width:92%;max-width:580px;max-height:78vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3);overflow:hidden}
+.mpick-head{display:flex;gap:8px;padding:14px 16px;border-bottom:1px solid #eff0f1}
+.mpick-head input{flex:1;border:1px solid #dee0e3;border-radius:7px;padding:8px 12px;font-size:13px;outline:none}
+.mpick-head input:focus{border-color:#3370ff}
+.mpick-head button{border:none;background:#f2f3f5;border-radius:7px;padding:0 12px;cursor:pointer;font-size:14px;color:#646a73}
+.mpick-body{overflow-y:auto;padding:6px 8px 10px}
+.mgrp{font-size:12px;font-weight:700;color:#646a73;padding:10px 8px 5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mgrp .host{color:#8f959e;font-weight:400}
+.probe{font-size:10px;padding:1px 7px;border-radius:8px;font-weight:600}
+.probe.ok{background:#dcfce7;color:#16a34a}
+.probe.dead{background:#fee2e2;color:#dc2626}
+.probe.unknown{background:#f2f3f5;color:#8f959e}
+.mrow2{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px}
+.mrow2:hover{background:#f5f7fa}
+.mrow2.sel{background:#eff4ff}
+.mrow2 .mid{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,monospace;font-size:12.5px}
+.mtag{font-size:10px;padding:1px 6px;border-radius:7px;background:#f2f3f5;color:#8f959e;white-space:nowrap}
+.mtag.def{background:#eff4ff;color:#3370ff}
+/* 流式直播泡 */
+.lstatus{font-size:12px;color:#8f959e;margin-bottom:8px}
+.lbody{font-size:13px;line-height:1.7;color:#353a42;white-space:pre-wrap}
+.lbody ul{margin-left:16px}
+.lraw{margin-top:8px;font-size:11px;color:#8f959e}
+.lraw pre{max-height:180px;overflow:auto;background:#f7f9fc;border-radius:6px;padding:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;color:#646a73;margin-top:4px}
 </style>
 </head>
 <body>
 <div class="topbar">
   <a href="/" class="backbtn">← 看板</a>
-  <h1>💡 想法管线 · 演练场</h1>
+  <h1>💡 想法管线</h1>
   <div class="mselbox">
-    <label>模型</label>
-    <select id="modelSel"></select>
+    <button id="modelBtn" class="modelbtn">加载模型…</button>
     <span class="costbadge free" id="costBadge">免费</span>
   </div>
   <label class="fbrow"><input type="checkbox" id="fbChk" checked>失败自动降级(仅免费模型)</label>
   <span class="chip" id="chipToken">token …</span>
-  <div class="modebox">
-    <div class="switch" id="sw"><div class="knob" id="knob">演练</div></div>
-  </div>
+  <div class="modebox"><span class="realbadge">🔴 实战模式</span></div>
 </div>
 <div class="pipelinebar">
-  <b>管线</b>：💡 想法 <span class="arr">→</span> 🧠 LLM 归类+起草规格 <span class="arr">→</span> 🃏 卡片等你确认 <span class="arr">→</span> ✅ 建 issue 就完事
+  <b>管线</b>：💡 想法 <span class="arr">→</span> 🧠 LLM 归类+起草规格（流式） <span class="arr">→</span> 🃏 卡片等你确认 <span class="arr">→</span> ✅ 建 issue 就完事
   <span class="arr">｜</span> 模型是你选的这一个，全程透明
 </div>
-<div class="warn-banner" id="warnReal">⚠️ 实战模式：点「建 issue」会在你的 GitHub 仓库里真实创建</div>
+<div class="warn-banner">⚠️ 实战模式：点「建 issue」会在你的 GitHub 仓库里真实创建</div>
 <div id="chat"></div>
 <div class="inputbar">
   <div class="examples">
@@ -127,9 +146,9 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 </div>
 <script>
 const $=s=>document.querySelector(s);
-let dry=true, catalog=[], sel={providerId:'',model:''}, paidAcked=new Set();
+let catalog=[], sel={providerId:'',model:''}, paidAcked=new Set();
 
-/* ---------- 模型选择 ---------- */
+/* ---------- 模型选择（分类弹窗） ---------- */
 function curModelInfo(){
   const p=catalog.find(x=>x.id===sel.providerId);
   const m=p&&p.models.find(x=>x.id===sel.model);
@@ -143,58 +162,92 @@ function refreshCostBadge(){
   if(m.free){b.textContent='🆓 免费';b.className='costbadge free'}
   else{b.textContent='💰 付费·会烧钱';b.className='costbadge paid'}
 }
-function buildPicker(){
-  const selEl=$('#modelSel');
-  selEl.innerHTML='';
-  for(const p of catalog){
-    const g=document.createElement('optgroup');
-    const ps=p.probe?p.probe.state:'';
-    const mark=ps==='ok'?' ✓活':ps==='dead'?' ✗死':ps==='probing'?' …探测中':'';
-    g.label=p.name+mark+'（'+p.host+'）';
-    for(const m of p.models){
-      const o=document.createElement('option');
-      o.value=p.id+'|'+m.id;
-      o.textContent=m.id+(m.free?' 🆓':' 💰')+(m.default?' ·默认':'');
-      g.appendChild(o);
-    }
-    selEl.appendChild(g);
-  }
-  const saved=localStorage.getItem('ideasim-model');
-  let init='';
-  if(saved&&[...selEl.options].some(o=>o.value===saved))init=saved;
-  else{
-    /* 默认选「探测活着」的免费默认模型；并列时魔搭优先（实测最稳） */
-    const scored=catalog.map(p=>({p,score:(p.cli?-10:0)+(p.probe&&p.probe.state==='ok'?0:5)+(p.id==='modelscope'?0:1)})).sort((a,b)=>a.score-b.score);
-    outer:for(const {p} of scored)for(const m of p.models)if(m.free&&m.default){init=p.id+'|'+m.id;break outer}
-    if(!init)outer:for(const {p} of scored)for(const m of p.models)if(m.free){init=p.id+'|'+m.id;break outer}
-    if(!init&&selEl.options.length)init=selEl.options[0].value;
-  }
-  selEl.value=init;
-  applySel();
-}
 function applySel(){
-  const v=$('#modelSel').value;
-  const [pid,mid]=v.split('|');
-  sel.providerId=pid;sel.model=mid;
-  localStorage.setItem('ideasim-model',v);
+  const {p,m}=curModelInfo();
+  $('#modelBtn').textContent=p?('🧠 '+p.name+' · '+sel.model):'选择模型…';
+  if(p)localStorage.setItem('ideasim-model',p.id+'|'+sel.model);
   refreshCostBadge();
 }
-$('#modelSel').addEventListener('change',()=>{
-  const v=$('#modelSel').value;
-  const [pid,mid]=v.split('|');
+function chooseModel(pid,mid){
   const p=catalog.find(x=>x.id===pid);
   const m=p&&p.models.find(x=>x.id===mid);
-  if(m&&!m.free&&!paidAcked.has(v)){
+  if(!m)return;
+  const v=pid+'|'+mid;
+  if(!m.free&&!paidAcked.has(v)){
     paidModal(p,m,ok=>{
-      if(ok){paidAcked.add(v);applySel()}
-      else{/* 拒绝则退回上一个选择 */
-        $('#modelSel').value=sel.providerId+'|'+sel.model;
-      }
+      if(ok){paidAcked.add(v);sel.providerId=pid;sel.model=mid;applySel()}
     });
     return;
   }
+  sel.providerId=pid;sel.model=mid;applySel();
+}
+function probeChip(p){
+  const s=p.probe?p.probe.state:'';
+  if(p.cli)return '<span class="probe ok">本地·免探测</span>';
+  if(s==='ok')return '<span class="probe ok">✓ 活'+(p.probe.latencyMs?' '+(p.probe.latencyMs/1000).toFixed(1)+'s':'')+'</span>';
+  if(s==='dead')return '<span class="probe dead">✗ 不通</span>';
+  return '<span class="probe unknown">… 探测中</span>';
+}
+function openPicker(){
+  const mask=document.createElement('div');mask.className='modal-mask';
+  mask.innerHTML='<div class="mpick">'+
+    '<div class="mpick-head"><input id="mq" placeholder="搜索模型或供应商…"><button id="mclose">✕</button></div>'+
+    '<div class="mpick-body" id="mlist"></div></div>';
+  const list=mask.querySelector('#mlist');
+  const build=q=>{
+    list.innerHTML='';
+    const qlc=(q||'').toLowerCase();
+    /* 本地 CLI 组优先，其后按供应商分组 */
+    const cli=catalog.filter(p=>p.cli), apis=catalog.filter(p=>!p.cli);
+    const renderGroup=(p)=>{
+      const rows=p.models.filter(m=>!qlc||m.id.toLowerCase().includes(qlc)||p.name.toLowerCase().includes(qlc));
+      if(!rows.length)return;
+      const g=document.createElement('div');g.className='mgrp';
+      g.innerHTML=(p.cli?'🖥 ':'☁️ ')+esc(p.name)+' <span class="host">'+esc(p.host||'')+'</span> '+probeChip(p);
+      list.appendChild(g);
+      for(const m of rows){
+        const r=document.createElement('div');
+        r.className='mrow2'+(sel.providerId===p.id&&sel.model===m.id?' sel':'');
+        r.innerHTML='<span class="mid">'+esc(m.id)+'</span>'
+          +(m.free?'<span class="costbadge free">🆓 免费</span>':'<span class="costbadge paid">💰 付费</span>')
+          +(m.default?'<span class="mtag def">默认</span>':'')
+          +(p.cli?'<span class="mtag">CLI</span>':'');
+        r.onclick=()=>{chooseModel(p.id,m.id);if(sel.providerId===p.id&&sel.model===m.id)mask.remove()};
+        list.appendChild(r);
+      }
+    };
+    if(cli.length){
+      const g=document.createElement('div');g.className='mgrp';g.innerHTML='—— 本地 CLI · 零成本 ——';list.appendChild(g);
+      cli.forEach(renderGroup);
+    }
+    if(apis.length){
+      const g=document.createElement('div');g.className='mgrp';g.innerHTML='—— 云端 API ——';list.appendChild(g);
+      apis.forEach(renderGroup);
+    }
+    if(!list.children.length)list.innerHTML='<div class="mgrp">没有匹配的模型</div>';
+  };
+  build('');
+  mask.querySelector('#mq').oninput=e=>build(e.target.value.trim());
+  mask.querySelector('#mclose').onclick=()=>mask.remove();
+  mask.onclick=e=>{if(e.target===mask)mask.remove()};
+  document.body.appendChild(mask);
+  mask.querySelector('#mq').focus();
+}
+$('#modelBtn').onclick=openPicker;
+function initSel(){
+  const saved=localStorage.getItem('ideasim-model');
+  let init='';
+  if(saved){const[a,b]=saved.split('|');const p=catalog.find(x=>x.id===a);if(p&&p.models.some(m=>m.id===b))init=saved}
+  if(!init){
+    /* 默认选「能流式」的免费默认模型：API 优先（可流式），CLI 不可流式靠后；探测死的垫底；并列时魔搭优先（实测最稳） */
+    const scored=catalog.map(p=>({p,score:(p.cli?20:0)+(p.probe&&p.probe.state==='ok'?0:5)+(p.probe&&p.probe.state==='dead'?30:0)+(p.id==='modelscope'?0:2)})).sort((a,b)=>a.score-b.score);
+    outer:for(const {p} of scored)for(const m of p.models)if(m.free&&m.default){init=p.id+'|'+m.id;break outer}
+    if(!init)outer:for(const {p} of scored)for(const m of p.models)if(m.free){init=p.id+'|'+m.id;break outer}
+    if(!init&&catalog.length&&catalog[0].models.length)init=catalog[0].id+'|'+catalog[0].models[0].id;
+  }
+  if(init){const[a,b]=init.split('|');sel.providerId=a;sel.model=b}
   applySel();
-});
+}
 function paidModal(p,m,cb){
   const mask=document.createElement('div');mask.className='modal-mask';
   mask.innerHTML='<div class="modal"><h3>💰 这是付费模型</h3><p><b>'+m.id+'</b>（'+p.name+'）不在免费档里。<br>每次发想法都会真实计费，一条想法的归类+起草大约几千 token。<br><br>确认要用它吗？</p><div class="mrow"><button class="cancel">算了，用免费的</button><button class="primary">我知道在花钱，用</button></div></div>';
@@ -206,19 +259,11 @@ function paidModal(p,m,cb){
 /* ---------- 配置加载 ---------- */
 fetch('/api/lab/config',{headers:{'x-repo-board':'1'}}).then(r=>r.json()).then(c=>{
   catalog=c.catalog||[];
-  buildPicker();
+  initSel();
   const t=$('#chipToken');
   if(c.token.ok){t.textContent='✓ GitHub '+c.token.user;t.classList.add('ok')}
-  else{t.textContent='✗ token 失效（真建issue会失败）';t.classList.add('bad')}
+  else{t.textContent='✗ token 失效（建issue会失败）';t.classList.add('bad')}
 });
-
-/* ---------- 模式开关 ---------- */
-$('#sw').onclick=()=>{
-  dry=!dry;
-  $('#sw').classList.toggle('real',!dry);
-  $('#knob').textContent=dry?'演练':'实战';
-  $('#warnReal').style.display=dry?'none':'block';
-};
 
 /* ---------- 渲染工具 ---------- */
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
@@ -389,7 +434,7 @@ async function doAction(value,cardEl,btnRow){
   [...btnRow.children].forEach(b=>b.disabled=true);
   toast('执行中…');
   try{
-    const r=await fetch('/api/lab/action',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({value,dry,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
+    const r=await fetch('/api/lab/action',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({value,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
     if(r.error){toast('出错：'+r.error);[...btnRow.children].forEach(b=>b.disabled=false);return}
     if(r.card){
       const fresh=renderCard(r.card,r.draft,r.meta);
@@ -404,7 +449,28 @@ async function doAction(value,cardEl,btnRow){
   }
 }
 
-/* ---------- 发送 ---------- */
+/* ---------- 流式增量解析：从半截 JSON 里抠出已完成字段 ---------- */
+function partialJson(s){
+  const out={};
+  for(const k of ['target','confidence','reason','issue_title','issue_body']){
+    const m=s.match(new RegExp('"'+k+'"\\s*:\\s*'));
+    if(!m)continue;
+    const i=m.index+m[0].length;
+    if(k==='confidence'){const n=s.slice(i).match(/^-?\d+(\.\d+)?/);if(n)out[k]=parseFloat(n[0]);continue}
+    if(s.slice(i,i+4)==='null'){out[k]=null;continue}
+    if(s[i]!=='"')continue;
+    let j=i+1,buf='';
+    while(j<s.length){const c=s[j];
+      if(c==='\\'){const nx=s[j+1];buf+=nx==='n'?'\n':nx==='t'?'\t':nx==='r'?'\r':(nx||'');j+=2;continue}
+      if(c==='"')break;
+      buf+=c;j++;
+    }
+    out[k]=buf;
+  }
+  return out;
+}
+
+/* ---------- 发送（SSE 流式） ---------- */
 let busy=false;
 async function send(){
   const inp=$('#inp');const text=inp.value.trim();
@@ -414,18 +480,61 @@ async function send(){
   const t0=Date.now();
   const {m}=curModelInfo();
   const mname=m?m.id:'…';
-  const typing=addBotText('🤖 '+mname+' 分类起草中… 0s');
-  const timer=setInterval(()=>{const b=typing.querySelector('.bubble');if(b)b.textContent='🤖 '+mname+' 分类起草中… '+Math.round((Date.now()-t0)/1000)+'s'},1000);
-  try{
-    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({text,dry,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
-    clearInterval(timer);typing.remove();
-    if(r.error){addBotText('管线错误：'+r.error)}
-    else if(!r.replies||!r.replies.length){addBotText('（管线没有任何回复——这是个 bug）')}
-    else for(const rep of r.replies){
-      if(rep.kind==='card')addBotCard(rep.payload,rep.draft,r.meta);
-      else addBotText(rep.payload);
+  /* 直播泡：状态行 + 实时归类块/正文 + 折叠原始输出 */
+  const live=document.createElement('div');live.className='msg bot';
+  live.innerHTML='<div class="bubble" style="max-width:94%;width:94%">'
+    +'<div class="lstatus">🤖 '+esc(mname)+' 连接中…</div>'
+    +'<div class="llive"></div>'
+    +'<details class="lraw"><summary>原始输出</summary><pre></pre></details></div>';
+  chat.appendChild(live);scrollEnd();
+  const statusEl=live.querySelector('.lstatus'),liveEl=live.querySelector('.llive'),rawPre=live.querySelector('pre');
+  let acc='',meta=null,finished=false,lastCard=null;
+  const timer=setInterval(()=>{
+    statusEl.textContent='🤖 '+mname+' 起草中… '+Math.round((Date.now()-t0)/1000)+'s'+(acc?' · 已收 '+acc.length+' 字':'');
+  },1000);
+  const renderLive=()=>{
+    const p=partialJson(acc);
+    liveEl.innerHTML='';
+    if(p.target!==undefined||p.confidence!==undefined){
+      liveEl.appendChild(clsBlock({target:p.target||'',confidence:p.confidence||0,reason:p.reason||''}));
     }
-  }catch(e){clearInterval(timer);typing.remove();addBotText('网络错误：'+e.message)}
+    if(p.issue_title){const t=document.createElement('div');t.className='fsmd';t.innerHTML='<b>📋 '+md(p.issue_title)+'</b>';liveEl.appendChild(t)}
+    if(p.issue_body){const b=document.createElement('div');b.className='lbody';b.innerHTML=mdList(p.issue_body);liveEl.appendChild(b)}
+    scrollEnd();
+  };
+  try{
+    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true})});
+    if(!r.ok||!r.body){live.remove();addBotText('管线错误：HTTP '+r.status);busy=false;$('#send').disabled=false;return}
+    const reader=r.body.getReader();const dec=new TextDecoder();let buf='';
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      let idx;
+      while((idx=buf.indexOf('\n\n'))>=0){
+        const ev=buf.slice(0,idx);buf=buf.slice(idx+2);
+        for(const line of ev.split('\n')){
+          if(!line.startsWith('data:'))continue;
+          let o;try{o=JSON.parse(line.slice(5))}catch{continue}
+          if(o.t==='delta'){acc+=o.text;rawPre.textContent=acc;renderLive()}
+          else if(o.t==='meta'){meta=o.meta;if(lastCard){const fb=lastCard.querySelector('.fsbody');if(fb)fb.appendChild(metaFoot(meta))}}
+          else if(o.t==='card'){
+            finished=true;
+            const w=live.querySelector('.bubble');w.style.padding='0';w.style.border='none';w.style.background='transparent';
+            const card=renderCard(o.payload,o.draft,meta);
+            liveEl.remove();live.querySelector('.lstatus').remove();live.querySelector('.lraw').remove();
+            w.appendChild(card);lastCard=w;
+          }
+          else if(o.t==='text'){finished=true;statusEl.textContent=String(o.payload);const lr=live.querySelector('.lraw');if(lr)lr.remove()}
+          else if(o.t==='error'){finished=true;clearInterval(timer);statusEl.textContent='管线错误：'+o.error;statusEl.style.color='#f54a45'}
+        }
+      }
+    }
+    if(!finished){
+      if(acc){statusEl.textContent='⚠️ 连接中断，以上是已收到的部分内容'}
+      else{live.remove();addBotText('（管线没有任何回复——这是个 bug）')}
+    }
+  }catch(e){clearInterval(timer);live.remove();addBotText('网络错误：'+e.message)}
+  clearInterval(timer);
   busy=false;$('#send').disabled=false;
   scrollEnd();
 }
@@ -433,7 +542,7 @@ $('#send').onclick=send;
 $('#inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 document.querySelectorAll('.ex').forEach(x=>x.onclick=()=>{$('#inp').value=x.textContent;$('#inp').focus()});
 
-addBotText('演练场 v2：模型现在由你点名，免费/付费有标、有护栏；回复按「归类依据 → 五小节规格 → 实际调用元数据」精细渲染。默认走魔搭免费模型。');
+addBotText('想法管线实战版：模型你点名（点上方按钮分类挑选），输出全程流式可见；卡片确认后真建 issue，6 小时内可撤回。默认走最稳的免费模型。');
 </script>
 </body>
 </html>
