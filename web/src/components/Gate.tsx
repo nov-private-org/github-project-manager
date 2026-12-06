@@ -1,6 +1,7 @@
 /* ===== 登录门：Device Flow 三步（Client ID → 验证码 → 轮询授权） ===== */
 import { useState, useRef } from 'react';
 import { Button, Card, Checkbox, Input, Typography, Space, Alert, App } from 'antd';
+import { api } from '../api';
 
 export default function Gate({ onAuth }: { onAuth: (login: string) => void }) {
   const { message } = App.useApp();
