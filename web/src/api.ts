@@ -21,7 +21,11 @@ export const api = {
   authStatus: () => req<import('./types').AuthStatus>('/api/auth/status'),
   authClient: (clientId: string) => req('/api/auth/client', { method: 'POST', body: { clientId } }),
   authStart: (deleteScope: boolean) => req<{ device_code: string; user_code: string; verification_uri: string; interval: number }>('/api/auth/start', { method: 'POST', body: { deleteScope } }),
-  authPoll: (device_code: string) => req<{ ok?: boolean; pending?: boolean; error?: string }>('/api/auth/poll', { method: 'POST', body: { device_code } }),
+  /* 轮询特殊处理：authorization_pending/slow_down 是正常节奏不是错误，不能走会抛 error 的 req */
+  authPoll: async (device_code: string) => {
+    const r = await fetch('/api/auth/poll', { method: 'POST', headers: { 'x-repo-board': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ device_code }) });
+    return r.json() as Promise<{ ok?: boolean; login?: string; error?: string; interval?: number }>;
+  },
   logout: () => req('/api/auth/logout', { method: 'POST', body: {} }),
 
   repos: () => req<import('./types').Repo[]>('/api/repos'),

@@ -39,7 +39,11 @@ export default function Gate({ onAuth }: { onAuth: (login: string) => void }) {
           onAuth(s.login);
           return;
         }
-        if (!d.pending) { setErr(d.error || '授权失败，请重试'); setCode(null); return; }
+        if (d.error === 'authorization_pending') continue;
+        if (d.error === 'slow_down') { interval += 5; continue; }
+        setErr(d.error === 'access_denied' ? '你拒绝了授权' : d.error === 'expired_token' ? '验证码已过期，请重新开始' : (d.error || '授权失败，请重试'));
+        setCode(null);
+        return;
       } catch (e) {
         setErr((e as Error).message);
         setCode(null);
