@@ -1,5 +1,4 @@
 /* ===== AI 抽屉：对话 / 建项目 / 模型 三页签 ===== */
-import { useState } from 'react';
 import { Button, Tabs } from 'antd';
 import { useBoard } from '../store';
 import ChatTab from './ChatTab';
@@ -7,8 +6,7 @@ import StudioTab from './StudioTab';
 import ModelsTab from './ModelsTab';
 
 export default function ChatPanel() {
-  const { setAiOpen } = useBoard();
-  const [tab, setTab] = useState('chat');
+  const { setAiOpen, aiTab: tab, setAiTab: setTab } = useBoard();
 
   return (
     <div style={{ width: 420, borderLeft: '1px solid #e4e7ed', background: '#fff', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>

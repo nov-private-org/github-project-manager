@@ -21,6 +21,7 @@ interface BoardState {
   sortAsc: boolean;
   view: 'table' | 'graph';
   aiOpen: boolean;
+  aiTab: string;
   batchMsg: string;
 
   setAuthed: (a: boolean, login?: string) => void;
@@ -35,6 +36,7 @@ interface BoardState {
   setSort: (k: 'name' | 'push' | 'br') => void;
   setView: (v: 'table' | 'graph') => void;
   setAiOpen: (b: boolean) => void;
+  setAiTab: (t: string) => void;
   setBatchMsg: (m: string) => void;
   markOf: (full: string) => Mark | null;
   tagsOf: (full: string) => string[];
@@ -57,6 +59,7 @@ export const useBoard = create<BoardState>((set, get) => ({
   sortAsc: false,
   view: 'table',
   aiOpen: false,
+  aiTab: 'chat',
   batchMsg: '',
 
   setAuthed: (a, login = '') => set({ authed: a, login }),
@@ -93,6 +96,7 @@ export const useBoard = create<BoardState>((set, get) => ({
   },
   setView: (view) => set({ view }),
   setAiOpen: (aiOpen) => set({ aiOpen }),
+  setAiTab: (aiTab) => set({ aiTab }),
   setBatchMsg: (batchMsg) => set({ batchMsg }),
   markOf: (full) => {
     const r = get().repos.find(x => x.full_name === full);

@@ -19,6 +19,18 @@ export default function App() {
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [localOpen, setLocalOpen] = useState(false);
 
+  /* 深链：/?panel=models 直达 AI 抽屉某页签（lab 页「配置模型」入口用），消费一次后抹掉参数 */
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const panel = q.get('panel');
+    if (panel) {
+      useBoard.getState().setAiOpen(true);
+      useBoard.getState().setAiTab(panel);
+      history.replaceState(null, '', location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     api.authStatus()
       .then(s => {
