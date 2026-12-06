@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button, Dropdown, Input, Space, Tag, App } from 'antd';
 import { useBoard, MARK_SET } from '../store';
 import { api } from '../api';
+import TodoModal from './TodoModal';
 
 const FILTER_ITEMS = [
   { key: 'all', label: '全部' },
@@ -23,6 +24,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal }: { onOpenSkills: ()
   const { message, modal } = App.useApp();
   const { repos, filter, setFilter, search, setSearch, login, view, setView, setAiOpen, aiOpen, markOf } = useBoard();
   const [status, setStatus] = useState('');
+  const [todoOpen, setTodoOpen] = useState(false);
 
   const stats = useMemo(() => ({
     priv: repos.filter(r => r.private).length,
@@ -91,6 +93,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal }: { onOpenSkills: ()
       </Dropdown>
       <Button size="small" onClick={refresh} title="重新从 GitHub 拉取">↻</Button>
       <span style={{ flex: 1 }} />
+      <Button size="small" onClick={() => setTodoOpen(true)}>📋 待办</Button>
       <Button size="small" type={view === 'graph' ? 'primary' : 'default'} onClick={() => setView(view === 'graph' ? 'table' : 'graph')}>🕸 图库</Button>
       <Button size="small" onClick={onOpenLocal}>🖥 本地仓库</Button>
       <Button size="small" onClick={onOpenSkills}>🎯 技能</Button>
@@ -98,6 +101,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal }: { onOpenSkills: ()
       <Button size="small" type={aiOpen ? 'primary' : 'default'} onClick={() => setAiOpen(!aiOpen)}>AI 助手</Button>
       <span style={{ fontSize: 12, color: '#8f959e' }}>{login}</span>
       <Button size="small" type="text" onClick={logout}>退出登录</Button>
+      <TodoModal open={todoOpen} onClose={() => setTodoOpen(false)} />
     </div>
   );
 }

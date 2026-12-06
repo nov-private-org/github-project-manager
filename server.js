@@ -10,6 +10,7 @@ const PORT = Number(process.env.PORT || 8935);
 const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
 const CONF_DIR = process.env.REPO_BOARD_HOME || path.join(os.homedir(), '.repo-board');
 const AUTH_FILE = path.join(CONF_DIR, 'auth.json');
+const PAT_FILE = path.join(CONF_DIR, 'github-pat');
 const SETTINGS_FILE = path.join(CONF_DIR, 'settings.json');
 const MODELS_FILE = path.join(CONF_DIR, 'models.json');
 const CIRCLES_FILE = path.join(CONF_DIR, 'circles.json');
@@ -50,12 +51,15 @@ function settings() {
 }
 function auth() { const a = readJson(AUTH_FILE, null); return a && a.access_token ? a : null; }
 
-/* 安全策略：闲置超过 6 小时会话作废——本地销毁凭证，refresh 续命链随之断裂，必须重新登录。
-   GitHub 侧 access token 本身 8 小时即死，这道闸门保证链子无论如何滚不过一个夜晚。 */
-const SESSION_IDLE_MS = 6 * 3600e3;
+/* 安全策略：闲置超过 30 天会话作废——本地销毁凭证。127.0.0.1 本地服务的威胁模型下，过短的闸门只是反复逼用户重新登录的自残。 */
+const SESSION_IDLE_MS = 30 * 86400e3;
+let patLoginCache = null;
+function patToken() {
+  try { const t = fs.readFileSync(PAT_FILE, 'utf8').trim(); return t || null; } catch { return null; }
+}
 function token() {
   const a = auth();
-  if (!a) return null;
+  if (!a) return patToken();
   const now = Date.now();
   const last = Date.parse(a.last_used || a.obtained_at || '') || 0;
   if (now - last > SESSION_IDLE_MS) { try { fs.rmSync(AUTH_FILE, { force: true }); } catch {} return null; }
@@ -201,6 +205,48 @@ function patchRepoCache(fullName, patch) {
 function dropRepoCache(fullName) {
   if (repoCacheData) repoCacheData.data = repoCacheData.data.filter(x => x.full_name !== fullName);
 }
+
+/* ===== 待办看板：全仓 open issues/PRs 聚合。只读 GitHub 状态，本地零副作用，5 分钟缓存 ===== */
+const TODO_TTL = 5 * 60 * 1000;
+let todoCache = null;
+async function fetchTodoChunk(repos) {
+  const parts = repos.map((r, i) => {
+    const [owner, name] = r.split('/');
+    return `r${i}:repository(owner:"${owner}",name:"${name}"){` +
+      `issues(states:OPEN,first:6,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title updatedAt url author{login}}}` +
+      `pullRequests(states:OPEN,first:6,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title updatedAt url isDraft author{login}}}` +
+      `}`;
+  });
+  const d = await gh('POST', '/graphql', { body: { query: 'query{' + parts.join('') + '}' } });
+  if (!d || !d.data) throw new Error((d && d.errors && d.errors[0] && d.errors[0].message) || 'GraphQL 返回异常');
+  const out = {};
+  for (let i = 0; i < repos.length; i++) {
+    const node = d.data['r' + i];
+    if (!node) continue;
+    out[repos[i]] = {
+      issues: { total: node.issues.totalCount, items: node.issues.nodes },
+      prs: { total: node.pullRequests.totalCount, items: node.pullRequests.nodes },
+    };
+  }
+  return out;
+}
+async function fetchTodo() {
+  if (todoCache && Date.now() - todoCache.t < TODO_TTL) return todoCache.data;
+  const repos = (await listRepos()).map(r => r.full_name);
+  const result = {};
+  const chunks = [];
+  for (let i = 0; i < repos.length; i += 8) chunks.push(repos.slice(i, i + 8));
+  await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, async () => {
+    while (chunks.length) {
+      const chunk = chunks.shift();
+      try { Object.assign(result, await fetchTodoChunk(chunk)); } catch { /* 单块失败不拖死全部 */ }
+    }
+  }));
+  const data = { repos: result, at: Date.now() };
+  todoCache = { t: Date.now(), data };
+  return data;
+}
+
 /* ===== 分支：N+1 合并成一次 GraphQL（别名批量），本机内存缓存 10 分钟 ===== */
 const BR_TTL = 10 * 60 * 1000;
 const brCache = new Map();
@@ -1858,7 +1904,15 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/version') return json(res, { v: BOOT_VERSION });
       if (p === '/api/auth/status') {
         const a = auth(), s = settings();
-        return json(res, { authenticated: !!a, login: a ? a.login : '', clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
+        if (a) return json(res, { authenticated: true, login: a.login, clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
+        if (patToken()) {
+          /* PAT 兜底登录态：没有 refresh 链，login 向 GitHub 问一次然后缓存进内存 */
+          if (!patLoginCache) {
+            try { const u = await gh('GET', '/user'); patLoginCache = u && u.login ? u.login : ''; } catch { patLoginCache = ''; }
+          }
+          return json(res, { authenticated: !!patLoginCache, login: patLoginCache, clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir, via: 'pat' });
+        }
+        return json(res, { authenticated: false, login: '', clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
       }
       if (p === '/api/auth/client' && POST) {
         const s = settings();
@@ -1879,6 +1933,7 @@ const server = http.createServer(async (req, res) => {
       if (needAuth(res)) return;
 
       if (p === '/api/repos') return json(res, await listRepos());
+      if (p === '/api/todo') return json(res, await fetchTodo());
       if (p === '/api/local/repos') {
         const stale = url.searchParams.get('refresh') === '1';
         if (!scanMem || stale) void ensureLocalScan(stale);

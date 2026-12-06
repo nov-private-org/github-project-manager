@@ -25,6 +25,7 @@ export const api = {
   logout: () => req('/api/auth/logout', { method: 'POST', body: {} }),
 
   repos: () => req<import('./types').Repo[]>('/api/repos'),
+  todo: () => req<Record<string, unknown>>('/api/todo'),
   branches: (repos: string[]) => req<{ repos: Record<string, import('./types').BranchInfo> }>('/api/branches?repos=' + encodeURIComponent(repos.join(','))),
   setDescription: (repo: string, description: string) => req('/api/description', { method: 'POST', body: { repo, description } }),
   setTopics: (repo: string, topics: string[]) => req('/api/topics', { method: 'POST', body: { repo, topics } }),
