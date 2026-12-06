@@ -20,7 +20,7 @@ const FILTER_ITEMS = [
 ];
 const FILTER_LABEL: Record<string, string> = Object.fromEntries(FILTER_ITEMS.filter(i => 'key' in i).map(i => [(i as { key: string }).key, (i as { label: string }).label]));
 
-export default function Topbar({ onOpenSkills, onOpenLocal }: { onOpenSkills: () => void; onOpenLocal: () => void }) {
+export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { onOpenSkills: () => void; onOpenLocal: () => void; onOpenPublish: () => void }) {
   const { message, modal } = App.useApp();
   const { repos, filter, setFilter, search, setSearch, login, view, setView, setAiOpen, aiOpen, markOf } = useBoard();
   const [status, setStatus] = useState('');
@@ -96,6 +96,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal }: { onOpenSkills: ()
       <Button size="small" onClick={() => setTodoOpen(true)}>📋 待办</Button>
       <Button size="small" type={view === 'graph' ? 'primary' : 'default'} onClick={() => setView(view === 'graph' ? 'table' : 'graph')}>🕸 图库</Button>
       <Button size="small" onClick={onOpenLocal}>🖥 本地仓库</Button>
+      <Button size="small" onClick={onOpenPublish}>☁ 推项目</Button>
       <Button size="small" onClick={onOpenSkills}>🎯 技能</Button>
       <Button size="small" href="/lab">💡 想法</Button>
       <Button size="small" type={aiOpen ? 'primary' : 'default'} onClick={() => setAiOpen(!aiOpen)}>AI 助手</Button>

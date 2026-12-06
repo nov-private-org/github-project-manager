@@ -55,6 +55,9 @@ export const api = {
   localReveal: (path: string) => req('/api/local/reveal', { method: 'POST', body: { path } }),
   localPull: (path: string) => req('/api/local/pull', { method: 'POST', body: { paths: [path] } }),
   localTrash: (path: string) => req('/api/local/trash', { method: 'POST', body: { paths: [path] } }),
+  localProjectInspect: (path: string) => req<import('./types').LocalProjectInspect>('/api/local/project/inspect', { method: 'POST', body: { path } }),
+  localProjectPublish: (body: import('./types').LocalProjectPublishBody) => req<{ job: string }>('/api/local/project/publish', { method: 'POST', body }),
+  localProjectPublishStatus: (job: string) => req<import('./types').PublishJobState>('/api/local/project/publish?job=' + encodeURIComponent(job)),
 
   chat: (messages: { role: string; content: string }[], providerId?: string, model?: string) =>
     req<{ reply: string; actions?: import('./types').ChatAction[]; steps?: unknown[]; provider?: string; model?: string }>('/api/chat', { method: 'POST', body: { messages, providerId, model } }),

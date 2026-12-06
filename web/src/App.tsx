@@ -11,6 +11,7 @@ import GraphView from './components/GraphView';
 import ChatPanel from './components/ChatPanel';
 import SkillsModal from './components/SkillsModal';
 import LocalReposModal from './components/LocalReposModal';
+import PublishProjectModal from './components/PublishProjectModal';
 
 export default function App() {
   const { authed, setAuthed, loadRepos, loadCircles, view, aiOpen } = useBoard();
@@ -18,6 +19,7 @@ export default function App() {
   const [verBanner, setVerBanner] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [localOpen, setLocalOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
 
   /* 深链：/?panel=models 直达 AI 抽屉某页签（lab 页「配置模型」入口用），消费一次后抹掉参数 */
   useEffect(() => {
@@ -80,7 +82,7 @@ export default function App() {
           ⚠️ 看板已在后台更新，此页面是旧版——点击此处刷新
         </Button>
       )}
-      <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} />
+      <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} onOpenPublish={() => setPublishOpen(true)} />
       <CircleBar />
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -90,6 +92,7 @@ export default function App() {
       </div>
       <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
       <LocalReposModal open={localOpen} onClose={() => setLocalOpen(false)} />
+      <PublishProjectModal open={publishOpen} onClose={() => setPublishOpen(false)} />
     </div>
   );
 }

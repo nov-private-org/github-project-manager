@@ -128,6 +128,60 @@ export interface LocalRepo {
   behind?: number;
 }
 
+/* ===== 本地项目发布 ===== */
+export interface LocalProjectInspect {
+  path: string;
+  name: string;
+  isGit: boolean;
+  branch: string;
+  hasCommits: boolean;
+  dirty: number;
+  remote: string;
+  remoteRepo?: { owner: string; name: string; full: string } | null;
+  suggestedName: string;
+  suggestedOwner: string;
+  login: string;
+  empty: boolean;
+  fileCount: number;
+  hasGitignore: boolean;
+  risky: string[];
+}
+export interface LocalProjectPublishBody {
+  path: string;
+  owner?: string;
+  repoName?: string;
+  private?: boolean;
+  description?: string;
+  commitMessage?: string;
+  branches?: string;
+  tags?: string;
+  ensureGitignore?: boolean;
+  allowRisky?: boolean;
+  allowRemoteRewrite?: boolean;
+}
+export interface PublishJobEvent {
+  step: string;
+  status: 'run' | 'ok' | 'fail' | string;
+  msg: string;
+  at: number;
+}
+export interface PublishJobResult {
+  ok: boolean;
+  path: string;
+  repo: string;
+  url: string;
+  createdRepo: boolean;
+  branches?: { name: string; ok: boolean; msg: string }[];
+  tags?: { name: string; ok: boolean; msg: string }[];
+}
+export interface PublishJobState {
+  finished: boolean;
+  error: string;
+  events: PublishJobEvent[];
+  result?: PublishJobResult | null;
+  elapsed: number;
+}
+
 export interface GraphNode { x: number; y: number; note?: string }
 export interface GraphEdge { from: string; to: string; label?: string; dir?: 'both' }
 export interface GraphData { nodes: Record<string, GraphNode>; edges: GraphEdge[] }

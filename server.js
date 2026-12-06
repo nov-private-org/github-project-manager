@@ -446,7 +446,7 @@ function pickDirNative() {
     if (process.platform !== 'darwin') return reject(bad('只有 macOS 支持系统选目录，请手动输入路径'));
     execFile('osascript', [
       '-e', 'tell application "System Events" to activate',
-      '-e', 'set f to choose folder with prompt "选择克隆目标文件夹" default location (path to home folder)',
+      '-e', 'set f to choose folder with prompt "选择文件夹" default location (path to home folder)',
       '-e', 'POSIX path of f',
     ], { timeout: 300000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
@@ -1574,6 +1574,363 @@ async function trashRepo(repoPath) {
   return target;
 }
 
+
+/* ===== 本地项目发布：任选 home 下项目目录，必要时 git init，统一 main，缺远程仓则建仓后推送。
+   安全边界：只允许 home 内目录；不 force push；检测到疑似密钥/超大文件默认中止；origin 指向冲突必须显式允许改写。 */
+const localPublishJobs = makeJobs();
+
+function resolveUserProjectPath(input) {
+  let d = String(input || '').trim();
+  if (!d) throw bad('请先选择本地项目目录');
+  if (d === '~') d = os.homedir();
+  else if (d.startsWith('~/')) d = path.join(os.homedir(), d.slice(2));
+  if (d.includes('\0') || !path.isAbsolute(d)) throw bad('目录必须是绝对路径或以 ~/ 开头');
+  const resolved = path.resolve(d);
+  let real;
+  try { real = fs.realpathSync(resolved); } catch { throw bad('目录不存在：' + resolved); }
+  const home = os.homedir();
+  if (real !== home && !real.startsWith(home + path.sep)) throw bad('只允许操作 home 目录下的项目');
+  if (real === home || real === path.parse(real).root) throw bad('不能把 home/根目录当项目推送');
+  for (const broad of ['Desktop', 'Documents', 'Downloads'].map(x => path.join(home, x))) {
+    if (real === broad) throw bad('不能把整个桌面/文稿/下载目录当项目推送，请选择里面的具体项目文件夹');
+  }
+  if (!fs.statSync(real).isDirectory()) throw bad('不是目录：' + real);
+  return real;
+}
+function validRepoName(n) { return NAME_RE.test(n) && !n.startsWith('.') && !n.startsWith('-'); }
+function strictRepoName(n, label = '仓库名') {
+  const s = String(n || '').trim();
+  if (!validRepoName(s)) throw bad(label + '非法（只能用字母数字 . _ -，不能以 . 或 - 开头）');
+  return s;
+}
+function suggestRepoName(base) {
+  let s = String(base || '').trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').replace(/-+/g, '-').replace(/^[._-]+/, '').replace(/[._-]+$/, '').slice(0, 100);
+  return validRepoName(s) ? s : '';
+}
+function validOwnerName(n) { return NAME_RE.test(n) && !n.startsWith('.') && !n.startsWith('-'); }
+function parseGhRemoteUrl(u0) {
+  const u = String(u0 || '').trim().replace(/\/+$/, '');
+  const m = u.match(/github\.com[:/]([^/:\s]+)\/([^/\s]+)$/i);
+  if (!m) return null;
+  const name = m[2].replace(/\.git$/i, '');
+  return { owner: m[1], name, full: m[1] + '/' + name };
+}
+function isRiskyPath(rel) {
+  const base = String(rel || '').split('/').pop().toLowerCase();
+  if (/^\.env(\..+)?$/.test(base) && !/^\.env\.(example|sample|template)(\.|$)/.test(base)) return true;
+  if (/^(id_rsa|id_ed25519|id_ecdsa)(\.|$)/.test(base)) return true;
+  if (/\.(pem|key|p12|pfx)$/.test(base)) return true;
+  return ['.netrc', '.npmrc', '.pypirc', 'credentials', 'credentials.json', 'secrets', 'secrets.json'].includes(base);
+}
+function scanRiskyFiles(root) {
+  const out = [];
+  const prune = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'venv', '.venv', 'coverage']);
+  const stack = [{ dir: root, depth: 0 }];
+  let visited = 0;
+  while (stack.length && out.length < 20 && visited < 4000) {
+    const cur = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch { continue; }
+    visited += entries.length;
+    for (const e of entries) {
+      const fp = path.join(cur.dir, e.name);
+      const rel = path.relative(root, fp).split(path.sep).join('/');
+      if (e.isDirectory()) {
+        if (cur.depth < 5 && !prune.has(e.name)) stack.push({ dir: fp, depth: cur.depth + 1 });
+      } else if (e.isFile() && isRiskyPath(rel)) {
+        out.push(rel);
+        if (out.length >= 20) break;
+      }
+    }
+  }
+  return out;
+}
+function parseNameList(v, label, max = 12) {
+  const raw = Array.isArray(v) ? v : String(v || '').split(/[,\n]/);
+  const out = [];
+  const seen = new Set();
+  for (const x of raw) {
+    const n = String(x || '').trim();
+    if (!n || seen.has(n)) continue;
+    seen.add(n);
+    out.push(n);
+  }
+  if (out.length > max) throw bad(label + '最多一次创建 ' + max + ' 个');
+  return out;
+}
+async function validateRefNames(kind, names) {
+  for (const name of names) {
+    if (name.length > 120 || /\s/.test(name)) throw bad((kind === 'branch' ? '分支名' : 'tag 名') + '非法：' + name);
+    const args = kind === 'branch' ? ['check-ref-format', '--branch', name] : ['check-ref-format', 'refs/tags/' + name];
+    const r = await runGit(args);
+    if (!r.ok) throw bad((kind === 'branch' ? '分支名' : 'tag 名') + '非法：' + name);
+  }
+}
+async function inspectLocalProject(input) {
+  const dir = resolveUserProjectPath(input);
+  const entries = fs.readdirSync(dir).filter(n => n !== '.git' && n !== '.DS_Store');
+  const top = await runGit(['rev-parse', '--show-toplevel'], { cwd: dir });
+  let isGit = false;
+  if (top.ok && top.out) {
+    try { isGit = fs.realpathSync(top.out) === dir; } catch { isGit = path.resolve(top.out) === dir; }
+  }
+  const [head, branch, st, remote] = isGit ? await Promise.all([
+    runGit(['rev-parse', '--verify', 'HEAD'], { cwd: dir }),
+    runGit(['symbolic-ref', '--short', 'HEAD'], { cwd: dir }),
+    runGit(['status', '--porcelain'], { cwd: dir }),
+    runGit(['remote', 'get-url', 'origin'], { cwd: dir }),
+  ]) : [{ ok: false, out: '' }, { ok: false, out: '' }, { ok: true, out: '' }, { ok: false, out: '' }];
+  let login = '';
+  try { login = await currentLogin(); } catch {}
+  const remoteRepo = remote.ok ? parseGhRemoteUrl(remote.out) : null;
+  return {
+    path: dir,
+    name: path.basename(dir),
+    isGit,
+    branch: branch.ok ? branch.out : '',
+    hasCommits: !!(head && head.ok),
+    dirty: st && st.ok ? st.out.split('\n').filter(Boolean).length : 0,
+    remote: remote.ok ? remote.out : '',
+    remoteRepo,
+    suggestedName: (remoteRepo && remoteRepo.name) || suggestRepoName(path.basename(dir)),
+    suggestedOwner: (remoteRepo && remoteRepo.owner) || login,
+    login,
+    empty: entries.length === 0,
+    fileCount: entries.length,
+    hasGitignore: fs.existsSync(path.join(dir, '.gitignore')),
+    risky: scanRiskyFiles(dir),
+  };
+}
+async function ensureBaseGitignore(dir, emit) {
+  const fp = path.join(dir, '.gitignore');
+  if (fs.existsSync(fp)) return false;
+  fs.writeFileSync(fp, ['node_modules/', 'dist/', 'build/', '.DS_Store', '.env', '.env.*', '!.env.example', ''].join('\n'));
+  emit('git', 'ok', '已补基础 .gitignore（默认忽略依赖目录、构建产物和 .env）');
+  return true;
+}
+async function normalizeMainBranch(dir, emit) {
+  const head = await runGit(['rev-parse', '--verify', 'HEAD'], { cwd: dir });
+  if (!head.ok) {
+    const r = await runGit(['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: dir });
+    if (!r.ok) throw new Error('设置默认分支 main 失败：' + r.err);
+    return;
+  }
+  const br = await runGit(['symbolic-ref', '--short', 'HEAD'], { cwd: dir });
+  if (!br.ok || !br.out) throw bad('当前处于 detached HEAD；请先手动切到一个本地分支，再发布');
+  if (br.out === 'main') return;
+  const mainRef = await runGit(['show-ref', '--verify', 'refs/heads/main'], { cwd: dir });
+  if (mainRef.ok) throw bad('当前分支是「' + br.out + '」，但仓库里已有 main 分支；为避免覆盖历史，请手动整理分支后再发布');
+  const mv = await runGit(['branch', '-M', 'main'], { cwd: dir });
+  if (!mv.ok) throw new Error('把当前分支规范为 main 失败：' + mv.err);
+  emit('git', 'ok', '已把当前分支「' + br.out + '」规范为 main');
+}
+async function checkTrackedSafety(dir, allowRisky) {
+  const ls = await runGit(['ls-files'], { cwd: dir });
+  const files = ls.ok ? ls.out.split('\n').filter(Boolean) : [];
+  /* 历史也扫一遍文件名：当前工作区删掉 .env 不代表旧提交里没有。限最近 300 个提交做实用主义折中 */
+  const hist = await runGit(['log', '--all', '--name-only', '--format=', '--max-count=300'], { cwd: dir, timeout: 20000 });
+  const histFiles = hist.ok ? hist.out.split('\n').map(x => x.trim()).filter(Boolean) : [];
+  const risky = [...new Set([...files, ...histFiles].filter(isRiskyPath))];
+  if (risky.length && !allowRisky) {
+    throw bad('检测到可能含密钥的文件会被推送：' + risky.slice(0, 6).join('、') + '。若确认没有敏感内容，请勾选「我已检查」后重试；若密钥曾进入历史，请先清理 git 历史');
+  }
+  const large = [];
+  for (const f of files) {
+    try {
+      const st = fs.statSync(path.join(dir, f));
+      if (st.size > 99 * 1024 * 1024) large.push(f + '（' + Math.round(st.size / 1024 / 1024) + 'MB）');
+    } catch {}
+    if (large.length >= 5) break;
+  }
+  if (large.length) throw bad('存在超过 GitHub 100MB 限制的大文件：' + large.join('、'));
+  return { files: files.length, risky, large };
+}
+async function ensureGithubRepo(owner, repoName, input, login, emit) {
+  const fullName = owner + '/' + repoName;
+  try {
+    const repo = await gh('GET', `/repos/${owner}/${repoName}`);
+    emit('repo', 'ok', 'GitHub 仓库已存在，直接复用：' + fullName);
+    return { repo, created: false };
+  } catch (e) {
+    if (e.status !== 404) throw e;
+  }
+  emit('repo', 'run', 'GitHub 上没有 ' + fullName + '，正在创建…');
+  const createPath = owner.toLowerCase() !== String(login || '').toLowerCase()
+    ? '/orgs/' + encodeURIComponent(owner) + '/repos'
+    : '/user/repos';
+  const repo = await gh('POST', createPath, {
+    body: {
+      name: repoName,
+      description: String(input.description || '').slice(0, 350) || undefined,
+      private: input.private !== false,
+      auto_init: false,
+    },
+  });
+  emit('repo', 'ok', '仓库已创建：' + repo.full_name);
+  return { repo, created: true };
+}
+async function pushExtraBranches(dir, branches, emit) {
+  const results = [];
+  for (const name of branches) {
+    const item = { name, ok: false, msg: '' };
+    const exists = await runGit(['show-ref', '--verify', 'refs/heads/' + name], { cwd: dir });
+    if (!exists.ok) {
+      const cr = await runGit(['branch', name, 'main'], { cwd: dir });
+      if (!cr.ok) {
+        item.msg = '创建本地分支失败：' + cr.err.slice(0, 120);
+        results.push(item);
+        continue;
+      }
+    }
+    const ps = await runGit([...CRED, 'push', '-u', 'origin', name], { cwd: dir, timeout: 240000 });
+    item.ok = ps.ok;
+    item.msg = ps.ok ? '已推送' : (ps.err || ps.out || 'push 失败').slice(0, 160);
+    results.push(item);
+  }
+  return results;
+}
+async function pushExtraTags(dir, tags, login) {
+  const results = [];
+  for (const name of tags) {
+    const item = { name, ok: false, msg: '' };
+    const exists = await runGit(['rev-parse', '--verify', 'refs/tags/' + name], { cwd: dir });
+    if (!exists.ok) {
+      const cr = await runGit(['-c', 'user.name=' + login, '-c', 'user.email=' + login + '@users.noreply.github.com', 'tag', '-a', name, '-m', 'repo-board publish', 'main'], { cwd: dir });
+      if (!cr.ok) {
+        item.msg = '创建本地 tag 失败：' + cr.err.slice(0, 120);
+        results.push(item);
+        continue;
+      }
+    }
+    const ps = await runGit([...CRED, 'push', 'origin', 'refs/tags/' + name], { cwd: dir, timeout: 240000 });
+    item.ok = ps.ok;
+    item.msg = ps.ok ? '已推送' : (ps.err || ps.out || 'push 失败').slice(0, 160);
+    results.push(item);
+  }
+  return results;
+}
+async function publishLocalProjectWork(input, emit) {
+  const dir = resolveUserProjectPath(input.path);
+  emit('check', 'run', '检查本地目录与 Git 状态…');
+  const insp = await inspectLocalProject(dir);
+  if (insp.empty) throw bad('目录里没有可发布的文件：' + dir);
+  emit('check', 'ok', '目录检查通过：' + insp.name + (insp.isGit ? '（已有 Git 仓库）' : '（尚未初始化 Git）'));
+
+  const branches = parseNameList(input.branches, '分支').filter(x => x !== 'main');
+  const tags = parseNameList(input.tags, 'tag');
+  await validateRefNames('branch', branches);
+  await validateRefNames('tag', tags);
+
+  const login = await currentLogin();
+  if (!login) throw bad('无法确定 GitHub 登录名，请重新登录');
+  const ownerInput = String(input.owner || '').trim();
+  if (ownerInput && !validOwnerName(ownerInput)) throw bad('账号/组织名非法：' + ownerInput);
+
+  /* 目标与 origin 冲突在动手前预检：校验失败不得留下改名后的分支、额外 commit 或空远程仓 */
+  const remoteCur = await runGit(['remote', 'get-url', 'origin'], { cwd: dir });
+  const existing = remoteCur.ok ? parseGhRemoteUrl(remoteCur.out) : null;
+  const explicitRepo = String(input.repoName || '').trim();
+  let repoName = '';
+  if (explicitRepo) repoName = strictRepoName(explicitRepo);
+  else if (existing) repoName = strictRepoName(existing.name);
+  else {
+    repoName = suggestRepoName(path.basename(dir));
+    if (!repoName) throw bad('目录名无法自动转成合法仓库名，请手动填写英文仓库名');
+  }
+  const owner = ownerInput || (!explicitRepo && existing ? existing.owner : login);
+  const fullName = owner + '/' + repoName;
+  if (remoteCur.ok) {
+    const cur = parseGhRemoteUrl(remoteCur.out);
+    if (!(cur && cur.full.toLowerCase() === fullName.toLowerCase()) && !input.allowRemoteRewrite) {
+      throw bad('本地 origin 已指向「' + remoteCur.out + '」，与目标仓库 ' + fullName + ' 不同；为避免误推，请确认后勾选「允许改写 origin」再试');
+    }
+  }
+
+  if (!insp.isGit) {
+    emit('git', 'run', '初始化 Git 仓库（默认分支 main）…');
+    const gi = await runGit(['init', '-b', 'main'], { cwd: dir });
+    if (!gi.ok) throw new Error('git init 失败：' + gi.err);
+    emit('git', 'ok', 'git init 完成');
+  } else {
+    emit('git', 'ok', '已有 Git 仓库，沿用现有历史');
+  }
+  if (input.ensureGitignore !== false) await ensureBaseGitignore(dir, emit);
+  await normalizeMainBranch(dir, emit);
+
+  emit('commit', 'run', '整理本地提交（当前未提交文件会一起进入 main）…');
+  const before = await runGit(['status', '--porcelain'], { cwd: dir });
+  const headBefore = await runGit(['rev-parse', '--verify', 'HEAD'], { cwd: dir });
+  if ((before.ok && before.out.trim()) || !headBefore.ok) {
+    const add = await runGit(['add', '-A'], { cwd: dir });
+    if (!add.ok) throw new Error('git add 失败：' + add.err);
+    await checkTrackedSafety(dir, !!input.allowRisky);
+    const msg = String(input.commitMessage || 'chore: initial commit (repo-board)').slice(0, 200);
+    const commit = await runGit(['-c', 'user.name=' + login, '-c', 'user.email=' + login + '@users.noreply.github.com', 'commit', '-m', msg], { cwd: dir });
+    if (!commit.ok) {
+      if (/nothing to commit/i.test(commit.err) && !headBefore.ok) throw bad('目录里没有可提交的文件');
+      if (!/nothing to commit/i.test(commit.err)) throw new Error('git commit 失败：' + commit.err);
+    }
+    emit('commit', 'ok', '本地提交完成');
+  } else {
+    await checkTrackedSafety(dir, !!input.allowRisky);
+    emit('commit', 'ok', '工作区干净，沿用现有最新提交');
+  }
+
+  const { repo, created } = await ensureGithubRepo(owner, repoName, input, login, emit);
+  const desired = repo.clone_url;
+  if (remoteCur.ok) {
+    const cur = parseGhRemoteUrl(remoteCur.out);
+    if (cur && cur.full.toLowerCase() === fullName.toLowerCase()) {
+      if (String(remoteCur.out).trim() !== String(desired).trim()) {
+        const norm = await runGit(['remote', 'set-url', 'origin', desired], { cwd: dir });
+        if (!norm.ok) throw new Error('把 origin 规范为 HTTPS 失败：' + norm.err);
+        emit('remote', 'ok', 'origin 已规范为 HTTPS token 推送地址');
+      } else {
+        emit('remote', 'ok', 'origin 已指向目标仓库');
+      }
+    } else {
+      const set = await runGit(['remote', 'set-url', 'origin', desired], { cwd: dir });
+      if (!set.ok) throw new Error('改写 origin 失败：' + set.err);
+      emit('remote', 'ok', '已把 origin 指向 ' + fullName);
+    }
+  } else {
+    const addRemote = await runGit(['remote', 'add', 'origin', desired], { cwd: dir });
+    if (!addRemote.ok) throw new Error('添加 origin 失败：' + addRemote.err);
+    emit('remote', 'ok', '已绑定 origin：' + fullName);
+  }
+
+  emit('push', 'run', '推送 main 到 GitHub（不 force，远端已有不同历史会中止）…');
+  const push = await runGit([...CRED, 'push', '-u', 'origin', 'main'], { cwd: dir, timeout: 900000 });
+  if (!push.ok) {
+    const msg = push.err || push.out || '未知 git 错误';
+    if (/non-fast-forward|fetch first|stale info|rejected/i.test(msg)) {
+      throw bad('远端 main 已有不同历史，已停止；为避免覆盖代码，本工具不会 force push。请先手动同步/整理，或换一个仓库名');
+    }
+    throw new Error('push 失败（通常是网络或权限问题）：' + msg.slice(0, 300));
+  }
+  emit('push', 'ok', 'main 推送完成');
+
+  let branchResults = [], tagResults = [];
+  if (branches.length) {
+    emit('branch', 'run', '创建并推送指定分支：' + branches.join('、') + '…');
+    branchResults = await pushExtraBranches(dir, branches, emit);
+    const badOnes = branchResults.filter(x => !x.ok);
+    emit('branch', badOnes.length ? 'fail' : 'ok', badOnes.length ? '分支部分失败：' + badOnes.map(x => x.name).join('、') : '指定分支已创建并推送');
+  }
+  if (tags.length) {
+    emit('tag', 'run', '创建并推送 tag：' + tags.join('、') + '…');
+    tagResults = await pushExtraTags(dir, tags, login);
+    const badOnes = tagResults.filter(x => !x.ok);
+    emit('tag', badOnes.length ? 'fail' : 'ok', badOnes.length ? 'tag 部分失败：' + badOnes.map(x => x.name).join('、') : 'tag 已创建并推送');
+  }
+
+  repoCacheData = null;
+  scanMem = null;
+  try { fs.rmSync(SCAN_FILE, { force: true }); } catch {}
+  void ensureLocalScan(true);
+  return { ok: true, path: dir, repo: repo.full_name, url: repo.html_url, createdRepo: created, branches: branchResults, tags: tagResults };
+}
+
 /* ===== HTTP ===== */
 function json(res, data, code = 200) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -2028,6 +2385,19 @@ const server = http.createServer(async (req, res) => {
         scanMem = null; try { fs.rmSync(SCAN_FILE, { force: true }); } catch {}
         void ensureLocalScan(true);
         return json(res, { results });
+      }
+      if (p === '/api/local/project/inspect' && POST) {
+        return json(res, await inspectLocalProject(body.path));
+      }
+      if (p === '/api/local/project/publish' && POST) {
+        if (!String(body.path || '').trim()) return json(res, { error: '请先选择本地项目目录' }, 400);
+        const job = localPublishJobs.start(emit => publishLocalProjectWork(body, emit), '本地项目发布任务已创建');
+        return json(res, { job: job.id });
+      }
+      if (p === '/api/local/project/publish') {
+        const job = localPublishJobs.get(url.searchParams.get('job'));
+        if (!job) return json(res, { error: '任务不存在或已过期' }, 404);
+        return json(res, localPublishJobs.state(job));
       }
       if (p === '/api/branches') {
         const many = url.searchParams.get('repos');

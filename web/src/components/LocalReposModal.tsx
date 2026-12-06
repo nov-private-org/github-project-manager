@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, Modal, Space, Table, Tag, App } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { api } from '../api';
+import PublishProjectModal from './PublishProjectModal';
 
 interface LocalRepo {
   name: string;
@@ -34,6 +35,10 @@ export default function LocalReposModal({ open, onClose }: { open: boolean; onCl
   const [scanning, setScanning] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [pulling, setPulling] = useState(false);
+  const [pubOpen, setPubOpen] = useState(false);
+  const [pubPath, setPubPath] = useState<string>();
+  const [rowPulling, setRowPulling] = useState('');
+  const [rowTrashing, setRowTrashing] = useState('');
 
   const load = async (refresh = false) => {
     setScanning(true);
@@ -82,6 +87,51 @@ export default function LocalReposModal({ open, onClose }: { open: boolean; onCl
     });
   };
 
+  const pullOne = async (r: LocalRepo) => {
+    if (rowPulling) return;
+    setRowPulling(r.path);
+    try {
+      const res = await api.localPull(r.path) as { results?: { status?: string; msg?: string }[] };
+      const x = (res.results || [])[0] || {};
+      if (x.status === 'updated') message.success(`「${r.name}」已更新`);
+      else if (x.status === 'uptodate') message.info(`「${r.name}」已是最新`);
+      else message.warning(`「${r.name}」更新失败：${x.msg || '无法快进'}`);
+      load(true);
+    } catch (e) {
+      message.error(`「${r.name}」更新失败：${(e as Error).message}`);
+    } finally {
+      setRowPulling('');
+    }
+  };
+
+  const trashOne = (r: LocalRepo) => {
+    modal.confirm({
+      title: `把「${r.name}」移到废纸篓？`,
+      content: r.dirty
+        ? `这个仓库还有 ${r.dirty} 处未提交改动，会一起进废纸篓。GitHub 远端不受影响，macOS 废纸篓里仍可恢复。`
+        : '只删除本地副本，GitHub 远端不受影响；macOS 废纸篓里仍可恢复。',
+      okText: '移到废纸篓',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setRowTrashing(r.path);
+        try {
+          const res = await api.localTrash(r.path) as { results?: { ok?: boolean; error?: string }[] };
+          const x = (res.results || [])[0] || {};
+          if (!x.ok) throw new Error(x.error || '移入废纸篓失败');
+          setRepos(rs => rs.filter(it => it.path !== r.path));
+          setSel(ss => ss.filter(it => it !== r.path));
+          message.success(`「${r.name}」已移到废纸篓`);
+          load(true);
+        } catch (e) {
+          message.error((e as Error).message);
+        } finally {
+          setRowTrashing('');
+        }
+      },
+    });
+  };
+
   const columns: ColumnsType<LocalRepo> = [
     {
       title: '仓库 / 路径', key: 'name',
@@ -93,25 +143,41 @@ export default function LocalReposModal({ open, onClose }: { open: boolean; onCl
         </div>
       ),
     },
-    { title: '分类', key: 'cls', width: 90, render: (_, r) => <Tag color={CLS_COLOR[r.cls]}>{CLS_CN[r.cls] || r.cls}</Tag> },
-    { title: '大小', key: 'size', width: 90, render: (_, r) => fmtSize(r.sizeKB), sorter: (a, b) => a.sizeKB - b.sizeKB },
-    { title: '最后提交', key: 'ts', width: 100, render: (_, r) => fmtTs(r.lastCommit) },
     {
-      title: '工作区', key: 'dirty', width: 110,
+      title: '分类', key: 'cls', width: 96,
+      filters: Object.entries(CLS_CN).map(([value, text]) => ({ text, value })),
+      onFilter: (v, r) => r.cls === v,
+      render: (_, r) => <Tag color={CLS_COLOR[r.cls]}>{CLS_CN[r.cls] || r.cls}</Tag>,
+    },
+    { title: '大小', key: 'size', width: 90, render: (_, r) => fmtSize(r.sizeKB), sorter: (a, b) => a.sizeKB - b.sizeKB },
+    {
+      title: '最后提交', key: 'ts', width: 112,
+      render: (_, r) => fmtTs(r.lastCommit),
+      sorter: (a, b) => (a.lastCommit || 0) - (b.lastCommit || 0),
+      sortDirections: ['descend', 'ascend'],
+    },
+    {
+      title: '工作区', key: 'dirty', width: 116,
+      sorter: (a, b) => (a.dirty || 0) - (b.dirty || 0),
       render: (_, r) => r.dirty
         ? <span style={{ color: '#cf222e', fontSize: 12 }}>● {r.dirty} 处未提交</span>
         : <span style={{ color: '#1a7f37', fontSize: 12 }}>干净</span>,
     },
     {
-      title: '操作', key: 'ops', width: 90,
+      title: '操作', key: 'ops', width: 258, fixed: 'right',
       render: (_, r) => (
-        <Button size="small" onClick={() => api.localReveal(r.path).catch(e => message.error((e as Error).message))}>访达</Button>
+        <Space size={4} style={{ whiteSpace: 'nowrap' }}>
+          <Button size="small" loading={rowPulling === r.path} onClick={() => pullOne(r)}>更新</Button>
+          <Button size="small" type="primary" ghost onClick={() => { setPubPath(r.path); setPubOpen(true); }}>推送</Button>
+          <Button size="small" onClick={() => api.localReveal(r.path).catch(e => message.error((e as Error).message))}>访达</Button>
+          <Button size="small" danger loading={rowTrashing === r.path} onClick={() => trashOne(r)}>废纸篓</Button>
+        </Space>
       ),
     },
   ];
 
   return (
-    <Modal title="🖥 本地仓库扫描" open={open} onCancel={onClose} footer={null} width={980}
+    <Modal title="🖥 本地仓库扫描" open={open} onCancel={onClose} footer={null} width={1120}
       styles={{ body: { maxHeight: '72vh', overflow: 'auto' } }}>
       <Space style={{ marginBottom: 10, flexWrap: 'wrap' }} size={8}>
         <Tag><b>{repos.length}</b> 个仓库</Tag>
@@ -121,6 +187,7 @@ export default function LocalReposModal({ open, onClose }: { open: boolean; onCl
         <Tag color="purple">纯本地 {cnt('local')}</Tag>
         <Tag>总占用 {fmtSize(totalKB)}</Tag>
         <span style={{ flex: 1 }} />
+        <Button size="small" type="primary" onClick={() => { setPubPath(undefined); setPubOpen(true); }}>☁ 推送本地项目</Button>
         <Button size="small" type="primary" loading={pulling} onClick={pullSel}>⬇ 批量更新{sel.length ? ` (${sel.length})` : '（全部）'}</Button>
         <Button size="small" onClick={() => setSel(repos.map(r => r.path))}>全选</Button>
         <Button size="small" onClick={() => setSel([])}>清空</Button>
@@ -133,10 +200,12 @@ export default function LocalReposModal({ open, onClose }: { open: boolean; onCl
         columns={columns}
         dataSource={repos}
         pagination={false}
+        scroll={{ x: 1080 }}
         loading={scanning && !repos.length}
         rowSelection={{ selectedRowKeys: sel, onChange: k => setSel(k as string[]) }}
         locale={{ emptyText: scanning ? '⏳ 正在扫描磁盘，第一次需要十几秒…' : '还没有扫描结果，点「重新扫描」' }}
       />
+      <PublishProjectModal open={pubOpen} initialPath={pubPath} onClose={() => setPubOpen(false)} onPublished={() => load(true)} />
     </Modal>
   );
 }
