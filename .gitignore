@@ -3,3 +3,4 @@ web/node_modules/
 web/dist/
 build-dmg/
 .playwright-cli/
+build-release/

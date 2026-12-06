@@ -7,17 +7,30 @@
 - **自己登录**：Device Flow 授权，token 存 `~/.repo-board/auth.json`（0600）；未登录时读不到任何仓库
 - **全量盘点**：个人仓库 + 所有组织仓库，公/私/fork/组织统计
 - **开发分支摘要**：每行显示「最新推送分支 + 时间」「近 3 月最活跃分支 + 提交次数」（GraphQL 单发查询，页内内存缓存，4 路并发）
-- **圈子（纯本地）**：把仓库按自己的赛道/用途分组，多对多。**只写本地 `~/.repo-board/circles.json`，绝不写 GitHub、不碰仓库代码**；可按圈子筛选、一键批量拉取
+- **圈子（纯本地）**：把仓库按自己的赛道/用途分组，多对多。**写在私有同步仓 repo-board-circles-sync（自动创建），多设备云端同步；本地 ~/.repo-board/circles.json 做缓存**；可按圈子筛选、一键批量拉取
 - **批量克隆**：勾选或按圈子，把仓库克隆到指定本地目录（可顺便 `git pull` 更新已存在的）
 - **AI 对话（右侧面板）**：对话经网关 → 网关调本机原生命令。模型只能调用**白名单操作**（列圈子、圈子增删改、按圈子 clone/pull、看本地状态），不能执行任意 shell
 - **AI 建项目**：描述需求 → 模型生成项目文件 → 落盘 + `git init` → 你确认后才建仓并 push；可推到当前账号或你有权限的组织。模型只产出文件内容，不执行任何命令
 - **多模型网关**：可同时启用多个免费额度模型，失败自动切换；API Key 只存本机，页面只显示末 4 位
 - **写回 GitHub**：用途描述 → 仓库 `description`；标记（核心/观望/弃置/完结）+ 自定义标签 → 仓库 `topics`；批量归档、批量删除（需输入「确认删除」）
 
-## 使用
+## 安装（免构建）
+
+到 [Releases](../../releases) 下载对应平台的一键包，**全部内嵌 Node.js，零系统依赖**：
+
+| 平台 | 包 | 用法 |
+|---|---|---|
+| macOS (Apple Silicon) | `repo-board-x.x.x-macos-arm64.dmg` | 拖进 Applications，启动台双击 |
+| Windows x64 | `repo-board-x.x.x-windows-x64.zip` | 解压，双击 `start-repo-board.bat` |
+| Linux x64 | `repo-board_x.x.x_amd64.deb` | `sudo dpkg -i` 后应用菜单/命令行 `repo-board` |
+| Linux 免安装 | `repo-board-x.x.x-linux-x64.tar.gz` | 解压跑 `./start-repo-board.sh` |
+
+启动后浏览器自动打开 `http://127.0.0.1:8935`，按下面两步配置即可。
+
+## 使用（源码方式）
 
 ```bash
-bash start.sh    # 启动后访问 http://127.0.0.1:8935
+node server.js    # 启动后访问 http://127.0.0.1:8935
 ```
 
 首次打开会要求填 **OAuth App Client ID**：

@@ -19,6 +19,11 @@ cp -R cloud "$STAGE/Resources/app/"
 mkdir -p "$STAGE/Resources/app/web"
 cp -R web/dist "$STAGE/Resources/app/web/"
 
+# 内嵌便携 Node（发布构建时注入，零系统依赖）
+if [ -n "$EMBED_NODE" ] && [ -x "$EMBED_NODE" ]; then
+  cp "$EMBED_NODE" "$STAGE/Resources/node" && echo "内嵌 Node ✓"
+fi
+
 # Info.plist
 cat > "$STAGE/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -45,9 +50,12 @@ URL="http://127.0.0.1:$PORT"
 DIR="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
 
 NODE=""
+if [ -x "$DIR/../node" ]; then NODE="$DIR/../node"; fi
+if [ -z "$NODE" ]; then
 for c in /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node "$HOME"/.nvm/versions/node/*/bin/node; do
   [ -x "$c" ] && NODE="$c"
 done
+fi
 [ -z "$NODE" ] && NODE="$(ls -1 "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort -V | tail -1)"
 if [ -z "$NODE" ]; then
   osascript -e 'display dialog "找不到 Node.js——请先到 nodejs.org 安装 LTS 版本" buttons {"好"} default button 1 with icon stop'
