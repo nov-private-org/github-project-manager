@@ -2,6 +2,7 @@
 import { classifyIdea } from './pipeline.js';
 import { fetchRepoIndex, createIssue, deleteIssue, closeIssue } from './github.js';
 import { verifySignature, decryptEvent, tenantToken, replyCard, replyText, fsApi, draftCard, resultCard } from './feishu.js';
+import { WEB_UI } from './webui.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -151,7 +152,13 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
 
-    if (url.pathname === '/health' || url.pathname === '/') {
+    if (url.pathname === '/health') {
+      return json({ ok: true, service: 'idea-pipe' });
+    }
+    if (url.pathname === '/' && req.method === 'GET') {
+      if ((req.headers.get('accept') || '').includes('text/html')) {
+        return new Response(WEB_UI, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
       return json({ ok: true, service: 'idea-pipe' });
     }
 
@@ -163,8 +170,59 @@ export default {
       try {
         const repos = await repoIndex(env);
         const r = await classifyIdea(String(body.text).trim(), repos, llmCall(env));
+        if (r.ok) {
+          const id = crypto.randomUUID().slice(0, 8);
+          await env.IDEA_KV.put('draft_' + id, JSON.stringify({
+            idea: r.idea, target: r.target, confidence: r.confidence, reason: r.reason,
+            issue_title: r.issue_title, issue_body: r.issue_body, alternatives: r.alternatives, ts: Date.now(),
+          }), { expirationTtl: 86400 });
+          r.id = id;
+        }
         return json(r);
       } catch (e) { return json({ error: e.message }, 500); }
+    }
+
+    /* Web 端卡片动作：建 issue / 丢弃 / 撤回 */
+    if (url.pathname === '/idea/action' && req.method === 'POST') {
+      const body = await req.json().catch(() => null);
+      if (!body || body.token !== env.IDEA_API_TOKEN) return json({ error: 'unauthorized' }, 401);
+      const id = String(body.id || '');
+      if (!id) return json({ error: '缺少草稿 id' }, 400);
+      if (body.a === 'undo') {
+        const rec = await env.IDEA_KV.get('undo_' + id, 'json');
+        if (!rec) return json({ error: '撤回窗口已过（6 小时），只能去 GitHub 手动关了' });
+        try {
+          await deleteIssue(env.GITHUB_TOKEN, rec.repo, rec.issue_number);
+          await env.IDEA_KV.delete('undo_' + id);
+          return json({ msg: '↩️ 已彻底删除那个 issue' });
+        } catch {
+          try {
+            await closeIssue(env.GITHUB_TOKEN, rec.repo, rec.issue_number, '想法管线：创建者撤回，此 issue 作废关闭。');
+            await env.IDEA_KV.delete('undo_' + id);
+            return json({ msg: '↩️ 已撤回（token 无删除权限，issue 已关闭作废）' });
+          } catch (e2) { return json({ error: '撤回失败：' + e2.message + '，请到 GitHub 手动处理 ' + rec.issue_url }); }
+        }
+      }
+      const draft = await env.IDEA_KV.get('draft_' + id, 'json');
+      if (!draft) return json({ error: '草稿已过期（24h），请重新发一遍想法' });
+      if (body.a === 'drop') {
+        await env.IDEA_KV.delete('draft_' + id);
+        return json({ msg: '🗑 已丢弃，什么都没发生' });
+      }
+      if (body.a === 'mk_issue') {
+        const repo = body.repo || draft.target;
+        if (!repo) return json({ error: '没有目标项目' });
+        try {
+          const ibody = draft.issue_body + `\n\n---\n> 💡 原始想法：${draft.idea}\n> 由想法管线网页端创建`;
+          const issue = await createIssue(env.GITHUB_TOKEN, repo, draft.issue_title, ibody);
+          await env.IDEA_KV.delete('draft_' + id);
+          await env.IDEA_KV.put('undo_' + id, JSON.stringify({
+            repo, issue_number: issue.number, issue_url: issue.html_url, ts: Date.now(),
+          }), { expirationTtl: 6 * 3600 });
+          return json({ issueUrl: issue.html_url, undoId: id, repo });
+        } catch (e) { return json({ error: '建 issue 失败：' + e.message + '（' + repo + '）' }); }
+      }
+      return json({ error: '未知动作' }, 400);
     }
 
     /* 飞书事件入口 */
