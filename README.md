@@ -25,6 +25,8 @@
 | Linux x64 | `repo-board_x.x.x_amd64.deb` | `sudo dpkg -i` 后应用菜单/命令行 `repo-board` |
 | Linux 免安装 | `repo-board-x.x.x-x86_64-unknown-linux-gnu.tar.gz` | 解压跑 `./start-repo-board.sh` |
 
+GitHub 直连慢可用国内加速镜像（Cloudflare R2）：把下载链接换成 `https://pub-f38082e84b27478a8f0b6cb6865b0f20.r2.dev/<文件名>` 即可。
+
 启动后浏览器自动打开 `http://127.0.0.1:8935`，按下面两步配置即可。
 
 > 每个包旁边都有同名 `.sha256` 校验文件，`shasum -a 256 -c xxx.sha256` 可验证下载完整性。
