@@ -257,6 +257,18 @@ async function fetchTodo() {
   return data;
 }
 
+/* 待办内联操作：详情（正文+评论流+PR 专属字段）、发评论、开/关 */
+async function todoDetail(repo, number, isPr) {
+  const [owner, name] = repo.split('/');
+  const kind = isPr ? 'pullRequest' : 'issue';
+  const extra = isPr ? ' isDraft additions deletions changedFiles headRefName baseRefName' : '';
+  const q = `query{repository(owner:"${owner}",name:"${name}"){${kind}(number:${number}){number title state body createdAt updatedAt url author{login} labels(first:10){nodes{name}} comments(last:25){totalCount nodes{author{login} body createdAt}}${extra}}}}`;
+  const d = await gh('POST', '/graphql', { body: { query: q } });
+  const node = d && d.data && d.data.repository && d.data.repository[kind];
+  if (!node) throw new Error((d && d.errors && d.errors[0] && d.errors[0].message) || '找不到该条目');
+  return node;
+}
+
 /* ===== 分支：N+1 合并成一次 GraphQL（别名批量），本机内存缓存 10 分钟 ===== */
 const BR_TTL = 10 * 60 * 1000;
 const brCache = new Map();
@@ -1940,6 +1952,26 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/repos') return json(res, await listRepos());
       if (p === '/api/todo') return json(res, await fetchTodo());
+      if (p === '/api/todo/detail') {
+        const repo = String(url.searchParams.get('repo') || ''), n = Number(url.searchParams.get('number') || 0);
+        if (!REPO_RE.test(repo) || !n) return json(res, { error: '参数不全' }, 400);
+        return json(res, await todoDetail(repo, n, url.searchParams.get('pr') === '1'));
+      }
+      if (p === '/api/todo/comment' && POST) {
+        const repo = String(body.repo || ''), n = Number(body.number || 0), text = String(body.body || '').trim();
+        if (!REPO_RE.test(repo) || !n || !text) return json(res, { error: '参数不全' }, 400);
+        const d = await gh('POST', `/repos/${repo}/issues/${n}/comments`, { body: { body: text } });
+        todoCache = null;
+        return json(res, { ok: true, url: d && d.html_url });
+      }
+      if (p === '/api/todo/state' && POST) {
+        const repo = String(body.repo || ''), n = Number(body.number || 0), pr = !!body.pr;
+        const state = body.state === 'open' ? 'open' : 'closed';
+        if (!REPO_RE.test(repo) || !n) return json(res, { error: '参数不全' }, 400);
+        await gh('PATCH', pr ? `/repos/${repo}/pulls/${n}` : `/repos/${repo}/issues/${n}`, { body: { state } });
+        todoCache = null;
+        return json(res, { ok: true });
+      }
       if (p === '/api/local/repos') {
         const stale = url.searchParams.get('refresh') === '1';
         if (!scanMem || stale) void ensureLocalScan(stale);

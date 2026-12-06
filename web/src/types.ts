@@ -146,3 +146,14 @@ export interface AuthStatus {
   cloneDir: string;
   projectsDir: string;
 }
+
+/* ===== 待办详情（内联操作台） ===== */
+export interface TodoComment { author?: { login: string }; body: string; createdAt: string }
+export interface TodoDetail {
+  number: number; title: string; state: string; body: string; url: string;
+  createdAt: string; updatedAt: string; author?: { login: string };
+  labels: { nodes: { name: string }[] };
+  comments: { totalCount: number; nodes: TodoComment[] };
+  isDraft?: boolean; additions?: number; deletions?: number; changedFiles?: number;
+  headRefName?: string; baseRefName?: string;
+}
