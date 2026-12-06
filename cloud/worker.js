@@ -22,7 +22,7 @@ export function llmCall(env) {
           method: 'POST',
           signal: AbortSignal.timeout(60000),
           headers: { Authorization: 'Bearer ' + env.LLM_API_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, messages, temperature: 0.3 }),
+          body: JSON.stringify({ model, messages, temperature: 0.3, response_format: { type: 'json_object' }, enable_thinking: false }),
         });
         const d = await res.json().catch(() => null);
         const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;

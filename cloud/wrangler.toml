@@ -5,12 +5,12 @@ compatibility_date = "2025-01-01"
 # 先跑一次：npx wrangler kv namespace create IDEA_KV，把返回的 id 填到下面
 [[kv_namespaces]]
 binding = "IDEA_KV"
-id = "TODO_FILL_KV_NAMESPACE_ID"
+id = "71c8556aa35b445b9b9028d0eba094df"
 
 [vars]
 # OpenAI 兼容协议的模型端点（默认智谱，可换 DeepSeek 等）
-LLM_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
-LLM_MODEL = "glm-4.5-flash"
+LLM_BASE_URL = "https://api-inference.modelscope.cn/v1"
+LLM_MODEL = "Qwen/Qwen3.5-27B,ZhipuAI/GLM-4.7-Flash"
 
 # ===== 以下用 npx wrangler secret put XXX 配置，不要写进这个文件 =====
 # FEISHU_APP_ID          飞书应用 App ID
