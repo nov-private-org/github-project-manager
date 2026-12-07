@@ -2091,7 +2091,13 @@ function cliChat(cli, model, messages, opts = {}) {
       maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' },
     }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(cli + ' 调用失败：' + (err.killed ? '超时' : redact((stderr || err.message || '').slice(0, 150)))));
+      if (err) {
+        /* stderr 常被 Node 实验警告（UNDICI 代理等）刷屏，真正的报错在后面——先剥噪音再截断 */
+        const noise = /UNDICI|trace-warnings|ExperimentalWarning|use `--/`;
+        const lines = String(stderr || '').split('\n').map(l => l.trim()).filter(l => l && !noise.test(l));
+        const detail = lines.join(' ').slice(0, 200) || String(err.message || '').slice(0, 200);
+        return reject(new Error(cli + ' 调用失败：' + (err.killed ? '超时' : redact(detail))));
+      }
       /* CLI 输出常带 spinner/ANSI/横幅，剥掉控制序列取正文 */
       const clean = String(stdout).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
       if (!clean) return reject(new Error(cli + ' 返回内容为空'));
