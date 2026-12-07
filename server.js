@@ -2664,15 +2664,16 @@ const server = http.createServer(async (req, res) => {
         const { processIdea } = await labPipeline();
         const env = labEnv(body);
         const t0 = Date.now();
-        /* 技能注入：body.skillIds → 技能内容作为角色设定包在用户输入前面 */
-        let ideaText = String(body.text || '');
+        /* 技能注入：skillIds → 角色设定作为独立上下文传给管线（不污染想法原文） */
+        let skillCtx = '';
         if (Array.isArray(body.skillIds) && body.skillIds.length) {
           try {
             const sk = await ensureSkillsLoaded();
             const picked = sk.skills.filter(x => body.skillIds.includes(x.id));
-            if (picked.length) ideaText = picked.map(x => '【角色设定·' + x.name + '】\n' + x.content).join('\n\n') + '\n\n【用户输入】\n' + ideaText;
+            if (picked.length) skillCtx = picked.map(x => '【' + x.name + '】' + x.content).join('\n\n');
           } catch {}
         }
+        const ideaText = String(body.text || '');
         const attachDraft = async rep => {
           if (rep.kind !== 'card') return;
           const act = (rep.payload.elements || []).find(e => e.tag === 'action');
@@ -2685,7 +2686,7 @@ const server = http.createServer(async (req, res) => {
           const send = o => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
           env._onDelta = t => send({ t: 'delta', text: t });
           try {
-            await processIdea(env, ideaText, async (kind, payload) => {
+            await processIdea(env, ideaText, skillCtx, async (kind, payload) => {
               const rep = { kind, payload };
               await attachDraft(rep);
               send({ t: kind, payload: rep.payload, draft: rep.draft });
@@ -2696,7 +2697,7 @@ const server = http.createServer(async (req, res) => {
           return res.end();
         }
         const replies = [];
-        await processIdea(env, ideaText, async (kind, payload) => { replies.push({ kind, payload }); });
+        await processIdea(env, ideaText, skillCtx, async (kind, payload) => { replies.push({ kind, payload }); });
         for (const rep of replies) await attachDraft(rep);
         return json(res, {
           replies, dry: false,

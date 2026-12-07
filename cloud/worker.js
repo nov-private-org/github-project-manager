@@ -77,10 +77,10 @@ export async function repoIndex(env) {
 }
 
 /* 想法处理主流程：分类 → 存草稿 → 回卡片 */
-export async function processIdea(env, ideaText, replyFn) {
+export async function processIdea(env, ideaText, skillCtx, replyFn) {
   try {
     const repos = await repoIndex(env);
-    const r = await classifyIdea(ideaText, repos, llmCall(env));
+    const r = await classifyIdea(ideaText, repos, llmCall(env), skillCtx);
     if (!r.ok) { await replyFn('text', '想法分类失败：' + r.error); return; }
     if (!r.issue_title) { await replyFn('text', '这个想法我没法整理出可执行的内容，能再说具体一点吗？'); return; }
     const id = crypto.randomUUID().slice(0, 8);

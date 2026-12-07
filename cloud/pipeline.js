@@ -34,7 +34,7 @@ export function explicitMention(text, repos) {
   return hard ? hard : (mentioned.length ? { mentioned } : null);
 }
 
-export function classifyPrompt(idea, repos, hint, mentioned) {
+export function classifyPrompt(idea, repos, hint, mentioned, skillCtx) {
   const index = compactIndex(repos).map(r =>
     `- ${r.full_name}${r.archived ? '（已归档）' : ''}${r.fork ? '（fork）' : ''}: ${r.desc || '（无描述）'}${r.topics.length ? ' [' + r.topics.join(',') + ']' : ''}`
   ).join('\n');
@@ -52,7 +52,8 @@ export function classifyPrompt(idea, repos, hint, mentioned) {
    ## 参考与线索（如有）
    写不进去的信息不要编造；用户想法里没说的细节，用「（待确认）」标出，严禁脑补具体数值和选型
 5. confidence 参考：明确对口 0.8-1.0，沾边但不确定 0.4-0.7，硬塞 < 0.3
-6. 归档/纯 fork 仓库除非特别对口否则不选`;
+6. 归档/纯 fork 仓库除非特别对口否则不选
+${skillCtx ? '\n7. 用户指定了角色设定（见下方），起草 issue_body 时必须以该角色的专业视角和方法论来写，并在 issue_body 末尾追加一个「## 执行者须知」小节，原文注入角色设定内容\n\n角色设定：\n' + skillCtx : ''}`;
   let hintLine = '';
   if (hint) hintLine = '用户已显式指定项目：' + hint + '（target 必须用它，confidence 0.95）\n\n';
   else if (mentioned && mentioned.length) hintLine = '想法里明确提到了这些项目：' + mentioned.join('、') + '——target 大概率在其中，但你仍要按相关性做最终判断\n\n';
@@ -86,12 +87,12 @@ export function parseClassify(text) {
 }
 
 /* 编排：显式优先，LLM 兜底，解析失败给模型一次自我修复机会 */
-export async function classifyIdea(ideaText, repos, llmCall) {
+export async function classifyIdea(ideaText, repos, llmCall, skillCtx) {
   const hit = explicitMention(ideaText, repos);
   const hardRepo = hit && hit.repo ? hit.repo : null;
   const mentioned = hit && hit.mentioned ? hit.mentioned : [];
   const effectiveIdea = hit && hit.rest ? hit.rest : ideaText;
-  const msgs = classifyPrompt(effectiveIdea, repos, hardRepo, mentioned);
+  const msgs = classifyPrompt(effectiveIdea, repos, hardRepo, mentioned, skillCtx);
   let raw = await llmCall(msgs);
   let parsed = parseClassify(raw);
   if (!parsed) {
