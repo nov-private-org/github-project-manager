@@ -443,7 +443,42 @@ async function cloneAll(repos, dir, update, onEach) {
 /* ===== macOS 原生选目录：调系统「选择文件夹」对话框，拿到绝对路径 ===== */
 function pickDirNative() {
   return new Promise((resolve, reject) => {
-    if (process.platform !== 'darwin') return reject(bad('只有 macOS 支持系统选目录，请手动输入路径'));
+    /* Linux：zenity → kdialog → yad 逐个尝试；取消=退出码非0且无输出 */
+    if (process.platform === 'linux') {
+      const env = { ...process.env };
+      if (!env.DISPLAY && !env.WAYLAND_DISPLAY) {
+        /* 本机 X 常开在非 0 号显示（GDM 多会话），扫 /tmp/.X11-unix 兜底 */
+        try {
+          const xs = fs.readdirSync('/tmp/.X11-unix').filter(f => /^X\d+$/.test(f)).sort();
+          if (xs.length) env.DISPLAY = ':' + xs[0].slice(1);
+        } catch {}
+        if (!env.DISPLAY) env.DISPLAY = ':0';
+      }
+      const home = env.HOME || '/';
+      const tries = [
+        ['zenity', ['--file-selection', '--directory', '--filename=' + home + '/']],
+        ['kdialog', ['--getexistingdirectory', home]],
+        ['yad', ['--file-selection', '--directory', '--filename=' + home + '/']],
+      ];
+      let i = 0, lastErr = null;
+      const attempt = () => {
+        if (i >= tries.length) return reject(new Error('没有可用的系统选目录工具（需要 zenity/kdialog/yad 之一）: ' + (lastErr || '')));
+        const [bin, args] = tries[i++];
+        execFile(bin, args, { timeout: 300000, maxBuffer: 1024 * 1024, env }, (err, stdout, stderr) => {
+          if (err) {
+            const t = String(stderr || err.message || '');
+            if (/not found|ENOENT|no such file/i.test(t) || err.code === 'ENOENT') return attempt();
+            if (!String(stdout || '').trim()) return resolve({ cancelled: true });
+            lastErr = t.slice(0, 120); return attempt();
+          }
+          const p = String(stdout || '').trim().split('\n')[0].trim().replace(/\/+$/, '');
+          if (!p || !path.isAbsolute(p)) return resolve({ cancelled: true });
+          resolve({ path: p });
+        });
+      };
+      return attempt();
+    }
+    if (process.platform !== 'darwin') return reject(bad('只有 macOS/Linux 支持系统选目录，请手动输入路径'));
     execFile('osascript', [
       '-e', 'tell application "System Events" to activate',
       '-e', 'set f to choose folder with prompt "选择文件夹" default location (path to home folder)',
