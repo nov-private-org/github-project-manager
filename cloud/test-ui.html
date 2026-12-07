@@ -80,6 +80,16 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 .inputrow textarea:focus{border-color:#3370ff}
 .inputrow button{background:#3370ff;color:#fff;border:none;border-radius:8px;padding:0 20px;font-size:14px;cursor:pointer}
 .inputrow button:disabled{opacity:.4}
+.skillpop{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;width:420px;max-height:260px;overflow-y:auto;background:#fff;border:1px solid #dee0e3;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.12);z-index:50;display:none}
+.skillpop.on{display:block}
+.skillpop .sp{padding:8px 12px;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:baseline}
+.skillpop .sp:hover,.skillpop .sp.sel{background:#f0f5ff}
+.skillpop .sp b{color:#3370ff;white-space:nowrap}
+.skillpop .sp span{color:#8a9199;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skillchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.skillchip{display:inline-flex;gap:4px;align-items:center;background:#eef3ff;color:#3370ff;border:1px solid #c9d8ff;border-radius:12px;padding:2px 8px;font-size:12px}
+.skillchip b{cursor:pointer;color:#8a9199;font-weight:400}
+.skillchip b:hover{color:#f54a45}
 .modal-mask{position:fixed;inset:0;background:rgba(15,20,30,.45);display:flex;align-items:center;justify-content:center;z-index:100}
 .modal{background:#fff;border-radius:12px;padding:20px 22px;max-width:400px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.3)}
 .modal h3{font-size:15px;margin-bottom:8px}
@@ -137,14 +147,44 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
     <span class="ex">用 pure-sport 想想：加月度训练量趋势图</span>
     <span class="ex">做一个扫本地磁盘找重复文件的命令行工具</span>
   </div>
+  <div class="skillchips" id="skillchips"></div>
+  <div class="skillpop" id="skillpop"></div>
   <div class="inputrow">
-    <textarea id="inp" placeholder="把想法直接砸进来，回车发送"></textarea>
+    <textarea id="inp" placeholder="把想法直接砸进来，输入 / 唤起技能包，回车发送"></textarea>
     <button id="send">发送</button>
   </div>
 </div>
 <script>
 const $=s=>document.querySelector(s);
 let catalog=[], sel={providerId:'',model:''}, paidAcked=new Set();
+/* ---------- 技能包：/ 唤起选择器，选中后注入管线角色设定 ---------- */
+let skillList=[], pickedSkills=[];
+fetch('/api/skills',{headers:{'x-repo-board':'1'}}).then(r=>r.json()).then(d=>{skillList=(d&&d.skills)||[]}).catch(()=>{});
+function renderChips(){
+  $('#skillchips').innerHTML=pickedSkills.map(s=>'<span class="skillchip">'+(s.icon||'🔧')+' '+s.name+'<b data-id="'+s.id+'">×</b></span>').join('');
+  document.querySelectorAll('.skillchip b').forEach(b=>b.onclick=()=>{pickedSkills=pickedSkills.filter(x=>x.id!==b.dataset.id);renderChips()});
+}
+let spItems=[], spIdx=-1;
+function spFilter(){
+  const v=$('#inp').value;
+  if(!v.startsWith('/')){ $('#skillpop').classList.remove('on'); return; }
+  const q=v.slice(1).trim().toLowerCase();
+  spItems=skillList.filter(s=>!q||(s.name+' '+(s.desc||'')).toLowerCase().includes(q)).slice(0,12);
+  spIdx=-1;
+  $('#skillpop').innerHTML=spItems.length?spItems.map((s,i)=>'<div class="sp" data-i="'+i+'"><b>'+(s.icon||'🔧')+' '+s.name+'</b><span>'+md(s.desc||'')+'</span></div>').join(''):'<div class="sp"><span style="color:#8a9199">没有匹配的技能包</span></div>';
+  $('#skillpop').classList.toggle('on',spItems.length>0);
+  document.querySelectorAll('#skillpop .sp').forEach(el=>{el.onmouseenter=()=>{spIdx=+el.dataset.i;spMark()};el.onclick=()=>spPick(spIdx>=0?spIdx:+el.dataset.i)});
+}
+function spMark(){document.querySelectorAll('#skillpop .sp').forEach((el,i)=>el.classList.toggle('sel',i===spIdx))}
+function spPick(i){
+  const s=spItems[i];if(!s)return;
+  if(pickedSkills.length>=3){statusFlash('最多同时挂 3 个技能包')}
+  else if(!pickedSkills.find(x=>x.id===s.id)){pickedSkills.push(s);renderChips()}
+  $('#inp').value='';$('#skillpop').classList.remove('on');$('#inp').focus();
+}
+function statusFlash(t){const st=$('#status')||$('.lstatus');if(st){st.textContent=t;st.style.color='#e6a23c'}}
+$('#inp').addEventListener('input',spFilter);
+$('#inp').addEventListener('blur',()=>setTimeout(()=>$('#skillpop').classList.remove('on'),150));
 
 /* ---------- 模型选择（分类弹窗） ---------- */
 function curModelInfo(){
@@ -475,7 +515,7 @@ async function send(){
   const inp=$('#inp');const text=inp.value.trim();
   if(!text||busy)return;
   busy=true;$('#send').disabled=true;
-  inp.value='';addUser(text);
+  inp.value='';pickedSkills=[];renderChips();addUser(text);
   const t0=Date.now();
   const {m}=curModelInfo();
   const mname=m?m.id:'…';
@@ -502,7 +542,7 @@ async function send(){
     scrollEnd();
   };
   try{
-    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true})});
+    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true,skillIds:pickedSkills.map(x=>x.id)})});
     if(!r.ok||!r.body){live.remove();addBotText('管线错误：HTTP '+r.status);busy=false;$('#send').disabled=false;return}
     const reader=r.body.getReader();const dec=new TextDecoder();let buf='';
     for(;;){
@@ -538,7 +578,16 @@ async function send(){
   scrollEnd();
 }
 $('#send').onclick=send;
-$('#inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+$('#inp').addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'&&$('#skillpop').classList.contains('on')){e.preventDefault();spIdx=Math.min(spIdx+1,spItems.length-1);spMark();return}
+  if(e.key==='ArrowUp'&&$('#skillpop').classList.contains('on')){e.preventDefault();spIdx=Math.max(spIdx-1,0);spMark();return}
+  if(e.key==='Escape'){ $('#skillpop').classList.remove('on'); return }
+  if(e.key==='Enter'&&!e.shiftKey){
+    e.preventDefault();
+    if($('#skillpop').classList.contains('on')&&spItems.length){spPick(spIdx>=0?spIdx:0);return}
+    send()
+  }
+});
 document.querySelectorAll('.ex').forEach(x=>x.onclick=()=>{$('#inp').value=x.textContent;$('#inp').focus()});
 
 addBotText('想法管线：模型你点名（点上方按钮分类挑选，⚙️ 可配供应商），输出全程流式可见；卡片确认后真建 issue，6 小时内可撤回。');
