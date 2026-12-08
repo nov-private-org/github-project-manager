@@ -92,8 +92,10 @@ export function parseClassify(text) {
 export const REVIEW_FIELDS = [
   ['claim', '一句话主张'],
   ['positioning', '目标定性（产品/资产/混合）'],
+  ['market', '市场朝向（国内/海外/两头）'],
   ['pain', '痛点与需求证据'],
   ['competition', '市场与竞品'],
+  ['ceiling', '收入天花板（做成后月收入量级）'],
   ['audience', '人群与替代路径'],
   ['scope', 'v0 做什么/不做什么'],
   ['architecture', '技术架构评估'],
@@ -114,13 +116,15 @@ export function reviewPrompt(idea, repos) {
 规则：
 1. 只能输出一个 JSON 对象，不要输出任何其他文字、不要 markdown 代码块
 2. JSON 结构：
-{"target":"owner/name 或 null","confidence":0到1,"reason":"一句话中文理由","verdict":"做|不做|缩范围做","claim":"一句话主张","positioning":"产品|资产|混合","pain":"...","competition":"...","audience":"...","scope":"...","architecture":"...","workload":"...","cycle":"...","monetization":"...","distribution":"...","kill":"...","risks":"..."}
+{"target":"owner/name 或 null","confidence":0到1,"reason":"一句话中文理由","verdict":"做|不做|缩范围做","claim":"一句话主张","positioning":"产品|资产|混合","market":"...","pain":"...","competition":"...","ceiling":"...","audience":"...","scope":"...","architecture":"...","workload":"...","cycle":"...","monetization":"...","distribution":"...","kill":"...","risks":"..."}
 3. target：如果这个想法该由列表里某个现有仓库接管就填它，是新产品/新项目就填 null
-4. 各字段写法（每个字段一两句话，写中文）：
+4. 各字段写法（写中文；competition/ceiling 两字段可以且应该写长，其余一两句话）：
    - claim：谁因为什么会换用这个产品，一句话。写不出有力主张时直说
    - positioning：以盈利为目标=产品；以演练/作品/信任为目标=资产
+   - market：主战场选国内/海外/两头，必须明确选一个并说理由——它决定收款通道（国内虚拟支付/面包多 vs 海外 Stripe/Paddle/IAP）、合规成本（国内备案 2-4 周 vs 海外基本没有）、分发渠道（小红书/抖音 vs X/Product Hunt/SEO）
    - pain：痛点证据。没有采集过数据就写「待验证：需 pain-radar 专扫描」并指出该扫谁
-   - competition：竞品格局常识判断，红海就直说红海
+   - competition：逐家列出 3-6 家主要竞品，每家一行写清五样：【定价与收费模式】【主打功能】【平台覆盖（国内/海外各支持什么）】【用户规模线索】【短板】。最后两行写：竞品共性模式是什么、我们的突破口在哪（我们能不能做、凭什么超过他们）。写不出具体竞品名字时必须直说「需要 competitor-flow 实查」，严禁编造产品名
+   - ceiling：收入天花板——假设做成了，头部竞品每月大概收多少钱。逐家估：定价×用户规模代理（评论数/榜单/下载量档/注册数），给区间不给精确数，注明「社区估算无财报」。必须拆成本结构：订阅/按量/企业端各占多少，可变成本（API/算力/佣金）吃掉多少毛利。参照锚点：健身软件会员 ARPU 约 20 元/月（Keep 财报），工具订阅天花板普遍偏低，情绪价值定价权远高于工具价值；独立开发者 SaaS 单人天花板通常月营收几万到十几万人民币。没有可估的竞品就写「待验证：需 competitor-flow 做收入对标」
    - audience：谁现在用什么、凭什么换到你。答不上来必须直说「答不上来」
    - scope：v0 最小闭环做什么，明确不做什么
    - architecture：端与栈的选择建议，能复用什么

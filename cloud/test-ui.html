@@ -368,7 +368,7 @@ function clsBlock(draft){
 }
 
 /* 立项评审卡字段（与 cloud/pipeline.js 的 REVIEW_FIELDS 对应） */
-const REVIEW_LABELS=[['claim','一句话主张'],['positioning','目标定性'],['pain','痛点与需求证据'],['competition','市场与竞品'],['audience','人群与替代路径'],['scope','v0 做什么/不做什么'],['architecture','技术架构评估'],['workload','工作量评估'],['cycle','周期评估'],['monetization','资质与收款'],['distribution','分发与获客'],['kill','成功指标与止损线'],['risks','最大不确定项']];
+const REVIEW_LABELS=[['claim','一句话主张'],['positioning','目标定性'],['market','市场朝向'],['pain','痛点与需求证据'],['competition','竞品逐家拆解'],['ceiling','收入天花板'],['audience','人群与替代路径'],['scope','v0 做什么/不做什么'],['architecture','技术架构评估'],['workload','工作量评估'],['cycle','周期评估'],['monetization','资质与收款'],['distribution','分发与获客'],['kill','成功指标与止损线'],['risks','最大不确定项']];
 function reviewBlocks(draft){
   const wrap=document.createElement('div');
   const verdict=draft.verdict||'';
