@@ -1,5 +1,5 @@
 /* ===== 想法管线 Worker：飞书事件入口 + Web 输入 API ===== */
-import { classifyIdea } from './pipeline.js';
+import { classifyIdea, reviewIdea, REVIEW_FIELDS } from './pipeline.js';
 import { fetchRepoIndex, createIssue, deleteIssue, closeIssue } from './github.js';
 import { verifySignature, decryptEvent, tenantToken, replyCard, replyText, fsApi, draftCard, resultCard } from './feishu.js';
 import { WEB_UI } from './webui.js';
@@ -97,6 +97,89 @@ export async function processIdea(env, ideaText, skillCtx, replyFn) {
   }
 }
 
+/* ===== 立项评审闸门：评审卡起草、通过转规格、缩范围重评 =====
+   评审卡只存本地 KV（labkv.json 落盘在 ~/.repo-board/），不进仓库；
+   「通过」之后才走既有 classifyIdea 起草规格——闸门守的是建仓/建 issue 之前的判断。 */
+
+export function reviewCard({ id, idea, target, confidence, reason, verdict, fields }) {
+  const lines = REVIEW_FIELDS.map(([k, label]) => {
+    const v = fields[k] || '';
+    return `**${label}**\n${v || '（空）'}`;
+  }).join('\n\n');
+  return {
+    header: { template: verdict === '不做' ? 'red' : verdict === '做' ? 'green' : 'blue', title: { tag: 'plain_text', content: '📋 立项评审卡 · 模型建议：' + verdict } },
+    elements: [
+      { tag: 'markdown', content: `💡 **想法**：${idea}\n\n🎯 **接管项目**：${target || '（新项目，无对口仓库）'} · 置信度 ${Math.round((confidence || 0) * 100)}%${reason ? '\n🤖 ' + reason : ''}` },
+      { tag: 'hr' },
+      { tag: 'markdown', content: lines },
+      { tag: 'hr' },
+      { tag: 'markdown', content: '⚖️ 拍板在你：通过后才会起草规格 issue；缩范围会把你的裁剪指令回喂重评。' },
+      {
+        tag: 'action',
+        actions: [
+          { tag: 'button', text: { tag: 'plain_text', content: '✅ 通过 · 起草规格' }, type: 'primary', value: { a: 'rv_pass', id } },
+          { tag: 'button', text: { tag: 'plain_text', content: '✂️ 缩范围 · 重评' }, type: 'default', value: { a: 'rv_narrow', id } },
+          { tag: 'button', text: { tag: 'plain_text', content: '🗑 不做' }, type: 'danger', value: { a: 'rv_drop', id } },
+        ],
+      },
+    ],
+  };
+}
+
+/* 评审模式主流程：想法 → 评审卡草稿 → 回卡等人拍板 */
+export async function processReview(env, ideaText, replyFn) {
+  try {
+    const repos = await repoIndex(env);
+    const r = await reviewIdea(ideaText, repos, llmCall(env));
+    if (!r.ok) { await replyFn('text', '评审起草失败：' + r.error); return; }
+    const id = crypto.randomUUID().slice(0, 8);
+    const rec = {
+      idea: r.idea, target: r.target, confidence: r.confidence, reason: r.reason, verdict: r.verdict,
+      fields: Object.fromEntries(REVIEW_FIELDS.map(([k]) => [k, r[k] || ''])), ts: Date.now(),
+    };
+    await env.IDEA_KV.put('review_' + id, JSON.stringify(rec), { expirationTtl: 86400 });
+    await replyFn('card', reviewCard({ id, ...rec }));
+  } catch (e) {
+    try { await replyFn('text', '评审管线出错：' + e.message); } catch {}
+  }
+}
+
+/* 通过：评审结论注入想法上下文，走既有规格起草，返回普通草稿卡 */
+export async function reviewPass(env, id, skillCtx) {
+  const rec = await env.IDEA_KV.get('review_' + id, 'json');
+  if (!rec) return null;
+  const summary = REVIEW_FIELDS.map(([k, label]) => `- ${label}：${rec.fields[k] || '（空）'}`).join('\n');
+  const augmented = rec.idea + '\n\n【立项评审结论（人已通过），起草规格时必须遵守其中的范围与约束：】\n' + summary;
+  const repos = await repoIndex(env);
+  const r = await classifyIdea(augmented, repos, llmCall(env), skillCtx);
+  if (!r.ok) return null;
+  await env.IDEA_KV.put('draft_' + id, JSON.stringify({
+    idea: rec.idea, target: r.target, confidence: r.confidence, reason: r.reason,
+    issue_title: r.issue_title, issue_body: r.issue_body, alternatives: r.alternatives, ts: Date.now(),
+  }), { expirationTtl: 86400 });
+  await env.IDEA_KV.put('reviewdone_' + id, JSON.stringify({ ...rec, outcome: 'pass', ts: Date.now() }), { expirationTtl: 7 * 86400 });
+  await env.IDEA_KV.delete('review_' + id);
+  return draftCard({
+    id, idea: rec.idea, target: r.target, confidence: r.confidence, reason: r.reason,
+    issue_title: r.issue_title, issue_body: r.issue_body, alternatives: r.alternatives,
+  });
+}
+
+/* 缩范围重评：把人的裁剪指令拼进想法重跑评审，返回新评审卡 */
+export async function reviewNarrow(env, id, note) {
+  const rec = await env.IDEA_KV.get('review_' + id, 'json');
+  if (!rec) return null;
+  const repos = await repoIndex(env);
+  const narrowed = rec.idea + '\n\n【裁剪指令（上一轮评审建议：' + rec.verdict + '）】' + String(note || '').trim() + '\n按裁剪后的范围重新评审。';
+  const r = await reviewIdea(narrowed, repos, llmCall(env));
+  if (!r.ok) return null;
+  const fields = Object.fromEntries(REVIEW_FIELDS.map(([k]) => [k, r[k] || '']));
+  await env.IDEA_KV.put('review_' + id, JSON.stringify({
+    idea: rec.idea, target: r.target, confidence: r.confidence, reason: r.reason, verdict: r.verdict, fields, ts: Date.now(),
+  }), { expirationTtl: 86400 });
+  return reviewCard({ id, idea: rec.idea, target: r.target, confidence: r.confidence, reason: r.reason, verdict: r.verdict, fields });
+}
+
 /* 卡片按钮动作 */
 export async function handleCardAction(env, action, operatorName, deps = {}) {
   const mkIssue = deps.createIssue || createIssue;
@@ -104,6 +187,23 @@ export async function handleCardAction(env, action, operatorName, deps = {}) {
   const clsIssue = deps.closeIssue || closeIssue;
   const v = action.value || {};
   if (!v.id) return { toast: { type: 'warning', content: '卡片已过期' } };
+
+  /* 立项评审动作：rv_pass/rv_narrow 都是慢 LLM 调用，走异步任务（同改派模式） */
+  if (v.a === 'rv_drop') {
+    const rec = await env.IDEA_KV.get('review_' + v.id, 'json');
+    await env.IDEA_KV.delete('review_' + v.id);
+    if (rec) await env.IDEA_KV.put('reviewdone_' + v.id, JSON.stringify({ ...rec, outcome: 'drop', ts: Date.now() }), { expirationTtl: 7 * 86400 });
+    return { card: resultCard({ kind: 'drop', idea: rec ? rec.idea : '' }) };
+  }
+  if (v.a === 'rv_pass' || v.a === 'rv_narrow') {
+    const rec = await env.IDEA_KV.get('review_' + v.id, 'json');
+    if (!rec) return { toast: { type: 'warning', content: '评审卡已过期（24h），请重新发一遍想法' } };
+    if (v.a === 'rv_narrow' && !String(v.note || '').trim()) {
+      return { toast: { type: 'warning', content: '缩范围需要一句裁剪指令' } };
+    }
+    return { toast: { type: 'info', content: v.a === 'rv_pass' ? '已通过，起草规格中…' : '按裁剪重评中…', reviewJob: { id: v.id, kind: v.a, note: String(v.note || '').trim() } } };
+  }
+
   const draft = await env.IDEA_KV.get('draft_' + v.id, 'json');
   if (!draft && v.a !== 'undo') return { toast: { type: 'warning', content: '草稿已过期（24h），请重新发一遍想法' } };
 

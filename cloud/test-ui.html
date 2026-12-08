@@ -164,6 +164,7 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
   <div class="skillpop" id="skillpop"></div>
   <div class="inputrow">
     <textarea id="inp" placeholder="把想法直接砸进来，输入 / 唤起技能包，回车发送"></textarea>
+    <label class="fbrow" style="white-space:nowrap;align-self:center" title="新产品想法走评审闸门：模型起草评审卡，你拍板后才起草规格"><input type="checkbox" id="reviewMode">⚖️ 立项评审</label>
     <button id="send">发送</button>
   </div>
 </div>
@@ -366,6 +367,27 @@ function clsBlock(draft){
   return d;
 }
 
+/* 立项评审卡字段（与 cloud/pipeline.js 的 REVIEW_FIELDS 对应） */
+const REVIEW_LABELS=[['claim','一句话主张'],['positioning','目标定性'],['pain','痛点与需求证据'],['competition','市场与竞品'],['audience','人群与替代路径'],['scope','v0 做什么/不做什么'],['architecture','技术架构评估'],['workload','工作量评估'],['cycle','周期评估'],['monetization','资质与收款'],['distribution','分发与获客'],['kill','成功指标与止损线'],['risks','最大不确定项']];
+function reviewBlocks(draft){
+  const wrap=document.createElement('div');
+  const verdict=draft.verdict||'';
+  const vc=verdict==='做'?'#34c759':verdict==='不做'?'#f54a45':'#f59e0b';
+  const vb=document.createElement('div');vb.className='fsmd';
+  vb.innerHTML='<b>⚖️ 模型建议：<span style="color:'+vc+'">'+esc(verdict)+'</span></b>（拍板在你）';
+  wrap.appendChild(vb);
+  const fields=draft.fields||{};
+  for(const [k,label] of REVIEW_LABELS){
+    const v=String(fields[k]||'').trim();
+    const det=document.createElement('details');det.className='sec';
+    det.open=(k==='claim'||k==='kill'||k==='risks');
+    const unverified=/待验证|答不上来/.test(v);
+    det.innerHTML='<summary>'+esc(label)+(unverified?' <span style="color:#d97706;font-size:11px">待验证</span>':'')+'</summary><div class="secbody">'+mdList(v||'（空）')+'</div>';
+    wrap.appendChild(det);
+  }
+  return wrap;
+}
+
 /* issue 正文五小节折叠渲染 */
 const SEC_ICONS={'背景与动机':'🎯','需求详述':'📋','验收标准':'✅','约束与非目标':'🚧','参考与线索':'🔗'};
 function secBlocks(body){
@@ -413,10 +435,11 @@ function renderCard(cardJson,draft,meta){
   const body=document.createElement('div');body.className='fsbody';
   /* 草稿卡精细化：用结构化数据重排，跳过原始 markdown 堆叠 */
   const isDraft=draft&&draft.issue_title;
+  const isReview=draft&&draft.verdict&&!draft.issue_title;
   let actionEls=[];
   for(const el of cardJson.elements||[]){
     if(el.tag==='action'){actionEls.push(el);continue}
-    if(isDraft)continue;  /* 草稿卡正文由下面的精细渲染接管 */
+    if(isDraft||isReview)continue;  /* 草稿/评审卡正文由下面的精细渲染接管 */
     if(el.tag==='markdown'){
       const d=document.createElement('div');d.className='fsmd';d.innerHTML=md(el.content||'');
       body.appendChild(d);
@@ -434,6 +457,14 @@ function renderCard(cardJson,draft,meta){
     t.innerHTML='<b>📋 '+md(draft.issue_title)+'</b>';
     body.appendChild(t);
     body.appendChild(secBlocks(draft.issue_body));
+    body.appendChild(metaFoot(meta));
+  }
+  if(isReview){
+    const ideaD=document.createElement('div');ideaD.className='fsmd';
+    ideaD.innerHTML='<b>💡 想法</b>：'+md(draft.idea||'');
+    body.appendChild(ideaD);
+    if(draft.target||draft.confidence)body.appendChild(clsBlock(draft));
+    body.appendChild(reviewBlocks(draft));
     body.appendChild(metaFoot(meta));
   }
   for(const el of actionEls){
@@ -486,6 +517,12 @@ function addBotCard(cardJson,draft,meta){
 async function doAction(value,cardEl,btnRow){
   const btns=[...btnRow.querySelectorAll('button')];
   const clicked=btns.find(b=>b.onclick&&b.dataset&&b.dataset.act===value.a)||btns[0];
+  /* 缩范围重评需要先拿到人的裁剪指令 */
+  if(value.a==='rv_narrow'&&!value.note){
+    const note=window.prompt('裁剪指令：砍掉什么、只保留什么？（会回喂模型重新评审）');
+    if(!note||!note.trim())return;
+    value=Object.assign({},value,{note:note.trim()});
+  }
   /* 即时反馈：点击的按钮立刻进 loading，其余禁用——视觉逻辑：任何点击必须有对应反馈 */
   btns.forEach(b=>{b.disabled=true;b.style.opacity=.45});
   if(clicked){clicked.classList.add('loading');clicked.style.opacity=1}
@@ -503,8 +540,9 @@ async function doAction(value,cardEl,btnRow){
       btnRow.appendChild(re);restore();return;
     }
     if(r.pending){
-      /* 改派异步:服务端后台重起草中,这里持久显示进度并轮询结果 */
-      stat.innerHTML='<span class="actspin"></span> 改派 '+md(r.repo||'')+' 重新起草中(约1分钟)…';
+      /* 异步任务:服务端后台重跑中(改派/评审通过/缩范围重评),这里持久显示进度并轮询结果 */
+      const pendingText=r.reviewKind==='rv_pass'?'评审通过，起草规格中(约1分钟)…':r.reviewKind==='rv_narrow'?'按裁剪重新评审中(约1分钟)…':'改派 '+md(r.repo||'')+' 重新起草中(约1分钟)…';
+      stat.innerHTML='<span class="actspin"></span> '+pendingText;
       stat.classList.add('ok');stat.style.color='#3370ff';
       btnRow.innerHTML='';btnRow.appendChild(stat);
       const t0=Date.now();

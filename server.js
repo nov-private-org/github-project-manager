@@ -2719,7 +2719,8 @@ const server = http.createServer(async (req, res) => {
         return json(res, { token: { ok: !!login, user: login }, catalog: cat });
       }
       if (p === '/api/lab/say' && POST) {
-        const { processIdea } = await labPipeline();
+        const { processIdea, processReview } = await labPipeline();
+        const runPipe = (env, text, sk, replyFn) => reviewMode ? processReview(env, text, replyFn) : processIdea(env, text, sk, replyFn);
         const env = labEnv(body);
         const sayCtl = new AbortController();
         env._signal = sayCtl.signal;
@@ -2748,11 +2749,13 @@ const server = http.createServer(async (req, res) => {
           }
         } catch {}
         const ideaText = String(body.text || '');
+        const reviewMode = body.mode === 'review';
         const attachDraft = async rep => {
           if (rep.kind !== 'card') return;
           const act = (rep.payload.elements || []).find(e => e.tag === 'action');
           const id = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
-          if (id) rep.draft = await labKv.get('draft_' + id, 'json');
+          if (!id) return;
+          rep.draft = (await labKv.get('draft_' + id, 'json')) || (await labKv.get('review_' + id, 'json'));
         };
         /* 流式模式：SSE 把模型 token 增量和最终回复实时推给页面 */
         if (body.stream) {
@@ -2760,7 +2763,7 @@ const server = http.createServer(async (req, res) => {
           const send = o => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
           env._onDelta = t => send({ t: 'delta', text: t });
           try {
-            await processIdea(env, ideaText, skillCtx, async (kind, payload) => {
+            await runPipe(env, ideaText, skillCtx, async (kind, payload) => {
               const rep = { kind, payload };
               await attachDraft(rep);
               send({ t: kind, payload: rep.payload, draft: rep.draft });
@@ -2771,7 +2774,7 @@ const server = http.createServer(async (req, res) => {
           return res.end();
         }
         const replies = [];
-        await processIdea(env, ideaText, skillCtx, async (kind, payload) => { replies.push({ kind, payload }); });
+        await runPipe(env, ideaText, skillCtx, async (kind, payload) => { replies.push({ kind, payload }); });
         for (const rep of replies) await attachDraft(rep);
         return json(res, {
           replies, dry: false,
@@ -2782,10 +2785,30 @@ const server = http.createServer(async (req, res) => {
         const actT0 = Date.now();
         const actName = body.value && body.value.a;
         res.on('finish', () => { try { fs.appendFileSync(require('path').join(__dirname, 'server.log'), '\n[action] ' + new Date().toISOString() + ' ' + actName + ' status=' + res.statusCode + ' ' + (Date.now() - actT0) + 'ms'); } catch {} });
-        const { handleCardAction, reclassify } = await labPipeline();
+        const { handleCardAction, reclassify, reviewPass, reviewNarrow } = await labPipeline();
         const env = labEnv(body);
         const t0 = Date.now();
         const ret = await handleCardAction(env, { value: body.value }, '你（看板）', {});
+        if (ret.toast && ret.toast.reviewJob) {
+          /* 评审异步任务：通过转规格/缩范围重评都是慢 LLM 调用，立即返回 pending 后台跑 */
+          const rj = ret.toast.reviewJob;
+          const jobId = rj.id + '_' + Date.now();
+          (async () => {
+            try {
+              const card = rj.kind === 'rv_pass' ? await reviewPass(env, rj.id) : await reviewNarrow(env, rj.id, rj.note);
+              let draft = null;
+              if (card) {
+                const act = (card.elements || []).find(e => e.tag === 'action');
+                const did = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
+                if (did) draft = (await labKv.get('draft_' + did, 'json')) || (await labKv.get('review_' + did, 'json'));
+              }
+              await labKv.put('altjob_' + jobId, JSON.stringify({ done: true, card, draft, ts: Date.now() }));
+            } catch (e) {
+              try { await labKv.put('altjob_' + jobId, JSON.stringify({ done: true, error: String(e && e.message || e), ts: Date.now() })); } catch {}
+            }
+          })();
+          return json(res, { pending: jobId, reviewKind: rj.kind });
+        }
         if (ret.toast && ret.toast.reclassify) {
           /* 改派异步化:pi重起草要30-95秒,同步等待必然超时假死。
              立即返回pending,后台跑完存KV,前端轮询取结果 */

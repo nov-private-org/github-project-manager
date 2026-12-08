@@ -86,6 +86,105 @@ export function parseClassify(text) {
   } catch { return null; }
 }
 
+/* ===== 立项评审闸门：评审在规格之前，模型起草评审卡，人拍板做/不做/缩范围 =====
+   模板即 prompt。纪律：模型没有证据的字段必须标「待验证」，严禁编造数据。 */
+
+export const REVIEW_FIELDS = [
+  ['claim', '一句话主张'],
+  ['positioning', '目标定性（产品/资产/混合）'],
+  ['pain', '痛点与需求证据'],
+  ['competition', '市场与竞品'],
+  ['audience', '人群与替代路径'],
+  ['scope', 'v0 做什么/不做什么'],
+  ['architecture', '技术架构评估'],
+  ['workload', '工作量评估（人天）'],
+  ['cycle', '周期评估（含备案审核等外部等待）'],
+  ['monetization', '资质与收款'],
+  ['distribution', '分发与获客'],
+  ['kill', '成功指标与止损线'],
+  ['risks', '最大不确定项'],
+];
+
+export function reviewPrompt(idea, repos) {
+  const index = compactIndex(repos).map(r =>
+    `- ${r.full_name}${r.archived ? '（已归档）' : ''}${r.fork ? '（fork）' : ''}: ${r.desc || '（无描述）'}`
+  ).join('\n');
+  const sys = `你是「立项评审官」。用户有一个产品想法，你要起草一份**立项评审卡**。评审卡不是杀手也不是吹捧文，是定价器：把热情折算成投入上限、止损线和待验证清单。结论只有三种：做 / 不做 / 缩范围做。
+
+规则：
+1. 只能输出一个 JSON 对象，不要输出任何其他文字、不要 markdown 代码块
+2. JSON 结构：
+{"target":"owner/name 或 null","confidence":0到1,"reason":"一句话中文理由","verdict":"做|不做|缩范围做","claim":"一句话主张","positioning":"产品|资产|混合","pain":"...","competition":"...","audience":"...","scope":"...","architecture":"...","workload":"...","cycle":"...","monetization":"...","distribution":"...","kill":"...","risks":"..."}
+3. target：如果这个想法该由列表里某个现有仓库接管就填它，是新产品/新项目就填 null
+4. 各字段写法（每个字段一两句话，写中文）：
+   - claim：谁因为什么会换用这个产品，一句话。写不出有力主张时直说
+   - positioning：以盈利为目标=产品；以演练/作品/信任为目标=资产
+   - pain：痛点证据。没有采集过数据就写「待验证：需 pain-radar 专扫描」并指出该扫谁
+   - competition：竞品格局常识判断，红海就直说红海
+   - audience：谁现在用什么、凭什么换到你。答不上来必须直说「答不上来」
+   - scope：v0 最小闭环做什么，明确不做什么
+   - architecture：端与栈的选择建议，能复用什么
+   - workload：单人最小闭环人天粗估，给出数字区间
+   - cycle：从开工到用户能用上的日历时间，必须算上备案/审核等外部等待（个人小程序首次约 2-4 周，iOS 首次约 3-5 周，H5 当天）
+   - monetization：个人主体能不能上架、能不能收钱、怎么收
+   - distribution：冷启动获客路径。红海里这项权重最高
+   - kill：具体可检验的成功指标和止损线，带时间盒
+   - risks：最大的不确定项，一句话
+5. 诚实纪律：没有证据的字段标「待验证」，严禁编造市场规模、收入、留存等具体数字。宁可满纸待验证，不要一条假数据
+6. verdict 是你的建议，最终拍板在人。红海产品默认「缩范围做」，证据严重不足时「不做」
+7. confidence 参考：明确对口现有仓库 0.8-1.0，新产品 null target 时按想法清晰度估`;
+  const usr = `我的现有仓库列表：\n${index}\n\n产品想法：\n「${idea}」`;
+  return [
+    { role: 'system', content: sys },
+    { role: 'user', content: usr },
+  ];
+}
+
+export function parseReview(text) {
+  if (!text) return null;
+  let s = String(text).trim();
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) s = fence[1].trim();
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try {
+    const d = JSON.parse(s.slice(a, b + 1));
+    if (typeof d !== 'object' || d === null) return null;
+    const out = {
+      target: typeof d.target === 'string' ? d.target : null,
+      confidence: typeof d.confidence === 'number' ? d.confidence : 0,
+      reason: String(d.reason || ''),
+      verdict: ['做', '不做', '缩范围做'].includes(d.verdict) ? d.verdict : '缩范围做',
+    };
+    for (const [k] of REVIEW_FIELDS) out[k] = String(d[k] || '');
+    if (!out.claim && !out.pain) return null;
+    return out;
+  } catch { return null; }
+}
+
+/* 编排：与 classifyIdea 同构——LLM 起草，解析失败给一次自我修复机会，target 防幻觉校验 */
+export async function reviewIdea(ideaText, repos, llmCall) {
+  const msgs = reviewPrompt(ideaText, repos);
+  let raw = await llmCall(msgs);
+  let parsed = parseReview(raw);
+  if (!parsed) {
+    const retryMsgs = [...msgs,
+      { role: 'assistant', content: String(raw || '').slice(0, 2000) },
+      { role: 'user', content: '你的输出不符合要求。现在只输出那个 JSON 对象本身，不要任何其他文字、不要代码块标记。' }];
+    raw = await llmCall(retryMsgs);
+    parsed = parseReview(raw);
+  }
+  if (!parsed) return { ok: false, error: '模型输出无法解析', raw: String(raw || '').slice(0, 400) };
+  const names = new Set(repos.map(r => r.full_name));
+  if (parsed.target && !names.has(parsed.target)) {
+    const low = parsed.target.toLowerCase();
+    const real = repos.find(r => r.full_name.toLowerCase() === low);
+    parsed.target = real ? real.full_name : null;
+    if (!parsed.target) parsed.confidence = Math.min(parsed.confidence, 0.2);
+  }
+  return { ok: true, idea: ideaText, ...parsed };
+}
+
 /* 编排：显式优先，LLM 兜底，解析失败给模型一次自我修复机会 */
 export async function classifyIdea(ideaText, repos, llmCall, skillCtx) {
   const hit = explicitMention(ideaText, repos);
