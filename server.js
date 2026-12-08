@@ -2210,11 +2210,18 @@ async function labPipeline() {
   if (!labWorker) labWorker = await import('./cloud/worker.js');
   return labWorker;
 }
-const labKvStore = new Map();
+/* KV 落盘持久化：服务重启草稿不丢（内存版导致重启后卡片按钮全变死） */
+const LABKV_FILE = path.join(CONF_DIR, 'labkv.json');
+const labKvStore = new Map(Object.entries(readJson(LABKV_FILE, {}) || {}));
+let labKvTimer = null;
+function labKvFlush() {
+  clearTimeout(labKvTimer);
+  labKvTimer = setTimeout(() => { try { writeJson(LABKV_FILE, Object.fromEntries(labKvStore)); } catch {} }, 300);
+}
 const labKv = {
   async get(k, type) { const v = labKvStore.get(k); if (v == null) return null; return type === 'json' ? JSON.parse(v) : v; },
-  async put(k, v) { labKvStore.set(k, String(v)); },
-  async delete(k) { labKvStore.delete(k); },
+  async put(k, v) { labKvStore.set(k, String(v)); labKvFlush(); },
+  async delete(k) { labKvStore.delete(k); labKvFlush(); },
 };
 function labCatalog() {
   const cli = cliProviders().map(p => ({
