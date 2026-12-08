@@ -2754,6 +2754,9 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (p === '/api/lab/action' && POST) {
+        const actT0 = Date.now();
+        const actName = body.value && body.value.a;
+        res.on('finish', () => { try { fs.appendFileSync(require('path').join(__dirname, 'server.log'), '\n[action] ' + new Date().toISOString() + ' ' + actName + ' status=' + res.statusCode + ' ' + (Date.now() - actT0) + 'ms'); } catch {} });
         const { handleCardAction, reclassify } = await labPipeline();
         const env = labEnv(body);
         const t0 = Date.now();

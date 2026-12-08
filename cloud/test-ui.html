@@ -90,6 +90,18 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 .skillchip{display:inline-flex;gap:4px;align-items:center;background:#eef3ff;color:#3370ff;border:1px solid #c9d8ff;border-radius:12px;padding:2px 8px;font-size:12px}
 .skillchip b{cursor:pointer;color:#8a9199;font-weight:400}
 .skillchip b:hover{color:#f54a45}
+.fsbtn.loading{position:relative;pointer-events:none;opacity:.85}
+.fsbtn.loading::before{content:'';display:inline-block;width:10px;height:10px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;margin-right:5px;vertical-align:-1px;animation:spin .7s linear infinite}
+.fsbtn.loading[data-type="default"]::before,.fsbtn:not(.primary).loading::before{border-color:#3370ff;border-top-color:transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+.actstat{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:4px 2px}
+.actstat.ok{color:#389e0d}
+.actstat.err{color:#f54a45;font-weight:500}
+.actstat a{color:#3370ff;text-decoration:none}
+.actstat a:hover{text-decoration:underline}
+.fsbtn{transition:opacity .15s}
+.carddim{opacity:.55;pointer-events:none;transition:opacity .3s}
+@keyframes fadeout{to{opacity:0;transform:scale(.98);height:0;margin:0;padding:0;overflow:hidden}}
 .modal-mask{position:fixed;inset:0;background:rgba(15,20,30,.45);display:flex;align-items:center;justify-content:center;z-index:100}
 .modal{background:#fff;border-radius:12px;padding:20px 22px;max-width:400px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.3)}
 .modal h3{font-size:15px;margin-bottom:8px}
@@ -430,6 +442,7 @@ function renderCard(cardJson,draft,meta){
       const b=document.createElement('button');
       b.className='fsbtn '+(a.type||'default');
       b.textContent=a.text?a.text.content:'?';
+      b.dataset.act=a.value&&a.value.a||'';
       b.onclick=()=>doAction(a.value,card,row);
       row.appendChild(b);
     }
@@ -470,27 +483,40 @@ function addBotCard(cardJson,draft,meta){
 
 /* ---------- 按钮动作 ---------- */
 async function doAction(value,cardEl,btnRow){
-  [...btnRow.children].forEach(b=>b.disabled=true);
-  toast('执行中…');
+  const btns=[...btnRow.querySelectorAll('button')];
+  const clicked=btns.find(b=>b.onclick&&b.dataset&&b.dataset.act===value.a)||btns[0];
+  /* 即时反馈：点击的按钮立刻进 loading，其余禁用——视觉逻辑：任何点击必须有对应反馈 */
+  btns.forEach(b=>{b.disabled=true;b.style.opacity=.45});
+  if(clicked){clicked.classList.add('loading');clicked.style.opacity=1}
+  const stat=document.createElement('div');stat.className='actstat';
+  const restore=()=>{btns.forEach(b=>{b.disabled=false;b.style.opacity='';b.classList.remove('loading')})};
   try{
     const r=await fetch('/api/lab/action',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({value,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
-    if(r.error){toast('出错：'+r.error);[...btnRow.children].forEach(b=>b.disabled=false);return}
+    if(r.error){
+      stat.classList.add('err');stat.textContent='✗ '+r.error+'（可重试）';
+      btnRow.innerHTML='';btnRow.appendChild(stat);
+      const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
+      btnRow.appendChild(re);restore();return;
+    }
     if(r.card){
       const fresh=renderCard(r.card,r.draft,r.meta);
       cardEl.replaceWith(fresh);
       if(r.reclassified)toast('已改派，重新起草完成');
+      scrollEnd();return;
     }
-    if(r.toast&&r.toast.content&&!r.reclassified){
-      toast(r.toast.content);
-      /* 成功但无新卡（如建issue完成）：按钮区留下持久成功痕迹，不再像"卡死" */
-      if(!r.card){
-        btnRow.innerHTML='<span style="color:#52c41a;font-size:13px;font-weight:600">✓ '+md(r.toast.content)+'</span>';
-      }
+    if(r.toast&&r.toast.content){
+      /* 成功终态：持久绿色状态行，不再依赖一闪而过的 toast */
+      stat.classList.add('ok');
+      const url=(r.toast.content.match(/https:\/\/github\.com\/\S+/)||[])[0];
+      stat.innerHTML='✓ '+md(r.toast.content.replace(/https:\/\/github\.com\/\S+/,'').trim())+(url?' <a href="'+url+'" target="_blank">查看 issue ↗</a>':'');
+      btnRow.innerHTML='';btnRow.appendChild(stat);
     }
     scrollEnd();
   }catch(e){
-    toast('网络错误：'+e.message);
-    [...btnRow.children].forEach(b=>b.disabled=false);
+    stat.classList.add('err');stat.textContent='✗ 网络错误：'+e.message+'（可重试）';
+    btnRow.innerHTML='';btnRow.appendChild(stat);
+    const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
+    btnRow.appendChild(re);restore();
   }
 }
 
