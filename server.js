@@ -2121,7 +2121,7 @@ function cliChat(cli, model, messages, opts = {}) {
        统一走 bash 重定向 /dev/null 形态；prompt 用 printf %s 管道喂给变量替换易注入，
        改用位置参数传参最安全。args 数组逐个作为 bash 的位置参数 $1..$n */
     const script = 'exec "$0" "$@" < /dev/null';
-    execFile('bash', ['-c', script, bin, ...args], {
+    const child = execFile('bash', ['-c', script, bin, ...args], {
       timeout: opts.timeout || 150000,
       maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' },
@@ -2138,6 +2138,13 @@ function cliChat(cli, model, messages, opts = {}) {
       if (!clean) return reject(new Error(cli + ' 返回内容为空'));
       resolve(clean);
     });
+    /* 请求中止（浏览器关页/断网）时杀掉 CLI 子进程，防止僵尸 pi 白烧模型额度。
+       bash 用了 exec 自替换，child 就是 CLI 本体，直杀即可 */
+    if (opts.signal) {
+      const kill = () => { try { child.kill('SIGKILL'); } catch {} };
+      if (opts.signal.aborted) kill();
+      else opts.signal.addEventListener('abort', kill, { once: true });
+    }
   });
 }
 /* CLI 探测：which + 模型清单，缓存 10 分钟，后台刷新 */
@@ -2213,6 +2220,14 @@ async function labPipeline() {
 /* KV 落盘持久化：服务重启草稿不丢（内存版导致重启后卡片按钮全变死） */
 const LABKV_FILE = path.join(CONF_DIR, 'labkv.json');
 const labKvStore = new Map(Object.entries(readJson(LABKV_FILE, {}) || {}));
+/* 启动清扫：2 小时前的 altjob 残留（多为重启中断的死任务）直接删 */
+try {
+  const cut = Date.now() - 2 * 3600 * 1000;
+  for (const [k, v] of [...labKvStore.entries()]) {
+    if (!k.startsWith('altjob_')) continue;
+    try { const j = JSON.parse(v); if (!j.ts || j.ts < cut) labKvStore.delete(k); } catch { labKvStore.delete(k); }
+  }
+} catch {}
 let labKvTimer = null;
 function labKvFlush() {
   clearTimeout(labKvTimer);
@@ -2271,8 +2286,9 @@ function labEnv(body) {
       const attempts = [];
       let lastErr = null;
       for (const m of chain.split(',').map(s => s.trim()).filter(Boolean)) {
+        if (env._signal && env._signal.aborted) throw new Error('请求已中止');
         try {
-          const text = await cliChat(prov.cli, m, messages, {});
+          const text = await cliChat(prov.cli, m, messages, { signal: env._signal });
           env._llm = { model: prov.cli + ':' + m, attempts, fallback: attempts.length > 0, latencyMs: Date.now() - t0, cli: true };
           return text;
         } catch (e) { attempts.push(m + '✗'); lastErr = e; }
@@ -2705,6 +2721,15 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/lab/say' && POST) {
         const { processIdea } = await labPipeline();
         const env = labEnv(body);
+        const sayCtl = new AbortController();
+        env._signal = sayCtl.signal;
+        /* socket 级监听:连接真断且响应未完结 → 中止管线杀 pi;落日志取证 */
+        req.socket.on('close', () => {
+          if (!res.writableFinished) {
+            try { fs.appendFileSync(require('path').join(__dirname, 'server.log'), '\n[abort] ' + new Date().toISOString() + ' 连接中断,中止管线'); } catch {}
+            sayCtl.abort();
+          }
+        });
         const t0 = Date.now();
         /* 技能注入：skillIds 手动指定 → 角色设定作为独立上下文传给管线；
            未指定 → 自动模式：把全部角色技能目录交给模型，由它按想法意图自选至少一名顶级角色 */
@@ -2786,8 +2811,10 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/lab/altresult' && POST) {
-        const job = await labKv.get('altjob_' + String(body.job || ''), 'json');
+        const key = 'altjob_' + String(body.job || '');
+        const job = await labKv.get(key, 'json');
         if (!job) return json(res, { done: false });
+        if (job.done) await labKv.delete(key);
         return json(res, job);
       }
 
