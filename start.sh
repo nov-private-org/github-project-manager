@@ -5,6 +5,7 @@ PORT="${PORT:-8935}"
 export PORT
 lsof -ti tcp:$PORT | xargs kill 2>/dev/null
 sleep 0.5
-nohup env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY NODE_USE_ENV_PROXY=0 node server.js > server.log 2>&1 &
+# GitHub 分流：api.github.com 直连（快且稳），github.com 等走本地代理（直连不通）
+nohup env NODE_USE_ENV_PROXY=1 no_proxy="api.github.com,${no_proxy}" NO_PROXY="api.github.com,${NO_PROXY}" node server.js > server.log 2>&1 &
 sleep 1
 echo "看板已启动: http://127.0.0.1:$PORT"
