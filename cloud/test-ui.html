@@ -480,7 +480,13 @@ async function doAction(value,cardEl,btnRow){
       cardEl.replaceWith(fresh);
       if(r.reclassified)toast('已改派，重新起草完成');
     }
-    if(r.toast&&r.toast.content&&!r.reclassified)toast(r.toast.content);
+    if(r.toast&&r.toast.content&&!r.reclassified){
+      toast(r.toast.content);
+      /* 成功但无新卡（如建issue完成）：按钮区留下持久成功痕迹，不再像"卡死" */
+      if(!r.card){
+        btnRow.innerHTML='<span style="color:#52c41a;font-size:13px;font-weight:600">✓ '+md(r.toast.content)+'</span>';
+      }
+    }
     scrollEnd();
   }catch(e){
     toast('网络错误：'+e.message);
