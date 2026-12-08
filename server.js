@@ -2706,15 +2706,22 @@ const server = http.createServer(async (req, res) => {
         const { processIdea } = await labPipeline();
         const env = labEnv(body);
         const t0 = Date.now();
-        /* 技能注入：skillIds → 角色设定作为独立上下文传给管线（不污染想法原文） */
+        /* 技能注入：skillIds 手动指定 → 角色设定作为独立上下文传给管线；
+           未指定 → 自动模式：把全部角色技能目录交给模型，由它按想法意图自选至少一名顶级角色 */
         let skillCtx = '';
-        if (Array.isArray(body.skillIds) && body.skillIds.length) {
-          try {
-            const sk = await ensureSkillsLoaded();
+        try {
+          const sk = await ensureSkillsLoaded();
+          if (Array.isArray(body.skillIds) && body.skillIds.length) {
             const picked = sk.skills.filter(x => body.skillIds.includes(x.id));
             if (picked.length) skillCtx = picked.map(x => '【' + x.name + '】' + x.content).join('\n\n');
-          } catch {}
-        }
+          } else {
+            const roles = sk.skills.filter(x => String(x.id || '').startsWith('role-'));
+            if (roles.length) {
+              skillCtx = '【角色选择指令】用户没有手动指定角色。你必须先判断这条想法属于什么意图领域，再从以下顶级角色中选出最对口的 1 名（最多 2 名），以该角色的专业视角、方法论和口吻起草 issue_body，并在 issue_body 末尾的「## 执行者须知」小节原文注入所选角色的完整设定。reason 字段里注明你选了哪个角色。\n\n可选角色：\n'
+                + roles.map(x => '【' + x.name + '】' + x.content).join('\n\n');
+            }
+          }
+        } catch {}
         const ideaText = String(body.text || '');
         const attachDraft = async rep => {
           if (rep.kind !== 'card') return;
