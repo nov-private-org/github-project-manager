@@ -491,7 +491,10 @@ async function doAction(value,cardEl,btnRow){
   const stat=document.createElement('div');stat.className='actstat';
   const restore=()=>{btns.forEach(b=>{b.disabled=false;b.style.opacity='';b.classList.remove('loading')})};
   try{
-    const r=await fetch('/api/lab/action',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({value,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),90000);
+    let r;try{
+      r=await fetch('/api/lab/action',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},signal:ac.signal,body:JSON.stringify({value,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked})}).then(x=>x.json());
+    }finally{clearTimeout(to)}
     if(r.error){
       stat.classList.add('err');stat.textContent='✗ '+r.error+'（可重试）';
       btnRow.innerHTML='';btnRow.appendChild(stat);
@@ -513,7 +516,7 @@ async function doAction(value,cardEl,btnRow){
     }
     scrollEnd();
   }catch(e){
-    stat.classList.add('err');stat.textContent='✗ 网络错误：'+e.message+'（可重试）';
+    stat.classList.add('err');stat.textContent=e.name==='AbortError'?'✗ 请求超时（90秒）——可能连接拥堵，请重试':'✗ 网络错误：'+e.message+'（可重试）';
     btnRow.innerHTML='';btnRow.appendChild(stat);
     const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
     btnRow.appendChild(re);restore();
@@ -574,7 +577,9 @@ async function send(){
     scrollEnd();
   };
   try{
-    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true,skillIds:pickedSkills.map(x=>x.id)})});
+    if(window._labSayAC)try{window._labSayAC.abort()}catch{}
+    window._labSayAC=new AbortController();
+    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},signal:window._labSayAC.signal,body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true,skillIds:pickedSkills.map(x=>x.id)})});
     if(!r.ok||!r.body){live.remove();addBotText('管线错误：HTTP '+r.status);busy=false;$('#send').disabled=false;return}
     const reader=r.body.getReader();const dec=new TextDecoder();let buf='';
     for(;;){
@@ -604,7 +609,7 @@ async function send(){
       if(acc){statusEl.textContent='⚠️ 连接中断，以上是已收到的部分内容'}
       else{live.remove();addBotText('（管线没有任何回复——这是个 bug）')}
     }
-  }catch(e){clearInterval(timer);live.remove();addBotText('网络错误：'+e.message)}
+  }catch(e){clearInterval(timer);live.remove();if(e.name!=='AbortError')addBotText('网络错误：'+e.message)}
   clearInterval(timer);
   busy=false;$('#send').disabled=false;
   scrollEnd();
