@@ -107,7 +107,35 @@ export const REVIEW_FIELDS = [
   ['risks', '最大不确定项'],
 ];
 
-export function reviewPrompt(idea, repos) {
+/* 证据增强第一阶段：让模型仅凭记忆列出竞品候选名单（小输出、快），名字将用于联网取证 */
+export function competitorScanPrompt(idea) {
+  const sys = `你是竞品侦察兵。用户有一个产品想法，你仅凭自己的知识列出这个想法所在赛道的竞品候选名单。
+规则：
+1. 只能输出一个 JSON 对象：{"category":"赛道一句话","competitors":["竞品名1","竞品名2","竞品名3"]}
+2. competitors 列 3-5 个你确信真实存在的产品名（用官方名，中英文都行），按知名度排序，一个都不要编
+3. 不确定是否存在的一律不写，宁缺毋滥；一个都想不出来就输出空数组
+4. 不要输出任何其他文字`;
+  return [
+    { role: 'system', content: sys },
+    { role: 'user', content: '产品想法：\n「' + idea + '」' },
+  ];
+}
+
+export function parseCompetitorScan(text) {
+  if (!text) return null;
+  let s = String(text).trim();
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) s = fence[1].trim();
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try {
+    const d = JSON.parse(s.slice(a, b + 1));
+    const comps = Array.isArray(d.competitors) ? d.competitors.filter(x => typeof x === 'string' && x.trim()).slice(0, 5) : [];
+    return { category: String(d.category || ''), competitors: comps };
+  } catch { return null; }
+}
+
+export function reviewPrompt(idea, repos, evidence) {
   const index = compactIndex(repos).map(r =>
     `- ${r.full_name}${r.archived ? '（已归档）' : ''}${r.fork ? '（fork）' : ''}: ${r.desc || '（无描述）'}`
   ).join('\n');
@@ -137,7 +165,10 @@ export function reviewPrompt(idea, repos) {
 5. 诚实纪律：没有证据的字段标「待验证」，严禁编造市场规模、收入、留存等具体数字。宁可满纸待验证，不要一条假数据
 6. verdict 是你的建议，最终拍板在人。红海产品默认「缩范围做」，证据严重不足时「不做」
 7. confidence 参考：明确对口现有仓库 0.8-1.0，新产品 null target 时按想法清晰度估`;
-  const usr = `我的现有仓库列表：\n${index}\n\n产品想法：\n「${idea}」`;
+  const evBlock = evidence
+    ? '\n\n【联网取证证据（几分钟前刚搜到的真实网页摘录，competition/ceiling 两字段必须基于这些证据写，定价、规模等事实以证据为准并注明来源名；证据里没有的仍标「待验证」，严禁用记忆补充具体数字）：】\n' + evidence
+    : '\n\n【注意：本次未能联网取证，competition/ceiling 只许写格局性判断，具体定价/收入数字一律标「待验证：需 competitor-flow 实查」】';
+  const usr = `我的现有仓库列表：\n${index}\n\n产品想法：\n「${idea}」` + evBlock;
   return [
     { role: 'system', content: sys },
     { role: 'user', content: usr },
@@ -167,8 +198,8 @@ export function parseReview(text) {
 }
 
 /* 编排：与 classifyIdea 同构——LLM 起草，解析失败给一次自我修复机会，target 防幻觉校验 */
-export async function reviewIdea(ideaText, repos, llmCall) {
-  const msgs = reviewPrompt(ideaText, repos);
+export async function reviewIdea(ideaText, repos, llmCall, evidence) {
+  const msgs = reviewPrompt(ideaText, repos, evidence);
   let raw = await llmCall(msgs);
   let parsed = parseReview(raw);
   if (!parsed) {

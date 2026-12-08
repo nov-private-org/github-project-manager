@@ -1,5 +1,6 @@
 /* ===== 想法管线 Worker：飞书事件入口 + Web 输入 API ===== */
-import { classifyIdea, reviewIdea, REVIEW_FIELDS } from './pipeline.js';
+import { classifyIdea, reviewIdea, reviewPrompt, parseReview, competitorScanPrompt, parseCompetitorScan, REVIEW_FIELDS } from './pipeline.js';
+import { gatherEvidence } from './evidence.js';
 import { fetchRepoIndex, createIssue, deleteIssue, closeIssue } from './github.js';
 import { verifySignature, decryptEvent, tenantToken, replyCard, replyText, fsApi, draftCard, resultCard } from './feishu.js';
 import { WEB_UI } from './webui.js';
@@ -130,12 +131,26 @@ export function reviewCard({ id, idea, target, confidence, reason, verdict, fiel
 export async function processReview(env, ideaText, replyFn) {
   try {
     const repos = await repoIndex(env);
-    const r = await reviewIdea(ideaText, repos, llmCall(env));
+    /* 三阶段证据增强评审：①模型凭记忆列竞品候选 → ②Bing+直连联网取证 → ③证据注入起草 */
+    let evidence = '';
+    try {
+      /* 扫描阶段不流式（JSON 中间态不该进 UI）：用屏蔽 _onDelta 的 env 副本 */
+      const scanEnv = Object.assign({}, env, { _onDelta: null });
+      const scanRaw = await llmCall(scanEnv)(competitorScanPrompt(ideaText));
+      const scan = parseCompetitorScan(scanRaw);
+      if (scan && (scan.competitors.length || scan.category)) {
+        await replyFn('text', '🔍 联网取证中：' + (scan.competitors.join('、') || scan.category) + '（约 10-20 秒）…');
+        const g = await gatherEvidence(scan);
+        if (g.evidence) evidence = g.evidence;
+      }
+    } catch { /* 取证失败静默降级为纯记忆评审 */ }
+    const r = await reviewIdea(ideaText, repos, llmCall(env), evidence);
     if (!r.ok) { await replyFn('text', '评审起草失败：' + r.error); return; }
     const id = crypto.randomUUID().slice(0, 8);
     const rec = {
       idea: r.idea, target: r.target, confidence: r.confidence, reason: r.reason, verdict: r.verdict,
       fields: Object.fromEntries(REVIEW_FIELDS.map(([k]) => [k, r[k] || ''])), ts: Date.now(),
+      evidence: evidence ? evidence.slice(0, 6000) : '',
     };
     await env.IDEA_KV.put('review_' + id, JSON.stringify(rec), { expirationTtl: 86400 });
     await replyFn('card', reviewCard({ id, ...rec }));
@@ -171,7 +186,7 @@ export async function reviewNarrow(env, id, note) {
   if (!rec) return null;
   const repos = await repoIndex(env);
   const narrowed = rec.idea + '\n\n【裁剪指令（上一轮评审建议：' + rec.verdict + '）】' + String(note || '').trim() + '\n按裁剪后的范围重新评审。';
-  const r = await reviewIdea(narrowed, repos, llmCall(env));
+  const r = await reviewIdea(narrowed, repos, llmCall(env), rec.evidence || '');
   if (!r.ok) return null;
   const fields = Object.fromEntries(REVIEW_FIELDS.map(([k]) => [k, r[k] || '']));
   await env.IDEA_KV.put('review_' + id, JSON.stringify({
