@@ -151,7 +151,7 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 </div>
 <div class="pipelinebar">
   <b>管线</b>：💡 想法 <span class="arr">→</span> 🧠 LLM 归类+起草规格（流式） <span class="arr">→</span> 🃏 卡片等你确认 <span class="arr">→</span> ✅ 建 issue 就完事
-  <span class="arr">｜</span> 模型是你选的这一个，全程透明
+  <span class="arr">｜</span> 勾选 ⚖️ 立项评审：想法 <span class="arr">→</span> 📋 评审卡 <span class="arr">→</span> 你拍板 <span class="arr">→</span> 才起草规格
 </div>
 <div id="chat"></div>
 <div class="inputbar">
@@ -548,7 +548,7 @@ async function doAction(value,cardEl,btnRow){
       const t0=Date.now();
       const poll=async()=>{
         if(Date.now()-t0>300000){
-          stat.className='actstat err';stat.textContent='✗ 改派超时(5分钟)——管线可能拥堵,请重试';
+          stat.className='actstat err';stat.textContent='✗ 后台任务超时(5分钟)——管线可能拥堵,请重试';
           const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
           btnRow.appendChild(re);return;
         }
@@ -634,9 +634,15 @@ async function send(){
   const timer=setInterval(()=>{
     statusEl.textContent='🤖 '+mname+' 起草中… '+Math.round((Date.now()-t0)/1000)+'s'+(acc?' · 已收 '+acc.length+' 字':'');
   },1000);
+  const isReview=$('#reviewMode').checked;
   const renderLive=()=>{
-    const p=partialJson(acc);
     liveEl.innerHTML='';
+    if(isReview){
+      /* 评审模式：字段多且嵌套，直播直接展示模型原文累积 */
+      if(acc){const b=document.createElement('div');b.className='lbody';b.textContent=acc.slice(-600);liveEl.appendChild(b)}
+      scrollEnd();return;
+    }
+    const p=partialJson(acc);
     if(p.target!==undefined||p.confidence!==undefined){
       liveEl.appendChild(clsBlock({target:p.target||'',confidence:p.confidence||0,reason:p.reason||''}));
     }
@@ -647,7 +653,7 @@ async function send(){
   try{
     if(window._labSayAC)try{window._labSayAC.abort()}catch{}
     window._labSayAC=new AbortController();
-    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},signal:window._labSayAC.signal,body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true,skillIds:pickedSkills.map(x=>x.id)})});
+    const r=await fetch('/api/lab/say',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},signal:window._labSayAC.signal,body:JSON.stringify({text,providerId:sel.providerId,model:sel.model,freeFallback:$('#fbChk').checked,stream:true,skillIds:pickedSkills.map(x=>x.id),mode:isReview?'review':''})});
     if(!r.ok||!r.body){live.remove();addBotText('管线错误：HTTP '+r.status);busy=false;$('#send').disabled=false;return}
     const reader=r.body.getReader();const dec=new TextDecoder();let buf='';
     for(;;){

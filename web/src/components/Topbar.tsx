@@ -99,6 +99,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { o
       <Button size="small" onClick={onOpenPublish}>☁ 推项目</Button>
       <Button size="small" onClick={onOpenSkills}>🎯 技能</Button>
       <Button size="small" href="/lab">💡 想法</Button>
+      <Button size="small" href="/flow">🧭 工作流</Button>
       <Button size="small" type={aiOpen ? 'primary' : 'default'} onClick={() => setAiOpen(!aiOpen)}>AI 助手</Button>
       <span style={{ fontSize: 12, color: '#8f959e' }}>{login}</span>
       <Button size="small" type="text" onClick={logout}>退出登录</Button>

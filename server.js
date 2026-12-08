@@ -4,7 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const PORT = Number(process.env.PORT || 8935);
 const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
@@ -2220,12 +2220,12 @@ async function labPipeline() {
 /* KV 落盘持久化：服务重启草稿不丢（内存版导致重启后卡片按钮全变死） */
 const LABKV_FILE = path.join(CONF_DIR, 'labkv.json');
 const labKvStore = new Map(Object.entries(readJson(LABKV_FILE, {}) || {}));
-/* 启动清扫：2 小时前的 altjob 残留（多为重启中断的死任务）直接删 */
+/* 启动清扫：2 小时前的 altjob/flowjob 残留（多为重启中断的死任务）直接删 */
 try {
   const cut = Date.now() - 2 * 3600 * 1000;
   for (const [k, v] of [...labKvStore.entries()]) {
-    if (!k.startsWith('altjob_')) continue;
-    try { const j = JSON.parse(v); if (!j.ts || j.ts < cut) labKvStore.delete(k); } catch { labKvStore.delete(k); }
+    if (!k.startsWith('altjob_') && !k.startsWith('flowjob_')) continue;
+    try { const j = JSON.parse(v); const ts = j.ts || j.started; if (!ts || ts < cut) labKvStore.delete(k); } catch { labKvStore.delete(k); }
   }
 } catch {}
 let labKvTimer = null;
@@ -2328,6 +2328,63 @@ async function probeLabProviders() {
     }
     labProbeAt = Date.now();
   } finally { labProbing = false; }
+}
+
+/* ===== 蓝海工作流总控台：工具探测 + 赛道状态 + 白名单命令执行器 =====
+   纪律：工具仓是独立项目，这里只探测路径、拼装固定命令模板；
+   赛道状态只写 ~/.repo-board/tracks.json，不进任何仓库。 */
+const FLOW_ROOT = path.resolve(__dirname, '..');
+function flowHome(name) { const d = path.join(FLOW_ROOT, name); return fs.existsSync(d) ? d : null; }
+function flowScanTools() {
+  const pain = flowHome('pain-radar');
+  const scan = flowHome('general-scan');
+  const comp = flowHome('competitor-flow');
+  const media = flowHome('self-media-plan');
+  const lsDirs = (d, fn) => { try { return fs.readdirSync(d).filter(fn); } catch { return []; } };
+  return {
+    painRadar: pain ? {
+      home: pain,
+      projects: lsDirs(path.join(pain, 'projects'), x => fs.existsSync(path.join(pain, 'projects', x, 'project.json'))),
+    } : null,
+    generalScan: scan ? {
+      home: scan,
+      categories: lsDirs(path.join(scan, 'scan-projects'), x => fs.existsSync(path.join(scan, 'scan-projects', x, 'project.json'))),
+      hasReport: fs.existsSync(path.join(scan, 'report', 'cross-category.md')),
+    } : null,
+    competitor: comp ? { home: comp, cases: lsDirs(path.join(comp, 'cases'), () => true) } : null,
+    selfMedia: media ? { port: 8899 } : null,
+  };
+}
+const TRACKS_FILE = path.join(CONF_DIR, 'tracks.json');
+function tracksStore() { return readJson(TRACKS_FILE, { tracks: [] }); }
+function saveTracks(st) { writeJson(TRACKS_FILE, st); }
+
+/* 白名单命令模板：返回 null 即拒绝。项目名只允许 [a-z0-9-] 且 project.json 必须真实存在 */
+function flowCommand(kind, q) {
+  const pain = flowHome('pain-radar'), scan = flowHome('general-scan'), comp = flowHome('competitor-flow');
+  const proj = typeof q.project === 'string' && /^[a-z0-9][a-z0-9-]{0,40}$/.test(q.project) ? q.project : null;
+  const projOk = proj && pain && fs.existsSync(path.join(pain, 'projects', proj, 'project.json'));
+  if (kind === 'pain.run' && projOk) return { cwd: pain, cmd: 'python3', args: ['-m', 'radar', 'run', 'projects/' + proj + '/project.json'], label: '痛点专扫描 ' + proj };
+  if (kind === 'pain.verify' && projOk) return { cwd: pain, cmd: 'python3', args: ['-m', 'radar', 'verify', 'projects/' + proj + '/project.json'], label: '痛点离线回归 ' + proj };
+  if (kind === 'scan.aggregate' && scan) return { cwd: scan, cmd: 'python3', args: ['-m', 'general_scan', 'aggregate'], label: '跨品类聚合报告' };
+  if (kind === 'scan.collect' && scan) return { cwd: scan, cmd: 'python3', args: ['-m', 'general_scan', 'collect'], label: '泛扫描采集（慢）' };
+  if (kind === 'comp.validate' && comp) return { cwd: comp, cmd: 'python3', args: ['scripts/validate_case.py', 'cases'], label: '竞品来源纪律校验' };
+  return null;
+}
+function flowRun(kind, q) {
+  const spec = flowCommand(kind, q);
+  if (!spec) return { error: '命令不在白名单内，或项目/工具不存在' };
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const job = { kind, label: spec.label, started: Date.now(), done: false, tail: '' };
+  const persist = () => { try { labKvStore.set('flowjob_' + id, JSON.stringify(job)); labKvFlush(); } catch {} };
+  persist();
+  const child = spawn(spec.cmd, spec.args, { cwd: spec.cwd, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+  const append = s => { job.tail = (job.tail + s).slice(-12000); persist(); };
+  child.stdout.on('data', d => append(String(d)));
+  child.stderr.on('data', d => append(String(d)));
+  child.on('error', e => { job.done = true; job.code = -1; append('\n[spawn error] ' + e.message); });
+  child.on('close', code => { job.done = true; job.code = code; job.ended = Date.now(); append(''); persist(); });
+  return { pending: id, label: spec.label };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -2711,6 +2768,48 @@ const server = http.createServer(async (req, res) => {
         return json(res, s);
       }
 
+      /* ---- 蓝海工作流总控台 ----
+         一条链：找赛道→挖痛点→竞品背调→立项评审→规格开发→上架→运营。
+         工具调用走白名单命令模板（项目名正则校验+文件存在性校验），拒绝任意 shell。 */
+      if (p === '/api/flow/state') {
+        return json(res, { tools: flowScanTools(), tracks: tracksStore().tracks });
+      }
+      if (p === '/api/flow/track' && POST) {
+        const st = tracksStore();
+        if (body.op === 'create') {
+          const name = String(body.name || '').trim().slice(0, 40);
+          if (!name) return json(res, { error: '赛道名不能为空' });
+          if (st.tracks.some(t => t.name === name)) return json(res, { error: '同名赛道已存在' });
+          const t = { id: crypto.randomUUID().slice(0, 8), name, stage: 0, note: '', created: Date.now(), updated: Date.now() };
+          st.tracks.push(t);
+          saveTracks(st);
+          return json(res, { ok: true, track: t, tracks: st.tracks });
+        }
+        if (body.op === 'update') {
+          const t = st.tracks.find(x => x.id === String(body.id || ''));
+          if (!t) return json(res, { error: '赛道不存在' });
+          if (typeof body.stage === 'number' && body.stage >= 0 && body.stage <= 6) t.stage = body.stage;
+          if (typeof body.note === 'string') t.note = body.note.slice(0, 500);
+          t.updated = Date.now();
+          saveTracks(st);
+          return json(res, { ok: true, track: t, tracks: st.tracks });
+        }
+        if (body.op === 'delete') {
+          st.tracks = st.tracks.filter(x => x.id !== String(body.id || ''));
+          saveTracks(st);
+          return json(res, { ok: true, tracks: st.tracks });
+        }
+        return json(res, { error: '未知操作' }, 400);
+      }
+      if (p === '/api/flow/run' && POST) {
+        return json(res, flowRun(String(body.kind || ''), body));
+      }
+      if (p === '/api/flow/jobresult' && POST) {
+        const job = await labKv.get('flowjob_' + String(body.job || ''), 'json');
+        if (!job) return json(res, { done: true, missing: true, tail: '' });
+        return json(res, job);
+      }
+
       /* ---- 想法管线演练场 ---- */
       if (p === '/api/lab/config') {
         if (Date.now() - labProbeAt > 600e3) void probeLabProviders();
@@ -2847,6 +2946,11 @@ const server = http.createServer(async (req, res) => {
     if (p === '/lab') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'test-ui.html')));
+    }
+
+    if (p === '/flow') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'flow.html')));
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */

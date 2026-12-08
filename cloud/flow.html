@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蓝海工作流总控</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;min-height:100vh}
+.topbar{background:#1f2329;color:#fff;padding:8px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.topbar h1{font-size:15px;font-weight:600;white-space:nowrap}
+.backbtn{color:#aeb8c4;text-decoration:none;font-size:12px;padding:3px 10px;border:1px solid #4a5568;border-radius:6px;white-space:nowrap}
+.backbtn:hover{color:#fff;border-color:#8f959e}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
+/* 链条 */
+.chain{display:flex;align-items:stretch;gap:0;margin:14px 0 20px;overflow-x:auto;padding-bottom:4px}
+.cnode{flex:1;min-width:100px;background:#fff;border:1px solid #e4e7ed;border-radius:9px;padding:9px 10px;text-align:center;cursor:pointer;position:relative;transition:all .15s;user-select:none}
+.cnode:hover{border-color:#3370ff}
+.cnode .ci{font-size:17px}
+.cnode .cl{font-size:12px;font-weight:600;margin-top:2px;color:#1f2329}
+.cnode .cs{font-size:10px;color:#8f959e;margin-top:2px;line-height:1.3}
+.cnode.active{border-color:#3370ff;background:#eff4ff;box-shadow:0 0 0 2px rgba(51,112,255,.15)}
+.cnode.done{border-color:#34c759;background:#f2fbf4}
+.carr{align-self:center;color:#c0c6cf;font-size:15px;padding:0 3px;flex-shrink:0}
+/* 赛道条 */
+.trackbar{background:#fff;border:1px solid #e4e7ed;border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.trackbar .tb-t{font-size:12px;font-weight:700;color:#646a73;margin-bottom:8px}
+.tchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tchip{font-size:12.5px;padding:4px 12px;border-radius:13px;border:1px solid #dee0e3;background:#fafbfc;cursor:pointer;color:#353a42}
+.tchip:hover{border-color:#3370ff}
+.tchip.sel{background:#eff4ff;border-color:#3370ff;color:#3370ff;font-weight:600}
+.tchip .x{margin-left:5px;color:#aeb8c4;font-weight:400}
+.tchip .x:hover{color:#f54a45}
+.tnew{display:flex;gap:6px;margin-top:8px}
+.tnew input{flex:0 0 240px;border:1px solid #dee0e3;border-radius:7px;padding:6px 10px;font-size:12.5px;outline:none}
+.tnew input:focus{border-color:#3370ff}
+.tnew button,.tbtn{padding:6px 13px;border-radius:7px;font-size:12.5px;cursor:pointer;border:1px solid #dee0e3;background:#fff}
+.tnew button{background:#3370ff;color:#fff;border-color:#3370ff}
+.tnote{margin-top:8px;width:100%;border:1px solid #eff0f1;border-radius:7px;padding:6px 10px;font-size:12px;color:#646a73;background:#fafbfc}
+/* 阶段卡片 */
+.stages{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:860px){.stages{grid-template-columns:1fr}}
+.scard{background:#fff;border:1px solid #e4e7ed;border-radius:10px;padding:13px 15px}
+.scard.here{border-color:#3370ff;box-shadow:0 0 0 2px rgba(51,112,255,.12)}
+.scard h3{font-size:13.5px;display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.scard h3 .stag{font-size:10px;padding:1px 8px;border-radius:8px;background:#f2f3f5;color:#8f959e;font-weight:400}
+.scard h3 .stag.ok{background:#dcfce7;color:#16a34a}
+.scard h3 .stag.miss{background:#fee2e2;color:#dc2626}
+.scard .sd{font-size:12px;color:#646a73;line-height:1.65;margin-bottom:9px}
+.scard .sd b{color:#1f2329}
+.srow{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.sbtn{padding:6px 13px;border-radius:7px;font-size:12.5px;cursor:pointer;border:1px solid #dee0e3;background:#fff;color:#1f2329}
+.sbtn:hover{border-color:#3370ff;color:#3370ff}
+.sbtn.primary{background:#3370ff;border-color:#3370ff;color:#fff}
+.sbtn.primary:hover{color:#fff;filter:brightness(1.08)}
+.sbtn:disabled{opacity:.45;cursor:not-allowed}
+.sbtn.loading{pointer-events:none;opacity:.8}
+.sbtn.loading::before{content:'';display:inline-block;width:9px;height:9px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;margin-right:5px;vertical-align:-1px;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+select{border:1px solid #dee0e3;border-radius:7px;padding:6px 8px;font-size:12.5px;background:#fff;outline:none}
+.cases{font-size:11.5px;color:#8f959e;margin-top:6px}
+.cases code{background:#f2f3f5;padding:1px 6px;border-radius:4px;font-size:11px}
+/* 控制台 */
+.console{background:#1f2329;border-radius:10px;margin-top:14px;overflow:hidden}
+.console .chead{padding:8px 14px;font-size:12px;color:#aeb8c4;display:flex;align-items:center;gap:8px;border-bottom:1px solid #37414f}
+.console .chead .dot{width:8px;height:8px;border-radius:50%;background:#4a5568}
+.console .chead .dot.run{background:#f59e0b;animation:blink 1s infinite}
+.console .chead .dot.ok{background:#34c759}
+.console .chead .dot.err{background:#f54a45}
+@keyframes blink{50%{opacity:.3}}
+.console pre{padding:12px 14px;font-size:11.5px;line-height:1.6;color:#c9d1d9;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow-y:auto;font-family:ui-monospace,monospace}
+.console pre:empty::after{content:'（还没有任务输出。点上面任意按钮跑一次，日志会出现在这里）';color:#5f6b7a}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1f2329;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:99;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.hint{font-size:11px;color:#8f959e;margin-top:6px;line-height:1.5}
+.hint code{background:#f2f3f5;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/" class="backbtn">← 看板</a>
+  <h1>🧭 蓝海工作流总控</h1>
+  <a href="/lab" class="backbtn">💡 想法管线</a>
+  <span style="font-size:11px;color:#8f959e">各环节仓独立，这里只是编排层；状态只存本地</span>
+</div>
+<div class="wrap">
+  <div class="chain" id="chain"></div>
+  <div class="trackbar">
+    <div class="tb-t">赛道（点击选中，点链条节点标记它走到哪一站）</div>
+    <div class="tchips" id="tchips"></div>
+    <div class="tnew">
+      <input id="tname" placeholder="新赛道名，比如：番茄钟、考公刷题">
+      <button onclick="createTrack()">+ 建赛道</button>
+    </div>
+    <div id="tnotebox"></div>
+  </div>
+  <div class="stages" id="stages"></div>
+  <div class="console">
+    <div class="chead"><span class="dot" id="cdot"></span><span id="cstatus">控制台空闲</span></div>
+    <pre id="clog"></pre>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const H={'Content-Type':'application/json','x-repo-board':'1'};
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:H,body:body?JSON.stringify(body):undefined});
+  return r.json();
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3000)}
+
+const STAGES=[
+ {key:'scan',icon:'📡',label:'找赛道',sub:'general-scan 泛扫描'},
+ {key:'pain',icon:'🔥',label:'挖痛点',sub:'pain-radar 专扫描'},
+ {key:'recon',icon:'🕵️',label:'竞品背调',sub:'competitor-flow'},
+ {key:'review',icon:'⚖️',label:'立项评审',sub:'想法管线评审模式'},
+ {key:'spec',icon:'📋',label:'规格开发',sub:'规格issue→建仓'},
+ {key:'ship',icon:'🚀',label:'上架',sub:'H5/小程序/iOS'},
+ {key:'ops',icon:'📣',label:'运营',sub:'self-media 管线'},
+];
+let tools={},tracks=[],selTrack=null;
+
+function curTrack(){return tracks.find(t=>t.id===selTrack)||null}
+
+function renderChain(){
+  const t=curTrack();
+  $('#chain').innerHTML=STAGES.map((s,i)=>{
+    let cls='cnode';
+    if(t){if(i<t.stage)cls+=' done';if(i===t.stage)cls+=' active'}
+    return (i?'<span class="carr">→</span>':'')+'<div class="'+cls+'" onclick="setStage('+i+')" title="'+(t?'点击把「'+esc(t.name)+'」标记到这一站':'先选一个赛道')+'"><div class="ci">'+s.icon+'</div><div class="cl">'+s.label+'</div><div class="cs">'+s.sub+'</div></div>';
+  }).join('');
+}
+window.setStage=async i=>{
+  const t=curTrack();
+  if(!t){toast('先在下面选一个赛道');return}
+  await api('/api/flow/track',{op:'update',id:t.id,stage:i});
+  t.stage=i;renderChain();renderStages();
+}
+window.createTrack=async()=>{
+  const name=$('#tname').value.trim();
+  if(!name)return;
+  const r=await api('/api/flow/track',{op:'create',name});
+  if(r.error){toast(r.error);return}
+  tracks=r.tracks;selTrack=r.track.id;$('#tname').value='';
+  renderTracks();renderChain();renderStages();
+}
+window.pickTrack=id=>{selTrack=selTrack===id?null:id;renderTracks();renderChain();renderStages()};
+window.delTrack=async(id,ev)=>{
+  ev.stopPropagation();
+  if(!confirm('删掉这个赛道的进度记录？（不动任何仓库和文件）'))return;
+  const r=await api('/api/flow/track',{op:'delete',id});
+  tracks=r.tracks;if(selTrack===id)selTrack=null;
+  renderTracks();renderChain();renderStages();
+}
+function renderTracks(){
+  $('#tchips').innerHTML=tracks.length?tracks.map(t=>'<span class="tchip'+(t.id===selTrack?' sel':'')+'" onclick="pickTrack(\''+t.id+'\')">'+esc(t.name)+'<span class="x" onclick="delTrack(\''+t.id+'\',event)">×</span></span>').join(''):'<span style="font-size:12px;color:#8f959e">还没有赛道，建一个开始走流程</span>';
+  const t=curTrack();
+  $('#tnotebox').innerHTML=t?'<input class="tnote" id="tnote" placeholder="这条赛道的备忘（证据链接、当前卡在哪）…" value="'+esc(t.note||'')+'" onchange="saveNote()">':'';
+}
+window.saveNote=async()=>{
+  const t=curTrack();if(!t)return;
+  await api('/api/flow/track',{op:'update',id:t.id,note:$('#tnote').value});
+}
+
+function renderStages(){
+  const t=curTrack();
+  const here=t?t.stage:-1;
+  const avail=x=>x?'<span class="stag ok">✓ 在位</span>':'<span class="stag miss">✗ 未检出</span>';
+  const cards=[];
+  /* 0 找赛道 */
+  const gs=tools.generalScan;
+  cards.push('<div class="scard'+(here===0?' here':'')+'"><h3>📡 找赛道 '+avail(gs)+'</h3>'
+    +'<div class="sd">跨品类采样吐槽，回答「哪个品类挫败感最集中」。'+(gs?'已配置 <b>'+gs.categories.length+'</b> 个品类（'+gs.categories.join('、')+'）；'+(gs.hasReport?'已有聚合报告':'还没有聚合报告'):'general-scan 仓不在工作区')+'</div>'
+    +'<div class="srow"><button class="sbtn" onclick="runJob(\'scan.aggregate\')" '+(gs?'':'disabled')+'>聚合跨品类报告</button>'
+    +'<button class="sbtn" onclick="runJob(\'scan.collect\')" '+(gs?'':'disabled')+'>采集（慢，联网）</button></div>'
+    +'<div class="hint">报告产出在 <code>general-scan/report/cross-category.md</code>；跨品类方法论本身仍未验证，信号只能当线索</div></div>');
+  /* 1 挖痛点 */
+  const pr=tools.painRadar;
+  cards.push('<div class="scard'+(here===1?' here':'')+'"><h3>🔥 挖痛点 '+avail(pr)+'</h3>'
+    +'<div class="sd">选定赛道后定向采集竞品差评与吐槽，输出排序痛点+证据索引。'+(pr?'现有项目：<b>'+pr.projects.join('、')+'</b>':'pain-radar 仓不在工作区')+'</div>'
+    +'<div class="srow"><select id="painProj">'+(pr?pr.projects.map(x=>'<option>'+x+'</option>').join(''):'')+'</select>'
+    +'<button class="sbtn primary" onclick="runJob(\'pain.run\')" '+(pr&&pr.projects.length?'':'disabled')+'>专扫描 run</button>'
+    +'<button class="sbtn" onclick="runJob(\'pain.verify\')" '+(pr&&pr.projects.length?'':'disabled')+'>离线回归</button></div>'
+    +'<div class="hint">新项目：<code>python3 -m radar init</code> 先建配置再回来跑；报告是机器草稿，误判率未量化</div></div>');
+  /* 2 竞品背调 */
+  const cp=tools.competitor;
+  cards.push('<div class="scard'+(here===2?' here':'')+'"><h3>🕵️ 竞品背调 '+avail(cp)+'</h3>'
+    +'<div class="sd">重建竞品商业时间线：早期运营/中期变现/晚期收割。研究流不是产品，人工判读为主，脚本辅助。</div>'
+    +'<div class="srow"><button class="sbtn" onclick="runJob(\'comp.validate\')" '+(cp?'':'disabled')+'>来源纪律校验</button></div>'
+    +'<div class="cases">案例：'+(cp&&cp.cases.length?cp.cases.map(c=>'<code>'+c+'</code>').join(' '):'（无）')+' · 档案在 <code>competitor-flow/cases/</code></div></div>');
+  /* 3 立项评审 */
+  cards.push('<div class="scard'+(here===3?' here':'')+'"><h3>⚖️ 立项评审 <span class="stag ok">✓ 在位</span></h3>'
+    +'<div class="sd"><b>闸门，不是报告</b>：模型起草 13 字段评审卡（主张/痛点证据/人群替代/工作量/周期/止损线），结论只有做/不做/缩范围做。拍板在你。</div>'
+    +'<div class="srow"><a href="/lab" target="_blank" style="text-decoration:none"><button class="sbtn primary">打开想法管线 →</button></a></div>'
+    +'<div class="hint">进去后<b>务必勾选输入栏的「⚖️ 立项评审」</b>再发想法；通过后才会起草规格</div></div>');
+  /* 4 规格开发 */
+  cards.push('<div class="scard'+(here===4?' here':'')+'"><h3>📋 规格开发 <span class="stag ok">✓ 在位</span></h3>'
+    +'<div class="sd">评审通过后起草规格 issue → 人审 → 建仓推送。规格是资产，无人把关的机器 PR 是负债（既定纪律）。</div>'
+    +'<div class="srow"><a href="/" target="_blank" style="text-decoration:none"><button class="sbtn">仓库看板 →</button></a></div></div>');
+  /* 5 上架 */
+  cards.push('<div class="scard'+(here===5?' here':'')+'"><h3>🚀 上架 <span class="stag">人工</span></h3>'
+    +'<div class="sd">周期实测（番茄钟 2026-12）：<b>H5 当天</b>；小程序首次 <b>2~4 周</b>（备案）；iOS 首次 <b>3~5 周</b>（$99/年+备案+审核）。备案要提前启动并行等待。</div>'
+    +'<div class="hint">手册在 awesome-tomato-clock/docs/发布与热更新手册.md</div></div>');
+  /* 6 运营 */
+  const sm=tools.selfMedia;
+  cards.push('<div class="scard'+(here===6?' here':'')+'"><h3>📣 运营 '+avail(sm)+'</h3>'
+    +'<div class="sd">内容管线、生图、3D 资产全在 self-media-plan。所有业务线的运营执行层，不要各搞一套。</div>'
+    +'<div class="srow"><a href="http://127.0.0.1:'+(sm?sm.port:8899)+'/" target="_blank" style="text-decoration:none"><button class="sbtn" '+(sm?'':'disabled')+'>创作工作台 →</button></a></div></div>');
+  $('#stages').innerHTML=cards.join('');
+}
+
+/* ---- 任务执行与控制台 ---- */
+let polling=null;
+window.runJob=async kind=>{
+  const body={kind};
+  if(kind.startsWith('pain.')){
+    const sel=$('#painProj');
+    if(!sel||!sel.value){toast('没有可选的痛点项目');return}
+    body.project=sel.value;
+  }
+  if(kind==='scan.collect'&&!confirm('泛扫描采集要联网跑很久（可能几十分钟），确定开始？'))return;
+  const r=await api('/api/flow/run',body);
+  if(r.error){setConsole('err','✗ '+r.error,'');return}
+  setConsole('run','⏳ '+r.label+' 运行中…','');
+  pollJob(r.pending);
+}
+function setConsole(state,status,log){
+  $('#cdot').className='dot '+(state==='run'?'run':state==='ok'?'ok':state==='err'?'err':'');
+  $('#cstatus').textContent=status;
+  if(log!==undefined)$('#clog').textContent=log;
+}
+function pollJob(id){
+  if(polling)clearInterval(polling);
+  polling=setInterval(async()=>{
+    let j;
+    try{j=await api('/api/flow/jobresult',{job:id})}catch(e){return}
+    $('#clog').textContent=j.tail||'';
+    $('#clog').scrollTop=1e6;
+    if(j.done){
+      clearInterval(polling);polling=null;
+      if(j.missing)setConsole('err','✗ 任务记录丢失（可能服务重启过）',j.tail);
+      else if(j.code===0)setConsole('ok','✓ '+j.label+' 完成（'+Math.round(((j.ended||Date.now())-j.started)/1000)+'s）',j.tail);
+      else setConsole('err','✗ '+j.label+' 失败 exit='+j.code,j.tail);
+    }
+  },2000);
+}
+
+(async()=>{
+  const st=await api('/api/flow/state');
+  tools=st.tools||{};tracks=st.tracks||[];
+  if(tracks.length&&!selTrack)selTrack=tracks[tracks.length-1].id;
+  renderTracks();renderChain();renderStages();
+})();
+</script>
+</body>
+</html>
