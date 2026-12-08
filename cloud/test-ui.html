@@ -94,6 +94,7 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f0f2f5;heigh
 .fsbtn.loading::before{content:'';display:inline-block;width:10px;height:10px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;margin-right:5px;vertical-align:-1px;animation:spin .7s linear infinite}
 .fsbtn.loading[data-type="default"]::before,.fsbtn:not(.primary).loading::before{border-color:#3370ff;border-top-color:transparent}
 @keyframes spin{to{transform:rotate(360deg)}}
+.actspin{display:inline-block;width:11px;height:11px;border:2px solid #3370ff;border-top-color:transparent;border-radius:50%;vertical-align:-1px;animation:spin .7s linear infinite}
 .actstat{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:4px 2px}
 .actstat.ok{color:#389e0d}
 .actstat.err{color:#f54a45;font-weight:500}
@@ -500,6 +501,35 @@ async function doAction(value,cardEl,btnRow){
       btnRow.innerHTML='';btnRow.appendChild(stat);
       const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
       btnRow.appendChild(re);restore();return;
+    }
+    if(r.pending){
+      /* 改派异步:服务端后台重起草中,这里持久显示进度并轮询结果 */
+      stat.innerHTML='<span class="actspin"></span> 改派 '+md(r.repo||'')+' 重新起草中(约1分钟)…';
+      stat.classList.add('ok');stat.style.color='#3370ff';
+      btnRow.innerHTML='';btnRow.appendChild(stat);
+      const t0=Date.now();
+      const poll=async()=>{
+        if(Date.now()-t0>300000){
+          stat.className='actstat err';stat.textContent='✗ 改派超时(5分钟)——管线可能拥堵,请重试';
+          const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
+          btnRow.appendChild(re);return;
+        }
+        try{
+          const j=await fetch('/api/lab/altresult',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({job:r.pending})}).then(x=>x.json());
+          if(j.done){
+            if(j.error||!j.card){
+              stat.className='actstat err';stat.textContent='✗ 改派失败:'+(j.error||'重起草无结果');
+              const re=document.createElement('button');re.className='fsbtn';re.textContent='重试';re.onclick=()=>{btnRow.innerHTML='';btns.forEach(b=>btnRow.appendChild(b));restore();doAction(value,cardEl,btnRow)};
+              btnRow.appendChild(re);return;
+            }
+            const fresh=renderCard(j.card,j.draft,null);
+            cardEl.replaceWith(fresh);scrollEnd();return;
+          }
+        }catch(e){/* 单次轮询失败不致命,继续 */}
+        setTimeout(poll,3000);
+      };
+      setTimeout(poll,3000);
+      return;
     }
     if(r.card){
       const fresh=renderCard(r.card,r.draft,r.meta);

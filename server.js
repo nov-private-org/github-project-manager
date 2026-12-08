@@ -2762,18 +2762,33 @@ const server = http.createServer(async (req, res) => {
         const t0 = Date.now();
         const ret = await handleCardAction(env, { value: body.value }, '你（看板）', {});
         if (ret.toast && ret.toast.reclassify) {
+          /* 改派异步化:pi重起草要30-95秒,同步等待必然超时假死。
+             立即返回pending,后台跑完存KV,前端轮询取结果 */
           const rc = ret.toast.reclassify;
-          delete ret.toast.reclassify;
-          const card = await reclassify(env, rc.id, rc.repo);
-          if (card) {
-            const act = (card.elements || []).find(e => e.tag === 'action');
-            const id = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
-            const draft = id ? await labKv.get('draft_' + id, 'json') : null;
-            return json(res, { toast: ret.toast, card, draft, reclassified: true, meta: { llm: env._llm || null, provider: env._provider, latencyMs: Date.now() - t0 } });
-          }
-          return json(res, { toast: { type: 'warning', content: '改派重起草失败' } });
+          const jobId = rc.id + '_' + Date.now();
+          (async () => {
+            try {
+              const card = await reclassify(env, rc.id, rc.repo);
+              let draft = null;
+              if (card) {
+                const act = (card.elements || []).find(e => e.tag === 'action');
+                const id = act && act.actions[0] && act.actions[0].value && act.actions[0].value.id;
+                draft = id ? await labKv.get('draft_' + id, 'json') : null;
+              }
+              await labKv.put('altjob_' + jobId, JSON.stringify({ done: true, card, draft, ts: Date.now() }));
+            } catch (e) {
+              try { await labKv.put('altjob_' + jobId, JSON.stringify({ done: true, error: String(e && e.message || e), ts: Date.now() })); } catch {}
+            }
+          })();
+          return json(res, { pending: jobId, repo: rc.repo });
         }
         return json(res, ret);
+      }
+
+      if (p === '/api/lab/altresult' && POST) {
+        const job = await labKv.get('altjob_' + String(body.job || ''), 'json');
+        if (!job) return json(res, { done: false });
+        return json(res, job);
       }
 
       return json(res, { error: 'not found' }, 404);
