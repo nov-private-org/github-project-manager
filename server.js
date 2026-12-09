@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const { opflowSeeds } = require('./opflow-seeds');
 
 const PORT = Number(process.env.PORT || 8935);
 const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
@@ -17,6 +18,7 @@ const CIRCLES_FILE = path.join(CONF_DIR, 'circles.json');
 const STAGED_FILE = path.join(CONF_DIR, 'staged.json');
 const USAGE_FILE = path.join(CONF_DIR, 'usage.json');
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const STEP_RE = /^step:[A-Za-z0-9._-]{1,80}$/;
 const NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_FILES = 120;
@@ -849,22 +851,50 @@ function graphsLocal() {
   if (old && (old.nodes || old.edges)) return normGraphs({ current: '默认', snapshots: { '默认': old } });
   return normGraphs({});
 }
+function graphNodeKeyOk(k) { return REPO_RE.test(k) || STEP_RE.test(k); }
+function normStepStatus(s) { return ['todo', 'doing', 'done', 'blocked', 'skipped'].includes(s) ? s : 'todo'; }
+function normGraphMeta(m) {
+  const out = {};
+  if (!m || typeof m !== 'object') return out;
+  if (m.type === 'process') out.type = 'process';
+  if (m.title) out.title = String(m.title).slice(0, 80);
+  if (m.product) out.product = String(m.product).slice(0, 80);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(m.start || ''))) out.start = String(m.start);
+  if (Number.isFinite(Number(m.schema))) out.schema = Math.max(1, Math.min(99, Number(m.schema)));
+  return out;
+}
 function normGraph(g) {
-  const out = { nodes: {}, edges: [] };
+  const out = { nodes: {}, edges: [], meta: normGraphMeta(g && g.meta) };
   const rawNodes = g && g.nodes && typeof g.nodes === 'object' ? g.nodes : {};
   for (const k of Object.keys(rawNodes)) {
-    if (!REPO_RE.test(k)) continue;
+    if (!graphNodeKeyOk(k)) continue;
     const n = rawNodes[k] || {};
     const x = Number(n.x), y = Number(n.y);
-    out.nodes[k] = {
+    const base = {
       x: Number.isFinite(x) ? Math.max(-20000, Math.min(20000, x)) : 0,
       y: Number.isFinite(y) ? Math.max(-20000, Math.min(20000, y)) : 0,
       note: String(n.note || '').slice(0, 500)
     };
+    if (STEP_RE.test(k) || n.kind === 'step') {
+      out.nodes[k] = Object.assign(base, {
+        kind: 'step',
+        title: String(n.title || k.replace(/^step:/, '')).slice(0, 80),
+        phase: String(n.phase || '').slice(0, 60),
+        time: String(n.time || '').slice(0, 80),
+        status: normStepStatus(n.status),
+        owner: String(n.owner || '').slice(0, 40),
+        output: String(n.output || '').slice(0, 160),
+        sop: String(n.sop || '').slice(0, 1600),
+        lane: String(n.lane || '').slice(0, 60),
+        order: Number.isFinite(Number(n.order)) ? Math.max(0, Math.min(9999, Number(n.order))) : 0
+      });
+    } else {
+      out.nodes[k] = base;
+    }
   }
   const rawEdges = Array.isArray(g && g.edges) ? g.edges : [];
   for (const e of rawEdges) {
-    if (!e || !REPO_RE.test(e.from || '') || !REPO_RE.test(e.to || '')) continue;
+    if (!e || !graphNodeKeyOk(e.from || '') || !graphNodeKeyOk(e.to || '')) continue;
     if (e.from === e.to) continue;
     out.edges.push({
       from: e.from, to: e.to,
@@ -957,6 +987,10 @@ async function mutateGraphs(fn) {
 function curSnap(data) {
   if (!data.snapshots[data.current]) data.snapshots[data.current] = { nodes: {}, edges: [] };
   return data.snapshots[data.current];
+}
+function graphPayload(d) {
+  const cur = curSnap(d);
+  return { nodes: cur.nodes, edges: cur.edges, meta: cur.meta || {}, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState };
 }
 async function writeCurGraph(input) {
   const clean = normGraph(input);
@@ -1201,7 +1235,8 @@ async function runTool(name, args = {}) {
       return {
         snapshot: d.current,
         snapshots: Object.keys(d.snapshots),
-        nodes: Object.entries(cur.nodes).map(([repo, n]) => ({ repo, note: n.note || '' })),
+        meta: cur.meta || {},
+        nodes: Object.entries(cur.nodes).map(([key, n]) => Object.assign({ key, repo: key, note: n.note || '' }, n)),
         edges: cur.edges.map(e => ({ from: e.from, to: e.to, dir: e.dir, label: e.label || '' })),
       };
     }
@@ -2614,13 +2649,13 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/graph' && !POST) {
         const d = await ensureGraphsLoaded();
         const cur = curSnap(d);
-        return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+        return json(res, graphPayload(d));
       }
       if (p === '/api/graph' && POST) {
         try {
           const d = await writeCurGraph(body);
           const cur = curSnap(d);
-          return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+          return json(res, graphPayload(d));
         } catch (e) { return json(res, { error: '图库写入云端失败：' + e.message }, 502); }
       }
       if (p === '/api/graph/switch' && POST) {
@@ -2631,8 +2666,21 @@ const server = http.createServer(async (req, res) => {
             data.current = name;
           });
           const cur = curSnap(d);
-          return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+          return json(res, graphPayload(d));
         } catch (e) { return json(res, { error: e.message }, 400); }
+      }
+      if (p === '/api/graph/seed-opflows' && POST) {
+        try {
+          const d = await mutateGraphs(data => {
+            const seeds = opflowSeeds();
+            for (const name of Object.keys(seeds)) {
+              const old = data.snapshots[name];
+              if (!old || !Object.keys(old.nodes || {}).length) data.snapshots[name] = seeds[name];
+            }
+            if (!data.snapshots[data.current] || !Object.keys(curSnap(data).nodes || {}).length) data.current = 'SOP·全生命周期总图';
+          });
+          return json(res, graphPayload(d));
+        } catch (e) { return json(res, { error: 'SOP 快照写入云端失败：' + e.message }, 502); }
       }
       if (p === '/api/graph/drop' && POST) {
         try {
@@ -2643,7 +2691,7 @@ const server = http.createServer(async (req, res) => {
             if (data.current === name) data.current = Object.keys(data.snapshots)[0];
           });
           const cur = curSnap(d);
-          return json(res, { nodes: cur.nodes, edges: cur.edges, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState });
+          return json(res, graphPayload(d));
         } catch (e) { return json(res, { error: e.message }, 400); }
       }
       if (p === '/api/dispatch' && POST) {

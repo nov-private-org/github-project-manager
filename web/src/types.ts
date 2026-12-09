@@ -182,12 +182,29 @@ export interface PublishJobState {
   elapsed: number;
 }
 
-export interface GraphNode { x: number; y: number; note?: string }
-export interface GraphEdge { from: string; to: string; label?: string; dir?: 'both' }
-export interface GraphData { nodes: Record<string, GraphNode>; edges: GraphEdge[] }
+export type GraphNodeStatus = 'todo' | 'doing' | 'done' | 'blocked' | 'skipped';
+export interface GraphNode {
+  x: number;
+  y: number;
+  note?: string;
+  kind?: 'step';
+  title?: string;
+  phase?: string;
+  time?: string;
+  status?: GraphNodeStatus;
+  owner?: string;
+  output?: string;
+  sop?: string;
+  lane?: string;
+  order?: number;
+}
+export interface GraphEdge { from: string; to: string; label?: string; dir?: 'fwd' | 'both' }
+export interface GraphMeta { type?: 'process'; title?: string; product?: string; start?: string; schema?: number }
+export interface GraphData { nodes: Record<string, GraphNode>; edges: GraphEdge[]; meta?: GraphMeta }
 export interface GraphResp {
   nodes: Record<string, GraphNode>;
   edges: GraphEdge[];
+  meta?: GraphMeta;
   current: string;
   snapshots: string[];
   sync?: SyncState;

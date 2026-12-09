@@ -1,18 +1,28 @@
-/* ===== 图库画布：节点拖拽/平移缩放/连线模式/双击写任务/边编辑，快照=赛道 ===== */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AutoComplete, Button, Empty, Input, Modal, Select, Space, App } from 'antd';
+/* ===== 图库画布：节点拖拽/平移缩放/连线模式/双击写任务/边编辑，快照=赛道；流程快照支持状态、时间与 SOP ===== */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AutoComplete, Button, Empty, Input, Modal, Select, App } from 'antd';
 import { api } from '../api';
-import { useBoard, MARK_SET } from '../store';
-import type { GraphData, GraphResp } from '../types';
+import { useBoard } from '../store';
+import type { GraphData, GraphNode, GraphNodeStatus } from '../types';
 
-const NODE_W = 170;
-const NODE_H = 78;
+const REPO_NODE_W = 170;
+const REPO_NODE_H = 78;
+const STEP_NODE_W = 232;
+const STEP_NODE_H = 132;
 const MARK_COLOR: Record<string, string> = { core: '#1a7f37', watching: '#9a6700', parked: '#8b949e', done: '#0969da' };
+const STATUS_COLOR: Record<GraphNodeStatus, string> = { todo: '#8f959e', doing: '#f59e0b', done: '#34c759', blocked: '#f54a45', skipped: '#57606a' };
+const STATUS_LABEL: Record<GraphNodeStatus, string> = { todo: '未开始', doing: '进行中', done: '已完成', blocked: '阻塞', skipped: '跳过' };
+const STATUS_ORDER: GraphNodeStatus[] = ['todo', 'doing', 'done', 'blocked', 'skipped'];
+
+function nodeW(n: GraphNode) { return n.kind === 'step' ? STEP_NODE_W : REPO_NODE_W; }
+function nodeH(n: GraphNode) { return n.kind === 'step' ? STEP_NODE_H : REPO_NODE_H; }
+function stepName(key: string, n: GraphNode) { return n.title || key.replace(/^step:/, '') || key; }
+function clampText(s: string, len: number) { return s.length > len ? s.slice(0, len - 1) + '…' : s; }
 
 export default function GraphView() {
   const { message, modal } = App.useApp();
   const { repos, markOf } = useBoard();
-  const [graph, setGraph] = useState<GraphData>({ nodes: {}, edges: [] });
+  const [graph, setGraph] = useState<GraphData>({ nodes: {}, edges: [], meta: {} });
   const [snapshots, setSnapshots] = useState<string[]>([]);
   const [current, setCurrent] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -20,9 +30,9 @@ export default function GraphView() {
   const [zoom, setZoom] = useState(1);
   const [linkSrc, setLinkSrc] = useState<string | null>(null);
   const [addVal, setAddVal] = useState('');
+  const [seedBusy, setSeedBusy] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const dirty = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const pendingG = useRef<GraphData | null>(null);
 
   const flushSave = useCallback(async () => {
@@ -32,8 +42,7 @@ export default function GraphView() {
       pendingG.current = null;
       await api.saveGraph(g).catch(e => message.error('图库保存失败：' + (e as Error).message));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [message]);
 
   const persist = useCallback((g: GraphData) => {
     pendingG.current = g;
@@ -44,8 +53,7 @@ export default function GraphView() {
       pendingG.current = null;
       if (snap) api.saveGraph(snap).catch(e => message.error('图库保存失败：' + (e as Error).message));
     }, 600);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [message]);
 
   const update = useCallback((fn: (g: GraphData) => GraphData) => {
     setGraph(g => {
@@ -58,7 +66,7 @@ export default function GraphView() {
   const load = useCallback(async () => {
     try {
       const r = await api.graph();
-      setGraph({ nodes: r.nodes || {}, edges: r.edges || [] });
+      setGraph({ nodes: r.nodes || {}, edges: r.edges || [], meta: r.meta || {} });
       setSnapshots(r.snapshots || []);
       setCurrent(r.current || '');
       setLoaded(true);
@@ -66,6 +74,28 @@ export default function GraphView() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const names = Object.keys(graph.nodes);
+  const processMode = useMemo(() => graph.meta?.type === 'process' || Object.values(graph.nodes).some(n => n.kind === 'step'), [graph]);
+  const timeline = useMemo(() => Object.entries(graph.nodes)
+    .filter(([, n]) => n.kind === 'step')
+    .sort((a, b) => ((a[1].order || 9999) - (b[1].order || 9999)) || (a[1].x - b[1].x) || (a[1].y - b[1].y)), [graph]);
+  const laneBands = useMemo(() => {
+    if (!processMode) return [];
+    const bands = new Map<string, { name: string; minX: number; minY: number; maxX: number; maxY: number }>();
+    for (const [, n] of Object.entries(graph.nodes)) {
+      if (n.kind !== 'step') continue;
+      const name = n.lane || n.phase || '未分组';
+      const w = nodeW(n), h = nodeH(n);
+      const cur = bands.get(name) || { name, minX: n.x, minY: n.y, maxX: n.x + w, maxY: n.y + h };
+      cur.minX = Math.min(cur.minX, n.x);
+      cur.minY = Math.min(cur.minY, n.y);
+      cur.maxX = Math.max(cur.maxX, n.x + w);
+      cur.maxY = Math.max(cur.maxY, n.y + h);
+      bands.set(name, cur);
+    }
+    return [...bands.values()].sort((a, b) => a.minY - b.minY || a.minX - b.minX);
+  }, [graph, processMode]);
 
   /* ---- 平移/缩放 ---- */
   useEffect(() => {
@@ -90,24 +120,30 @@ export default function GraphView() {
   };
 
   /* ---- 节点拖拽 ---- */
-  const nodeDrag = (e: React.PointerEvent, repo: string) => {
-    if ((e.target as HTMLElement).closest('.gn-x,.gn-l,a')) return;
+  const nodeDrag = (e: React.PointerEvent, key: string) => {
+    if ((e.target as HTMLElement).closest('.gn-x,.gn-l,.gn-status,a,button,input,textarea,select')) return;
     e.preventDefault();
     e.stopPropagation();
-    const n = graph.nodes[repo];
+    const n = graph.nodes[key];
     if (!n) return;
     const sx = e.clientX, sy = e.clientY, ox = n.x, oy = n.y;
     let moved = false;
+    let latest: GraphData | null = null;
     const move = (ev: PointerEvent) => {
       const dx = (ev.clientX - sx) / zoom, dy = (ev.clientY - sy) / zoom;
       if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
       if (!moved) return;
-      setGraph(g => ({ ...g, nodes: { ...g.nodes, [repo]: { ...g.nodes[repo], x: ox + dx, y: oy + dy } } }));
+      setGraph(g => {
+        if (!g.nodes[key]) return g;
+        const next = { ...g, nodes: { ...g.nodes, [key]: { ...g.nodes[key], x: ox + dx, y: oy + dy } } };
+        latest = next;
+        return next;
+      });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      if (moved) persist(graph);
+      if (moved && latest) persist(latest);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -125,25 +161,55 @@ export default function GraphView() {
     setAddVal('');
   };
 
-  const removeNode = (repo: string) => {
+  const addStepNode = () => {
+    let title = '';
+    modal.confirm({
+      title: '新建流程节点',
+      content: <Input placeholder="节点名，比如：生成第一条视频" onChange={e => { title = e.target.value; }} />,
+      onOk: () => {
+        if (!title.trim()) return Promise.reject();
+        const key = 'step:' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+        update(g => {
+          const xs = Object.values(g.nodes).map(n => n.x);
+          g.nodes[key] = {
+            kind: 'step', x: xs.length ? Math.max(...xs) + 270 : 80, y: 80,
+            title: title.trim(), phase: '', time: '待定', status: 'todo', owner: '你', output: '', sop: '', note: '',
+          };
+          return g;
+        });
+      },
+    });
+  };
+
+  const removeNode = (key: string) => {
     update(g => {
-      delete g.nodes[repo];
-      g.edges = g.edges.filter(e => e.from !== repo && e.to !== repo);
+      delete g.nodes[key];
+      g.edges = g.edges.filter(e => e.from !== key && e.to !== key);
       return g;
     });
   };
 
-  const nodeClick = (repo: string) => {
+  const nodeClick = (key: string) => {
     if (!linkSrc) return;
-    if (linkSrc === repo) { setLinkSrc(null); return; }
+    if (linkSrc === key) { setLinkSrc(null); return; }
     update(g => {
-      g.edges.push({ from: linkSrc, to: repo });
+      g.edges.push({ from: linkSrc, to: key });
       return g;
     });
     setLinkSrc(null);
   };
 
-  const editNote = (repo: string) => {
+  const cycleStatus = (key: string) => {
+    update(g => {
+      const n = g.nodes[key];
+      if (!n || n.kind !== 'step') return g;
+      const cur = n.status || 'todo';
+      n.status = STATUS_ORDER[(STATUS_ORDER.indexOf(cur) + 1) % STATUS_ORDER.length];
+      return g;
+    });
+  };
+
+  const editRepoNote = (repo: string) => {
     const n = graph.nodes[repo];
     let val = n?.note || '';
     modal.confirm({
@@ -151,6 +217,61 @@ export default function GraphView() {
       content: <Input.TextArea rows={3} defaultValue={val} onChange={e => { val = e.target.value; }} />,
       onOk: () => update(g => { g.nodes[repo].note = val; return g; }),
     });
+  };
+
+  const editStep = (key: string) => {
+    const n = graph.nodes[key];
+    if (!n) return;
+    const vals = {
+      title: n.title || '', phase: n.phase || '', lane: n.lane || '', time: n.time || '', status: (n.status || 'todo') as GraphNodeStatus,
+      owner: n.owner || '', output: n.output || '', sop: n.sop || '', note: n.note || '', order: String(n.order || ''),
+    };
+    modal.confirm({
+      title: '流程节点 — ' + stepName(key, n),
+      width: 620,
+      content: (
+        <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+          <Input addonBefore="标题" defaultValue={vals.title} onChange={e => { vals.title = e.target.value; }} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+            <Input addonBefore="阶段" defaultValue={vals.phase} placeholder="第1站 / 准备 / 发布" onChange={e => { vals.phase = e.target.value; }} />
+            <Input addonBefore="泳道" defaultValue={vals.lane} placeholder="A资产 / B内容" onChange={e => { vals.lane = e.target.value; }} />
+            <Input addonBefore="时间" defaultValue={vals.time} placeholder="D2 / 12-10 上午" onChange={e => { vals.time = e.target.value; }} />
+          </div>
+          <Input addonBefore="顺序" defaultValue={vals.order} placeholder="数字，决定顶部时间顺序条排序" onChange={e => { vals.order = e.target.value; }} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <Select
+              defaultValue={vals.status}
+              onChange={v => { vals.status = v as GraphNodeStatus; }}
+              options={STATUS_ORDER.map(s => ({ value: s, label: STATUS_LABEL[s] }))}
+            />
+            <Input addonBefore="负责" defaultValue={vals.owner} placeholder="你 / AI / 工具" onChange={e => { vals.owner = e.target.value; }} />
+          </div>
+          <Input addonBefore="产出" defaultValue={vals.output} placeholder="这一步结束必须留下什么证据/文件/链接" onChange={e => { vals.output = e.target.value; }} />
+          <Input.TextArea rows={5} defaultValue={vals.sop} placeholder="具体 SOP：这一步到底做什么、顺序、验收标准" onChange={e => { vals.sop = e.target.value; }} />
+          <Input.TextArea rows={2} defaultValue={vals.note} placeholder="备注 / 当前卡点" onChange={e => { vals.note = e.target.value; }} />
+        </div>
+      ),
+      onOk: () => update(g => {
+        const cur = g.nodes[key];
+        if (!cur) return g;
+        cur.title = vals.title.trim() || cur.title;
+        cur.phase = vals.phase.trim();
+        cur.lane = vals.lane.trim();
+        cur.time = vals.time.trim();
+        cur.order = Number.isFinite(Number(vals.order)) ? Number(vals.order) : 0;
+        cur.status = vals.status;
+        cur.owner = vals.owner.trim();
+        cur.output = vals.output.trim();
+        cur.sop = vals.sop.trim();
+        cur.note = vals.note.trim();
+        return g;
+      }),
+    });
+  };
+
+  const editNode = (key: string) => {
+    if (graph.nodes[key]?.kind === 'step') editStep(key);
+    else editRepoNote(key);
   };
 
   const editEdge = (ei: number) => {
@@ -161,9 +282,9 @@ export default function GraphView() {
       title: '连线说明',
       content: (
         <div>
-          <Input.TextArea rows={2} defaultValue={val} onChange={ev => { val = ev.target.value; }} placeholder="两个项目间的关系…" />
+          <Input.TextArea rows={2} defaultValue={val} onChange={ev => { val = ev.target.value; }} placeholder="两个节点间的交付物/依赖关系…" />
           <Button danger size="small" style={{ marginTop: 8 }} onClick={() => {
-            modal.destroyAll();
+            Modal.destroyAll();
             update(g => { g.edges.splice(ei, 1); return g; });
           }}>删除这条连线</Button>
         </div>
@@ -174,11 +295,13 @@ export default function GraphView() {
 
   const autoLayout = () => {
     update(g => {
-      const names = Object.keys(g.nodes);
-      const cols = Math.max(2, Math.ceil(Math.sqrt(names.length)));
-      names.forEach((nm, i) => {
-        g.nodes[nm].x = 60 + (i % cols) * (NODE_W + 60);
-        g.nodes[nm].y = 60 + Math.floor(i / cols) * (NODE_H + 70);
+      const keys = Object.keys(g.nodes);
+      const cols = processMode ? 5 : Math.max(2, Math.ceil(Math.sqrt(keys.length)));
+      keys.forEach((nm, i) => {
+        const w = g.nodes[nm].kind === 'step' ? STEP_NODE_W + 38 : REPO_NODE_W + 60;
+        const h = g.nodes[nm].kind === 'step' ? STEP_NODE_H + 72 : REPO_NODE_H + 70;
+        g.nodes[nm].x = 60 + (i % cols) * w;
+        g.nodes[nm].y = 60 + Math.floor(i / cols) * h;
       });
       return g;
     });
@@ -208,45 +331,93 @@ export default function GraphView() {
     } catch (e) { message.error((e as Error).message); }
   };
 
-  const names = Object.keys(graph.nodes);
+  const seedOpflows = async () => {
+    setSeedBusy(true);
+    try {
+      await flushSave();
+      const r = await api.graphSeedOpflows();
+      setGraph({ nodes: r.nodes || {}, edges: r.edges || [], meta: r.meta || {} });
+      setSnapshots(r.snapshots || []);
+      setCurrent(r.current || '');
+      message.success('SOP 示例快照已生成/补齐');
+    } catch (e) { message.error((e as Error).message); }
+    finally { setSeedBusy(false); }
+  };
+
+  const focusNode = (key: string) => {
+    const n = graph.nodes[key];
+    if (!n) return;
+    setPan({ x: 110 - n.x * zoom, y: 110 - n.y * zoom });
+  };
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#f7f9fc' }}>
       <div style={{ padding: '6px 12px', display: 'flex', gap: 6, alignItems: 'center', borderBottom: '1px solid #e4e7ed', flexWrap: 'wrap', background: '#fff' }}>
         <Select
           size="small"
-          style={{ width: 140 }}
+          style={{ width: 190 }}
           value={current || undefined}
           onChange={switchSnap}
           options={snapshots.map(s => ({ value: s, label: s }))}
-          placeholder="快照=赛道"
+          placeholder="快照=赛道/SOP"
         />
         <Button size="small" onClick={newSnap}>+ 快照</Button>
-        <AutoComplete
-          size="small"
-          style={{ width: 200 }}
-          value={addVal}
-          onChange={setAddVal}
-          placeholder="输入仓库名添加节点…"
-          options={repos.filter(r => !graph.nodes[r.full_name]).map(r => ({ value: r.full_name, label: `${r.full_name} — ${(r.description || '').slice(0, 30)}` }))}
-          filterOption={(v, o) => (o?.value || '').toLowerCase().includes(v.toLowerCase())}
-        />
-        <Button size="small" onClick={addNode}>+ 添加</Button>
+        <Button size="small" loading={seedBusy} onClick={seedOpflows}>生成 SOP 示例</Button>
+        <Button size="small" onClick={addStepNode}>+ 流程节点</Button>
+        {!processMode && (
+          <>
+            <AutoComplete
+              size="small"
+              style={{ width: 200 }}
+              value={addVal}
+              onChange={setAddVal}
+              placeholder="输入仓库名添加节点…"
+              options={repos.filter(r => !graph.nodes[r.full_name]).map(r => ({ value: r.full_name, label: `${r.full_name} — ${(r.description || '').slice(0, 30)}` }))}
+              filterOption={(v, o) => (o?.value || '').toLowerCase().includes(v.toLowerCase())}
+            />
+            <Button size="small" onClick={addNode}>+ 添加</Button>
+          </>
+        )}
         <Button size="small" onClick={autoLayout}>自动整理</Button>
         <Button size="small" type="text" onClick={() => useBoard.getState().setView('table')}>返回表格</Button>
         <span style={{ fontSize: 11, color: '#8f959e' }}>
-          拖节点摆位 · 空白拖动平移 · 滚轮缩放 · 点节点 ⇄ 再点目标连线 · 双击写任务 · 点连线编辑/删除
+          {processMode
+            ? '流程图+时间轴：双击节点改 SOP/时间，点状态标签推进；拖节点摆位，点 ⇄ 再点目标连线'
+            : '拖节点摆位 · 空白拖动平移 · 滚轮缩放 · 点节点 ⇄ 再点目标连线 · 双击写任务 · 点连线编辑/删除'}
         </span>
       </div>
+      {processMode && (
+        <div style={{ padding: '5px 12px', display: 'flex', gap: 6, alignItems: 'center', overflowX: 'auto', borderBottom: '1px solid #e4e7ed', background: '#fbfcfe', flexShrink: 0 }}>
+          <span style={{ fontSize: 11, color: '#646a73', whiteSpace: 'nowrap' }}>时间顺序</span>
+          {timeline.map(([key, n]) => {
+            const st = n.status || 'todo';
+            return (
+              <button
+                key={key}
+                onClick={() => focusNode(key)}
+                style={{ border: '1px solid #e4e7ed', background: '#fff', borderRadius: 12, padding: '3px 8px', fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap', color: '#454b52' }}
+                title={n.sop || n.output || ''}
+              >
+                <span style={{ color: STATUS_COLOR[st], fontWeight: 700 }}>●</span> {n.time || '未定'} · {stepName(key, n)}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div
         ref={stageRef}
         style={{ flex: 1, position: 'relative', overflow: 'hidden', cursor: 'grab' }}
         onPointerDown={panStart}
       >
         {!loaded ? null : names.length === 0 ? (
-          <Empty style={{ marginTop: 80 }} description={<>图库还是空的<br />在上面输入仓库名，把项目一个个摆上来</>} />
+          <Empty style={{ marginTop: 80 }} description={processMode ? <>流程快照还是空的<br />点「+ 流程节点」开始拆 SOP</> : <>图库还是空的<br />在上面输入仓库名，把项目一个个摆上来</>} />
         ) : (
           <div style={{ position: 'absolute', transform: `translate(${pan.x}px,${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}>
+            {laneBands.map(b => (
+              <div key={b.name} style={{ position: 'absolute', left: b.minX - 18, top: b.minY - 34, width: b.maxX - b.minX + 36, minHeight: b.maxY - b.minY + 52, border: '1px dashed #d8dee4', borderRadius: 12, background: 'rgba(255,255,255,.42)', pointerEvents: 'none' }}>
+                <span style={{ position: 'absolute', top: 6, left: 10, fontSize: 11, color: '#8f959e', fontWeight: 700 }}>{b.name}</span>
+              </div>
+            ))}
             <svg style={{ position: 'absolute', overflow: 'visible', pointerEvents: 'none' }} width="1" height="1">
               <defs>
                 <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
@@ -256,7 +427,7 @@ export default function GraphView() {
               {graph.edges.map((e, i) => {
                 const a = graph.nodes[e.from], b = graph.nodes[e.to];
                 if (!a || !b) return null;
-                const x1 = a.x + NODE_W / 2, y1 = a.y + NODE_H / 2, x2 = b.x + NODE_W / 2, y2 = b.y + NODE_H / 2;
+                const x1 = a.x + nodeW(a) / 2, y1 = a.y + nodeH(a) / 2, x2 = b.x + nodeW(b) / 2, y2 = b.y + nodeH(b) / 2;
                 return (
                   <g key={i} style={{ pointerEvents: 'auto' }}>
                     <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#8b949e" strokeWidth="1.5"
@@ -274,51 +445,87 @@ export default function GraphView() {
                 );
               })}
             </svg>
-            {names.map(repo => {
-              const n = graph.nodes[repo];
-              const r = repos.find(x => x.full_name === repo);
+            {names.map(key => {
+              const n = graph.nodes[key];
+              const isStep = n.kind === 'step';
+              const r = isStep ? undefined : repos.find(x => x.full_name === key);
               const m = r ? markOf(r.full_name) : null;
-              const color = (m && MARK_COLOR[m]) || '#d0d7de';
-              const nm = repo.split('/')[1] || repo;
+              const color = isStep ? STATUS_COLOR[n.status || 'todo'] : ((m && MARK_COLOR[m]) || '#d0d7de');
+              const nm = isStep ? stepName(key, n) : (key.split('/')[1] || key);
               return (
                 <div
-                  key={repo}
+                  key={key}
                   className="gnode"
-                  onPointerDown={e => nodeDrag(e, repo)}
-                  onClick={() => nodeClick(repo)}
-                  onDoubleClick={() => editNote(repo)}
+                  onPointerDown={e => nodeDrag(e, key)}
+                  onClick={() => nodeClick(key)}
+                  onDoubleClick={() => editNode(key)}
                   style={{
-                    position: 'absolute', left: n.x, top: n.y, width: NODE_W, minHeight: NODE_H,
-                    background: '#fff', border: linkSrc === repo ? '2px solid #3370ff' : '1px solid #d0d7de',
+                    position: 'absolute', left: n.x, top: n.y, width: nodeW(n), minHeight: nodeH(n),
+                    background: '#fff', border: linkSrc === key ? '2px solid #3370ff' : isStep ? '1px solid #d8dee4' : '1px solid #d0d7de',
+                    borderLeft: isStep ? `4px solid ${color}` : undefined,
                     borderRadius: 10, padding: '8px 10px', cursor: 'move', userSelect: 'none',
                     boxShadow: '0 1px 4px rgba(0,0,0,.08)', fontSize: 12,
                   }}
                 >
                   <span
                     className="gn-x"
-                    title="从图库移除（不影响仓库）"
-                    onClick={e => { e.stopPropagation(); removeNode(repo); }}
+                    title="从图库移除（不影响仓库/文件）"
+                    onClick={e => { e.stopPropagation(); removeNode(key); }}
                     style={{ position: 'absolute', top: 4, right: 6, cursor: 'pointer', color: '#8f959e' }}
                   >×</span>
                   <span
                     className="gn-l"
                     title="连线：点我，再点目标节点"
-                    onClick={e => { e.stopPropagation(); setLinkSrc(linkSrc === repo ? null : repo); }}
-                    style={{ position: 'absolute', top: 4, left: 6, cursor: 'pointer', color: linkSrc === repo ? '#3370ff' : '#8f959e', fontWeight: 700 }}
+                    onClick={e => { e.stopPropagation(); setLinkSrc(linkSrc === key ? null : key); }}
+                    style={{ position: 'absolute', top: 4, left: 6, cursor: 'pointer', color: linkSrc === key ? '#3370ff' : '#8f959e', fontWeight: 700 }}
                   >⇄</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 16 }}>
+                  {isStep && (
+                    <span
+                      className="gn-status"
+                      title="点击切换状态"
+                      onClick={e => { e.stopPropagation(); cycleStatus(key); }}
+                      style={{ position: 'absolute', top: 4, right: 20, cursor: 'pointer', fontSize: 10, color, border: `1px solid ${color}`, borderRadius: 9, padding: '0 6px', background: '#fff' }}
+                    >{STATUS_LABEL[n.status || 'todo']}</span>
+                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 16, paddingRight: isStep ? 58 : 0 }}>
                     <span style={{ width: 7, height: 7, borderRadius: 4, background: color, flexShrink: 0 }} />
-                    <a href={'https://github.com/' + repo} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ fontWeight: 600, fontSize: 12 }}>
-                      {nm}
-                    </a>
+                    {isStep ? (
+                      <span style={{ fontWeight: 700, fontSize: 12, lineHeight: 1.25 }}>{nm}</span>
+                    ) : (
+                      <a href={'https://github.com/' + key} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ fontWeight: 600, fontSize: 12 }}>
+                        {nm}
+                      </a>
+                    )}
                   </div>
-                  <div style={{ marginTop: 4, fontSize: 11, color: n.note ? '#454b52' : '#bfbfbf', lineHeight: 1.4, wordBreak: 'break-word' }}>
-                    {n.note || '双击写任务/说明…'}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: '#8f959e' }}>
-                    <span>{repo.split('/')[0]}</span>
-                    <span>{r ? (r.pushed_at || '').slice(0, 10) : ''}</span>
-                  </div>
+                  {isStep ? (
+                    <>
+                      <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap', fontSize: 10, color: '#646a73' }}>
+                        {n.phase && <span style={{ background: '#f2f3f5', borderRadius: 8, padding: '1px 6px' }}>{n.phase}</span>}
+                        {n.lane && <span style={{ background: '#fff7e6', color: '#9a6700', borderRadius: 8, padding: '1px 6px' }}>{n.lane}</span>}
+                        {n.time && <span style={{ background: '#eff4ff', color: '#3370ff', borderRadius: 8, padding: '1px 6px' }}>{n.time}</span>}
+                      </div>
+                      <div style={{ marginTop: 5, fontSize: 11, color: n.sop || n.note ? '#454b52' : '#bfbfbf', lineHeight: 1.38, wordBreak: 'break-word', maxHeight: 46, overflow: 'hidden' }}>
+                        {clampText(n.sop || n.note || '双击补 SOP / 验收标准…', 88)}
+                      </div>
+                      <div style={{ marginTop: 4, fontSize: 10, color: '#57606a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        产出：{n.output || '未定'}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: '#8f959e' }}>
+                        <span>{n.owner || '未定'}</span>
+                        <span>双击详情</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ marginTop: 4, fontSize: 11, color: n.note ? '#454b52' : '#bfbfbf', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                        {n.note || '双击写任务/说明…'}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: '#8f959e' }}>
+                        <span>{key.split('/')[0]}</span>
+                        <span>{r ? (r.pushed_at || '').slice(0, 10) : ''}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}

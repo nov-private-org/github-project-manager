@@ -82,4 +82,5 @@ export const api = {
   saveGraph: (body: unknown) => req('/api/graph', { method: 'POST', body }),
   graphSwitch: (name: string) => req('/api/graph/switch', { method: 'POST', body: { name } }),
   graphDrop: (name: string) => req('/api/graph/drop', { method: 'POST', body: { name } }),
+  graphSeedOpflows: () => req<import('./types').GraphResp>('/api/graph/seed-opflows', { method: 'POST', body: {} }),
 };
