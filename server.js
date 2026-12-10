@@ -106,10 +106,17 @@ async function refreshAccessToken() {
         body: new URLSearchParams({ client_id: clientId, grant_type: 'refresh_token', refresh_token: a.refresh_token }),
       });
       const d = await res.json();
-      if (!d.access_token) return null;
-      writeJson(AUTH_FILE, { ...a, access_token: d.access_token, refresh_token: d.refresh_token || a.refresh_token, expires_in: d.expires_in || 0, scopes: d.scope || a.scopes, obtained_at: new Date().toISOString() });
-      return d.access_token;
-    } catch { return null; }
+      if (d.access_token) {
+        writeJson(AUTH_FILE, { ...a, access_token: d.access_token, refresh_token: d.refresh_token || a.refresh_token, expires_in: d.expires_in || 0, scopes: d.scope || a.scopes, obtained_at: new Date().toISOString() });
+        return { token: d.access_token };
+      }
+      /* 死因分级：只有 GitHub 明确说 refresh 作废才算死；网络抖动/未知错误一律视为临时，
+         不能让一次 mihomo 假死把用户登录态陪葬 */
+      const err = String((d && d.error) || '');
+      const desc = String((d && d.error_description) || '');
+      if (err === 'invalid_grant' || /expired|revoked/i.test(desc)) return { reason: 'dead' };
+      return { reason: 'unknown', detail: (err + ' ' + desc).slice(0, 120) };
+    } catch (e) { return { reason: 'network', detail: String(e && e.message || '').slice(0, 100) }; }
   })();
   refreshInflight = p;
   try { return await p; } finally { refreshInflight = null; }
@@ -140,8 +147,14 @@ async function gh(method, pathname, opts = {}) {
       try { data = text ? JSON.parse(text) : null; } catch { data = text; }
       if (!res.ok) {
         if (res.status === 401 && !opts._rf) {
-          const nt = await refreshAccessToken();
-          if (nt) return gh(method, pathname, { ...opts, _rf: 1 });
+          const rr = await refreshAccessToken();
+          if (rr && rr.token) return gh(method, pathname, { ...opts, _rf: 1 });
+          if (rr && (rr.reason === 'network' || rr.reason === 'unknown')) {
+            /* 续期通道暂时不通（多半是代理/网络），保留 auth 不杀登录态，报临时错误让前端重试 */
+            const te = new Error('登录续期暂时失败（' + (rr.detail || rr.reason) + '），请稍后重试——登录态仍保留');
+            te.status = 503;
+            throw te;
+          }
         }
         const e = new Error((data && data.message) || ('HTTP ' + res.status));
         e.status = res.status;

@@ -5,7 +5,7 @@ PORT="${PORT:-8935}"
 export PORT
 lsof -ti tcp:$PORT | xargs kill 2>/dev/null
 sleep 0.5
-# GitHub 分流：api.github.com 直连（快且稳），github.com 等走本地代理（直连不通）
-nohup env NODE_USE_ENV_PROXY=1 no_proxy="api.github.com,${no_proxy}" NO_PROXY="api.github.com,${NO_PROXY}" node server.js >> server.log 2>&1 &
+# GitHub 分流：api.github.com 直连（快且稳），github.com 等走本地代理（直连不通）；国内 LLM API 全部直连（走代理慢且易被掐）
+nohup env NODE_USE_ENV_PROXY=1 no_proxy="api.github.com,open.bigmodel.cn,api-inference.modelscope.cn,qianfan.baidubce.com,api.siliconflow.cn,${no_proxy}" NO_PROXY="api.github.com,open.bigmodel.cn,api-inference.modelscope.cn,qianfan.baidubce.com,api.siliconflow.cn,${NO_PROXY}" node server.js >> server.log 2>&1 &
 sleep 1
 echo "看板已启动: http://127.0.0.1:$PORT"

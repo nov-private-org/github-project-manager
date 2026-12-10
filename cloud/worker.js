@@ -23,9 +23,9 @@ export function llmCall(env) {
       try {
         const res = await fetch(base + '/chat/completions', {
           method: 'POST',
-          signal: AbortSignal.timeout(60000),
+          signal: AbortSignal.timeout(180000),  /* 推理模型+评审大prompt常超60s,对齐server侧通用路径 */
           headers: { Authorization: 'Bearer ' + env.LLM_API_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, messages, temperature: 0.3, response_format: { type: 'json_object' }, enable_thinking: false, ...(wantStream ? { stream: true } : {}) }),
+          body: JSON.stringify({ model, messages, temperature: 0.3, max_tokens: 8192, response_format: { type: 'json_object' }, enable_thinking: false, ...(wantStream ? { stream: true } : {}) }),  /* max_tokens显式拉满:评审JSON十几节,供应商默认输出上限会直接截断成无法解析 */
         });
         if (wantStream && res.body) {
           const reader = res.body.getReader();
