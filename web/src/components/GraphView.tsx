@@ -1,9 +1,10 @@
 /* ===== 图库画布：节点拖拽/平移缩放/连线模式/双击写任务/边编辑，快照=赛道；流程快照支持状态、时间与 SOP ===== */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AutoComplete, Button, Empty, Input, Modal, Select, App } from 'antd';
+import { AutoComplete, Button, Empty, Input, Modal, Select, Spin, App } from 'antd';
 import { api } from '../api';
 import { useBoard } from '../store';
 import ProcessGantt from './ProcessGantt';
+import { groupLanes, stepName } from './processUtils';
 import type { GraphData, GraphNode, GraphNodeStatus } from '../types';
 
 const REPO_NODE_W = 170;
@@ -17,7 +18,6 @@ const STATUS_ORDER: GraphNodeStatus[] = ['todo', 'doing', 'done', 'blocked', 'sk
 
 function nodeW(n: GraphNode) { return n.kind === 'step' ? STEP_NODE_W : REPO_NODE_W; }
 function nodeH(n: GraphNode) { return n.kind === 'step' ? STEP_NODE_H : REPO_NODE_H; }
-function stepName(key: string, n: GraphNode) { return n.title || key.replace(/^step:/, '') || key; }
 function clampText(s: string, len: number) { return s.length > len ? s.slice(0, len - 1) + '…' : s; }
 
 export default function GraphView() {
@@ -30,6 +30,9 @@ export default function GraphView() {
   const [pan, setPan] = useState({ x: 60, y: 50 });
   const [zoom, setZoom] = useState(1);
   const [canvasMode, setCanvasMode] = useState(false);
+  const [selected, setSelected] = useState('');
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(false);
   const [linkSrc, setLinkSrc] = useState<string | null>(null);
   const [addVal, setAddVal] = useState('');
   const [seedBusy, setSeedBusy] = useState(false);
@@ -65,20 +68,33 @@ export default function GraphView() {
     });
   }, [persist]);
 
+  const staleRetry = useRef(0);
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const r = await api.graph();
       setGraph({ nodes: r.nodes || {}, edges: r.edges || [], meta: r.meta || {} });
       setSnapshots(r.snapshots || []);
       setCurrent(r.current || '');
-      setLoaded(true);
-    } catch { setLoaded(true); }
+      /* 服务端正在后台拉远端真相时，本地先渲染缓存，几秒后自动补拉一次新数据 */
+      if (r.stale && staleRetry.current < 4) {
+        staleRetry.current += 1;
+        setTimeout(() => { loadRef.current(); }, 2000);
+      } else {
+        staleRetry.current = 0;
+      }
+    } catch { /* 保持旧数据 */ }
+    setLoaded(true);
+    setLoading(false);
   }, []);
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => { load(); }, [load]);
 
   const names = Object.keys(graph.nodes);
   const processMode = useMemo(() => graph.meta?.type === 'process' || Object.values(graph.nodes).some(n => n.kind === 'step'), [graph]);
+  const laneData = useMemo(() => processMode ? groupLanes(graph) : { arr: [], untimed: [] }, [graph, processMode]);
   const timeline = useMemo(() => Object.entries(graph.nodes)
     .filter(([, n]) => n.kind === 'step')
     .sort((a, b) => ((a[1].order || 9999) - (b[1].order || 9999)) || (a[1].x - b[1].x) || (a[1].y - b[1].y)), [graph]);
@@ -413,14 +429,118 @@ export default function GraphView() {
           })}
         </div>
       )}
+      <div style={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative' }}>
+      {/* ===== 常驻左侧级联栏：赛道 + 阶段/节点树（不加快照类型切换而消失） ===== */}
+      <div style={{ width: 320, flexShrink: 0, display: 'flex', minHeight: 0, borderRight: '1px solid #e4e7ed', background: '#fff' }}>
+        <div style={{ width: 104, flexShrink: 0, borderRight: '1px solid #e4e7ed', overflowY: 'auto' }}>
+          <div style={{ padding: '8px 8px 4px', fontSize: 10, color: '#8f959e', fontWeight: 700 }}>赛道</div>
+          {snapshots.map(sn => (
+            <div
+              key={sn}
+              onClick={() => { if (!loading && sn !== current) switchSnap(sn); }}
+              title={sn}
+              style={{ padding: '7px 8px', fontSize: 11, cursor: loading ? 'wait' : 'pointer', lineHeight: 1.3, wordBreak: 'break-all', background: sn === current ? '#eaf2ff' : 'transparent', color: sn === current ? '#1456f0' : '#454b52', borderLeft: sn === current ? '3px solid #3370ff' : '3px solid transparent', fontWeight: sn === current ? 700 : 400 }}
+            >{sn.replace(/^SOP·/, '')}</div>
+          ))}
+        </div>
+        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+          {processMode ? (
+            <>
+              <div style={{ padding: '8px 8px 4px', fontSize: 10, color: '#8f959e', fontWeight: 700 }}>阶段 / 节点（{Object.keys(graph.nodes).length}）</div>
+              {laneData.arr.map(l => {
+                const c = collapsed[l.name];
+                return (
+                  <div key={l.name}>
+                    <div
+                      onClick={() => setCollapsed(pv => ({ ...pv, [l.name]: !pv[l.name] }))}
+                      style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 8px', cursor: 'pointer', fontSize: 11, fontWeight: 700, color: '#1f2329', background: '#f7f9fc', borderTop: '1px solid #f0f2f5' }}
+                    >
+                      <span style={{ fontSize: 9, color: '#8f959e' }}>{c ? '▸' : '▾'}</span>
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name.replace(/^[A-Z]/, '')}</span>
+                      <span style={{ fontSize: 10, color: '#8f959e', fontWeight: 400 }}>D{l.minD}-D{l.maxD}</span>
+                      <span style={{ fontSize: 10, color: l.done === l.rows.length ? '#34c759' : '#8f959e', fontWeight: 400 }}>{l.done}/{l.rows.length}</span>
+                    </div>
+                    {!c && l.rows.map(r => {
+                      const st = r.node.status || 'todo';
+                      return (
+                        <div
+                          key={r.key}
+                          onClick={() => setSelected(r.key)}
+                          onDoubleClick={() => editNode(r.key)}
+                          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 20px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52' }}
+                          title={`${stepName(r.key, r.node)} — ${r.node.time || ''}（双击编辑）`}
+                        >
+                          <span
+                            onClick={e => { e.stopPropagation(); cycleStatus(r.key); }}
+                            title="点击推进状态"
+                            style={{ width: 8, height: 8, borderRadius: 4, background: STATUS_COLOR[st], flexShrink: 0, cursor: 'pointer' }}
+                          />
+                          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stepName(r.key, r.node)}</span>
+                          <span style={{ fontSize: 10, color: '#8f959e', flexShrink: 0 }}>{r.node.time || ''}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+              {laneData.untimed.length > 0 && (
+                <div>
+                  <div style={{ padding: '6px 8px', fontSize: 11, fontWeight: 700, color: '#1f2329', background: '#faf3e8', borderTop: '1px solid #f0f2f5' }}>持续 / 条件触发</div>
+                  {laneData.untimed.map(r => {
+                    const st = r.node.status || 'todo';
+                    return (
+                      <div
+                        key={r.key}
+                        onClick={() => setSelected(r.key)}
+                        onDoubleClick={() => editNode(r.key)}
+                        style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 20px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52' }}
+                        title={`${stepName(r.key, r.node)} — ${r.node.time || ''}（双击编辑）`}
+                      >
+                        <span
+                          onClick={e => { e.stopPropagation(); cycleStatus(r.key); }}
+                          title="点击推进状态"
+                          style={{ width: 8, height: 8, borderRadius: 4, background: STATUS_COLOR[st], flexShrink: 0, cursor: 'pointer' }}
+                        />
+                        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stepName(r.key, r.node)}</span>
+                        <span style={{ fontSize: 10, color: '#8f959e', flexShrink: 0 }}>{r.node.time || ''}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div style={{ padding: '8px 8px 4px', fontSize: 10, color: '#8f959e', fontWeight: 700 }}>节点（{Object.keys(graph.nodes).length}）</div>
+              {Object.keys(graph.nodes).length === 0 && (
+                <div style={{ padding: '8px', fontSize: 11, color: '#8f959e', lineHeight: 1.5 }}>这个快照还没有节点。<br />仓库关系图：在上方输入仓库名添加。</div>
+              )}
+              {Object.keys(graph.nodes).map(key => (
+                <div
+                  key={key}
+                  onClick={() => { setSelected(key); focusNode(key); }}
+                  onDoubleClick={() => editNode(key)}
+                  style={{ padding: '4px 8px 4px 20px', cursor: 'pointer', fontSize: 11, color: '#454b52', background: selected === key ? '#eaf2ff' : 'transparent', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  title={key}
+                >{key.split('/')[1] || key}</div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+      {loading && (
+        <div style={{ position: 'absolute', inset: 0, left: 320, zIndex: 20, background: 'rgba(255,255,255,.72)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Spin size="large" />
+          <span style={{ fontSize: 12, color: '#646a73' }}>正在从同步仓读取快照…</span>
+        </div>
+      )}
       {processMode && !canvasMode ? (
         <ProcessGantt
           graph={graph}
-          snapshots={snapshots}
           current={current}
-          onSwitchSnap={switchSnap}
+          selected={selected}
+          onSelect={setSelected}
           onEditNode={editNode}
-          onCycleStatus={cycleStatus}
         />
       ) : (
       <div
@@ -552,6 +672,7 @@ export default function GraphView() {
         )}
       </div>
       )}
+      </div>
     </div>
   );
 }

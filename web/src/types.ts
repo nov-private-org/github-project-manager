@@ -208,6 +208,7 @@ export interface GraphResp {
   current: string;
   snapshots: string[];
   sync?: SyncState;
+  stale?: boolean;
 }
 
 export interface AuthStatus {

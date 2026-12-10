@@ -954,34 +954,120 @@ async function loadGraphsRemote() {
   cacheGraphs(r.data, r.sha);
   return r.data;
 }
-async function ensureGraphsLoaded() {
-  if (graphMem && Date.now() - graphMem.t < 60000) return graphMem.data;
-  if (graphLoading) return graphLoading;
-  graphLoading = (async () => {
-    try { return await loadGraphsRemote(); }
-    catch (e) { return graphsLocal(); }
-    finally { graphLoading = null; }
-  })();
-  return graphLoading;
-}
-async function mutateGraphs(fn) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fresh = await remoteReadGraphs();
-      const data = fresh ? fresh.data : graphsLocal();
-      const sha = fresh ? fresh.sha : null;
-      fn(data);
-      normGraphs(data); /* 校验不抛异常即可，写回前再整体规范一次 */
-      const clean = normGraphs(data);
-      const newSha = await remoteWriteGraphs(clean, sha);
-      cacheGraphs(clean, newSha);
-      setSync('ok');
-      return clean;
-    } catch (e) {
-      if (attempt === 0 && (e.status === 409 || e.status === 422)) continue;
-      throw e;
+/* ===== 写回策略：本地立即生效 + 后台同步远端（write-behind）。
+   直连 GitHub 一次来回 5-7s，同步等待会把每次切换/保存拖到 10s+；
+   改为 mutation 先落到内存+本地缓存文件并立刻返回，后台队列串行推远端。
+   冲突（409/422）时重读远端、把未同步的 mutation 依次重放（rebase）再写；
+   未同步完时 graphs-dirty 标记存在，重启后优先把本地推上去，避免丢修改 ===== */
+const GRAPHS_DIRTY_FILE = path.join(CONF_DIR, 'graphs-dirty.json');
+const graphPending = [];
+let graphSyncing = false;
+let graphRevalidating = false;
+function markGraphsDirty() { writeJson(GRAPHS_DIRTY_FILE, { dirty: true, t: Date.now() }); }
+function clearGraphsDirty() { try { fs.unlinkSync(GRAPHS_DIRTY_FILE); } catch (e) { /* 不存在 */ } }
+function graphsDirty() { try { return fs.existsSync(GRAPHS_DIRTY_FILE); } catch (e) { return false; } }
+
+async function syncGraphsRemote() {
+  if (graphSyncing) return;
+  graphSyncing = true;
+  try {
+    while (graphPending.length && graphMem) {
+      const count = graphPending.length;
+      let done = false;
+      for (let attempt = 0; attempt < 3 && !done; attempt++) {
+        try {
+          const newSha = await remoteWriteGraphs(graphMem.data, graphMem.sha);
+          graphMem.sha = newSha;
+          graphMem.t = Date.now();
+          graphPending.splice(0, count);
+          if (!graphPending.length) clearGraphsDirty();
+          setSync('ok');
+          done = true;
+        } catch (e) {
+          if ((e.status === 409 || e.status === 422) && attempt < 2) {
+            /* 冲突：重读远端，重放未同步 mutation 再写 */
+            try {
+              const fresh = await remoteReadGraphs();
+              if (fresh) {
+                const data = fresh.data;
+                for (const m of graphPending) { try { m(data); } catch (e2) { /* 单条重放失败跳过 */ } }
+                graphMem.data = normGraphs(data);
+                graphMem.sha = fresh.sha;
+                writeJson(GRAPHS_FILE, graphMem.data);
+              }
+            } catch (e2) { /* 重读失败下一轮再试 */ }
+            continue;
+          }
+          setSync('error');
+          break; /* 网络类错误：mutation 留在队列，等下次触发或重试 */
+        }
+      }
+      if (!done) break;
     }
+  } finally { graphSyncing = false; }
+}
+
+/* 后台重验：远端有更新且本地无未同步修改时，采用远端；有脏数据则改为上行同步 */
+async function revalidateGraphs() {
+  if (graphRevalidating) return;
+  graphRevalidating = true;
+  try {
+    if (graphPending.length || graphsDirty()) { syncGraphsRemote(); return; }
+    const fresh = await remoteReadGraphs();
+    if (fresh && graphMem) {
+      if (fresh.sha !== graphMem.sha) {
+        graphMem.data = fresh.data;
+        writeJson(GRAPHS_FILE, fresh.data);
+      }
+      graphMem.sha = fresh.sha;
+    }
+    if (graphMem) graphMem.t = Date.now();
+    setSync('ok');
+  } catch (e) { /* 离线：保留本地缓存 */ }
+  finally { graphRevalidating = false; }
+}
+
+async function ensureGraphsLoaded() {
+  if (!graphMem) {
+    if (graphLoading) return graphLoading;
+    /* 本地有缓存：立即返回本地，后台拉远端真相（前端靠 stale 标记自动补拉）；
+       本地完全没有缓存（新设备）：首次必须等远端，这是一次性成本 */
+    const hasLocal = fs.existsSync(GRAPHS_FILE) || fs.existsSync(GRAPH_FILE);
+    if (hasLocal) {
+      const local = graphsLocal();
+      graphMem = { data: local, sha: null, t: 0 };
+      if (graphsDirty()) syncGraphsRemote();
+      else loadGraphsRemote().catch(() => {});
+      return local;
+    }
+    graphLoading = (async () => {
+      try {
+        const local = graphsLocal();
+        graphMem = { data: local, sha: null, t: 0 };
+        if (graphsDirty()) { syncGraphsRemote(); return local; }
+        try {
+          const r = await loadGraphsRemote();
+          return r;
+        } catch (e) { return local; }
+      } finally { graphLoading = null; }
+    })();
+    return graphLoading;
   }
+  if (Date.now() - graphMem.t > 60000) revalidateGraphs(); /* 不等待，陈旧数据先给 */
+  return graphMem.data;
+}
+
+async function mutateGraphs(fn) {
+  await ensureGraphsLoaded();
+  if (!graphMem) graphMem = { data: graphsLocal(), sha: null, t: Date.now() };
+  fn(graphMem.data);
+  const clean = normGraphs(graphMem.data);
+  graphMem.data = clean;
+  writeJson(GRAPHS_FILE, clean);
+  graphPending.push(fn);
+  markGraphsDirty();
+  syncGraphsRemote(); /* 后台推送，不阻塞返回 */
+  return clean;
 }
 /* 当前快照读写（界面与工具共用） */
 function curSnap(data) {
@@ -990,7 +1076,8 @@ function curSnap(data) {
 }
 function graphPayload(d) {
   const cur = curSnap(d);
-  return { nodes: cur.nodes, edges: cur.edges, meta: cur.meta || {}, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState };
+  const stale = !graphMem || graphMem.t === 0 || graphRevalidating;
+  return { nodes: cur.nodes, edges: cur.edges, meta: cur.meta || {}, current: d.current, snapshots: Object.keys(d.snapshots), sync: syncState, stale };
 }
 async function writeCurGraph(input) {
   const clean = normGraph(input);
