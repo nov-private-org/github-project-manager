@@ -9,7 +9,7 @@ SSH="ssh -o StrictHostKeyChecking=no -o ConnectTimeout=8"
 
 echo "== 1/4 构建 React 前端"
 if [ -f web/package.json ]; then
-  (cd web && npm run build) 2>&1 | tail -2
+  (cd web && npx vite build) 2>&1 | tail -2
 fi
 
 echo "== 2/4 同步到云端"

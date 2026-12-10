@@ -21,7 +21,7 @@ const FILTER_ITEMS = [
 const FILTER_LABEL: Record<string, string> = Object.fromEntries(FILTER_ITEMS.filter(i => 'key' in i).map(i => [(i as { key: string }).key, (i as { label: string }).label]));
 
 export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { onOpenSkills: () => void; onOpenLocal: () => void; onOpenPublish: () => void }) {
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
   const { repos, filter, setFilter, search, setSearch, login, view, setView, setAiOpen, aiOpen, markOf } = useBoard();
   const [status, setStatus] = useState('');
   const [todoOpen, setTodoOpen] = useState(false);

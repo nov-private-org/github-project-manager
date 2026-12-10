@@ -184,7 +184,7 @@ export default function TodoModal({ open, onClose }: { open: boolean; onClose: (
   const load = async (quiet = false) => {
     if (!quiet) setLoading(true);
     setErr('');
-    try { setData(await api.todo() as TodoData); }
+    try { setData(await api.todo() as unknown as TodoData); }
     catch (e) { setErr((e as Error).message); }
     setLoading(false);
   };

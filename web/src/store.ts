@@ -66,7 +66,7 @@ export const useBoard = create<BoardState>((set, get) => ({
   loadRepos: async () => {
     set({ loadingRepos: true, err: '' });
     try {
-      const d = await api.repos();
+      const d = await api.repos() as unknown as { repos?: Repo[] } | Repo[];
       set({ repos: Array.isArray(d) ? d : (d.repos || []), loadingRepos: false });
     } catch (e) {
       set({ err: (e as Error).message, loadingRepos: false });

@@ -217,6 +217,16 @@ export default function GraphView() {
     setLinkSrc(null);
   };
 
+  /* 甘特圆标：完成↔重做 二态切换（其余状态进编辑弹窗改） */
+  const toggleDone = (key: string) => {
+    update(g => {
+      const n = g.nodes[key];
+      if (!n || n.kind !== 'step') return g;
+      n.status = (n.status === 'done') ? 'todo' : 'done';
+      return g;
+    });
+  };
+
   const cycleStatus = (key: string) => {
     update(g => {
       const n = g.nodes[key];
@@ -541,6 +551,7 @@ export default function GraphView() {
           selected={selected}
           onSelect={setSelected}
           onEditNode={editNode}
+          onToggleDone={toggleDone}
         />
       ) : (
       <div
