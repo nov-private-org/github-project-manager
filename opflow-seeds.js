@@ -2,15 +2,16 @@
 /* ===== 执行类别（谁来推动这个节点）=====
    human 必须你本人出面：设备/手机卡/实名账号/云服务器/邮箱/最终拍板，你不给材料链就停
    ai    技术实现 + 美术实现，AI 可独立推进到交付
-   semi  运营/内容/市场调研：你出创意与提示词，AI 出稿，你判断并亲手发布 */
+   semi  运营/内容：你出创意与提示词，AI 出稿，你判断并亲手发布
+   research 市场/竞品/供需/痛点调研：先拿到真实证据才有资格动手，没证据的决策一律不算数 */
 const MODE = {
   /* A 资产与账号：只有你能买、能实名、能注册 */
   device: 'human', sims: 'human', cloud: 'human', platforms: 'human', repo: 'ai',
-  /* B 账号孵化与内容：AI 出内容，你定位、你发、你复盘 */
-  position: 'semi', benchmark: 'semi', assetstations: 'ai', incubate: 'semi',
+  /* B 账号孵化与内容：拆号是调研，出内容是 AI 台，发布与复盘是你 */
+  position: 'semi', benchmark: 'research', assetstations: 'ai', incubate: 'semi',
   calendar: 'semi', capture: 'semi', contentreview: 'semi',
-  /* C 验证规格与闸门：调研你主导、规格 AI 起草、拍板只能你 */
-  evidence: 'semi', offer: 'semi', gate: 'human', prd: 'semi',
+  /* C 验证规格与闸门：调研先拿到证据、规格 AI 起草、拍板只能你 */
+  evidence: 'research', offer: 'semi', gate: 'human', prd: 'semi',
   uiux: 'ai', architecture: 'ai', metricsplan: 'semi',
   /* D 开发测试与支付：代码与美术全 AI，真机验收和内测必须你 */
   scaffold: 'ai', coreloop: 'ai', backend: 'ai', payment: 'semi',

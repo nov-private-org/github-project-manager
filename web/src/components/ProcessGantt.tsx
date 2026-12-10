@@ -85,7 +85,7 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
   const stats = useMemo(() => {
     const all = Object.values(graph.nodes).filter(n => n.kind === 'step');
     const cnt = (s: GraphNodeStatus) => all.filter(n => (n.status || 'todo') === s).length;
-    const byMode = { human: 0, ai: 0, semi: 0 } as Record<ExecMode, number>;
+    const byMode = { human: 0, ai: 0, semi: 0, research: 0 } as Record<ExecMode, number>;
     let humanOpen = 0;
     for (const n of all) {
       const m = modeOf(n);
