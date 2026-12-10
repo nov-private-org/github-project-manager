@@ -2529,7 +2529,11 @@ const server = http.createServer(async (req, res) => {
   try {
     const gatePass = String(settings().accessPass || '');
     if (gatePass) {
-      const ra = String(req.socket.remoteAddress || '');
+      let ra = String(req.socket.remoteAddress || '');
+      /* 反代场景(nginx/caddy)：直连地址恒为 127.0.0.1，必须看 X-Forwarded-For 还原真实来源，
+         否则口令门被反代架空。浏览器直连不会伪造该头——伪造者须先过代理，而代理会覆盖它 */
+      const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (xff) ra = xff;
       const loopback = ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
       if (!loopback) {
         const h = String(req.headers.authorization || '');
@@ -3147,7 +3151,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+/* 绑定地址可配：默认仅本机。公网绑定(BIND_HOST=0.0.0.0)必须配 accessPass，否则拒绝启动——
+   看板持有GitHub写权限token，裸奔等于把仓库钥匙挂大街上 */
+const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
+if (!/^127\.|^::1$|^localhost$/.test(BIND_HOST) && !String(settings().accessPass || '')) {
+  console.error('拒绝启动：公网绑定(' + BIND_HOST + ')但未配 accessPass。请在 ~/.repo-board/settings.json 配置访问口令后再启动。');
+  process.exit(1);
+}
+server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
   probeClis().then(() => console.log('CLI探测:', cliProvCache.map(p => p.id).join(' ') || '无本地CLI'));
 });
