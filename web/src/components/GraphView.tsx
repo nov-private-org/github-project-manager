@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AutoComplete, Button, Empty, Input, Modal, Select, App } from 'antd';
 import { api } from '../api';
 import { useBoard } from '../store';
+import ProcessGantt from './ProcessGantt';
 import type { GraphData, GraphNode, GraphNodeStatus } from '../types';
 
 const REPO_NODE_W = 170;
@@ -28,6 +29,7 @@ export default function GraphView() {
   const [loaded, setLoaded] = useState(false);
   const [pan, setPan] = useState({ x: 60, y: 50 });
   const [zoom, setZoom] = useState(1);
+  const [canvasMode, setCanvasMode] = useState(false);
   const [linkSrc, setLinkSrc] = useState<string | null>(null);
   const [addVal, setAddVal] = useState('');
   const [seedBusy, setSeedBusy] = useState(false);
@@ -353,14 +355,16 @@ export default function GraphView() {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#f7f9fc' }}>
       <div style={{ padding: '6px 12px', display: 'flex', gap: 6, alignItems: 'center', borderBottom: '1px solid #e4e7ed', flexWrap: 'wrap', background: '#fff' }}>
-        <Select
-          size="small"
-          style={{ width: 190 }}
-          value={current || undefined}
-          onChange={switchSnap}
-          options={snapshots.map(s => ({ value: s, label: s }))}
-          placeholder="快照=赛道/SOP"
-        />
+        {(!processMode || canvasMode) && (
+          <Select
+            size="small"
+            style={{ width: 190 }}
+            value={current || undefined}
+            onChange={switchSnap}
+            options={snapshots.map(s => ({ value: s, label: s }))}
+            placeholder="快照=赛道/SOP"
+          />
+        )}
         <Button size="small" onClick={newSnap}>+ 快照</Button>
         <Button size="small" loading={seedBusy} onClick={seedOpflows}>生成 SOP 示例</Button>
         <Button size="small" onClick={addStepNode}>+ 流程节点</Button>
@@ -378,15 +382,20 @@ export default function GraphView() {
             <Button size="small" onClick={addNode}>+ 添加</Button>
           </>
         )}
-        <Button size="small" onClick={autoLayout}>自动整理</Button>
+        {(!processMode || canvasMode) && <Button size="small" onClick={autoLayout}>自动整理</Button>}
+        {processMode && (
+          <Button size="small" type={canvasMode ? 'default' : 'primary'} onClick={() => setCanvasMode(v => !v)}>
+            {canvasMode ? '返回甘特图' : '画布编辑'}
+          </Button>
+        )}
         <Button size="small" type="text" onClick={() => useBoard.getState().setView('table')}>返回表格</Button>
         <span style={{ fontSize: 11, color: '#8f959e' }}>
           {processMode
-            ? '流程图+时间轴：双击节点改 SOP/时间，点状态标签推进；拖节点摆位，点 ⇄ 再点目标连线'
+            ? (canvasMode ? '画布编辑：拖节点摆位，点 ⇄ 再点目标连线，双击改 SOP' : '')
             : '拖节点摆位 · 空白拖动平移 · 滚轮缩放 · 点节点 ⇄ 再点目标连线 · 双击写任务 · 点连线编辑/删除'}
         </span>
       </div>
-      {processMode && (
+      {processMode && canvasMode && (
         <div style={{ padding: '5px 12px', display: 'flex', gap: 6, alignItems: 'center', overflowX: 'auto', borderBottom: '1px solid #e4e7ed', background: '#fbfcfe', flexShrink: 0 }}>
           <span style={{ fontSize: 11, color: '#646a73', whiteSpace: 'nowrap' }}>时间顺序</span>
           {timeline.map(([key, n]) => {
@@ -404,6 +413,16 @@ export default function GraphView() {
           })}
         </div>
       )}
+      {processMode && !canvasMode ? (
+        <ProcessGantt
+          graph={graph}
+          snapshots={snapshots}
+          current={current}
+          onSwitchSnap={switchSnap}
+          onEditNode={editNode}
+          onCycleStatus={cycleStatus}
+        />
+      ) : (
       <div
         ref={stageRef}
         style={{ flex: 1, position: 'relative', overflow: 'hidden', cursor: 'grab' }}
@@ -532,6 +551,7 @@ export default function GraphView() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
