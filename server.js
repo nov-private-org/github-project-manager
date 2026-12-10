@@ -1070,6 +1070,62 @@ async function ensureGraphsLoaded() {
   return graphMem.data;
 }
 
+
+/* ===== 想法→流程快照：管线出稿后后台自动生成图库快照，格式对齐甘特图数据结构 ===== */
+async function spawnIdeaGraph(env, ideaText) {
+  const t0 = Date.now();
+  try {
+    const { llmCall } = await labPipeline();
+    const chat = llmCall(env);
+    const sys = [
+      '你是敏捷开发流程规划师。把一个产品想法拆解为可执行的流程快照，输出严格 JSON（不要 markdown 代码块、不要任何额外文字）。',
+      '格式：{"title":"快照名(10字内)","lanes":[{"name":"泳道名","steps":[{"title":"节点名","time":"D0-D3","sop":"执行要点一句话","output":"交付物"}]}],"links":[["上游节点title","下游节点title"]]}',
+      '硬性规则：',
+      '- time 必须用 D 轴记法：D0、D0 上午、D0-D3、D5 起持续、每周、每月、达标后',
+      '- 单兵敏捷开发：总周期控制在 D0-D20 内，节点总数 8-14 个，砍一切非必要装饰',
+      '- 泳道 2-4 条（按工作性质分，如 MVP冲刺/内容管线/分发阵地/变现）',
+      '- 条件触发、滚动持续类节点用非 D 前缀时间（如 达标后、每周），它们不进排期轴',
+      '- 每个节点的 sop 必须是一句可执行的话，不要空泛口号',
+    ].join('\n');
+    const raw = await chat([
+      { role: 'system', content: sys },
+      { role: 'user', content: '想法：' + ideaText },
+    ]);
+    const m = String(raw).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '').match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('模型输出无JSON');
+    const plan = JSON.parse(m[0]);
+    if (!plan.title || !Array.isArray(plan.lanes) || !plan.lanes.length) throw new Error('快照结构缺lanes');
+    /* 中间格式→图库存储格式：key/坐标机械生成，不让模型操心 */
+    const nodes = {}, edges = [];
+    let yi = 0; const keyOf = {};
+    for (const lane of plan.lanes.slice(0, 5)) {
+      for (const st of (lane.steps || []).slice(0, 8)) {
+        if (!st.title || !st.time) continue;
+        const key = 'step:idea-' + (++yi);
+        keyOf[st.title] = key;
+        nodes[key] = { x: 40, y: 60 + yi * 80, note: '', kind: 'step', title: String(st.title).slice(0, 40),
+          phase: lane.name, lane: lane.name, time: String(st.time).slice(0, 20), status: 'todo',
+          owner: '你', output: String(st.output || '').slice(0, 60), sop: String(st.sop || '').slice(0, 300) };
+      }
+    }
+    if (Object.keys(nodes).length < 3) throw new Error('有效节点不足3个');
+    for (const lk of (plan.links || [])) {
+      const a = keyOf[lk[0]], b = keyOf[lk[1]];
+      if (a && b && a !== b) edges.push({ from: a, to: b, dir: 'fwd', label: '' });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const name = '想法·' + String(plan.title).replace(/[\\/:*?"<>|]/g, '').slice(0, 20);
+    const snap = { meta: { type: 'process', title: plan.title, product: name, schema: 2, start: today }, nodes, edges };
+    await mutateGraphs(data => {
+      /* 同名覆盖（想法迭代重跑时更新而非堆积） */
+      data.snapshots[name] = snap;
+    });
+    fs.appendFileSync(path.join(__dirname, 'server.log'), '\n[ideagraph] ' + new Date().toISOString() + ' ok name=' + name + ' nodes=' + Object.keys(nodes).length + ' ' + (Date.now() - t0) + 'ms');
+  } catch (e) {
+    try { fs.appendFileSync(path.join(__dirname, 'server.log'), '\n[ideagraph] ' + new Date().toISOString() + ' fail: ' + e.message); } catch {}
+  }
+}
+
 async function mutateGraphs(fn) {
   await ensureGraphsLoaded();
   if (!graphMem) graphMem = { data: graphsLocal(), sha: null, t: Date.now() };
@@ -3038,6 +3094,7 @@ const server = http.createServer(async (req, res) => {
               await attachDraft(rep);
               send({ t: kind, payload: rep.payload, draft: rep.draft });
             });
+            spawnIdeaGraph(env, ideaText).catch(() => {});
             send({ t: 'meta', meta: { llm: env._llm || null, provider: env._provider, pickedFree: env._pickedFree, latencyMs: Date.now() - t0 } });
             send({ t: 'done' });
           } catch (e) { send({ t: 'error', error: e.message }); }
@@ -3046,6 +3103,7 @@ const server = http.createServer(async (req, res) => {
         const replies = [];
         await runPipe(env, ideaText, skillCtx, async (kind, payload) => { replies.push({ kind, payload }); });
         for (const rep of replies) await attachDraft(rep);
+        spawnIdeaGraph(env, ideaText).catch(() => {});
         return json(res, {
           replies, dry: false,
           meta: { llm: env._llm || null, provider: env._provider, pickedFree: env._pickedFree, latencyMs: Date.now() - t0 },
