@@ -2388,7 +2388,8 @@ function labCatalog() {
       default: m === p.defaultModel,
     })),
   }));
-  return [...cli, ...apis];
+  /* HTTP直连已验证比本地CLI稳定(无spawn/无桥接),默认排前;pi等CLI降级为可选备胎 */
+  return [...apis, ...cli];
 }
 function labEnv(body) {
   const cliProvs = cliProviders();
@@ -2523,6 +2524,23 @@ function flowRun(kind, q) {
 }
 
 const server = http.createServer(async (req, res) => {
+  /* 访问口令门:settings.accessPass 配置后,非本机来源一律要求 Basic Auth。
+     本机(127.0.0.1/::1)直通无感——本地零摩擦,上云即安全。上云前必须配口令,否则公网裸奔 */
+  try {
+    const gatePass = String(settings().accessPass || '');
+    if (gatePass) {
+      const ra = String(req.socket.remoteAddress || '');
+      const loopback = ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
+      if (!loopback) {
+        const h = String(req.headers.authorization || '');
+        const ok = h.startsWith('Basic ') && Buffer.from(h.slice(6), 'base64').toString() === 'board:' + gatePass;
+        if (!ok) {
+          res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="repo-board"', 'Content-Type': 'text/plain; charset=utf-8' });
+          return res.end('需要访问口令');
+        }
+      }
+    }
+  } catch {}
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   const POST = req.method === 'POST';
