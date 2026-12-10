@@ -2537,7 +2537,8 @@ const server = http.createServer(async (req, res) => {
       const loopback = ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
       if (!loopback) {
         const h = String(req.headers.authorization || '');
-        const ok = h.startsWith('Basic ') && Buffer.from(h.slice(6), 'base64').toString() === 'board:' + gatePass;
+        const gateUser = String(settings().gateUser || 'board');
+        const ok = h.startsWith('Basic ') && Buffer.from(h.slice(6), 'base64').toString() === gateUser + ':' + gatePass;
         if (!ok) {
           res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="repo-board"', 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end('需要访问口令');
