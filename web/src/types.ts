@@ -184,6 +184,9 @@ export interface PublishJobState {
 }
 
 export type GraphNodeStatus = 'todo' | 'doing' | 'done' | 'blocked' | 'skipped';
+/* 执行类别：谁才能把这个节点推动下去 —— human=必须你本人出面（硬性原材料/实名/拍板）
+   ai=技术与美术实现，AI 可独立推进；semi=运营/内容/调研，你出创意与提示词、AI 出稿、你确认发布 */
+export type ExecMode = 'human' | 'ai' | 'semi';
 export interface GraphNode {
   x: number;
   y: number;
@@ -193,6 +196,8 @@ export interface GraphNode {
   phase?: string;
   time?: string;
   status?: GraphNodeStatus;
+  mode?: ExecMode;
+  needs?: string;
   owner?: string;
   output?: string;
   sop?: string;

@@ -4,8 +4,8 @@ import { AutoComplete, Button, Empty, Input, Modal, Select, Spin, App } from 'an
 import { api } from '../api';
 import { useBoard } from '../store';
 import ProcessGantt from './ProcessGantt';
-import { groupLanes, stepName } from './processUtils';
-import type { GraphData, GraphNode, GraphNodeStatus } from '../types';
+import { groupLanes, modeMeta, modeOf, stepName, MODE_LIST } from './processUtils';
+import type { ExecMode, GraphData, GraphNode, GraphNodeStatus } from '../types';
 
 const REPO_NODE_W = 170;
 const REPO_NODE_H = 78;
@@ -191,7 +191,7 @@ export default function GraphView() {
           const xs = Object.values(g.nodes).map(n => n.x);
           g.nodes[key] = {
             kind: 'step', x: xs.length ? Math.max(...xs) + 270 : 80, y: 80,
-            title: title.trim(), phase: '', time: '待定', status: 'todo', owner: '你', output: '', sop: '', note: '',
+            title: title.trim(), phase: '', time: '待定', status: 'todo', mode: 'semi', needs: '', owner: '你+AI', output: '', sop: '', note: '',
           };
           return g;
         });
@@ -252,6 +252,7 @@ export default function GraphView() {
     if (!n) return;
     const vals = {
       title: n.title || '', phase: n.phase || '', lane: n.lane || '', time: n.time || '', status: (n.status || 'todo') as GraphNodeStatus,
+      mode: modeOf(n) as ExecMode, needs: n.needs || '',
       owner: n.owner || '', output: n.output || '', sop: n.sop || '', note: n.note || '', order: String(n.order || ''),
     };
     modal.confirm({
@@ -274,6 +275,18 @@ export default function GraphView() {
             />
             <Input addonBefore="负责" defaultValue={vals.owner} placeholder="你 / AI / 工具" onChange={e => { vals.owner = e.target.value; }} />
           </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 2fr', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 12, color: '#646a73', whiteSpace: 'nowrap' }}>类别</span>
+              <Select
+                style={{ flex: 1 }}
+                defaultValue={vals.mode}
+                onChange={v => { vals.mode = v as ExecMode; }}
+                options={MODE_LIST.map(m => ({ value: m.id, label: `${m.short} · ${m.label}` }))}
+              />
+            </div>
+            <Input addonBefore="需你提供" defaultValue={vals.needs} placeholder="橙类必填：安卓机/手机卡/云服务器/邮箱/实名/拍板" onChange={e => { vals.needs = e.target.value; }} />
+          </div>
           <Input addonBefore="产出" defaultValue={vals.output} placeholder="这一步结束必须留下什么证据/文件/链接" onChange={e => { vals.output = e.target.value; }} />
           <Input.TextArea rows={5} defaultValue={vals.sop} placeholder="具体 SOP：这一步到底做什么、顺序、验收标准" onChange={e => { vals.sop = e.target.value; }} />
           <Input.TextArea rows={2} defaultValue={vals.note} placeholder="备注 / 当前卡点" onChange={e => { vals.note = e.target.value; }} />
@@ -288,6 +301,8 @@ export default function GraphView() {
         cur.time = vals.time.trim();
         cur.order = Number.isFinite(Number(vals.order)) ? Number(vals.order) : 0;
         cur.status = vals.status;
+        cur.mode = vals.mode;
+        cur.needs = vals.needs.trim();
         cur.owner = vals.owner.trim();
         cur.output = vals.output.trim();
         cur.sop = vals.sop.trim();
@@ -472,13 +487,14 @@ export default function GraphView() {
                     </div>
                     {!c && l.rows.map(r => {
                       const st = r.node.status || 'todo';
+                      const md = modeMeta(modeOf(r.node));
                       return (
                         <div
                           key={r.key}
                           onClick={() => setSelected(r.key)}
                           onDoubleClick={() => editNode(r.key)}
-                          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 20px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52' }}
-                          title={`${stepName(r.key, r.node)} — ${r.node.time || ''}（双击编辑）`}
+                          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 14px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52', borderLeft: `3px solid ${md.color}` }}
+                          title={`${stepName(r.key, r.node)} — ${r.node.time || ''} · ${md.label}${r.node.needs ? ' · 需你：' + r.node.needs : ''}（双击编辑）`}
                         >
                           <span
                             onClick={e => { e.stopPropagation(); cycleStatus(r.key); }}
@@ -498,13 +514,14 @@ export default function GraphView() {
                   <div style={{ padding: '6px 8px', fontSize: 11, fontWeight: 700, color: '#1f2329', background: '#faf3e8', borderTop: '1px solid #f0f2f5' }}>持续 / 条件触发</div>
                   {laneData.untimed.map(r => {
                     const st = r.node.status || 'todo';
+                    const md = modeMeta(modeOf(r.node));
                     return (
                       <div
                         key={r.key}
                         onClick={() => setSelected(r.key)}
                         onDoubleClick={() => editNode(r.key)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 20px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52' }}
-                        title={`${stepName(r.key, r.node)} — ${r.node.time || ''}（双击编辑）`}
+                        style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 14px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52', borderLeft: `3px solid ${md.color}` }}
+                        title={`${stepName(r.key, r.node)} — ${r.node.time || ''} · ${md.label}${r.node.needs ? ' · 需你：' + r.node.needs : ''}（双击编辑）`}
                       >
                         <span
                           onClick={e => { e.stopPropagation(); cycleStatus(r.key); }}
@@ -600,7 +617,9 @@ export default function GraphView() {
               const isStep = n.kind === 'step';
               const r = isStep ? undefined : repos.find(x => x.full_name === key);
               const m = r ? markOf(r.full_name) : null;
-              const color = isStep ? STATUS_COLOR[n.status || 'todo'] : ((m && MARK_COLOR[m]) || '#d0d7de');
+              const md = isStep ? modeMeta(modeOf(n)) : null;
+              const stColor = isStep ? STATUS_COLOR[n.status || 'todo'] : '';
+              const color = isStep ? md!.color : ((m && MARK_COLOR[m]) || '#d0d7de');
               const nm = isStep ? stepName(key, n) : (key.split('/')[1] || key);
               return (
                 <div
@@ -634,7 +653,7 @@ export default function GraphView() {
                       className="gn-status"
                       title="点击切换状态"
                       onClick={e => { e.stopPropagation(); cycleStatus(key); }}
-                      style={{ position: 'absolute', top: 4, right: 20, cursor: 'pointer', fontSize: 10, color, border: `1px solid ${color}`, borderRadius: 9, padding: '0 6px', background: '#fff' }}
+                      style={{ position: 'absolute', top: 4, right: 20, cursor: 'pointer', fontSize: 10, color: stColor, border: `1px solid ${stColor}`, borderRadius: 9, padding: '0 6px', background: '#fff' }}
                     >{STATUS_LABEL[n.status || 'todo']}</span>
                   )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 16, paddingRight: isStep ? 58 : 0 }}>
@@ -650,6 +669,7 @@ export default function GraphView() {
                   {isStep ? (
                     <>
                       <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap', fontSize: 10, color: '#646a73' }}>
+                        {md && <span style={{ background: md.soft, color: md.deep, borderRadius: 8, padding: '1px 6px', fontWeight: 700 }}>{md.short}</span>}
                         {n.phase && <span style={{ background: '#f2f3f5', borderRadius: 8, padding: '1px 6px' }}>{n.phase}</span>}
                         {n.lane && <span style={{ background: '#fff7e6', color: '#9a6700', borderRadius: 8, padding: '1px 6px' }}>{n.lane}</span>}
                         {n.time && <span style={{ background: '#eff4ff', color: '#3370ff', borderRadius: 8, padding: '1px 6px' }}>{n.time}</span>}
@@ -661,8 +681,8 @@ export default function GraphView() {
                         产出：{n.output || '未定'}
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: '#8f959e' }}>
-                        <span>{n.owner || '未定'}</span>
-                        <span>双击详情</span>
+                        <span style={{ color: n.needs ? md!.deep : undefined, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 150 }}>{n.needs ? '需你：' + n.needs : (n.owner || '未定')}</span>
+                        <span style={{ flexShrink: 0 }}>双击详情</span>
                       </div>
                     </>
                   ) : (

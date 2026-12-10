@@ -1,9 +1,34 @@
-/* ===== 流程快照共用：time 解析 + 泳道分组（甘特与左侧阶段树共用同一份逻辑） ===== */
-import type { GraphData, GraphNode } from '../types';
+/* ===== 流程快照共用：time 解析 + 泳道分组 + 执行类别配色（甘特/阶段树/画布共用同一份逻辑） ===== */
+import type { ExecMode, GraphData, GraphNode } from '../types';
 
 export interface ParsedRange { start: number; end: number; ongoing: boolean }
 export interface LaneRow { key: string; node: GraphNode; range: ParsedRange | null }
 export interface LaneGroup { name: string; rows: LaneRow[]; minD: number; maxD: number; done: number }
+
+/* ---- 执行类别（谁来推动）：三个颜色，全站唯一口径 ----
+   human 橙 = 必须你本人：设备/手机卡/实名账号/云服务器/邮箱/最终拍板，你不给材料这条链就停
+   ai    蓝 = 技术实现 + 美术实现，AI 可独立做到交付
+   semi  紫 = 运营/内容/市场调研，你出创意和提示词、AI 出稿、你确认发布 */
+export interface ModeMeta { id: ExecMode; label: string; short: string; color: string; deep: string; soft: string; desc: string }
+export const MODE_LIST: ModeMeta[] = [
+  { id: 'human', label: '你硬性提供', short: '你', color: '#ea580c', deep: '#c2410c', soft: '#ffedd5',
+    desc: '必须你本人出面：设备、手机卡、实名账号、云服务器、邮箱、最终拍板。你不提供，这个节点就推不动' },
+  { id: 'ai', label: 'AI 全自动', short: 'AI', color: '#2563eb', deep: '#1d4ed8', soft: '#dbeafe',
+    desc: '技术实现与美术实现：写代码、搭架构、做界面、出图出视频，AI 可独立推进到交付' },
+  { id: 'semi', label: '半自动协同', short: '协同', color: '#7c3aed', deep: '#6d28d9', soft: '#ede9fe',
+    desc: '运营/内容/调研：你出创意、意向与提示词，AI 出稿出数据，你判断并亲手发布' },
+];
+const MODE_MAP: Record<ExecMode, ModeMeta> = { human: MODE_LIST[0], ai: MODE_LIST[1], semi: MODE_LIST[2] };
+export function modeMeta(id: ExecMode): ModeMeta { return MODE_MAP[id] || MODE_MAP.semi; }
+/* 老数据没有 mode 字段：按负责人文本兜底推断，保证任何快照都能上色 */
+export function modeOf(n: GraphNode): ExecMode {
+  if (n.mode === 'human' || n.mode === 'ai' || n.mode === 'semi') return n.mode;
+  const o = String(n.owner || '');
+  if (/ai/i.test(o) && /你/.test(o)) return 'semi';
+  if (/ai/i.test(o)) return 'ai';
+  if (/你|人工|本人/.test(o)) return 'human';
+  return 'semi';
+}
 
 /* 解析 "D0 上午" / "D2-D3" / "D6-D19" / "D28 起持续"；无法解析（每周/达标后/规模化后）返回 null */
 export function parseTimeRange(time?: string): ParsedRange | null {

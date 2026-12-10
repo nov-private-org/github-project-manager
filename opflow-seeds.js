@@ -1,6 +1,42 @@
 /* 运营流程快照种子：纯数据生成，不依赖 npm；写入 GitHub 同步仓 graphs.json */
-function opNode(x, y, title, phase, time, owner, output, sop, status, lane, order) {
-  return { x, y, kind: 'step', title, phase, time, owner, output, sop, status: status || 'todo', note: '', lane, order };
+/* ===== 执行类别（谁来推动这个节点）=====
+   human 必须你本人出面：设备/手机卡/实名账号/云服务器/邮箱/最终拍板，你不给材料链就停
+   ai    技术实现 + 美术实现，AI 可独立推进到交付
+   semi  运营/内容/市场调研：你出创意与提示词，AI 出稿，你判断并亲手发布 */
+const MODE = {
+  /* A 资产与账号：只有你能买、能实名、能注册 */
+  device: 'human', sims: 'human', cloud: 'human', platforms: 'human', repo: 'ai',
+  /* B 账号孵化与内容：AI 出内容，你定位、你发、你复盘 */
+  position: 'semi', benchmark: 'semi', assetstations: 'ai', incubate: 'semi',
+  calendar: 'semi', capture: 'semi', contentreview: 'semi',
+  /* C 验证规格与闸门：调研你主导、规格 AI 起草、拍板只能你 */
+  evidence: 'semi', offer: 'semi', gate: 'human', prd: 'semi',
+  uiux: 'ai', architecture: 'ai', metricsplan: 'semi',
+  /* D 开发测试与支付：代码与美术全 AI，真机验收和内测必须你 */
+  scaffold: 'ai', coreloop: 'ai', backend: 'ai', payment: 'semi',
+  observe: 'ai', qa: 'human', hardening: 'ai', beta: 'human',
+  /* E 发布与稳定：部署/压测/防御 AI 做，签名上架必须实名你 */
+  deploy: 'ai', signing: 'human', scale: 'ai', abuse: 'ai', launchcheck: 'semi',
+  /* F 增长变现：内容运营半自动，加码/高客单/退出只能你决定 */
+  launchops: 'semi', northstar: 'semi', earlygate: 'human',
+  midmoney: 'semi', highticket: 'human', replicate: 'human',
+};
+/* 橙类节点必须写清「你要亲手提供什么原材料」，否则这条链会静默卡住 */
+const NEEDS = {
+  device: '安卓机、iPhone、5060 Windows、国内云服务器',
+  sims: '2 张手机卡（私人/业务分开）+ 实名',
+  cloud: '域名、国内服务器（需备案）、业务邮箱',
+  platforms: '身份证/执照实名、收款商户号、Apple 开发者账号（¥688/年）',
+  gate: '你的 Go / No-Go 判断',
+  qa: '安卓机 + iPhone 真机逐项点',
+  beta: '10–30 个真实内测用户',
+  signing: '签名证书、开发者账号、备案主体',
+  earlygate: '你的加码 / 转向决定',
+  highticket: '你亲自交付 + 退款规则',
+  replicate: '你的放大 / 维持 / 关闭决定',
+};
+function opNode(x, y, title, phase, time, owner, output, sop, status, lane, order, mode, needs) {
+  return { x, y, kind: 'step', title, phase, time, owner, output, sop, status: status || 'todo', note: '', lane, order, mode: mode || 'semi', needs: needs || '' };
 }
 function opEdge(from, to, label) { return { from, to, dir: 'fwd', label: label || '' }; }
 function opGraph(title, product, start, nodes, edges) {
@@ -20,7 +56,7 @@ function laneName(lane) {
   }[lane] || lane;
 }
 function put(nodes, cfg, key, lane, col, order, title, phase, time, owner, output, sop, status) {
-  nodes['step:' + cfg.id + '-' + key] = opNode(40 + col * 270, laneY(lane), title, phase, time, owner, output, sop, status, laneName(lane), order);
+  nodes['step:' + cfg.id + '-' + key] = opNode(40 + col * 270, laneY(lane), title, phase, time, owner, output, sop, status, laneName(lane), order, MODE[key], NEEDS[key]);
 }
 function chain(cfg, keys, label) {
   return keys.slice(1).map((to, i) => opEdge('step:' + cfg.id + '-' + keys[i], 'step:' + cfg.id + '-' + to, label || ''));
@@ -212,4 +248,20 @@ function opflowSeeds() {
   for (const cfg of [MASTER, ...PRODUCTS]) out[cfg.snapshot] = lifecycleGraph(cfg);
   return out;
 }
-module.exports = { opflowSeeds };
+/* 旧快照没有 mode 字段时，server 用这份「节点键→类别」表兜底上色（不覆盖用户已存的 mode） */
+function opflowModeMap() {
+  const out = {};
+  for (const cfg of [MASTER, ...PRODUCTS]) {
+    for (const k of Object.keys(MODE)) out['step:' + cfg.id + '-' + k] = MODE[k];
+  }
+  return out;
+}
+/* 同上，橙类节点的「需你提供」清单兜底 */
+function opflowNeedsMap() {
+  const out = {};
+  for (const cfg of [MASTER, ...PRODUCTS]) {
+    for (const k of Object.keys(NEEDS)) out['step:' + cfg.id + '-' + k] = NEEDS[k];
+  }
+  return out;
+}
+module.exports = { opflowSeeds, opflowModeMap, opflowNeedsMap, MODE, NEEDS };

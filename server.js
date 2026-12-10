@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const { opflowSeeds } = require('./opflow-seeds');
+const { opflowSeeds, opflowModeMap, opflowNeedsMap } = require('./opflow-seeds');
 
 const PORT = Number(process.env.PORT || 8935);
 const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
@@ -866,6 +866,20 @@ function graphsLocal() {
 }
 function graphNodeKeyOk(k) { return REPO_RE.test(k) || STEP_RE.test(k); }
 function normStepStatus(s) { return ['todo', 'doing', 'done', 'blocked', 'skipped'].includes(s) ? s : 'todo'; }
+/* 执行类别：human=必须你本人出面（硬性原材料/实名/拍板）；ai=技术+美术实现 AI 可独立推进；
+   semi=运营/内容/调研，你出创意与提示词、AI 出稿、你确认发布。
+   优先级：节点自带 mode > 种子节点键对照表 > 按 owner 文本推断（老数据与模型生成的快照都能上色） */
+const SEED_MODE = opflowModeMap();
+const SEED_NEEDS = opflowNeedsMap();
+function normExecMode(n, key) {
+  if (n && ['human', 'ai', 'semi'].includes(n.mode)) return n.mode;
+  if (SEED_MODE[key]) return SEED_MODE[key];
+  const o = String((n && n.owner) || '');
+  if (/ai/i.test(o) && /你/.test(o)) return 'semi';
+  if (/ai/i.test(o)) return 'ai';
+  if (/你|人工|本人/.test(o)) return 'human';
+  return 'semi';
+}
 function normGraphMeta(m) {
   const out = {};
   if (!m || typeof m !== 'object') return out;
@@ -895,6 +909,8 @@ function normGraph(g) {
         phase: String(n.phase || '').slice(0, 60),
         time: String(n.time || '').slice(0, 80),
         status: normStepStatus(n.status),
+        mode: normExecMode(n, k),
+        needs: String(n.needs || SEED_NEEDS[k] || '').slice(0, 200),
         owner: String(n.owner || '').slice(0, 40),
         output: String(n.output || '').slice(0, 160),
         sop: String(n.sop || '').slice(0, 1600),
@@ -1079,8 +1095,10 @@ async function spawnIdeaGraph(env, ideaText) {
     const chat = llmCall(env);
     const sys = [
       '你是敏捷开发流程规划师。把一个产品想法拆解为可执行的流程快照，输出严格 JSON（不要 markdown 代码块、不要任何额外文字）。',
-      '格式：{"title":"快照名(10字内)","lanes":[{"name":"泳道名","steps":[{"title":"节点名","time":"D0-D3","sop":"执行要点一句话","output":"交付物"}]}],"links":[["上游节点title","下游节点title"]]}',
+      '格式：{"title":"快照名(10字内)","lanes":[{"name":"泳道名","steps":[{"title":"节点名","time":"D0-D3","mode":"human|ai|semi","needs":"","sop":"执行要点一句话","output":"交付物"}]}],"links":[["上游节点title","下游节点title"]]}',
       '硬性规则：',
+      '- mode 标注「谁才能推动这个节点」：human=必须用户本人出面（买设备、实名注册账号、买云服务器/域名/邮箱、拍板决策）；ai=技术与美术实现（写代码、搭架构、做界面、出图出视频）；semi=运营/内容/市场调研（用户出创意与提示词，AI 出稿，用户确认发布）',
+      '- human 节点必须填 needs：一句话列出用户要亲手准备什么原材料，比如「安卓机、iPhone、云服务器、业务邮箱」',
       '- time 必须用 D 轴记法：D0、D0 上午、D0-D3、D5 起持续、每周、每月、达标后',
       '- 单兵敏捷开发：总周期控制在 D0-D20 内，节点总数 8-14 个，砍一切非必要装饰',
       '- 泳道 2-4 条（按工作性质分，如 MVP冲刺/内容管线/分发阵地/变现）',
@@ -1103,9 +1121,12 @@ async function spawnIdeaGraph(env, ideaText) {
         if (!st.title || !st.time) continue;
         const key = 'step:idea-' + (++yi);
         keyOf[st.title] = key;
+        const mode = ['human', 'ai', 'semi'].includes(st.mode) ? st.mode : 'semi';
         nodes[key] = { x: 40, y: 60 + yi * 80, note: '', kind: 'step', title: String(st.title).slice(0, 40),
           phase: lane.name, lane: lane.name, time: String(st.time).slice(0, 20), status: 'todo',
-          owner: '你', output: String(st.output || '').slice(0, 60), sop: String(st.sop || '').slice(0, 300) };
+          mode, needs: mode === 'human' ? String(st.needs || '').slice(0, 80) : '',
+          owner: mode === 'ai' ? 'AI' : mode === 'human' ? '你' : '你+AI',
+          output: String(st.output || '').slice(0, 60), sop: String(st.sop || '').slice(0, 300) };
       }
     }
     if (Object.keys(nodes).length < 3) throw new Error('有效节点不足3个');
