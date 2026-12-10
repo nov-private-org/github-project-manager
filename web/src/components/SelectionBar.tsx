@@ -1,13 +1,13 @@
 /* ===== 批量操作条：克隆/圈子/标记/标签/仓库操作菜单 ===== */
 import { useState } from 'react';
-import { Button, Dropdown, Input, Modal, Select, Space, App, Progress } from 'antd';
+import { Button, Dropdown, Input, Select, App } from 'antd';
 import { useBoard, MARK_SET } from '../store';
 import { api } from '../api';
 import CloneModal from './CloneModal';
 
 export default function SelectionBar() {
   const { message, modal } = App.useApp();
-  const { selection, setSelection, circlesData, setBatchMsg, batchMsg, repos, loadCircles } = useBoard();
+  const { selection, setSelection, circlesData, setBatchMsg, batchMsg } = useBoard();
   const [cloneOpen, setCloneOpen] = useState(false);
   const [circle, setCircle] = useState<string>();
   const [tag, setTag] = useState('');

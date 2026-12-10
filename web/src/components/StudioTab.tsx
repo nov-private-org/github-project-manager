@@ -52,7 +52,7 @@ export default function StudioTab() {
       if (stop.current) return { lost: true };
       await new Promise(x => setTimeout(x, 900));
       let s: Record<string, unknown>;
-      try { s = await api.genStatus(job) as Record<string, unknown>; } catch { continue; }
+      try { s = await api.genStatus(job) as unknown as Record<string, unknown>; } catch { continue; }
       if (s.error === '任务不存在或已过期') return { lost: true };
       if (Array.isArray(s.events)) setSteps(s.events as Step[]);
       if (s.finished) return s;

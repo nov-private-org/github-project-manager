@@ -1,12 +1,12 @@
 /* ===== 圈子栏：chips 筛选/新建/删除/拉取/云同步状态 ===== */
 import { useState } from 'react';
-import { Button, Input, Modal, Tag, App } from 'antd';
+import { Button, Input, Tag, App } from 'antd';
 import { useBoard } from '../store';
 import { api } from '../api';
 
 export default function CircleBar() {
   const { message, modal } = App.useApp();
-  const { circlesData, circleFilter, setCircleFilter, loadCircles, selection } = useBoard();
+  const { circlesData, circleFilter, setCircleFilter } = useBoard();
   const [syncing, setSyncing] = useState(false);
 
   const circles = circlesData?.circles || [];

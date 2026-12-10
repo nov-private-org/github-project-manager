@@ -12,7 +12,7 @@ interface Provider {
 export default function ModelsTab() {
   const { message } = App.useApp();
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [edits, setEdits] = useState<Record<string, Partial<Provider> & { apiKey?: string }>>({});
+  const [edits, setEdits] = useState<Record<string, Partial<Provider> & { apiKey?: string; freeModelsRaw?: string }>>({});
   const [testRes, setTestRes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState('');
 

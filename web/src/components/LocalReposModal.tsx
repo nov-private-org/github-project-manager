@@ -43,7 +43,7 @@ export default function LocalReposModal({ open, onClose }: { open: boolean; onCl
   const load = async (refresh = false) => {
     setScanning(true);
     try {
-      const d = await api.localRepos(refresh) as { scanning: boolean; repos: LocalRepo[] };
+      const d = await api.localRepos(refresh) as unknown as { scanning: boolean; repos: LocalRepo[] };
       setRepos((d.repos || []) as LocalRepo[]);
       if (d.scanning) setTimeout(() => load(), 2000);
       else setScanning(false);

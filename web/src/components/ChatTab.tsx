@@ -1,6 +1,6 @@
 /* ===== 对话页：消息流/斜杠技能唤起/动作按钮状态机/执行步骤折叠/模型选择 ===== */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Input, Select, Tag, App } from 'antd';
+import { Button, Input, Select, Tag } from 'antd';
 import { api } from '../api';
 import { useBoard } from '../store';
 import type { Skill } from '../types';
@@ -25,7 +25,6 @@ function subseq(needle: string, hay: string): boolean {
 }
 
 export default function ChatTab() {
-  const { message } = App.useApp();
   const [hist, setHist] = useState<Msg[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,7 +90,7 @@ export default function ChatTab() {
     const t0 = Date.now();
     const tick = setInterval(() => setWaitSec(Math.round((Date.now() - t0) / 1000)), 1000);
     try {
-      const msgs = newHist.map(m => ({ role: m.role, content: m.content }));
+      const msgs: { role: 'system' | 'assistant' | 'user'; content: string }[] = newHist.map(m => ({ role: m.role, content: m.content }));
       if (skillSnap) {
         msgs.unshift({ role: 'system', content: `用户通过斜杠命令调用了技能【/${skillSnap.name}】。你必须严格按以下技能说明执行任务，技能说明优先级高于一般闲聊：\n\n${skillSnap.content}` });
       }

@@ -36,6 +36,7 @@ export interface CirclesResp {
 export interface SyncState {
   state: 'ok' | 'syncing' | 'error' | 'off' | string;
   msg?: string;
+  err?: string;
 }
 
 export interface BranchNode {

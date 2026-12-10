@@ -1,10 +1,10 @@
 /* ===== 仓库表格：选择/排序/行内编辑描述/标记/分支摘要 + 批量操作条 ===== */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Tag, Typography, Button, Tooltip, App } from 'antd';
+import { Table, Tag, Typography, Button, App } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useBoard, repoVisible, MARK_SET } from '../store';
 import { api } from '../api';
-import type { Repo, BranchNode, Mark } from '../types';
+import type { Repo, Mark } from '../types';
 import { MARKS } from '../types';
 import SelectionBar from './SelectionBar';
 
@@ -38,7 +38,7 @@ export default function RepoTable() {
   const { message } = App.useApp();
   const {
     repos, branches, loadBranches, selection, setSelection, toggleSelect,
-    filter, search, circleFilter, sortKey, sortAsc, setSort, markOf, tagsOf, circlesOf, setBatchMsg,
+    filter, search, circleFilter, sortKey, sortAsc, setSort, markOf, tagsOf, circlesOf,
     loadingRepos,
   } = useBoard();
   const [descSaving, setDescSaving] = useState('');
