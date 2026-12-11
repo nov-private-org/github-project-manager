@@ -313,9 +313,14 @@ function initSel(){
   if(saved){const[a,b]=saved.split('|');const p=catalog.find(x=>x.id===a);if(p&&p.models.some(m=>m.id===b))init=saved}
   if(!init){
     /* 默认选「能流式」的免费默认模型：API 优先（可流式），CLI 不可流式靠后；探测死的垫底；并列时魔搭优先（实测最稳） */
-    const scored=catalog.map(p=>({p,score:(p.cli?20:0)+(p.probe&&p.probe.state==='ok'?0:5)+(p.probe&&p.probe.state==='dead'?30:0)+(p.id==='modelscope'?0:2)})).sort((a,b)=>a.score-b.score);
+    /* 选型顺序:活供应商优先(探测死的一律不自动选);先免费默认,再免费,再任意默认(付费也认——
+       总比选到死模型强),最后任意。千帆全付费但全活,不能因为付费就把用户送进死供应商 */
+    const alive=p=>!(p.probe&&p.probe.state==='dead');
+    const scored=catalog.filter(alive).map(p=>({p,score:(p.cli?20:0)+(p.probe&&p.probe.state==='ok'?0:3)})).sort((a,b)=>a.score-b.score);
     outer:for(const {p} of scored)for(const m of p.models)if(m.free&&m.default){init=p.id+'|'+m.id;break outer}
     if(!init)outer:for(const {p} of scored)for(const m of p.models)if(m.free){init=p.id+'|'+m.id;break outer}
+    if(!init)outer:for(const {p} of scored)for(const m of p.models)if(m.default){init=p.id+'|'+m.id;break outer}
+    if(!init&&scored.length)outer:for(const {p} of scored)for(const m of p.models){init=p.id+'|'+m.id;break outer}
     if(!init&&catalog.length&&catalog[0].models.length)init=catalog[0].id+'|'+catalog[0].models[0].id;
   }
   if(init){const[a,b]=init.split('|');sel.providerId=a;sel.model=b}

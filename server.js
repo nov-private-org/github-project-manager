@@ -2474,10 +2474,12 @@ function labEnv(body) {
   const cliProvs = cliProviders();
   const ms = models();
   const allProvs = [...cliProvs, ...ms.providers];
+  /* 兜底顺序:用户选择 > 本地CLI > 配置清单里第一个「已启用且填了Key」的供应商。
+     曾按 modelscope 硬编码优先,但其免费推理已下架,等于把未选型的访客全送进死供应商 */
   const prov = allProvs.find(p => p.id === body.providerId && p.enabled)
     || cliProvs[0]
-    || ms.providers.find(p => p.id === 'modelscope' && p.enabled)
-    || ms.providers.filter(p => p.enabled)[0];
+    || ms.providers.find(p => p.enabled && p.apiKey && !(labProbe[p.id] && labProbe[p.id].state === 'dead'))
+    || ms.providers.filter(p => p.enabled && p.apiKey)[0];
   if (!prov) throw new Error('没有可用的模型供应商，请先在设置里配置');
   const picked = body.model && (prov.models || []).includes(body.model) ? body.model : prov.defaultModel;
   const freebies = (prov.freeModels || []).filter(m => m !== picked);
