@@ -2925,6 +2925,40 @@ const server = http.createServer(async (req, res) => {
         writeJson(MODELS_FILE, m);
         return json(res, { ok: true });
       }
+      /* 一键测活：全部供应商×全部模型并行 ping（3 token 成本可忽略），25s 超时。
+         不设免费门——用户要的就是知道哪些能用，付费模型一次 ping 成本远低于一分钱 */
+      if (p === '/api/models/testall' && POST) {
+        const jobs = [];
+        for (const e of models().providers.filter(x => x.enabled && !x.cli)) {
+          if (!e.apiKey) { jobs.push(Promise.resolve({ pid: e.id, mid: '(未填Key)', ok: false, ms: 0, error: '未配置 API Key' })); continue; }
+          for (const mid of (e.models || []).slice(0, 8)) {
+            jobs.push((async () => {
+              const t0 = Date.now();
+              try {
+                const r = await fetch(String(e.baseUrl).replace(/\/$/, '') + '/chat/completions', {
+                  method: 'POST',
+                  signal: AbortSignal.timeout(25000),
+                  headers: { Authorization: 'Bearer ' + e.apiKey, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ model: mid, messages: [{ role: 'user', content: '好' }], max_tokens: 3 }),
+                });
+                const d = await r.json().catch(() => null);
+                const msg = d && d.choices && d.choices[0] && d.choices[0].message;
+                const err = d && d.error;
+                if (msg) return { pid: e.id, mid, ok: true, ms: Date.now() - t0 };
+                return { pid: e.id, mid, ok: false, ms: Date.now() - t0, error: String((err && (err.message || err.code)) || JSON.stringify(d)).slice(0, 120) };
+              } catch (ex) { return { pid: e.id, mid, ok: false, ms: Date.now() - t0, error: String(ex.message).slice(0, 120) }; }
+            })());
+          }
+        }
+        const results = await Promise.all(jobs);
+        const out = {};
+        for (const r of results) {
+          out[r.pid] = out[r.pid] || {};
+          out[r.pid][r.mid] = { ok: r.ok, ms: r.ms, error: r.error || '' };
+        }
+        return json(res, { results: out, at: Date.now() });
+      }
+
       if (p === '/api/models/test' && POST) {
         const e = models().providers.find(x => x.id === body.id);
         if (!e) return json(res, { error: '未知 provider' }, 404);
