@@ -203,9 +203,13 @@ function renderStages(){
     +'<div class="hint">手册在 awesome-tomato-clock/docs/发布与热更新手册.md</div></div>');
   /* 6 运营 */
   const sm=tools.selfMedia;
+  const smBase='http://127.0.0.1:'+(sm?sm.port:8899);
+  const cpNeed=t?('为赛道「'+t.name+'」生成第一周内容包'):'';
+  const cpHref=smBase+'/contentpack/'+(cpNeed?('?need='+encodeURIComponent(cpNeed)+'&platform='+encodeURIComponent('小红书 + B站')+'&goal='+encodeURIComponent('验证选题命中率并沉淀可复用自动化 SOP')):'');
   cards.push('<div class="scard'+(here===6?' here':'')+'"><h3>📣 运营 '+avail(sm)+'</h3>'
     +'<div class="sd">内容包生成、文案、生图、3D 资产全在 self-media-plan。所有业务线的运营执行层，不要各搞一套。</div>'
-    +'<div class="srow"><a href="http://127.0.0.1:'+(sm?sm.port:8899)+'/contentpack/" target="_blank" style="text-decoration:none"><button class="sbtn primary" '+(sm?'':'disabled')+'>内容包生成 →</button></a><a href="http://127.0.0.1:'+(sm?sm.port:8899)+'/" target="_blank" style="text-decoration:none"><button class="sbtn" '+(sm?'':'disabled')+'>创作工作台 →</button></a></div></div>');
+    +'<div class="srow"><a href="'+cpHref+'" target="_blank" style="text-decoration:none"><button class="sbtn primary" '+(sm?'':'disabled')+'>内容包生成 →</button></a><a href="'+smBase+'/" target="_blank" style="text-decoration:none"><button class="sbtn" '+(sm?'':'disabled')+'>创作工作台 →</button></a></div>'
+    +(cpNeed?'<div class="hint">会把当前赛道「'+esc(t.name)+'」预填进内容包需求；远程设备请改用 Tailnet 地址打开。</div>':'<div class="hint">先选赛道后，点此会自动预填内容包需求。</div>')+'</div>');
   $('#stages').innerHTML=cards.join('');
 }
 
