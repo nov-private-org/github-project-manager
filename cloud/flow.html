@@ -116,7 +116,7 @@ const STAGES=[
  {key:'review',icon:'⚖️',label:'立项评审',sub:'想法管线评审模式'},
  {key:'spec',icon:'📋',label:'规格开发',sub:'规格issue→建仓'},
  {key:'ship',icon:'🚀',label:'上架',sub:'H5/小程序/iOS'},
- {key:'ops',icon:'📣',label:'运营',sub:'self-media 管线'},
+ {key:'ops',icon:'📣',label:'运营',sub:'self-media 内容包'},
 ];
 let tools={},tracks=[],selTrack=null;
 
@@ -204,8 +204,8 @@ function renderStages(){
   /* 6 运营 */
   const sm=tools.selfMedia;
   cards.push('<div class="scard'+(here===6?' here':'')+'"><h3>📣 运营 '+avail(sm)+'</h3>'
-    +'<div class="sd">内容管线、生图、3D 资产全在 self-media-plan。所有业务线的运营执行层，不要各搞一套。</div>'
-    +'<div class="srow"><a href="http://127.0.0.1:'+(sm?sm.port:8899)+'/" target="_blank" style="text-decoration:none"><button class="sbtn" '+(sm?'':'disabled')+'>创作工作台 →</button></a></div></div>');
+    +'<div class="sd">内容包生成、文案、生图、3D 资产全在 self-media-plan。所有业务线的运营执行层，不要各搞一套。</div>'
+    +'<div class="srow"><a href="http://127.0.0.1:'+(sm?sm.port:8899)+'/contentpack/" target="_blank" style="text-decoration:none"><button class="sbtn primary" '+(sm?'':'disabled')+'>内容包生成 →</button></a><a href="http://127.0.0.1:'+(sm?sm.port:8899)+'/" target="_blank" style="text-decoration:none"><button class="sbtn" '+(sm?'':'disabled')+'>创作工作台 →</button></a></div></div>');
   $('#stages').innerHTML=cards.join('');
 }
 
