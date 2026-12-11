@@ -33,6 +33,7 @@ export const api = {
   todoDetail: (repo: string, number: number, pr: boolean) => req<import('./types').TodoDetail>('/api/todo/detail?repo=' + encodeURIComponent(repo) + '&number=' + number + (pr ? '&pr=1' : '')),
   todoComment: (repo: string, number: number, body: string) => req('/api/todo/comment', { method: 'POST', body: { repo, number, body } }),
   todoState: (repo: string, number: number, pr: boolean, state: 'open' | 'closed') => req('/api/todo/state', { method: 'POST', body: { repo, number, pr, state } }),
+  todoTransfer: (repo: string, number: number, target: string) => req<{ ok: boolean; newNumber: number; newUrl: string; removal: string }>('/api/todo/transfer', { method: 'POST', body: { repo, number, target } }),
   branches: (repos: string[]) => req<{ repos: Record<string, import('./types').BranchInfo> }>('/api/branches?repos=' + encodeURIComponent(repos.join(','))),
   setDescription: (repo: string, description: string) => req('/api/description', { method: 'POST', body: { repo, description } }),
   setTopics: (repo: string, topics: string[]) => req('/api/topics', { method: 'POST', body: { repo, topics } }),

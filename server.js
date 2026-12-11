@@ -2689,6 +2689,30 @@ const server = http.createServer(async (req, res) => {
         todoCache = null;
         return json(res, { ok: true });
       }
+      /* issue 转移:目标仓重建(带溯源脚注) → 原 issue 删除,删不掉则关闭+留言指路 */
+      if (p === '/api/todo/transfer' && POST) {
+        const repo = String(body.repo || ''), n = Number(body.number || 0), target = String(body.target || '');
+        if (!REPO_RE.test(repo) || !REPO_RE.test(target) || !n) return json(res, { error: '参数不全' }, 400);
+        if (target === repo) return json(res, { error: '目标和原仓库相同' }, 400);
+        const orig = await gh('GET', `/repos/${repo}/issues/${n}`);
+        if (!orig || orig.pull_request) return json(res, { error: '只能转移 issue，PR 不支持' }, 400);
+        const trail = `\n\n---\n> 🔀 转移自 ${repo}#${n}`;
+        const created = await gh('POST', `/repos/${target}/issues`, { body: { title: orig.title, body: (orig.body || '') + trail } });
+        if (!created || !created.number) return json(res, { error: '目标仓建 issue 失败（检查权限/仓库是否存在）' }, 502);
+        let removal = 'deleted';
+        try {
+          await gh('DELETE', `/repos/${repo}/issues/${n}`);
+        } catch (e) {
+          removal = 'closed';
+          try {
+            await gh('POST', `/repos/${repo}/issues/${n}/comments`, { body: { body: `🔀 已转移到 ${target}#${created.number}` } });
+            await gh('PATCH', `/repos/${repo}/issues/${n}`, { body: { state: 'closed' } });
+          } catch {}
+        }
+        todoCache = null;
+        return json(res, { ok: true, newNumber: created.number, newUrl: created.html_url, removal });
+      }
+
       if (p === '/api/local/repos') {
         const stale = url.searchParams.get('refresh') === '1';
         if (!scanMem || stale) void ensureLocalScan(stale);

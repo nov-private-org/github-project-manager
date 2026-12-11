@@ -1,8 +1,9 @@
 /* ===== 待办看板：全仓 open issues/PRs + 内联操作（看详情/回复/关闭/重开），不用跳 GitHub ===== */
 import { useEffect, useState } from 'react';
-import { Button, Drawer, Empty, Input, Modal, Popconfirm, Spin, Tag, Typography, Badge, Tooltip, App } from 'antd';
+import { Button, Drawer, Empty, Input, Modal, Popconfirm, Select, Spin, Tag, Typography, Badge, Tooltip, App } from 'antd';
 import { api } from '../api';
 import type { TodoDetail } from '../types';
+import { useBoard } from '../store';
 
 interface Item { number: number; title: string; updatedAt: string; url: string; isDraft?: boolean; author?: { login: string } }
 interface RepoTodo { issues: { total: number; items: Item[] }; prs: { total: number; items: Item[] } }
@@ -93,6 +94,25 @@ function Detail({ repo, number, pr, onChanged }: { repo: string; number: number;
     } catch (e) { message.error('回复失败：' + (e as Error).message); }
     setBusy(false);
   };
+  const repos = useBoard(st => st.repos);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [target, setTarget] = useState('');
+  const doTransfer = async () => {
+    if (!target) { message.warning('先选目标仓库'); return; }
+    setBusy(true);
+    try {
+      const r = await api.todoTransfer(repo, number, target);
+      message.success(r.removal === 'deleted' ? '已转移，原 issue 已删除' : '已转移，原 issue 已关闭并留指路评论');
+      Modal.success({
+        title: '转移完成',
+        content: <span>新 issue：<a href={r.newUrl} target="_blank" rel="noreferrer">{r.newUrl}</a></span>,
+      });
+      setTransferOpen(false);
+      onChanged();
+    } catch (e) { message.error('转移失败：' + (e as Error).message); }
+    setBusy(false);
+  };
+
   const setState = async (state: 'open' | 'closed') => {
     setBusy(true);
     try {
@@ -162,6 +182,30 @@ function Detail({ repo, number, pr, onChanged }: { repo: string; number: number;
         <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
           <Button type="primary" onClick={send} loading={busy} disabled={!reply.trim()}>回复</Button>
           <span style={{ flex: 1 }} />
+          {open && !pr && (
+            <>
+              <Button onClick={() => { setTarget(''); setTransferOpen(true); }} loading={busy}>🔀 转移</Button>
+              <Modal
+                title="转移到另一个项目"
+                open={transferOpen}
+                onOk={doTransfer}
+                onCancel={() => setTransferOpen(false)}
+                okText="转移"
+                cancelText="取消"
+                confirmLoading={busy}
+              >
+                <div style={{ fontSize: 12, color: '#8f959e', marginBottom: 8 }}>在目标仓库重建此 issue（带溯源链接），原 issue 删除；删不掉则自动改为关闭+指路评论。</div>
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="选目标仓库"
+                  value={target || undefined}
+                  onChange={v => setTarget(v)}
+                  options={repos.filter(r => r.full_name !== repo).map(r => ({ value: r.full_name, label: r.full_name }))}
+                  showSearch
+                />
+              </Modal>
+            </>
+          )}
           {open ? (
             <Popconfirm title={pr ? '关闭这个 PR？' : '关闭这个 issue？'} okText="关闭" cancelText="算了" onConfirm={() => setState('closed')}>
               <Button danger loading={busy}>关闭{pr ? ' PR' : ' issue'}</Button>
