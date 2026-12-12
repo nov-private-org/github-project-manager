@@ -19,7 +19,7 @@ interface BoardState {
   selection: string[];
   sortKey: 'name' | 'push' | 'br';
   sortAsc: boolean;
-  view: 'table' | 'graph';
+  view: 'table' | 'graph' | 'plan';
   aiOpen: boolean;
   aiTab: string;
   batchMsg: string;
@@ -34,7 +34,7 @@ interface BoardState {
   toggleSelect: (full: string) => void;
   setSelection: (s: string[]) => void;
   setSort: (k: 'name' | 'push' | 'br') => void;
-  setView: (v: 'table' | 'graph') => void;
+  setView: (v: 'table' | 'graph' | 'plan') => void;
   setAiOpen: (b: boolean) => void;
   setAiTab: (t: string) => void;
   setBatchMsg: (m: string) => void;
@@ -57,7 +57,7 @@ export const useBoard = create<BoardState>((set, get) => ({
   selection: [],
   sortKey: 'push',
   sortAsc: false,
-  view: 'table',
+  view: 'plan',
   aiOpen: false,
   aiTab: 'chat',
   batchMsg: '',

@@ -1,0 +1,57 @@
+body:has(.plan-nav){margin:0}
+.plan-nav,.pl-flex,.pl-fields{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.plan-nav{padding:11px 24px;border-bottom:1px solid #dee6e9}
+.plan-nav strong{margin-right:auto;color:#19333f;font-size:17px}
+.pl-root,.pl-center{flex:1;min-width:0;overflow:auto;background:#f5f7f9;color:#192e38;font-size:14px}
+.pl-center{display:grid;place-content:center}
+.pl-root main{max-width:1140px;margin:auto;padding:30px 24px 64px}
+.pl-root h1{margin:24px 0 4px;font-size:28px;letter-spacing:-.6px}
+.pl-root h2{font-size:23px;line-height:1.45;margin:18px 0 10px}
+.pl-root small,.pl-edit small{font-size:12px;font-weight:400;color:#586e7b}
+.pl-root button:not(.ant-btn){background:white;font:inherit;color:inherit;cursor:pointer;border:none}
+.pl-root button:not(.ant-btn):hover{background:#e8f3f1}
+.pl-root button:focus-visible{outline:2px solid #168477;outline-offset:-2px}
+.pl-root .pl-tabs,.pl-flex>h1,.pl-card .ant-btn-primary{margin-right:auto}
+.pl-tabs{display:flex;padding:4px;background:#e4eaee;border-radius:11px}
+.pl-root .pl-tabs button{border-radius:8px;padding:7px 19px;background:transparent;font-weight:600}
+.pl-root .pl-tabs button[aria-pressed=true],.pl-card .ant-btn-primary{color:white;background:#136c5c}
+.pl-card,.pl-root details,.pl-scroll,.pl-root .ant-empty{border:1px solid #dbe4e8;border-radius:14px;background:white;overflow:hidden;margin:15px 0}
+.pl-root .ant-empty{padding:26px}
+.pl-card{border-left:4px solid #177965;padding:25px 28px;margin-bottom:28px}
+.pl-card p,.pl-edit p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;color:#435866;margin:8px 0 19px}
+.pl-card .ant-btn{height:38px}
+.pl-root summary{cursor:pointer;padding:15px 18px;font-weight:600}
+.pl-root .pl-line{display:flex;align-items:center;gap:14px;padding:14px 18px;width:100%;text-align:left;border-bottom:1px solid #edf0f2}
+.pl-line span:nth-child(2){flex:1;overflow-wrap:anywhere}
+.pl-line small,.pl-name small{display:block;margin-top:3px}
+.pl-tag{display:inline-block;white-space:nowrap;padding:3px 9px;border-radius:6px;font-size:12px;background:#edf1f5;color:#40545e}
+.pl-tag.ai{background:#dcf3ec;color:#0b634f}
+.pl-tag.finance{background:#fff1d8;color:#89520e}
+.pl-meter{height:7px;margin:10px 0;border-radius:6px;background:#ebd2a3;overflow:hidden}
+.pl-meter.empty{background:#e4eaee}
+.pl-meter div{height:100%;background:#167461}
+.pl-scroll{overflow:auto;max-height:58vh}
+.pl-grid{display:grid;grid-template-columns:clamp(196px,25vw,330px) repeat(7,minmax(85px,1fr));min-width:100%}
+.pl-row{display:contents}
+.pl-grid .pl-day,.pl-grid .pl-name{display:flex;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:8px;box-shadow:inset -1px -1px #e8eef1}
+.pl-grid .pl-name{position:sticky;left:0;z-index:1;text-align:left;justify-content:start;gap:10px;overflow-wrap:anywhere;padding:12px}
+.pl-grid .pl-day{flex-direction:column}
+.pl-grid>div:not(.pl-row){position:sticky;top:0;z-index:2;background:#edf2f5;font-weight:600}
+.pl-grid>div.pl-name{z-index:3}
+.pl-root .pl-grid button.pl-now{background:#f0f8f6}
+.pl-root .pl-day:empty:hover:after{content:'移到这天';font-size:11px;color:#126958}
+.pl-root .pl-day .pl-tag{width:100%;min-height:27px;padding:5px 2px}
+.pl-undo{padding:10px 14px;background:#e0f4ed;color:#105c51;border-radius:8px;margin-top:12px}
+.pl-root [role=alert]{color:#a43226}
+.pl-edit label{display:grid;gap:5px;flex:1;min-width:110px}
+.pl-edit input[type=date]{border:1px solid #d9d9d9;background:white;border-radius:8px;min-width:0;padding:6px}
+.pl-edit .pl-flex{margin:15px 0 5px;align-items:end}
+.pl-fields{margin:20px 0}
+.pl-fields .ant-input-number{width:100%}
+@media(max-width:700px){
+ .plan-nav{padding:8px;gap:2px}.plan-nav strong{width:100%;padding:0 12px}
+ .pl-root main{padding:15px 10px 50px}.pl-card{padding:15px}.pl-root h2{font-size:19px}
+ .pl-root .pl-line{gap:8px;padding:12px 9px}.pl-grid{grid-template-columns:154px repeat(7,80px);min-width:714px}
+ .pl-grid .pl-name{flex-wrap:wrap;font-size:12px;gap:3px}
+ .pl-flex{gap:6px}.pl-root .pl-tabs button{padding:7px 10px}
+}

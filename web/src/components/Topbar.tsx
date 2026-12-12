@@ -58,8 +58,17 @@ export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { o
     });
   };
 
+  if (view === 'plan') return (
+    <div className="plan-nav">
+      <strong>Repo Board</strong>
+      <Button type="text" onClick={() => setView('table')}>仓库看板</Button>
+      <Button type="text" onClick={() => setView('graph')}>图库与完整甘特</Button>
+      <Button type="text" onClick={() => setAiOpen(!aiOpen)}>AI 助手</Button>
+    </div>
+  );
   return (
     <div style={{ background: '#fff', borderBottom: '1px solid #e4e7ed', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <Button size="small" onClick={() => setView('plan')}>工作台</Button>
       <b style={{ fontSize: 15, whiteSpace: 'nowrap' }}>📦 仓库看板</b>
       <Space size={4} style={{ fontSize: 12 }}>
         <Tag color="gold">{stats.priv} 私仓</Tag>

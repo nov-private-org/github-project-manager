@@ -37,7 +37,7 @@ export function modeOf(n: GraphNode): ExecMode {
 /* 解析 "D0 上午" / "D2-D3" / "D6-D19" / "D28 起持续"；无法解析（每周/达标后/规模化后）返回 null */
 export function parseTimeRange(time?: string): ParsedRange | null {
   if (!time) return null;
-  const m = time.match(/D(\d+)(?:\s*[-–~]\s*D?(\d+))?/);
+  const m = time.match(/D(\d+)(?:\s*(?:上午|下午|晚上)?\s*[-–~]\s*D?(\d+))?/);
   if (!m) return null;
   const start = parseInt(m[1], 10);
   const end = m[2] ? parseInt(m[2], 10) : start;

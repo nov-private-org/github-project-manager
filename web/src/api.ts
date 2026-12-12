@@ -79,6 +79,9 @@ export const api = {
   pushProject: (body: { name: string; owner?: string; repoName: string; private: boolean; commitMessage?: string }) => req<{ job?: string; url?: string }>('/api/projects/push', { method: 'POST', body }),
   deleteProject: (name: string) => req('/api/projects?name=' + encodeURIComponent(name), { method: 'DELETE' }),
 
+  plan: () => req<import('./types').PlanData>('/api/graph/plan'),
+  updatePlan: (snapshot: string, key: string, changes: Record<string, string | number | null>) =>
+    req<import('./types').PlanData>('/api/graph/plan', { method: 'PATCH', body: { snapshot, key, changes } }),
   graph: () => req<import('./types').GraphResp>('/api/graph'),
   saveGraph: (body: unknown) => req('/api/graph', { method: 'POST', body }),
   graphSwitch: (name: string) => req('/api/graph/switch', { method: 'POST', body: { name } }),

@@ -892,6 +892,16 @@ function normGraphMeta(m) {
   if (Number.isFinite(Number(m.schema))) out.schema = Math.max(1, Math.min(99, Number(m.schema)));
   return out;
 }
+function planFields(n) {
+  const fields = {};
+  if (typeof n.planDate === 'string' && (n.planDate === '' || (/^\d{4}-\d{2}-\d{2}$/.test(n.planDate) &&
+      Number.isFinite(Date.parse(n.planDate)) && new Date(n.planDate).toISOString().slice(0, 10) === n.planDate))) {
+    fields.planDate = n.planDate;
+  }
+  if (Number.isInteger(n.minutes) && n.minutes >= 0 && n.minutes <= 1440) fields.minutes = n.minutes;
+  if (['ai', 'finance', 'other'].includes(n.track)) fields.track = n.track;
+  return fields;
+}
 function normGraph(g) {
   const out = { nodes: {}, edges: [], meta: normGraphMeta(g && g.meta) };
   const rawNodes = g && g.nodes && typeof g.nodes === 'object' ? g.nodes : {};
@@ -907,6 +917,7 @@ function normGraph(g) {
     if (STEP_RE.test(k) || n.kind === 'step') {
       out.nodes[k] = Object.assign(base, {
         kind: 'step',
+        ...planFields(n),
         title: String(n.title || k.replace(/^step:/, '')).slice(0, 80),
         phase: String(n.phase || '').slice(0, 60),
         time: String(n.time || '').slice(0, 80),
@@ -973,12 +984,14 @@ function cacheGraphs(data, sha) {
 }
 async function loadGraphsRemote() {
   const r = await remoteReadGraphs();
+  if (graphMem && (graphPending.length || graphsDirty())) return graphMem.data;
   if (!r) {
     const legacy = await remoteReadLegacyGraph();
     const data = legacy && Object.keys(legacy.nodes).length
       ? normGraphs({ current: '默认', snapshots: { '默认': legacy } })
       : graphsLocal();
     const sha = await remoteWriteGraphs(data, null);
+    if (graphMem && (graphPending.length || graphsDirty())) return graphMem.data;
     cacheGraphs(data, sha);
     return data;
   }
@@ -1045,7 +1058,7 @@ async function revalidateGraphs() {
   try {
     if (graphPending.length || graphsDirty()) { syncGraphsRemote(); return; }
     const fresh = await remoteReadGraphs();
-    if (fresh && graphMem) {
+    if (fresh && graphMem && !graphPending.length && !graphsDirty()) {
       if (fresh.sha !== graphMem.sha) {
         graphMem.data = fresh.data;
         writeJson(GRAPHS_FILE, fresh.data);
@@ -2874,6 +2887,29 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/circles' && POST) { const d = await saveCircleRemote(normCircle(body.name), body.note); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles' && DEL) { const d = await deleteCircleRemote(normCircle(url.searchParams.get('name'))); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles/repos' && POST) { const d = await editCircleReposRemote(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/graph/plan' && (req.method === 'GET' || req.method === 'PATCH')) {
+        try {
+          let data = await ensureGraphsLoaded();
+          if (req.method === 'PATCH') {
+            const { snapshot, key, changes } = body;
+            if (!changes || typeof changes !== 'object' || !Object.keys(changes).length) throw bad('缺少修改内容');
+            const valid = planFields(changes);
+            if (changes.status === normStepStatus(changes.status)) valid.status = changes.status;
+            for (const field of ['planDate', 'track', 'minutes', 'status']) {
+              if (changes[field] === null) valid[field] = undefined;
+            }
+            if (Object.keys(changes).some(k => !Object.hasOwn(valid, k))) throw bad('日期、分钟数、赛道或状态无效');
+            data = await mutateGraphs(d => {
+              const graph = Object.hasOwn(d.snapshots, snapshot) && d.snapshots[snapshot];
+              const node = graph && Object.hasOwn(graph.nodes, key) && graph.nodes[key];
+              if (!node || node.kind !== 'step') throw bad('任务已移除，请刷新');
+              Object.assign(node, valid);
+            });
+          }
+          return json(res, { snapshots: data.snapshots, current: data.current,
+            stale: graphMem.t === 0 || graphRevalidating, pending: graphsDirty() });
+        } catch (e) { return json(res, { error: e.message }, 400); }
+      }
       if (p === '/api/graph' && !POST) {
         const d = await ensureGraphsLoaded();
         const cur = curSnap(d);

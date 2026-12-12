@@ -105,6 +105,7 @@ export default function GraphView() {
   loadRef.current = load;
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => () => { void flushSave(); }, [flushSave]);
 
   const names = Object.keys(graph.nodes);
   const processMode = useMemo(() => graph.meta?.type === 'process' || Object.values(graph.nodes).some(n => n.kind === 'step'), [graph]);
@@ -305,7 +306,7 @@ export default function GraphView() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
             <Input addonBefore="阶段" defaultValue={vals.phase} placeholder="第1站 / 准备 / 发布" onChange={e => { vals.phase = e.target.value; }} />
             <Input addonBefore="泳道" defaultValue={vals.lane} placeholder="A资产 / B内容" onChange={e => { vals.lane = e.target.value; }} />
-            <Input addonBefore="时间" defaultValue={vals.time} placeholder="D2 / 12-10 上午" onChange={e => { vals.time = e.target.value; }} />
+            <Input addonBefore="时间" defaultValue={vals.time} placeholder="D2 或 D2-D4" onChange={e => { vals.time = e.target.value; }} />
           </div>
           <Input addonBefore="顺序" defaultValue={vals.order} placeholder="数字，决定顶部时间顺序条排序" onChange={e => { vals.order = e.target.value; }} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

@@ -7,6 +7,7 @@ import Gate from './components/Gate';
 import Topbar from './components/Topbar';
 import CircleBar from './components/CircleBar';
 import RepoTable from './components/RepoTable';
+import Planner from './components/Planner';
 import GraphView from './components/GraphView';
 import ChatPanel from './components/ChatPanel';
 import SkillsModal from './components/SkillsModal';
@@ -83,10 +84,10 @@ export default function App() {
         </Button>
       )}
       <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} onOpenPublish={() => setPublishOpen(true)} />
-      <CircleBar />
+      {view !== 'plan' && <CircleBar />}
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          {view === 'table' ? <RepoTable /> : <GraphView />}
+          {view === 'plan' ? <Planner /> : view === 'table' ? <RepoTable /> : <GraphView />}
         </div>
         {aiOpen && <ChatPanel />}
       </div>

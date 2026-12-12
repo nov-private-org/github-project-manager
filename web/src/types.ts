@@ -188,7 +188,17 @@ export type GraphNodeStatus = 'todo' | 'doing' | 'done' | 'blocked' | 'skipped';
    ai=技术与美术实现，AI 可独立推进；semi=运营/内容，你出创意与提示词、AI 出稿、你确认发布
    research=必须先做市场/竞品/供需调研，没证据不许动手 */
 export type ExecMode = 'human' | 'ai' | 'semi' | 'research';
+export type PlanTrack = 'ai' | 'finance' | 'other';
+export interface PlanData {
+  snapshots: Record<string, GraphData>;
+  current: string;
+  stale: boolean;
+  pending: boolean;
+}
 export interface GraphNode {
+  planDate?: string;
+  minutes?: number;
+  track?: PlanTrack;
   x: number;
   y: number;
   note?: string;
