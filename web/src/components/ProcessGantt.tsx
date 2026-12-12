@@ -5,10 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { ExecMode, GraphData, GraphNode, GraphNodeStatus } from '../types';
 import { groupLanes, modeMeta, modeOf, stepName, MODE_LIST, type LaneRow } from './processUtils';
+import { useNodeTip } from './nodeTip';
 
-const ST: Record<GraphNodeStatus, string> = {
-  todo: '未完成', doing: '进行中', done: '已完成', blocked: '阻塞', skipped: '跳过',
-};
 const DAY_W = 34;
 const ROW_H = 46;
 const BAR_H = 26;
@@ -54,6 +52,7 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<ExecMode | null>(null);
+  const tip = useNodeTip();
 
   const lanes = useMemo(() => groupLanes(graph), [graph]);
 
@@ -127,7 +126,7 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
 
   const renderBar = (r: LaneRow) => {
     if (!r.range) return null;
-    const { m, st, style } = barVisual(r.node, focus);
+    const { m, style } = barVisual(r.node, focus);
     const dur = r.range.end - r.range.start + 1;
     const left = r.range.start * DAY_W + 3;
     let width = dur * DAY_W - 6;
@@ -144,7 +143,8 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
         }}
         onClick={() => onSelect(r.key)}
         onDoubleClick={() => onEditNode(r.key)}
-        title={`${title}\n${r.node.time || ''} · ${ST[st]} · ${m.label}\n${r.node.needs ? '需你提供：' + r.node.needs + '\n' : ''}单击选中 · 双击编辑`}
+        onMouseEnter={e => tip.show(r.key, e.currentTarget)}
+        onMouseLeave={tip.hide}
       >
         {statusDot(r)}
         {inside && <span style={{ fontSize: 12.5, color: '#fff', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', letterSpacing: 0.1, textShadow: '0 1px 2px rgba(15,23,42,.25)' }}>{title}<span style={{ opacity: 0.8, fontWeight: 500, fontSize: 11.5 }}>{dur > 1 ? ` · ${dur}天` : ''}</span></span>}
@@ -169,6 +169,7 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <style>{HOVER_CSS}</style>
+      <tip.El graph={graph} onEdit={onEditNode} />
       {/* ---- 头部：标题 + 总时长 + 类别图例(可点聚焦) + 操作提示 ---- */}
       <div style={{ padding: '8px 14px', display: 'flex', gap: 10, alignItems: 'center', borderBottom: '1px solid #e2e8f0', background: '#fff', flexWrap: 'wrap', flexShrink: 0 }}>
         <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{graph.meta?.title || current}</span>
@@ -252,7 +253,7 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
                 持续 / 条件触发（不进排期轴，达成条件后启动）
               </div>
               {lanes.untimed.map(r => {
-                const { m, style } = barVisual(r.node, focus);
+                const { style } = barVisual(r.node, focus);
                 const title = stepName(r.key, r.node);
                 return (
                   <div
@@ -263,7 +264,8 @@ export default function ProcessGantt({ graph, current, selected, onSelect, onEdi
                     <span
                       onClick={() => onSelect(r.key)}
                       onDoubleClick={() => onEditNode(r.key)}
-                      title={`${title}\n${r.node.time || ''} · ${m.label}\n${r.node.needs ? '需你提供：' + r.node.needs + '\n' : ''}双击编辑`}
+                      onMouseEnter={e => tip.show(r.key, e.currentTarget as HTMLElement)}
+                      onMouseLeave={tip.hide}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: BAR_H, padding: '0 12px 0 6px', borderRadius: 7, borderStyle: 'dashed', ...style, fontSize: 12.5, fontWeight: 600, color: '#fff', cursor: 'pointer', textShadow: '0 1px 2px rgba(15,23,42,.25)' }}
                     >{statusDot(r)}{title}</span>
                     <span style={{ fontSize: 11, color: '#92400e' }}>{r.node.time}</span>

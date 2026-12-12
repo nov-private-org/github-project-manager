@@ -5,7 +5,20 @@ import { api } from '../api';
 import { useBoard } from '../store';
 import ProcessGantt from './ProcessGantt';
 import { groupLanes, modeMeta, modeOf, stepName, MODE_LIST } from './processUtils';
+import { useNodeTip } from './nodeTip';
 import type { ExecMode, GraphData, GraphNode, GraphNodeStatus } from '../types';
+
+/* 侧栏行内 CRUD：悬停行才显示操作钮，平时不占视觉 */
+const ROW_CSS = `
+.gv-row .gv-acts { opacity: 0; transition: opacity .1s; }
+.gv-row:hover .gv-acts { opacity: 1; }
+.gv-acts button { border: none; background: transparent; cursor: pointer; font-size: 11px; padding: 0 3px; line-height: 1.4; border-radius: 4px; }
+.gv-acts button:hover { background: #e4e7ed; }
+.gv-snap .gv-acts { opacity: 0; transition: opacity .1s; }
+.gv-snap:hover .gv-acts { opacity: 1; }
+.gv-lane-add { opacity: 0; transition: opacity .1s; border: none; background: transparent; cursor: pointer; font-size: 11px; color: #3370ff; border-radius: 4px; padding: 0 5px; }
+div:hover > .gv-lane-add, .gv-lane-add:hover { opacity: 1; }
+`;
 
 const REPO_NODE_W = 170;
 const REPO_NODE_H = 78;
@@ -39,6 +52,7 @@ export default function GraphView() {
   const stageRef = useRef<HTMLDivElement>(null);
   const dirty = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingG = useRef<GraphData | null>(null);
+  const tip = useNodeTip();
 
   const flushSave = useCallback(async () => {
     if (dirty.current) { clearTimeout(dirty.current); dirty.current = null; }
@@ -179,10 +193,10 @@ export default function GraphView() {
     setAddVal('');
   };
 
-  const addStepNode = () => {
+  const addStepNode = (presetLane = '') => {
     let title = '';
     modal.confirm({
-      title: '新建流程节点',
+      title: presetLane ? `新建流程节点 — 进「${presetLane}」` : '新建流程节点',
       content: <Input placeholder="节点名，比如：生成第一条视频" onChange={e => { title = e.target.value; }} />,
       onOk: () => {
         if (!title.trim()) return Promise.reject();
@@ -191,10 +205,37 @@ export default function GraphView() {
           const xs = Object.values(g.nodes).map(n => n.x);
           g.nodes[key] = {
             kind: 'step', x: xs.length ? Math.max(...xs) + 270 : 80, y: 80,
-            title: title.trim(), phase: '', time: '待定', status: 'todo', mode: 'semi', needs: '', owner: '你+AI', output: '', sop: '', note: '',
+            title: title.trim(), phase: '', lane: presetLane, time: '待定', status: 'todo', mode: 'semi', needs: '', owner: '你+AI', output: '', sop: '', note: '',
           };
           return g;
         });
+      },
+    });
+  };
+
+  /* 侧栏删除节点：行内 × 触发，带确认，防误删 */
+  const removeNodeConfirm = (key: string) => {
+    modal.confirm({
+      title: '删除节点',
+      content: `确认把「${stepName(key, graph.nodes[key] || {})}」从这个快照里删掉？连线会一起清掉，不影响其他快照。`,
+      okButtonProps: { danger: true },
+      onOk: () => removeNode(key),
+    });
+  };
+
+  /* 赛道快照删除：至少留一个由服务端兜底 */
+  const dropSnap = (sn: string) => {
+    modal.confirm({
+      title: '删除快照',
+      content: `确认删除整条赛道「${sn}」？里面的节点和连线会一起消失，不可恢复。`,
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await flushSave();
+          await api.graphDrop(sn);
+          await load();
+          message.success('已删除快照 ' + sn);
+        } catch (e) { message.error((e as Error).message); return Promise.reject(); }
       },
     });
   };
@@ -395,6 +436,8 @@ export default function GraphView() {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#f7f9fc' }}>
+      <style>{ROW_CSS}</style>
+      <tip.El graph={graph} onEdit={editNode} />
       <div style={{ padding: '6px 12px', display: 'flex', gap: 6, alignItems: 'center', borderBottom: '1px solid #e4e7ed', flexWrap: 'wrap', background: '#fff' }}>
         {(!processMode || canvasMode) && (
           <Select
@@ -408,7 +451,7 @@ export default function GraphView() {
         )}
         <Button size="small" onClick={newSnap}>+ 快照</Button>
         <Button size="small" loading={seedBusy} onClick={seedOpflows}>生成 SOP 示例</Button>
-        <Button size="small" onClick={addStepNode}>+ 流程节点</Button>
+        <Button size="small" onClick={() => addStepNode()}>+ 流程节点</Button>
         {!processMode && (
           <>
             <AutoComplete
@@ -462,10 +505,20 @@ export default function GraphView() {
           {snapshots.map(sn => (
             <div
               key={sn}
+              className="gv-snap"
               onClick={() => { if (!loading && sn !== current) switchSnap(sn); }}
               title={sn}
-              style={{ padding: '7px 8px', fontSize: 11, cursor: loading ? 'wait' : 'pointer', lineHeight: 1.3, wordBreak: 'break-all', background: sn === current ? '#eaf2ff' : 'transparent', color: sn === current ? '#1456f0' : '#454b52', borderLeft: sn === current ? '3px solid #3370ff' : '3px solid transparent', fontWeight: sn === current ? 700 : 400 }}
-            >{sn.replace(/^SOP·/, '')}</div>
+              style={{ position: 'relative', padding: '7px 8px', fontSize: 11, cursor: loading ? 'wait' : 'pointer', lineHeight: 1.3, wordBreak: 'break-all', background: sn === current ? '#eaf2ff' : 'transparent', color: sn === current ? '#1456f0' : '#454b52', borderLeft: sn === current ? '3px solid #3370ff' : '3px solid transparent', fontWeight: sn === current ? 700 : 400 }}
+            >
+              {sn.replace(/^SOP·/, '')}
+              <span className="gv-acts" style={{ position: 'absolute', top: 2, right: 2 }}>
+                <button
+                  title="删除这个快照"
+                  onClick={e => { e.stopPropagation(); dropSnap(sn); }}
+                  style={{ border: 'none', background: 'rgba(255,255,255,.9)', cursor: 'pointer', fontSize: 10, color: '#f54a45', borderRadius: 4, padding: '0 3px' }}
+                >×</button>
+              </span>
+            </div>
           ))}
         </div>
         <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
@@ -482,6 +535,11 @@ export default function GraphView() {
                     >
                       <span style={{ fontSize: 9, color: '#8f959e' }}>{c ? '▸' : '▾'}</span>
                       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name.replace(/^[A-Z]/, '')}</span>
+                      <button
+                        className="gv-lane-add"
+                        title={`在「${l.name}」下新建节点`}
+                        onClick={e => { e.stopPropagation(); addStepNode(l.name); }}
+                      >+ 节点</button>
                       <span style={{ fontSize: 10, color: '#8f959e', fontWeight: 400 }}>D{l.minD}-D{l.maxD}</span>
                       <span style={{ fontSize: 10, color: l.done === l.rows.length ? '#34c759' : '#8f959e', fontWeight: 400 }}>{l.done}/{l.rows.length}</span>
                     </div>
@@ -491,10 +549,12 @@ export default function GraphView() {
                       return (
                         <div
                           key={r.key}
+                          className="gv-row"
                           onClick={() => setSelected(r.key)}
                           onDoubleClick={() => editNode(r.key)}
+                          onMouseEnter={e => tip.show(r.key, e.currentTarget)}
+                          onMouseLeave={tip.hide}
                           style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 14px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52', borderLeft: `3px solid ${md.color}` }}
-                          title={`${stepName(r.key, r.node)} — ${r.node.time || ''} · ${md.label}${r.node.needs ? ' · 需你：' + r.node.needs : ''}（双击编辑）`}
                         >
                           <span
                             onClick={e => { e.stopPropagation(); cycleStatus(r.key); }}
@@ -502,6 +562,10 @@ export default function GraphView() {
                             style={{ width: 8, height: 8, borderRadius: 4, background: STATUS_COLOR[st], flexShrink: 0, cursor: 'pointer' }}
                           />
                           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stepName(r.key, r.node)}</span>
+                          <span className="gv-acts" style={{ flexShrink: 0, display: 'inline-flex' }}>
+                            <button title="编辑" onClick={e => { e.stopPropagation(); tip.hide(); editNode(r.key); }}>✏️</button>
+                            <button title="删除节点" onClick={e => { e.stopPropagation(); tip.hide(); removeNodeConfirm(r.key); }} style={{ color: '#f54a45' }}>×</button>
+                          </span>
                           <span style={{ fontSize: 10, color: '#8f959e', flexShrink: 0 }}>{r.node.time || ''}</span>
                         </div>
                       );
@@ -518,10 +582,12 @@ export default function GraphView() {
                     return (
                       <div
                         key={r.key}
+                        className="gv-row"
                         onClick={() => setSelected(r.key)}
                         onDoubleClick={() => editNode(r.key)}
+                        onMouseEnter={e => tip.show(r.key, e.currentTarget)}
+                        onMouseLeave={tip.hide}
                         style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px 3px 14px', cursor: 'pointer', fontSize: 11, background: selected === r.key ? '#eaf2ff' : 'transparent', color: '#454b52', borderLeft: `3px solid ${md.color}` }}
-                        title={`${stepName(r.key, r.node)} — ${r.node.time || ''} · ${md.label}${r.node.needs ? ' · 需你：' + r.node.needs : ''}（双击编辑）`}
                       >
                         <span
                           onClick={e => { e.stopPropagation(); cycleStatus(r.key); }}
@@ -529,6 +595,10 @@ export default function GraphView() {
                           style={{ width: 8, height: 8, borderRadius: 4, background: STATUS_COLOR[st], flexShrink: 0, cursor: 'pointer' }}
                         />
                         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stepName(r.key, r.node)}</span>
+                        <span className="gv-acts" style={{ flexShrink: 0, display: 'inline-flex' }}>
+                          <button title="编辑" onClick={e => { e.stopPropagation(); tip.hide(); editNode(r.key); }}>✏️</button>
+                          <button title="删除节点" onClick={e => { e.stopPropagation(); tip.hide(); removeNodeConfirm(r.key); }} style={{ color: '#f54a45' }}>×</button>
+                        </span>
                         <span style={{ fontSize: 10, color: '#8f959e', flexShrink: 0 }}>{r.node.time || ''}</span>
                       </div>
                     );
