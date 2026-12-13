@@ -36,3 +36,19 @@ test('exchange survives a profile outage without redeeming twice',async()=>{
   assert.equal(record.login,'fixture');
   assert.equal(attempts,1);
 });
+
+test('optional forward uses loopback and verifies the GitHub certificate, with direct fallback',async()=>{
+  for (const offline of [false,true]) {
+    const calls=[];
+    const agent=oauth.oauthAgent([],opts=>{
+      calls.push(opts);
+      const s=Object.assign(new EventEmitter(),{authorized:true,destroy(){}});
+      queueMicrotask(()=>s.emit(offline && opts.port===18943 ? 'error' : 'secureConnect'));
+      return s;
+    },Infinity,true);
+    await new Promise((resolve,reject)=>agent.createConnection({},e=>e?reject(e):resolve()));
+    assert.deepEqual(calls.map(c=>[c.host,c.port]),offline?[['127.0.0.1',18943],['github.com',443]]:[['127.0.0.1',18943]]);
+    assert.ok(calls.every(c=>c.servername==='github.com' && c.rejectUnauthorized));
+    agent.destroy();
+  }
+});

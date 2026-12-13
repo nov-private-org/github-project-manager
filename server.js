@@ -374,7 +374,7 @@ const { oauthAgent, oauthPost } = require('./github-oauth');
 const routes = readJson(path.join(CONF_DIR, 'github-routes.json'), {});
 const addresses = routes.until > Date.now() && Array.isArray(routes.addresses)
   ? routes.addresses.filter(ip => require('node:net').isIPv4(ip)).slice(0, 3) : [];
-const githubAgent = routes.enabled === true ? oauthAgent(addresses, undefined, routes.until) : null;
+const githubAgent = routes.enabled === true ? oauthAgent(addresses, undefined, routes.until, routes.localRelay === true) : null;
 async function deviceRequest(route, fields) {
   const body = new URLSearchParams(fields);
   try {
