@@ -2617,29 +2617,14 @@ function flowRun(kind, q) {
   return { pending: id, label: spec.label };
 }
 
+const siteGate = require('./site-gate');
 const server = http.createServer(async (req, res) => {
-  /* 访问口令门:settings.accessPass 配置后,非本机来源一律要求 Basic Auth。
-     本机(127.0.0.1/::1)直通无感——本地零摩擦,上云即安全。上云前必须配口令,否则公网裸奔 */
   try {
-    const gatePass = String(settings().accessPass || '');
-    if (gatePass) {
-      let ra = String(req.socket.remoteAddress || '');
-      /* 反代场景(nginx/caddy)：直连地址恒为 127.0.0.1，必须看 X-Forwarded-For 还原真实来源，
-         否则口令门被反代架空。浏览器直连不会伪造该头——伪造者须先过代理，而代理会覆盖它 */
-      const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-      if (xff) ra = xff;
-      const loopback = ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
-      if (!loopback) {
-        const h = String(req.headers.authorization || '');
-        const gateUser = String(settings().gateUser || 'board');
-        const ok = h.startsWith('Basic ') && Buffer.from(h.slice(6), 'base64').toString() === gateUser + ':' + gatePass;
-        if (!ok) {
-          res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="repo-board"', 'Content-Type': 'text/plain; charset=utf-8' });
-          return res.end('需要访问口令');
-        }
-      }
-    }
-  } catch {}
+    const file = path.join(CONF_DIR, 'site-sessions.json');
+    if (!await siteGate(req, res, settings(), () => readJson(file, []), rows => writeJson(file, rows))) return;
+  } catch {
+    return json(res, { error: '工作台访问验证暂不可用' }, 503);
+  }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   const POST = req.method === 'POST';
