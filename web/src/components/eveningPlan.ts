@@ -27,6 +27,25 @@ export type LaneId = Lane['id'];
 export type Night = {done?:Partial<Record<LaneId,boolean>>; review?:string};
 export type Journal = Record<string,Night>;
 
+export const launchSteps = [
+  ['确认支付宝电脑网站支付签约状态','登录支付宝开放平台，查看「电脑网站支付」。只有显示已签约，才进入下一步。'],
+  ['跑通支付宝沙箱','用隔离账号走完付款、取消和补查。重复通知只记一单，不发正式余额。'],
+  ['用新邮箱注册并转写一条视频','用自己有权处理的视频验证原文可改、可下载，摘要失败不影响交付。'],
+  ['验证收费和失败退款','用测试钱包验证多链接合并导出、免费优先、失败退时长、缓存不扣费。'],
+  ['检查上线条件','验证账户隔离、排队上限、邮件、数据迁移和回滚。确认摘要授权、隐私和退款说明。'],
+  ['验收官网首笔真实支付','正式启用前先确认收款主体和价格。核对实付、到账、扣时长和退款对账。'],
+  ['让插件从官网登录','官网授权后回到插件。核对退出、过期、余额和历史记录同步。'],
+  ['测试 Chrome 和 Edge 插件','各测一次当前页转写和总结，验证权限说明、计费、断网和更新。'],
+  ['提交两家扩展商店审核','核对隐私政策、权限、截图和审核结果。两边都能安装后再完成。'],
+  ['验证第一个付费用户','记录一位陌生用户独立完成支付和导出时遇到的第一个问题。'],
+] as const;
+
+export function focusIndex(value:string|null, delta: -1|0|1 = 0) {
+  const n=Number(value);
+  const index=Number.isInteger(n) && n>=0 && n<=launchSteps.length ? n : 0;
+  return Math.max(0, Math.min(launchSteps.length,index+delta));
+}
+
 // Keep the previous evening open through its midnight review.
 export function eveningKey(now:Date) {
   const t = new Date(now);

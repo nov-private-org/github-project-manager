@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eveningKey,lanes,stepFor,splitSnapshots} from '../web/src/components/eveningPlan.ts';
+import {eveningKey,lanes,stepFor,splitSnapshots,focusIndex,launchSteps} from '../web/src/components/eveningPlan.ts';
+
+test('launch cursor persists independently of the evening and can be undone',()=>{
+  assert.match(launchSteps[focusIndex(null)][0],/签约/);
+  assert.equal(focusIndex('0',1),1);
+  assert.match(launchSteps[focusIndex('1')][0],/沙箱/);
+  assert.equal(focusIndex('1',-1),0);
+  assert.equal(focusIndex('0',-1),0);
+  assert.equal(focusIndex(String(launchSteps.length),1),launchSteps.length);
+  for(const value of ['NaN','1.5','999','-2']) assert.equal(focusIndex(value),0);
+});
 
 test('three blocks fit before midnight, review belongs to prior evening',()=>{
   assert.deepEqual(lanes.map(l=>l.minutes),[30,60,120]);

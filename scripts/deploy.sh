@@ -24,6 +24,6 @@ echo "== 3/4 重启云端服务"
 $SSH $REMOTE 'sudo systemctl restart repo-board && sleep 1.5 && sudo systemctl is-active repo-board'
 
 echo "== 4/4 验证线上"
-code=$(curl -s -m 10 -o /dev/null -w "%{http_code}" -u "who:qwerasdf" https://gpm.quads.ltd/)
+code=$(curl -s -m 10 -o /dev/null -w "%{http_code}" https://gpm.quads.ltd/)
 echo "https://gpm.quads.ltd -> $code"
 [ "$code" = "200" ] && echo "部署完成 ✓" || { echo "警告:线上验证异常"; exit 1; }
