@@ -14,6 +14,10 @@ const mins = (n: GraphNode) => n.minutes == null ? '未估时' : n.minutes + ' �
 const badge = (t: Task) => <span className={'pl-tag '+t.track}>{tracks[t.track]}</span>;
 type Changes = Partial<Record<'planDate'|'minutes'|'track'|'status',string|number|null>>;
 
+function DraftLink() {
+  return <Button href="http://127.0.0.1:8944/" target="_blank" rel="noreferrer">八仙备稿台 · 本机</Button>;
+}
+
 function Editor({task:t,busy,save,close}: {task:Task; busy:boolean; save:(v:Changes)=>void; close:()=>void}) {
   const [date,setDate] = useState(t.n.planDate);
   const [minutes,setMinutes] = useState<number|null>(t.n.minutes ?? null);
@@ -24,6 +28,7 @@ function Editor({task:t,busy,save,close}: {task:Task; busy:boolean; save:(v:Chan
     <div className="pl-edit">
       <small>{t.snapshot} · 原计划 {t.n.time || '待定'}</small>
       {t.needs.length>0 && <p>等待完成：{t.needs.join('、')}</p>}
+      {track === 'finance' && <DraftLink/>}
       {t.n.sop && <p>{t.n.sop}</p>}
       {t.n.output && <p>完成标准：{t.n.output}</p>}
       {t.n.needs && <p>需要提供：{t.n.needs}</p>}
@@ -110,6 +115,7 @@ export default function Planner() {
     <div className="pl-flex">
       <div className="pl-tabs"><button aria-pressed={!week} onClick={()=>setWeek(false)}>今天</button>
         <button aria-pressed={week} onClick={showWeek}>本周甘特</button></div>
+      <DraftLink/>
       <Select allowClear placeholder="全部流程" value={scope} onChange={setScope} style={{width:190}}
         options={[...new Set(all.map(t=>t.snapshot))].map(value=>({value,label:value}))}/>
       <small>{data.pending?'已存服务端，待同步 GitHub':data.stale?'正在核对远端快照':'图库数据'}</small>{retry}
