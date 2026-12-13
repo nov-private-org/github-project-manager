@@ -20,10 +20,11 @@ export const api = {
   version: () => req<{ v: string }>('/api/version'),
   authStatus: () => req<import('./types').AuthStatus>('/api/auth/status'),
   authClient: (clientId: string) => req('/api/auth/client', { method: 'POST', body: { clientId } }),
-  authStart: (deleteScope: boolean) => req<{ device_code: string; user_code: string; verification_uri: string; interval: number }>('/api/auth/start', { method: 'POST', body: { deleteScope } }),
+  authStart: (deleteScope: boolean) => req<{ device_code: string; user_code: string; verification_uri: string; expires_in: number; interval: number }>('/api/auth/start', { method: 'POST', body: { deleteScope } }),
   /* 轮询特殊处理：authorization_pending/slow_down 是正常节奏不是错误，不能走会抛 error 的 req */
   authPoll: async (device_code: string) => {
     const r = await fetch('/api/auth/poll', { method: 'POST', headers: { 'x-repo-board': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ device_code }) });
+    if (r.status >= 500 || r.status === 429) throw new Error('GitHub 连接暂时中断');
     return r.json() as Promise<{ ok?: boolean; login?: string; error?: string; interval?: number }>;
   },
   logout: () => req('/api/auth/logout', { method: 'POST', body: {} }),

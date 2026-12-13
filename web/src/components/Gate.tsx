@@ -1,5 +1,5 @@
 /* ===== 登录门：Device Flow 三步（Client ID → 验证码 → 轮询授权） ===== */
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Button, Card, Checkbox, Input, Typography, Space, Alert, App } from 'antd';
 import { api } from '../api';
 
@@ -10,46 +10,73 @@ export default function Gate({ onAuth }: { onAuth: (login: string) => void }) {
   const [starting, setStarting] = useState(false);
   const [code, setCode] = useState<{ userCode: string; url: string } | null>(null);
   const [err, setErr] = useState('');
-  const polling = useRef(false);
+  const active = useRef(true);
+  const [notice,setNotice] = useState('');
+  useEffect(()=>{
+    active.current = true;
+    api.authStatus().then(s=>{
+      if (!active.current) return;
+      if (s.authenticated) onAuth(s.login);
+      else setClientId(old=>old || s.clientId || '');
+    }).catch(()=>setErr('暂时无法读取登录状态，请刷新重试'));
+    return ()=>{active.current=false};
+  },[onAuth]);
 
+  const wait = (seconds:number) => new Promise(resolve=>setTimeout(resolve,seconds*1000));
   const start = async () => {
     setErr('');
+    setNotice('');
     setStarting(true);
     try {
       if (clientId.trim()) await api.authClient(clientId.trim());
-      const d = await api.authStart(deleteScope);
-      setCode({ userCode: d.user_code, url: d.verification_uri || 'https://github.com/login/device' });
-      poll(d.device_code, Math.max(d.interval || 5, 5));
+      for (let i=0;active.current;i++) {
+        try {
+          const d = await api.authStart(deleteScope);
+          if (!active.current) return;
+          setNotice('');
+          setCode({ userCode:d.user_code, url:d.verification_uri || 'https://github.com/login/device' });
+          await poll(d.device_code, Math.max(d.interval || 5,5),Date.now()+(d.expires_in || 900)*1000);
+          return;
+        } catch (e) {
+          if (i>=2 || !/连不上 GitHub|fetch failed|Failed to fetch|HTTP 50[234]/i.test((e as Error).message)) throw e;
+          setNotice('连接 GitHub 超时，正在重新申请验证码…');
+          await wait(5);
+        }
+      }
     } catch (e) {
       setErr((e as Error).message);
     } finally {
+      setCode(null);
+      setNotice('');
       setStarting(false);
     }
   };
 
-  const poll = async (deviceCode: string, interval: number) => {
-    if (polling.current) return;
-    polling.current = true;
-    for (;;) {
-      await new Promise(r => setTimeout(r, interval * 1000));
+  const poll = async (deviceCode:string,interval:number,until:number) => {
+    let recover = false;
+    while (active.current && Date.now()<until) {
+      await wait(interval);
+      if (!active.current) return;
+      if (Date.now()>=until) break;
       try {
-        const d = await api.authPoll(deviceCode);
-        if (d.ok) {
+        if (recover) {
           const s = await api.authStatus();
-          onAuth(s.login);
-          return;
+          if (s.authenticated) {onAuth(s.login);return}
+          recover=false;
         }
+        const d = await api.authPoll(deviceCode);
+        if (d.ok && d.login) {onAuth(d.login);return}
+        setNotice('');
         if (d.error === 'authorization_pending') continue;
-        if (d.error === 'slow_down') { interval += 5; continue; }
+        if (d.error === 'slow_down') {interval=Math.max(interval+5,d.interval||0);continue}
         setErr(d.error === 'access_denied' ? '你拒绝了授权' : d.error === 'expired_token' ? '验证码已过期，请重新开始' : (d.error || '授权失败，请重试'));
-        setCode(null);
         return;
-      } catch (e) {
-        setErr((e as Error).message);
-        setCode(null);
-        return;
+      } catch {
+        recover=true;
+        setNotice('正在重新连接 GitHub，已确认授权的话无需再次操作。');
       }
     }
+    setErr('验证码已过期，请重新开始');
   };
 
   const copy = () => {
@@ -99,6 +126,7 @@ export default function Gate({ onAuth }: { onAuth: (login: string) => void }) {
             <Typography.Text type="secondary">等待你完成授权…</Typography.Text>
           </Space>
         )}
+        {notice && <Alert style={{ marginTop: 12 }} type="info" message={notice} showIcon />}
         {err && <Alert style={{ marginTop: 12 }} type="error" message={err} showIcon />}
       </Card>
     </div>

@@ -370,39 +370,52 @@ async function readRepoFile(repo, filePath, ref) {
 }
 
 /* ===== Device Flow 登录 ===== */
+const { oauthAgent, oauthPost } = require('./github-oauth');
+const routes = readJson(path.join(CONF_DIR, 'github-routes.json'), {});
+const addresses = routes.until > Date.now() && Array.isArray(routes.addresses)
+  ? routes.addresses.filter(ip => require('node:net').isIPv4(ip)).slice(0, 3) : [];
+const githubAgent = routes.enabled === true ? oauthAgent(addresses, undefined, routes.until) : null;
+async function deviceRequest(route, fields) {
+  const body = new URLSearchParams(fields);
+  try {
+    if (githubAgent) return await oauthPost(route, body, githubAgent);
+    const res = await fetch('https://github.com' + route, {
+      method:'POST', signal:AbortSignal.timeout(15000), headers:{Accept:'application/json'}, body,
+    });
+    if (res.status >= 500 || res.status === 429) throw new Error();
+    return await res.json();
+  } catch {
+    throw Object.assign(new Error('工作台暂时连不上 GitHub，授权结果尚未取回'), {status:503});
+  }
+}
 async function deviceStart(scopes) {
   const { clientId } = settings();
   if (!clientId) { const e = new Error('尚未配置 OAuth App Client ID'); e.status = 400; throw e; }
-  const res = await fetch('https://github.com/login/device/code', {
-    method: 'POST',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: clientId, scope: scopes.join(' ') }),
-  });
-  const d = await res.json();
+  const d = await deviceRequest('/login/device/code', { client_id: clientId, scope: scopes.join(' ') });
   if (!d.device_code) throw new Error(d.error_description || d.error || '申请验证码失败');
   return { device_code: d.device_code, user_code: d.user_code, verification_uri: d.verification_uri, expires_in: d.expires_in, interval: d.interval || 5 };
 }
 async function devicePoll(deviceCode) {
   const { clientId } = settings();
-  const res = await fetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
-  });
-  const d = await res.json();
+  const d = await deviceRequest('/login/oauth/access_token', { client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
   if (!d.access_token) return { ok: false, error: d.error || 'unknown', interval: d.interval };
   const nowIso = new Date().toISOString();
   const rec = { access_token: d.access_token, refresh_token: d.refresh_token || '', expires_in: d.expires_in || 0, scopes: d.scope || '', login: '', obtained_at: nowIso, last_used: nowIso };
   writeJson(AUTH_FILE, rec);
+  // Exchange succeeded. Profile lookup can be retried without consuming the code again.
+  return { ok: true, login: await completeLogin(rec) };
+}
+async function completeLogin(rec) {
+  if (rec.login) return rec.login;
   try {
     const me = await gh('GET', '/user');
-    writeJson(AUTH_FILE, { ...rec, login: me.login });
-    return { ok: true, login: me.login };
+    const latest = auth();
+    if (!me.login || latest?.access_token !== rec.access_token) throw new Error();
+    writeJson(AUTH_FILE, { ...latest, login:me.login });
+    return me.login;
   } catch (e) {
-    fs.rmSync(AUTH_FILE, { force: true });
-    throw e;
+    if (e.status === 401) throw e;
+    throw Object.assign(new Error('已保存 GitHub 授权，正在重试读取账号'), {status:503});
   }
 }
 
@@ -2637,7 +2650,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/version') return json(res, { v: BOOT_VERSION });
       if (p === '/api/auth/status') {
         const a = auth(), s = settings();
-        if (a) return json(res, { authenticated: true, login: a.login, clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
+        if (a) return json(res, { authenticated: true, login: await completeLogin(a), clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
         if (patToken()) {
           /* PAT 兜底登录态：没有 refresh 链，login 向 GitHub 问一次然后缓存进内存 */
           if (!patLoginCache) {
