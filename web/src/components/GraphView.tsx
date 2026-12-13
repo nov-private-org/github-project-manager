@@ -1,6 +1,7 @@
 /* ===== 图库画布：节点拖拽/平移缩放/连线模式/双击写任务/边编辑，快照=赛道；流程快照支持状态、时间与 SOP ===== */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AutoComplete, Button, Empty, Input, Modal, Select, Spin, App } from 'antd';
+import { splitSnapshots } from './eveningPlan';
 import { api } from '../api';
 import { useBoard } from '../store';
 import ProcessGantt from './ProcessGantt';
@@ -435,6 +436,7 @@ export default function GraphView() {
     setPan({ x: 110 - n.x * zoom, y: 110 - n.y * zoom });
   };
 
+  const {main,rest}=splitSnapshots(snapshots);
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#f7f9fc' }}>
       <style>{ROW_CSS}</style>
@@ -502,8 +504,19 @@ export default function GraphView() {
       {/* ===== 常驻左侧级联栏：赛道 + 阶段/节点树（不加快照类型切换而消失） ===== */}
       <div style={{ width: 320, flexShrink: 0, display: 'flex', minHeight: 0, borderRight: '1px solid #e4e7ed', background: '#fff' }}>
         <div style={{ width: 104, flexShrink: 0, borderRight: '1px solid #e4e7ed', overflowY: 'auto' }}>
-          <div style={{ padding: '8px 8px 4px', fontSize: 10, color: '#8f959e', fontWeight: 700 }}>赛道</div>
-          {snapshots.map(sn => (
+          <div style={{ padding: '8px 8px 4px', fontSize: 10, color: '#8f959e', fontWeight: 700 }}>当前主线</div>
+          {main.map(l=>(
+            <button type="button" key={l.id} title={l.snapshot} disabled={loading}
+              aria-pressed={l.snapshot===current} onClick={()=>{if(l.snapshot!==current) switchSnap(l.snapshot)}}
+              style={{width:'100%',border:0,padding:'11px 6px',textAlign:'left',cursor:'pointer',
+                color:l.snapshot===current?'#1456f0':'#233746',background:l.snapshot===current?'#eaf2ff':'white'}}>
+              <b style={{fontSize:13}}>{l.name}</b>
+              <div style={{fontSize:11,marginTop:4}}>{l.minutes} 分钟</div>
+            </button>
+          ))}
+          <details>
+            <summary style={{cursor:'pointer',padding:'10px 5px',fontSize:12,color:'#546575'}}>其他 ({rest.length})</summary>
+          {rest.map(sn => (
             <div
               key={sn}
               className="gv-snap"
@@ -521,6 +534,8 @@ export default function GraphView() {
               </span>
             </div>
           ))}
+          </details>
+          {rest.includes(current) && <div style={{fontSize:11,padding:8,overflowWrap:'anywhere'}}>正在查看<br/>{current}</div>}
         </div>
         <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           {processMode ? (

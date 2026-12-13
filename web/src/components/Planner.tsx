@@ -5,6 +5,7 @@ import { useBoard } from '../store';
 import type { GraphNode, GraphNodeStatus, PlanData, PlanTrack } from '../types';
 import { budget, closed, daily, localDay, shift, tasksFor, type Task } from './planning';
 import './planner.css';
+import Evening from './Evening';
 
 const tracks = { ai: 'AI', finance: '财经', other: '其他' };
 const statuses = { todo: '未开始', doing: '进行中', done: '已完成', skipped: '跳过', blocked: '阻塞' };
@@ -49,6 +50,11 @@ function Editor({task:t,busy,save,close}: {task:Task; busy:boolean; save:(v:Chan
 }
 
 export default function Planner() {
+  const [full,setFull]=useState(false);
+  return full ? <FullPlanner back={()=>setFull(false)}/> : <Evening all={()=>setFull(true)}/>;
+}
+
+function FullPlanner({back}:{back:()=>void}) {
   const [data,setData] = useState<PlanData>();
   const [today,setToday] = useState(localDay);
   const [week,setWeek] = useState(false);
@@ -95,7 +101,7 @@ export default function Planner() {
     finally{setBusy(false)}
   }
   const retry=<Button disabled={busy} onClick={()=>setRefresh(x=>x+1)}>刷新</Button>;
-  if(!data) return <div className="pl-center">{error?<>{error} {retry}</>:<Spin/>}</div>;
+  if(!data) return <div className="pl-center"><Button onClick={back}>返回今晚</Button>{error?<>{error} {retry}</>:<Spin/>}</div>;
   const all=tasksFor(data);
   const tasks=all.filter(t=>!scope||t.snapshot===scope);
   const days=Array.from({length:7},(_,j)=>shift(today,offset+j));
@@ -113,6 +119,7 @@ export default function Planner() {
   const showWeek=()=>{setOffset(0);setWeek(true)};
   return <div className="pl-root"><main>
     <div className="pl-flex">
+      <Button onClick={back}>返回今晚</Button>
       <div className="pl-tabs"><button aria-pressed={!week} onClick={()=>setWeek(false)}>今天</button>
         <button aria-pressed={week} onClick={showWeek}>本周甘特</button></div>
       <DraftLink/>
