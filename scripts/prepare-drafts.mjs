@@ -78,7 +78,7 @@ function main() {
         if(!/^[a-f0-9]{64}\.png$/.test(name)) throw Error('配图名错误');
         return fs.readFileSync(path.join(dir,name));
       });
-    } else images=[0,1].map(i=>render(d,i,tmp));
+    } else images=d.cards?[0,1].map(i=>render(d,i,tmp)):[];
     drafts.install(dir,d,images);
     console.log('已生成',saved);
     if(process.argv[3]==='--sync') sync(d,images,tmp);

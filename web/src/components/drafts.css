@@ -52,3 +52,8 @@ body:has(.bx){margin:0}
 .bx .bx-step.done b{background:white;color:#106655}
 .bx .bx-steps p{margin:0;font-size:14px;color:#0f5245}
 @media(max-width:820px){.bx-steps-row{grid-template-columns:1fr}}
+.bx-lines{display:flex;gap:8px;width:min(1110px,93%);margin:0 auto;padding:10px 0 14px;flex-wrap:wrap}
+.bx-lines button{border:1px solid #d5e0dc;border-radius:999px;padding:6px 15px;font-size:14px;font-weight:600;color:#3d5550;background:#f8fbfa}
+.bx-lines button:hover{text-decoration:none;border-color:#106655;color:#106655}
+.bx-lines button.on{background:#106655;color:white;border-color:#106655}
+.bx-lines button.empty{opacity:.5}
