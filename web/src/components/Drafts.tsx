@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import './drafts.css';
+import {DraftApproval,type Decision} from './DraftApproval';
 
 type Version={style:string;text:string};
 type Issue={
   date:string; line:string; topic:string; platforms:Record<string,string>;
   versions:Record<string,Version[]>; methods?:Record<string,string>;
+  reviews?:Record<string,Decision>;
   models?:Record<string,string>; facts?:Record<string,string[]>; materials?:Record<string,Version[]>;
   cards?:{title:string}[]; images?:string[];
   sources?:{date:string;name:string;url:string}[];
@@ -41,8 +43,9 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
   const oldKey=draftKey(issue,platform);
   const base=oldKey+(model?':ai':'');
   const keyOf=(v:Version)=>multi?base+':version:'+v.style:base;
-  const [values,setValues]=useState(()=>variants.map(v=>stored(keyOf(v),v.text)));
-  const [choice,choose]=useState(()=>multi?stored(base+':choice',''):variants[0].style);
+  const reviewed=issue.reviews?.[platform];
+  const [values,setValues]=useState(()=>variants.map((v,i)=>stored(keyOf(v),reviewed?.index===i?reviewed.text:v.text)));
+  const [choice,choose]=useState(()=>multi?stored(base+':choice',reviewed?variants[reviewed.index]?.style||'':''):variants[0].style);
   const [warning,warn]=useState('');
   const selected=variants.findIndex(v=>v.style===choice);
   function save(key:string,text:string,original:string) {
@@ -74,7 +77,7 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
       </details>}
     </details>}
     {multi && <div className="bx-review">
-      <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 修改和选择仅保存在本机</span>
+      <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 核验前仅存本机，确认后同步至云端</span>
       <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}手动发布</small>
     </div>}
     {warning && <p role="alert">{warning}</p>}
@@ -84,7 +87,7 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
           <b>{'ABC'[i]}</b><h2>{v.style}</h2>
           <button aria-pressed={selected===i} onClick={()=>pick(v.style)}>{selected===i?'✓ 已选':'选这版'}</button>
         </div>}
-        <Editor name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
+        <Editor allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
           onChange={text=>{
             setValues(old=>old.map((value,j)=>j===i?text:value));
             save(keyOf(v),text,v.text);
@@ -92,12 +95,23 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
       </section>)}
       {!multi && <Gallery issue={issue}/>}
     </div>
-    {today && selected>=0 && <Steps key={choice+':'+values[selected]} issue={issue} platform={platform} text={values[selected]}/>}
-    {multi && (!model||issue.images?.length) && <Gallery issue={issue}/>}
+    {model&&selected>=0&&<DraftApproval date={issue.date} platform={platform} index={selected} text={values[selected]}
+      onRestore={d=>{
+        const v=variants[d.index];
+        choose(v.style);save(base+':choice',v.style,'');
+        setValues(old=>old.map((s,i)=>i===d.index?d.text:s));save(keyOf(v),d.text,v.text);
+      }}>
+      {images=><>
+        <Steps issue={{...issue,images}} platform={platform} text={values[selected]}/>
+        {images.length>0&&<Gallery issue={{...issue,images,sources:[]}}/>}
+      </>}
+    </DraftApproval>}
+    {!model && today && selected>=0 && <Steps key={choice+':'+values[selected]} issue={issue} platform={platform} text={values[selected]}/>}
+    {multi && (!model||!!issue.images?.length) && <Gallery issue={issue}/>}
   </>;
 }
 
-function Editor({name,value,original,onChange}:{name:string;value:string;original:string;onChange:(text:string)=>void}) {
+function Editor({name,value,original,onChange,allowCopy}:{allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
   const [warning,warn]=useState('');
   const [copied,setCopied]=useState(false);
   const field=useRef<HTMLTextAreaElement>(null);
@@ -119,8 +133,8 @@ function Editor({name,value,original,onChange}:{name:string;value:string;origina
     <div className="bx-foot">
       <span>{value.length} 字{value!==original?' · 本机修改':''}</span>
       {value!==original && <button onClick={()=>change(original)}>恢复原稿</button>}
-      <button className="bx-copy" onClick={copy} disabled={!value.trim()} aria-live="polite">
-        {copied?'✓ 已复制':'复制全文'}</button>
+      {allowCopy&&<button className="bx-copy" onClick={copy} disabled={!value.trim()} aria-live="polite">
+        {copied?'✓ 已复制':'复制全文'}</button>}
     </div>
     {warning && <p role="alert">{warning}</p>}
   </>;

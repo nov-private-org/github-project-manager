@@ -2630,6 +2630,17 @@ function flowRun(kind, q) {
   return { pending: id, label: spec.label };
 }
 
+const draftReview = require('./draft-review');
+const draftImages = require('./draft-cloud-image');
+const draftDir = path.join(CONF_DIR, 'drafts');
+let lastRenderContact=0;
+const renderKey = path.join(CONF_DIR, 'draft-worker.key');
+function imageSettings() {
+  return {
+    config:readJson(path.join(CONF_DIR,'daily-drafts.json'),{})?.images,
+    provider:models().providers.find(p=>p.id==='zhipu'),used:usageToday()['draft-images']||0
+  };
+}
 const siteGate = require('./site-gate');
 const server = http.createServer(async (req, res) => {
   try {
@@ -2650,6 +2661,31 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
+      if (p === '/api/drafts/review' && POST) {
+        const {config,provider,used}=imageSettings();
+        const cloud=draftImages.allowed(config,provider)&&used<config.dailyLimit;
+        if(body.action==='verify'&&Array.isArray(body.slots)&&body.slots.some(s=>s?.kind==='cloud')&&!cloud)
+          throw bad('未开启免费生图或额度不足，可选本地生图');
+        const result=draftReview.review(draftDir,body);
+        return json(res,{...result,cloud,online:Date.now()-lastRenderContact<180000});
+      }
+      if (p === '/api/drafts/worker' && POST) {
+        if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
+           req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.headers['x-forwarded-proto'] ||
+           !req.headers['x-worker'] || req.headers['x-worker']!==fs.readFileSync(renderKey,'utf8').trim())
+          throw bad('仅限已授权的本机生图桥接程序',403);
+        lastRenderContact=Date.now();
+        if(body.action==='claim') return json(res,{job:draftReview.claim(draftDir,'local')});
+        if(body.action==='finish'){
+          try {draftReview.finish(draftDir,'local',body);}
+          catch(e) {
+            if(e.status===409||e.status===404) return json(res,{expired:true});
+            if(e.status!==400) throw e;
+            draftReview.finish(draftDir,'local',{...body,data:null});
+          }
+        } else if(body.action!=='ping') throw bad('未知配图动作');
+        return json(res,{ok:true});
+      }
       if (p === '/api/version') return json(res, { v: BOOT_VERSION });
       if (p === '/api/auth/status') {
         const a = auth(), s = settings();
@@ -3339,6 +3375,9 @@ if (!/^127\.|^::1$|^localhost$/.test(BIND_HOST) && !String(settings().accessPass
 }
 server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
+  ensureConf();
+  if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
+  draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   require('./daily-drafts').start({
     home: CONF_DIR,
     readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),

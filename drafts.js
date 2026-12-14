@@ -154,6 +154,7 @@ function serve(req,res,url,dir) {
     return {...d,versions,platforms};
   }
   const edition=load(daily), original=load(dir);
+  if(edition?.models) edition.reviews=require('./draft-review').summary(dir,{...edition,platforms:edition.versions});
   return send(200,{today:day,line,lines,dates,draft:edition||original,previous:edition&&original});
 
 }
