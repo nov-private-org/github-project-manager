@@ -2650,7 +2650,7 @@ function writeDraft(config,messages,accept) {
     }
   },messages,accept);
 }
-let lastRenderContact=0;
+let lastRenderContact=0,renderDirections=[];
 const renderKey = path.join(CONF_DIR, 'draft-worker.key');
 function imageSettings() {
   return {
@@ -2691,17 +2691,19 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/drafts/review' && POST) {
         const {config,provider,used}=imageSettings();
         const cloud=draftImages.allowed(config,provider)&&used<config.dailyLimit;
-        if(body.action==='verify'&&Array.isArray(body.slots)&&body.slots.some(s=>s?.kind==='cloud')&&!cloud)
+        const wantsCloud=(body.action==='verify'&&Array.isArray(body.slots)&&body.slots.some(s=>s?.kind==='cloud'))||
+          (body.action==='redo'&&body.plan?.kind==='cloud');
+        if(wantsCloud&&!cloud)
           throw bad('未开启免费生图或额度不足，可选本地生图');
         const archiveText=['verify','approve'].includes(body.action);
         if(archiveText&&draftFeedback.sensitive(body.text))throw bad('疑似包含密钥或密码，请移除');
-        const result=draftReview.review(draftDir,body);
+        const result=draftReview.review(draftDir,body,renderDirections);
         if(archiveText){
           draftFeedback.add(draftDir,{...body,line:'video-transcriber',edition:'daily'},
             body.action==='verify'?'verified':'approved',body.text);
           draftSync?.schedule();
         }
-        return json(res,{...result,cloud,online:Date.now()-lastRenderContact<180000});
+        return json(res,{...result,cloud,directions:renderDirections,online:Date.now()-lastRenderContact<180000});
       }
       if (p === '/api/drafts/worker' && POST) {
         if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
@@ -2709,6 +2711,7 @@ const server = http.createServer(async (req, res) => {
            !req.headers['x-worker'] || req.headers['x-worker']!==fs.readFileSync(renderKey,'utf8').trim())
           throw bad('仅限已授权的本机生图桥接程序',403);
         lastRenderContact=Date.now();
+        if(Array.isArray(body.directions))renderDirections=draftReview.studioDirections(body.directions);
         if(body.action==='claim') return json(res,{job:draftReview.claim(draftDir,'local')});
         if(body.action==='finish'){
           try {draftReview.finish(draftDir,'local',body);}

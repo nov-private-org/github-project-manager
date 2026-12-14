@@ -102,3 +102,59 @@ test('free cloud image route cannot fall back to other models or follow arbitrar
   }));
   assert.equal(calls,1);
 });
+test('Linux styles, count, size, and candidates survive a failed redo and reselect',t=>{
+  const {dir}=setup(t);
+  const directions=workflow.studioDirections([{id:'cover',name:'封面',style:'private'}, {id:'../',name:'bad'}]);
+  assert.deepEqual(directions,[{id:'cover',name:'封面'}]);
+  const plan={kind:'local',direction:'cover',frame:'portrait',prompt:'胶片',count:2};
+  let revision='';
+  const act=(action,fields={})=>{
+    const v=workflow.review(dir,{date,platform,index:0,text,revision,action,...fields},directions);
+    revision=v.revision;
+    return v.state;
+  };
+  for(const patch of [{direction:'other'},{frame:'__proto__'},{count:4},{count:1.2}]){
+    assert.throws(()=>act('verify',{confirmed:true,slots:[{...plan,...patch}]}));
+  }
+  act('verify',{confirmed:true,slots:[plan]});
+  const one=workflow.claim(dir,'local');
+  assert.deepEqual([one.direction,one.width,one.height],['cover',864,1152]);
+  workflow.finish(dir,'local',{...one,data:png});
+  assert.throws(()=>workflow.finish(dir,'local',{...one,data:png}));
+  const two=workflow.claim(dir,'local');
+  assert.notEqual(one.id,two.id);
+  const different=Buffer.from(png,'base64');
+  different[32]^=1;
+  workflow.finish(dir,'local',{...two,data:different.toString('base64')});
+  const slot=act('inspect').slots[0];
+  assert.equal(slot.candidates.length,2);
+  assert.equal(workflow.claim(dir,'local'),null);
+  assert.throws(()=>act('accept',{slot:slot.id,image:'elsewhere.png'}));
+  const first=slot.candidates[0].image;
+  assert.equal(act('accept',{slot:slot.id,image:first}).slots[0].image,first);
+  act('reselect',{slot:slot.id});
+  assert.throws(()=>act('approve',{confirmed:true}));
+  act('redo',{slot:slot.id,plan:{...plan,frame:'square',prompt:'新图',count:1}});
+  const three=workflow.claim(dir,'local');
+  assert.equal(three.width,1024);
+  workflow.finish(dir,'local',three);
+  assert.equal(act('inspect').slots[0].status,'failed');
+  const chosen=act('accept',{slot:three.id,image:first}).slots[0];
+  assert.equal(chosen.prompt,plan.prompt);
+  assert.equal(chosen.frame,plan.frame);
+  assert.ok(act('approve',{confirmed:true}).approvedAt);
+});
+test('worker downloads from the selected direction only and rejects cancelled jobs',async()=>{
+  const local={id:5,key:'key',dir:'social',items:[{base:'snapshot',status:'done'}]};
+  const job={date,direction:'social',prompt:'封面',width:1024,height:1024};
+  const call=async(route,body)=>{
+    if(body){assert.equal(body.direction,'social');return {job:local}}
+    if(route.endsWith('jobs'))return {jobs:[local]};
+    assert.equal(route,'/imagegen/out/social/snapshot.png');
+    return Buffer.from(png,'base64');
+  };
+  assert.equal(await worker.render(job,call,async()=>{}),png);
+  local.items[0].status='cancelled';
+  await assert.rejects(worker.render(job,call,async()=>{}));
+  await assert.rejects(worker.render({...job,direction:'../../'},call,async()=>{}));
+});

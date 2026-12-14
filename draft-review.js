@@ -96,7 +96,35 @@ function summary(dir,issue) {
   }
   return result;
 }
-function review(dir,input) {
+const frames={square:[1024,1024],landscape:[1152,768],portrait:[864,1152],vertical:[720,1280],wide:[1280,720]};
+function studioDirections(list){
+  if(!Array.isArray(list))return [];
+  return list.filter(d=>typeof d?.id==='string'&&/^[a-z0-9][a-z0-9_-]{0,47}$/.test(d.id)&&
+    d.id!=='custom'&&typeof d.name==='string'&&d.name.trim()&&d.name.length<=80)
+    .slice(0,100).map(({id,name})=>({id,name}));
+}
+function makeSlot(item,directions){
+  const {kind,prompt}=item||{};
+  if(!['local','upload','cloud'].includes(kind)||typeof prompt!=='string'||!prompt.trim()||
+    prompt.length>600||/[\n\r\0]/.test(prompt)) fail('请填写单行配图说明，最多 600 字');
+  const slot={id:randomUUID(),kind,prompt:prompt.trim(),status:kind==='upload'?'waiting':'queued'};
+  if(kind==='local'){
+    const {direction='custom',frame='auto',count=1}=item;
+    const template=directions.find(d=>d.id===direction);
+    if(!template&&direction!=='custom')fail('所选风格暂不可用，请刷新生图台列表');
+    if(typeof frame!=='string'||(frame!=='auto'&&!Object.hasOwn(frames,frame)))fail('画幅无效');
+    if(!Number.isInteger(count)||count<1||count>3)fail('请选择 1 至 3 张候选');
+    Object.assign(slot,{direction,style:template?.name||'自定义',frame,count,remaining:count});
+  }
+  return slot;
+}
+function candidates(slot){
+  const list=slot.candidates||[];
+  if(!slot.image||list.some(c=>c.image===slot.image))return list;
+  const {image,kind,prompt,direction,frame,style}=slot;
+  return [...list,{image,kind,prompt,direction,frame,style}];
+}
+function review(dir,input,directions=[]) {
   const {date,platform:p,index,text,action}=input;
   const {file,source,state,issue}=current(dir,date,p);
   if(!Number.isInteger(index)||!issue.platforms[p][index]||typeof text!=='string'||text.length>2000) fail('请选择文案');
@@ -108,12 +136,7 @@ function review(dir,input) {
   if(action==='verify'){
     if(input.confirmed!==true||checks.blockers.length) fail('请解决质检问题并亲自核对原始素材');
     if(!Array.isArray(input.slots)||input.slots.length>5) fail('每篇最多 5 张配图');
-    const slots=input.slots.map(item=>{
-      const {kind,prompt}=item||{};
-      if(!['local','upload','cloud'].includes(kind)||typeof prompt!=='string'||!prompt.trim()||
-         prompt.length>600||/[\n\r\0]/.test(prompt)) fail('请填写单行配图说明，最多 600 字');
-      return {id:randomUUID(),kind,prompt:prompt.trim(),status:kind==='upload'?'waiting':'queued'};
-    });
+    const slots=input.slots.map(item=>makeSlot(item,directions));
     next={date,platform:p,source,index,text,slots,verifiedAt:stamp(),checks};
   } else {
     if(!state||index!==state.index||text!==state.text) fail('正文或版本已变化，请重新核验',409);
@@ -132,13 +155,22 @@ function review(dir,input) {
       const slot=state.slots.find(s=>s.id===input.slot);
       if(!slot) fail('配图不存在');
       if(action==='upload'&&slot.kind==='upload'){
+        slot.candidates=candidates(slot).slice(-8);
         slot.image=savePng(dir,input.data);
         slot.status='ready';
         delete slot.acceptedAt;
-      } else if(action==='accept'&&slot.status==='ready') {
-        slot.acceptedAt=stamp();
-      } else if(action==='redo'&&slot.kind!=='upload'&&['ready','failed'].includes(slot.status)){
-        Object.assign(slot,{id:randomUUID(),status:'queued',image:null,acceptedAt:null,error:null});
+      } else if(action==='accept'&&['ready','failed','waiting'].includes(slot.status)) {
+        const list=candidates(slot);
+        const pick=list.find(c=>c.image===(input.image||slot.image));
+        if(!pick)fail('请先选一张可用的候选图');
+        state.slots[state.slots.indexOf(slot)]={...pick,id:slot.id,status:'ready',candidates:list,acceptedAt:stamp()};
+      } else if(action==='reselect'&&slot.acceptedAt&&slot.status==='ready'){
+        delete slot.acceptedAt;
+      } else if(action==='redo'&&['ready','failed','waiting'].includes(slot.status)){
+        if(!input.plan&&slot.kind==='cloud')fail('请重新选择免费生图来源');
+        const replacement=makeSlot(input.plan??slot,directions);
+        replacement.candidates=candidates(slot).slice(-8);
+        state.slots[state.slots.indexOf(slot)]=replacement;
       } else fail('当前操作不可用');
     }
   }
@@ -164,8 +196,8 @@ function claim(dir,kind) {
       if(!current(dir,state.date,state.platform).state) continue;
       slot.startedAt=stamp();slot.status='running';
       state.revision=randomUUID();save(file,state);
-      const [width,height]=sizes[state.platform];
-      return {date:state.date,platform:state.platform,id:slot.id,prompt:slot.prompt,width,height};
+      const [width,height]=frames[slot.frame]||sizes[state.platform];
+      return {date:state.date,platform:state.platform,id:slot.id,prompt:slot.prompt,width,height,direction:slot.direction||'custom'};
     }
   }
   return null;
@@ -175,10 +207,18 @@ function finish(dir,kind,input) {
   const slot=state?.slots.find(s=>s.id===input.id&&s.kind===kind);
   if(!slot||slot.status!=='running'||state.approvedAt) fail('任务已取消或过期',409);
   if(input.data){
-    slot.image=savePng(dir,input.data);slot.status='ready';
+    slot.image=savePng(dir,input.data);
+    slot.candidates=candidates(slot).slice(-9);
+    slot.remaining=Math.max(0,(slot.remaining||1)-1);
+    slot.status=slot.remaining?'queued':'ready';
+    if(slot.remaining){
+      slot.id=randomUUID();
+      delete slot.image;
+      delete slot.startedAt;
+    }
   } else {
     slot.status='failed';slot.error=kind==='local'?'本地生图失败，请检查生图台':'免费生图失败或额度不足，未调用付费服务';
   }
   state.revision=randomUUID();save(file,state);
 }
-module.exports={review,summary,claim,finish,inspect};
+module.exports={studioDirections,review,summary,claim,finish,inspect};

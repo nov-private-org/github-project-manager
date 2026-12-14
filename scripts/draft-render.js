@@ -31,17 +31,18 @@ async function request(route,body) {
   return route.endsWith('.png')?Buffer.from(await r.arrayBuffer()):r.json();
 }
 async function render(job,call=request,wait=sleep) {
-  const {prompt,width,height}=job;
-  const {job:local}=await call('/api/imagegen/gen',{direction:'custom',album:'GPM 备稿 '+job.date,
+  const {prompt,width,height,direction='custom'}=job;
+  if(typeof direction!=='string'||!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(direction))throw Error('无效风格');
+  const {job:local}=await call('/api/imagegen/gen',{direction,album:'GPM 备稿 '+job.date,
     prompts:[prompt],count:1,width,height});
   const base=local?.items?.[0]?.base;
-  if(local?.dir!=='custom'||!base||/[\\/]/.test(base)) throw Error('无效生图任务');
+  if(local?.dir!==direction||typeof base!=='string'||!base||/[\\/]/.test(base)) throw Error('无效生图任务');
   for(let i=0;i<240;i++){
     await wait(5000);
-    const item=(await call('/api/imagegen/jobs')).jobs.find(j=>j.id===local.id)?.items?.[0];
-    if(!item||item.base!==base||item.status==='failed') throw Error('生图失败或服务已重启');
+    const item=(await call('/api/imagegen/jobs')).jobs.find(j=>j.id===local.id&&j.key===local.key)?.items?.[0];
+    if(!item||item.base!==base||['failed','cancelled'].includes(item.status)) throw Error('生图失败或服务已重启');
     if(item.status==='done'){
-      const image=await call('/imagegen/out/custom/'+encodeURIComponent(base)+'.png');
+      const image=await call('/imagegen/out/'+direction+'/'+encodeURIComponent(base)+'.png');
       if(image.length>5000000) throw Error('生成图片过大');
       return image.toString('base64');
     }
@@ -54,19 +55,23 @@ async function run(){
     console.log(JSON.stringify(await relay(input)));
     return;
   }
-  const status=await request('/api/imagegen/jobs');
+  const status=await request('/api/imagegen/directions');
   if(!status.comfy) throw Error('本机 ComfyUI 离线');
+  const directions=status.directions.map(({id,name})=>({id,name}));
   if(process.argv[2]==='--check'){
-    const {ok}=await remote({action:'ping'});
-    console.log('ComfyUI 在线，SSH 回传通道',ok?'正常':'异常');
+    const {ok}=await remote({action:'ping',directions});
+    console.log('self-media-plan',directions.length,'个模板，ComfyUI 在线，SSH 回传通道',ok?'正常':'异常');
     return;
   }
   const spool=path.join(home,'draft-render-result.json');
   if(!fs.existsSync(spool)){
-    const {job}=await remote({action:'claim'});
+    const {job}=await remote({action:'claim',directions});
     if(!job) return;
     const result={action:'finish',date:job.date,platform:job.platform,id:job.id};
-    try {result.data=await render(job);}
+    try {
+      if(job.direction&&job.direction!=='custom'&&!directions.some(d=>d.id===job.direction))throw Error('本机缺少该风格');
+      result.data=await render(job);
+    }
     catch (e){console.error(e.message);}
     fs.mkdirSync(home,{recursive:true,mode:0o700});
     fs.writeFileSync(spool+'.tmp',JSON.stringify(result),{mode:0o600});
