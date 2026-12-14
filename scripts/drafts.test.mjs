@@ -156,3 +156,12 @@ test('release notes supply actual facts, keep sensitive fields out and skip acce
   assert.equal(Object.keys(result.models).length,4);
   assert.equal(JSON.parse(read(path.join(home,'drafts'),query).body).draft.models.xianyu,'demo');
 });
+
+test('do not accept made-up personal history as project progress',async t=>{
+  const home=tmp(t);
+  const d=await daily.generate({home,date,readCommits:async()=>[],write:async()=>({
+    model:'demo',texts:triple.map(v=>v.text+'我以前经常把整套合集排队转写，结果队列先满了。')
+  })});
+  assert.deepEqual(d.models,{});
+  assert.ok(Object.values(d.methods).every(m=>m==='模板'));
+});
