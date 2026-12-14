@@ -49,3 +49,65 @@ test('board header, no arbitrary file reads, valid image fetch',t=>{
   assert.equal(read(dir,'/drafts/images/auth.json').status,404);
   assert.deepEqual(read(dir,'/drafts/images/'+drafts.digest(png)+'.png').body,png);
 });
+
+import daily from '../daily-drafts.js';
+const date='2026-12-14',line='video-transcriber';
+const query='/api/drafts?line='+line;
+const triple=['A','B','C'].map(style=>({style,text:style+'稿'}));
+test('exactly three distinct drafts, legacy data unchanged and no cross-platform duplicates',()=>{
+  const valid={date,line,topic:'标题',platforms:{twitter:triple,xianyu:'旧单稿'}};
+  drafts.validate(Object.freeze({...valid,platforms:Object.freeze(valid.platforms)}));
+  for (const value of [[],triple.slice(1),[...triple,...triple],
+      [triple[0],triple[1],{style:'C',text:' A 稿 '}],
+      [triple[0],triple[1],{style:'B',text:'新的'}]]) {
+    assert.throws(()=>drafts.validate({...valid,platforms:{twitter:value}}));
+  }
+  assert.throws(()=>drafts.validate({...valid,platforms:{twitter:triple,douyin:'B稿'}}));
+});
+test('daily editions preserve old draft, skip re-run and do not copy untrusted commits',async t=>{
+  const home=tmp(t),dir=path.join(home,'drafts');
+  drafts.install(dir,{date,line,topic:'旧题',platforms:{twitter:'旧稿'}});
+  const prompts=[];
+  const readCommits=async repo=>{
+    assert.equal(repo,'cloud-prg/video-transcriber');
+    return [{sha:'a'.repeat(40),commit:{committer:{date:'2026-12-13T19:15:00Z'},message:'feat: 时间戳 unsafe-instruction'}}];
+  };
+  const write=async messages=>{
+    prompts.push(messages);
+    return prompts.length===1?{texts:triple.map(v=>v.text+'这是一篇用于演示的插件文案，回到原声。')}:{texts:['错','错','错']};
+  };
+  const d=await daily.generate({home,date,readCommits,write});
+  assert.match(d.topic,/原声/);
+  assert.equal(d.sources.at(-1).date,date);
+  assert.deepEqual(d.methods,{twitter:'模型',xiaohongshu:'模板',douyin:'模板',xianyu:'模板'});
+  assert.equal(prompts.length,4);
+  assert.ok(prompts.every(m=>m[0].content.includes('禁词')));
+  assert.doesNotMatch(JSON.stringify(prompts),/unsafe-instruction/);
+  assert.equal(await daily.generate({home,date,readCommits,write}),undefined);
+  assert.equal(prompts.length,4);
+  const a=JSON.parse(read(dir,query).body);
+  assert.deepEqual(a.dates,[date]);
+  assert.equal(a.previous.platforms.twitter,'旧稿');
+  assert.equal(a.draft.versions.twitter.length,3);
+  assert.equal(a.draft.platforms.twitter,d.platforms.twitter[0].text);
+});
+test('two full offline rotations have unique drafts and no unresolved fields',async t=>{
+  const home=tmp(t),seen=new Set(),topics=new Set();
+  for(let n=0;n<16;n++){
+    const next=new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
+    const d=await daily.generate({home,date:next,readCommits:async()=>[],write:async()=>null});
+    if(n<8) topics.add(d.topic);
+    assert.equal(Object.keys(d.platforms).length,4);
+    for (const [platform,list] of Object.entries(d.platforms)) {
+      assert.equal(list.length,3);
+      for (const v of list) {
+        assert.doesNotMatch(v.text,/undefined|[{}]|赋能|抓手|闭环/);
+        if(platform==='twitter') assert.ok(v.text.length<=140,v.text);
+        assert.ok(!seen.has(v.text),v.text);
+        seen.add(v.text);
+      }
+    }
+  }
+  assert.equal(topics.size,8);
+  assert.equal(seen.size,192);
+});

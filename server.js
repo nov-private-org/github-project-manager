@@ -3313,7 +3313,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     }
-    if (p.startsWith('/assets/')) {
+    if (p === '/favicon.svg' || p.startsWith('/assets/')) {
       const fp = path.join(__dirname, 'web', 'dist', p);
       if (!fp.startsWith(path.join(__dirname, 'web', 'dist')) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
         return json(res, { error: 'not found' }, 404);
@@ -3339,5 +3339,17 @@ if (!/^127\.|^::1$|^localhost$/.test(BIND_HOST) && !String(settings().accessPass
 }
 server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
+  require('./daily-drafts').start({
+    home: CONF_DIR,
+    readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),
+    async write(messages) {
+      // Unattended drafting never spawns an agent CLI or exposes tools.
+      const provider = pickProviders().find(p => !p.cli && pickModel(p));
+      if (!provider) return null;
+      bumpUsage(provider.id);
+      const text = await chatOnce(provider, pickModel(provider), messages, {timeout:60000,maxTokens:3200});
+      return parseJsonLoose(text);
+    },
+  });
   probeClis().then(() => console.log('CLI探测:', cliProvCache.map(p => p.id).join(' ') || '无本地CLI'));
 });

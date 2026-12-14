@@ -43,7 +43,7 @@ function sync(d,images,tmp) {
   const env={...process.env,WRANGLER_SEND_METRICS:'false'};
   for(const [index,buf] of images.entries()) {
     const hash=drafts.digest(buf);
-    const key='repo-board-drafts/baxian/'+d.date+'/'+hash+'.png';
+    const key='repo-board-drafts/'+d.line+'/'+d.date+'/'+hash+'.png';
     const check=path.join(tmp,'verify'+index+'.png');
     const run=args=>execFileSync('wrangler',['r2','object',...args,'--remote'],{env,timeout:60000,stdio:'pipe'});
     run(['put',key,'--file',path.join(dir,hash+'.png'),'--content-type','image/png']);
@@ -66,11 +66,10 @@ function main() {
   }
   if(!arg || !['--sync','--local'].includes(process.argv[3]))
     throw Error('node scripts/prepare-drafts.mjs <input.json> --local 或 --sync');
-  const d=JSON.parse(fs.readFileSync(arg,'utf8'));
-  drafts.validate(d);
+  const d=drafts.validate(JSON.parse(fs.readFileSync(arg,'utf8')));
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'baxian-'));
   try {
-    const saved=path.join(dir,d.date+'.json');
+    const saved=path.join(dir,drafts.fileOf(d.line,d.date));
     let images;
     if(fs.existsSync(saved)) {
       const old=JSON.parse(fs.readFileSync(saved,'utf8'));

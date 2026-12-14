@@ -10,7 +10,7 @@ const validLine = s => typeof s==='string' && /^[a-z0-9][a-z0-9-]{1,20}$/.test(s
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
 
 /* 兼容旧格式（xueqiu/taoguba 顶层字段、无 line）并归一为：
-   {date,line,topic,platforms:{平台:文案},sources?,cards?,images?} */
+   {date,line,topic,platforms:{平台:文案或三份{style,text}},sources?,cards?,images?} */
 function normalize(d) {
   if (!d || typeof d!=='object') throw Error('稿件不是对象');
   const out = {...d};
@@ -30,9 +30,21 @@ function validate(raw) {
   const plats = d.platforms;
   if (!plats || typeof plats!=='object') throw Error('缺少平台文案');
   const keys = Object.keys(plats);
-  if (!keys.length || keys.length>8 || !keys.every(k=>/^[a-z]{2,12}$/.test(k) && text(plats[k],2000)))
-    throw Error('平台文案需要 1-8 个、每篇 2000 字内');
-  if (new Set(keys.map(k=>plats[k])).size < keys.length) throw Error('不同平台文案不能完全相同');
+  if (!keys.length || keys.length>8 || !keys.every(k=>/^[a-z]{2,12}$/.test(k))) throw Error('平台文案需要 1-8 个平台');
+  const seen=new Set();
+  for (const k of keys) {
+    const value=plats[k];
+    const variants=typeof value==='string'?[{style:'原稿',text:value}]:value;
+    if (!Array.isArray(variants) || (typeof value!=='string' && variants.length!==3) ||
+        !variants.every(v=>text(v?.style,24) && text(v.text,2000)) ||
+        new Set(variants.map(v=>v.style.trim())).size!==variants.length)
+      throw Error('平台「'+k+'」需要单篇旧稿或三种不同风格的文案');
+    for (const v of variants) {
+      const key=v.text.replace(/\s/g,'');
+      if (seen.has(key)) throw Error('平台「'+k+'」文案重复');
+      seen.add(key);
+    }
+  }
   if (d.sources!=null && (!Array.isArray(d.sources) || d.sources.length>8 ||
       !d.sources.every(s=>text(s.name,70) && validDay(s.date) && s.date<=d.date &&
         text(s.url,1024) && /^https:\/\//.test(s.url) && new URL(s.url).hostname)))
@@ -91,10 +103,12 @@ function serve(req,res,url,dir) {
   }
   if (req.headers['x-repo-board']!=='1') return send(403,{error:'请从工作台访问'});
   const day=today();
-  const lines={};
-  for (const n of (fs.existsSync(dir)?fs.readdirSync(dir):[])) {
+  const lines=Object.create(null);
+  const daily=path.join(dir,'daily');
+  const files=folder=>fs.existsSync(folder)?fs.readdirSync(folder):[];
+  for (const n of new Set([...files(dir),...files(daily)])) {
     const meta=parseName(n);
-    if (meta && meta.date<=day) (lines[meta.line]=lines[meta.line]||[]).push(meta.date);
+    if (meta && validDay(meta.date) && meta.date<=day) (lines[meta.line]=lines[meta.line]||[]).push(meta.date);
   }
   for (const l of Object.keys(lines)) lines[l].sort().reverse();
   const line=url.searchParams.get('line') || (lines.baxian?'baxian':Object.keys(lines).sort()[0]) || 'baxian';
@@ -102,8 +116,22 @@ function serve(req,res,url,dir) {
   const selected=url.searchParams.get('date') ?? dates[0];
   if (!selected) return send(200,{today:day,line,lines,dates,draft:null});
   if (!dates.includes(selected)) return send(404,{error:'当天暂无稿件'});
-  const draft=validate(JSON.parse(fs.readFileSync(path.join(dir,fileOf(line,selected)),'utf8')));
-  if (draft.date!==selected || (draft.images||[]).some(n=>!/^[a-f0-9]{64}\.png$/.test(n))) throw Error('稿件不完整');
-  return send(200,{today:day,line,lines,dates,draft});
+  const name=fileOf(line,selected);
+  function load(folder) {
+    const file=path.join(folder,name);
+    if (!fs.existsSync(file)) return null;
+    const d=validate(JSON.parse(fs.readFileSync(file,'utf8')));
+    if (d.line!==line || d.date!==selected || (d.images||[]).some(n=>!/^[a-f0-9]{64}\.png$/.test(n))) throw Error('稿件不完整');
+    // 老页面仍可将 platforms 当作字符串表读取。
+    const versions={}, platforms={};
+    for (const [k,v] of Object.entries(d.platforms)) {
+      versions[k]=typeof v==='string'?[{style:'原稿',text:v}]:v;
+      platforms[k]=versions[k][0].text;
+    }
+    return {...d,versions,platforms};
+  }
+  const edition=load(daily), original=load(dir);
+  return send(200,{today:day,line,lines,dates,draft:edition||original,previous:edition&&original});
+
 }
 module.exports={validate,validLine,validDay,install,serve,today,digest,normalize,fileOf};
