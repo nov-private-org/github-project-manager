@@ -46,6 +46,59 @@ function Editor({issue,platform}:{issue:Issue;platform:Platform}) {
   </>;
 }
 
+const PUBLISH:Record<Platform,{name:string;url:string}>={
+  xueqiu:{name:'雪球',url:'https://xueqiu.com/'},
+  taoguba:{name:'淘股吧',url:'https://www.tgb.cn/'},
+};
+const textOf=(issue:Issue,p:Platform)=>{
+  try{return localStorage.getItem('gpm:draft:'+issue.date+':'+p)??issue[p]}catch{return issue[p]}
+};
+async function copyText(text:string){
+  try{await navigator.clipboard.writeText(text);return true}
+  catch{
+    const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';
+    document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();return ok;
+  }
+}
+async function copyPng(url:string){
+  const blob=fetch(url).then(r=>{if(!r.ok)throw Error();return r.blob()});
+  await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+}
+
+/* 傻瓜式发布链路：按顺序点三下——文案进剪贴板并新窗口打开平台 → 配图1 → 配图2，每步粘贴即可 */
+function Steps({issue,platform}:{issue:Issue;platform:Platform}){
+  const [done,setDone]=useState<Record<string,boolean>>({});
+  const [msg,setMsg]=useState('');
+  const pub=PUBLISH[platform];
+  const mark=(k:string)=>setDone(d=>({...d,[k]:true}));
+  async function step1(){
+    const ok=await copyText(textOf(issue,platform));
+    const w=window.open(pub.url,'_blank','noopener');
+    mark('t');
+    setMsg((ok?'✓ 文案已在剪贴板。':'⚠ 自动复制失败，请在左侧手动复制。')+
+      (w?' 已在新窗口打开'+pub.name+'，点发帖框 Ctrl+V 粘贴，然后回来点第 2 步。':' 浏览器拦截了新窗口，请点右侧链接手动打开。'));
+  }
+  async function stepImg(i:number){
+    try{await copyPng('/drafts/images/'+issue.images[i]);mark('i'+i);
+      setMsg('✓ 配图 '+(i+1)+' 已在剪贴板，切到'+pub.name+'窗口 Ctrl+V 粘贴。'+(i===0?' 然后回来点第 3 步。':' 全部素材就绪，检查无误后发布。'));}
+    catch{setMsg('⚠ 当前浏览器不支持复制图片，请用右侧「保存」后上传。')}
+  }
+  const btn=(k:string,n:number,label:string,fn:()=>void)=>
+    <button className={'bx-step'+(done[k]?' done':'')} onClick={fn}>
+      <b>{done[k]?'✓':n}</b>{label}</button>;
+  return <section className="bx-steps">
+    <div className="bx-steps-head"><h2>发布到{pub.name} · 照着点 3 下</h2>
+      <a href={pub.url} target="_blank" rel="noreferrer">手动打开{pub.name} ↗</a>
+      {Object.keys(done).length>0 && <button onClick={()=>{setDone({});setMsg('')}}>重来</button>}</div>
+    <div className="bx-steps-row">
+      {btn('t',1,'复制文案 + 打开'+pub.name,step1)}
+      {issue.images[0] && btn('i0',2,'复制配图 1',()=>stepImg(0))}
+      {issue.images[1] && btn('i1',3,'复制配图 2',()=>stepImg(1))}
+    </div>
+    <p role="status" aria-live="polite">{msg||'每一步都会把素材放进剪贴板，切到'+pub.name+'窗口按 Ctrl+V 即可。'}</p>
+  </section>;
+}
+
 function Gallery({issue}:{issue:Issue}) {
   const modal=useRef<HTMLDialogElement>(null);
   const [zoom,setZoom]=useState(0);
@@ -107,6 +160,7 @@ export default function Drafts(){
     <p>{archive?'今天的稿件还没准备好。':'正在取稿…'}</p>:<>
     <div className="bx-date">{issue.date===archive.today?'今日备稿':date?'历史稿件':'今日尚未出稿，最近一期'}　/　{issue.date}</div>
     <h1>{issue.topic}</h1>
+    <Steps key={issue.date+platform} issue={issue} platform={platform}/>
     <div className="bx-columns"><section className="bx-card">
       <div className="bx-tabs">{(['xueqiu','taoguba'] as const).map(p=>
         <button key={p} aria-pressed={platform===p} onClick={()=>choose(p)}>{p==='xueqiu'?'雪球':'淘股吧'}</button>)}
