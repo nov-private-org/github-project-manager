@@ -120,3 +120,16 @@ body:has(.bx){margin:0}
 
 .bx .bx-proof{font-size:14px;margin-bottom:10px;color:#106655}
 .bx .bx-proof p{white-space:pre-wrap;font-size:15px;color:#213334;overflow-wrap:anywhere}
+.bx .bx-feedback{margin-top:18px}
+.bx-feedback h2{margin:0}
+.bx .bx-feedback textarea{flex:none;min-height:86px;background:#fafcfb;border:1px solid #d8e2df;border-radius:10px;font-size:15px;line-height:1.6;padding:10px 14px;margin:14px 0}
+.bx-feedback p{white-space:pre-wrap;overflow-wrap:anywhere}
+.bx-feedback article,.bx-feedback details,.bx-revision{border-top:1px solid #dce6e3;margin-top:15px;padding-top:14px}
+.bx-diff{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:15px}
+.bx-diff>div{border-radius:10px;background:#f6f8f7;padding:14px}
+.bx-diff>div:last-child{background:#edf7f2}
+.bx .bx-diff p{font-size:15px;color:#213334}
+.bx-feedback article button{margin-right:16px}
+.bx-feedback label{font-size:14px;display:block;margin-bottom:12px}
+.bx-feedback [role=alert]{color:#a14317}
+@media(max-width:620px){.bx-diff{grid-template-columns:1fr}}

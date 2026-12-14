@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import './drafts.css';
+import {DraftFeedback,SyncIndicator,saveRevision,type Revision,type SyncInfo} from './DraftFeedback';
 import {DraftApproval,type Decision} from './DraftApproval';
 
 type Version={style:string;text:string};
 type Issue={
   date:string; line:string; topic:string; platforms:Record<string,string>;
   versions:Record<string,Version[]>; methods?:Record<string,string>;
+  edition:'daily'|'original'; history:Revision[];
   reviews?:Record<string,Decision>;
   models?:Record<string,string>; facts?:Record<string,string[]>; materials?:Record<string,Version[]>;
   cards?:{title:string}[]; images?:string[];
   sources?:{date:string;name:string;url:string}[];
 };
-type Archive={today:string;line:string;lines:Record<string,string[]>;dates:string[];draft:Issue|null;previous?:Issue|null};
+type Archive={sync?:SyncInfo;today:string;line:string;lines:Record<string,string[]>;dates:string[];draft:Issue|null;previous?:Issue|null};
 
 const LINES:Record<string,string>={
   'baxian':'八仙读数据','aiblog':'AI博主日常','video-transcriber':'视频转文字',
@@ -33,7 +35,7 @@ function stored(key:string,fallback:string) {
   try{return localStorage.getItem(key)??fallback}catch{return fallback}
 }
 
-function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolean}) {
+function Review({issue,platform,today,remember}:{issue:Issue;platform:string;today:boolean;remember:(e:Revision)=>void}) {
   const variants=issue.versions[platform];
   const multi=variants.length>1;
   const model=issue.models?.[platform];
@@ -44,11 +46,35 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
   const base=oldKey+(model?':ai':'');
   const keyOf=(v:Version)=>multi?base+':version:'+v.style:base;
   const reviewed=issue.reviews?.[platform];
-  const [values,setValues]=useState(()=>variants.map((v,i)=>stored(keyOf(v),reviewed?.index===i?reviewed.text:v.text)));
+
+  const target=(index:number)=>({date:issue.date,line:issue.line,edition:issue.edition,platform,index});
+  const [initial]=useState(()=>variants.map((v,i)=>{
+    const latest=issue.history.find(e=>e.index===i&&e.platform===platform&&['apply','edit','verified','approved'].includes(e.kind));
+    return latest?.text??(reviewed?.index===i?reviewed.text:v.text);
+  }));
+  const [values,setValues]=useState(()=>variants.map((v,i)=>stored(keyOf(v),initial[i])));
+  const saved=useRef([...initial]);
+
+  function useRevision(e:Revision){
+    const i=e.index;
+    saved.current[i]=e.text;
+    setValues(old=>old.map((s,j)=>i===j?e.text:s));
+    try{localStorage.removeItem(keyOf(variants[i]))}catch{}
+  }
+  async function persist(i:number,text=values[i]){
+    if(!text.trim()||text===saved.current[i])return;
+    try{
+      const event=await saveRevision(target(i),{action:'edit',text});
+      remember(event);
+      saved.current[i]=text;
+      const key=keyOf(variants[i]);
+      if(stored(key,'')===text)localStorage.removeItem(key);
+    }catch{warn('修改暂未同步，请保留本机副本并检查网络、字数或敏感信息。')}
+  }
   const [choice,choose]=useState(()=>multi?stored(base+':choice',reviewed?variants[reviewed.index]?.style||'':''):variants[0].style);
   const [warning,warn]=useState('');
   const selected=variants.findIndex(v=>v.style===choice);
-  function save(key:string,text:string,original:string) {
+  function save(key:string,text:string,original?:string) {
     try {
       if(text===original) localStorage.removeItem(key);
       else localStorage.setItem(key,text);
@@ -77,7 +103,7 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
       </details>}
     </details>}
     {multi && <div className="bx-review">
-      <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 核验前仅存本机，确认后同步至云端</span>
+      <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 离开编辑框自动保存 · 发布仍需本人终审</span>
       <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}手动发布</small>
     </div>}
     {warning && <p role="alert">{warning}</p>}
@@ -87,19 +113,22 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
           <b>{'ABC'[i]}</b><h2>{v.style}</h2>
           <button aria-pressed={selected===i} onClick={()=>pick(v.style)}>{selected===i?'✓ 已选':'选这版'}</button>
         </div>}
-        <Editor allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
+        <Editor onBlur={()=>persist(i)} allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
           onChange={text=>{
             setValues(old=>old.map((value,j)=>j===i?text:value));
-            save(keyOf(v),text,v.text);
+            save(keyOf(v),text);
+            if(text===v.text)void persist(i,text);
           }}/>
       </section>)}
       {!multi && <Gallery issue={issue}/>}
     </div>
+    {selected>=0&&<DraftFeedback key={selected} target={target(selected)} text={values[selected]}
+      history={issue.history} onSaved={remember} onUse={useRevision}/>}
     {model&&selected>=0&&<DraftApproval date={issue.date} platform={platform} index={selected} text={values[selected]}
       onRestore={d=>{
         const v=variants[d.index];
         choose(v.style);save(base+':choice',v.style,'');
-        setValues(old=>old.map((s,i)=>i===d.index?d.text:s));save(keyOf(v),d.text,v.text);
+        setValues(old=>old.map((s,i)=>i===d.index?d.text:s));save(keyOf(v),d.text);void persist(d.index,d.text);
       }}>
       {images=><>
         <Steps issue={{...issue,images}} platform={platform} text={values[selected]}/>
@@ -111,7 +140,7 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
   </>;
 }
 
-function Editor({name,value,original,onChange,allowCopy}:{allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
+function Editor({name,value,original,onChange,allowCopy,onBlur}:{onBlur:()=>void;allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
   const [warning,warn]=useState('');
   const [copied,setCopied]=useState(false);
   const field=useRef<HTMLTextAreaElement>(null);
@@ -128,10 +157,10 @@ function Editor({name,value,original,onChange,allowCopy}:{allowCopy:boolean;name
   }
 
   return <>
-    <textarea ref={field} aria-label={name+'文案'} value={value}
+    <textarea onBlur={onBlur} ref={field} aria-label={name+'文案'} value={value}
       onChange={e=>change(e.target.value)} spellCheck={false}/>
     <div className="bx-foot">
-      <span>{value.length} 字{value!==original?' · 本机修改':''}</span>
+      <span>{value.length} 字{value!==original?' · 已修改':''}</span>
       {value!==original && <button onClick={()=>change(original)}>恢复原稿</button>}
       {allowCopy&&<button className="bx-copy" onClick={copy} disabled={!value.trim()} aria-live="polite">
         {copied?'✓ 已复制':'复制全文'}</button>}
@@ -251,6 +280,14 @@ export default function Drafts(){
       }).catch(e=>{if(!ctl.signal.aborted)fail(e.message)});
     return ()=>ctl.abort();
   },[date,line]);
+  function remember(e:Revision) {
+    set(old=>{
+      if(!old)return old;
+      const add=(d?:Issue|null)=>d&&d.date===e.date&&d.line===e.line&&d.edition===e.edition?
+        {...d,history:[e,...d.history]}:d;
+      return {...old,draft:add(old.draft)??null,previous:add(old.previous)};
+    });
+  }
   const issue=previous?archive?.previous:archive?.draft;
   useEffect(()=>{document.title='备稿中心 · GitHub Project Manager'},[]);
   const platforms=issue?Object.keys(issue.platforms):[];
@@ -271,7 +308,7 @@ export default function Drafts(){
   </header>
   <main>{error?<p role="alert">{error} <a href="/drafts">重新加载</a></p>:!issue?
     <p>{archive?'「'+lineName(archive.line)+'」今天还没有备稿。':'正在取稿…'}</p>:<>
-    <div className="bx-date">{issue.date===archive!.today?'今日备稿':date?'历史稿件':'今日尚未出稿，最近一期'}　/　{issue.date}</div>
+    <div className="bx-row"><div className="bx-date">{issue.date===archive!.today?'今日备稿':date?'历史稿件':'今日尚未出稿，最近一期'}　/　{issue.date}</div><SyncIndicator initial={archive?.sync}/></div>
     <div className="bx-heading"><h1>{issue.topic}</h1>
       {archive?.previous && <button onClick={()=>showPrevious(!previous)}>{previous?'返回三稿对比':'查看旧稿'}</button>}
     </div>
@@ -279,6 +316,6 @@ export default function Drafts(){
       <button key={p} aria-pressed={activePlatform===p} onClick={()=>choose(p)}>{pub(p).name}</button>)}
     </div>
     {activePlatform && <Review key={[issue.line,issue.date,activePlatform,previous].join(':')}
-      issue={issue} platform={activePlatform} today={issue.date===archive!.today}/>}
+      issue={issue} platform={activePlatform} today={issue.date===archive!.today} remember={remember}/>}
     </>}</main></div>;
 }

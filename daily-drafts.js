@@ -102,7 +102,7 @@ function formatCopy(platform,text) {
     .replace(/\s*【画面】/g,'\n\n【画面】').replace(/\s*【口播】/g,'\n【口播】').trim();
 }
 
-async function generate({home,date,readCommits,readChange,write}) {
+async function generate({home,date,readCommits,readChange,write,onSaved}) {
   const dir=path.join(home,'drafts','daily');
   if (!drafts.validDay(date)) throw Error('稿件日期无效');
   const file=path.join(dir,drafts.fileOf(line,date));
@@ -123,6 +123,7 @@ async function generate({home,date,readCommits,readChange,write}) {
       base.methods[platform]='模板';
     }
     drafts.install(dir,base,[]);
+    onSaved?.();
   }
 
   const issue=drafts.withPolish(dir,base);
@@ -141,6 +142,8 @@ async function generate({home,date,readCommits,readChange,write}) {
   for (const platform of pending) {
     const seeds=base.platforms[platform].map(v=>v.text);
     const messages=promptFor(platform,topic,guide,evidence.facts,seeds);
+    const prefs=require('./draft-feedback').preferences(path.join(home,'drafts'),date,line,platform);
+    if(prefs.length) messages.push({role:'user',content:JSON.stringify({此前本人选用的写法偏好:prefs,要求:'只参考写法，不当成项目事实，不复述旧数据和旧题材。'})});
     const result=await write(messages,list=>usable(list,platform,seen,topic));
     if (!result?.model || !usable(result.texts,platform,seen,topic)) continue;
     const versions=base.platforms[platform].map((v,i)=>({style:v.style,text:formatCopy(platform,result.texts[i])}));
@@ -148,6 +151,7 @@ async function generate({home,date,readCommits,readChange,write}) {
     // Each platform is immutable once accepted. Retries only fill missing platforms.
     drafts.install(path.join(dir,platform),{line,date,topic:base.topic,platforms:{[platform]:versions},
       model:result.model,facts:evidence.facts,sources:evidence.source?[evidence.source]:[]},[]);
+    onSaved?.();
   }
   return drafts.withPolish(dir,base);
 }
@@ -167,7 +171,7 @@ async function gatewayWrite({config,used,bump,chat},messages,accept) {
   }
 }
 
-function start({home,readCommits,readChange,write}) {
+function start({home,readCommits,readChange,write,onSaved}) {
   let busy=false,finished='',retryAt=0;
   const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',hourCycle:'h23'});
   async function tick() {
@@ -180,7 +184,7 @@ function start({home,readCommits,readChange,write}) {
       const config=JSON.parse(fs.readFileSync(file,'utf8'));
       if (config.enabled!==true) return;
       retryAt=Date.now()+30*60000;
-      const issue=await generate({home,date,readCommits,readChange,write:(...args)=>write(config.writer,...args)});
+      const issue=await generate({home,date,readCommits,readChange,onSaved,write:(...args)=>write(config.writer,...args)});
       const missing=Object.keys(platforms).filter(p=>issue.methods[p]==='模板');
       if (!missing.length) finished=date;
       console.log('每日备稿',date,missing.length?'待 AI 润色 '+missing.join(','):'四平台 AI 稿就绪');

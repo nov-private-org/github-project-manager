@@ -108,7 +108,7 @@ function withPolish(dir,base) {
   return validate(issue);
 }
 
-function serve(req,res,url,dir) {
+function serve(req,res,url,dir,sync) {
   const send=(code,obj)=>{
     res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
     res.end(JSON.stringify(obj));
@@ -136,9 +136,10 @@ function serve(req,res,url,dir) {
   const line=url.searchParams.get('line') || (lines.baxian?'baxian':Object.keys(lines).sort()[0]) || 'baxian';
   const dates=lines[line]||[];
   const selected=url.searchParams.get('date') ?? dates[0];
-  if (!selected) return send(200,{today:day,line,lines,dates,draft:null});
+  if (!selected) return send(200,{today:day,line,lines,dates,sync,draft:null});
   if (!dates.includes(selected)) return send(404,{error:'当天暂无稿件'});
   const name=fileOf(line,selected);
+  const events=require('./draft-feedback').history(dir,selected).filter(e=>e.line===line);
   function load(folder) {
     const file=path.join(folder,name);
     if (!fs.existsSync(file)) return null;
@@ -151,11 +152,13 @@ function serve(req,res,url,dir) {
       versions[k]=typeof v==='string'?[{style:'原稿',text:v}]:v;
       platforms[k]=versions[k][0].text;
     }
-    return {...d,versions,platforms};
+    const edition=folder===daily?'daily':'original';
+    const history=events.filter(e=>e.edition===edition);
+    return {...d,versions,platforms,edition,history,images:(d.images||[]).filter(n=>fs.existsSync(path.join(dir,n)))};
   }
   const edition=load(daily), original=load(dir);
   if(edition?.models) edition.reviews=require('./draft-review').summary(dir,{...edition,platforms:edition.versions});
-  return send(200,{today:day,line,lines,dates,draft:edition||original,previous:edition&&original});
+  return send(200,{today:day,line,lines,dates,sync,draft:edition||original,previous:edition&&original});
 
 }
 module.exports={validate,withPolish,validLine,validDay,install,serve,today,digest,normalize,fileOf};

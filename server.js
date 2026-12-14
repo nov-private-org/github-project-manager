@@ -2633,6 +2633,23 @@ function flowRun(kind, q) {
 const draftReview = require('./draft-review');
 const draftImages = require('./draft-cloud-image');
 const draftDir = path.join(CONF_DIR, 'drafts');
+const draftFeedback=require('./draft-feedback');
+const draftConfig=()=>readJson(path.join(CONF_DIR,'daily-drafts.json'),{});
+const syncOwner=draftConfig().syncOwner;
+const draftSync=syncOwner?require('./draft-sync').create({
+  dir:draftDir,gh,login:currentLogin,repo:ensureSyncRepo,owner:syncOwner,mark:SYNC_MARK
+}):null;
+function writeDraft(config,messages,accept) {
+  const id='daily-magpie';
+  return require('./daily-drafts').gatewayWrite({
+    config, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
+    async chat(model,input) {
+      const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
+      const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens:4200,temperature:0.55});
+      return parseJsonLoose(text);
+    }
+  },messages,accept);
+}
 let lastRenderContact=0;
 const renderKey = path.join(CONF_DIR, 'draft-worker.key');
 function imageSettings() {
@@ -2655,18 +2672,35 @@ const server = http.createServer(async (req, res) => {
   const DEL = req.method === 'DELETE';
   try {
     if (p.startsWith('/drafts/images/') || p === '/api/drafts') {
-      return require('./drafts').serve(req, res, url, path.join(CONF_DIR, 'drafts'));
+      return require('./drafts').serve(req, res, url, draftDir, draftSync?.status());
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
+      if (p === '/api/drafts/sync') {
+        if(!draftSync) return json(res,{state:'disabled'});
+        return json(res,POST?await draftSync.run():draftSync.status());
+      }
+      if (p === '/api/drafts/feedback' && POST) {
+        const event=await draftFeedback.change(draftDir,body,(messages,accept)=>
+          writeDraft(draftConfig().writer,messages,accept));
+        draftSync?.schedule();
+        return json(res,{event});
+      }
       if (p === '/api/drafts/review' && POST) {
         const {config,provider,used}=imageSettings();
         const cloud=draftImages.allowed(config,provider)&&used<config.dailyLimit;
         if(body.action==='verify'&&Array.isArray(body.slots)&&body.slots.some(s=>s?.kind==='cloud')&&!cloud)
           throw bad('未开启免费生图或额度不足，可选本地生图');
+        const archiveText=['verify','approve'].includes(body.action);
+        if(archiveText&&draftFeedback.sensitive(body.text))throw bad('疑似包含密钥或密码，请移除');
         const result=draftReview.review(draftDir,body);
+        if(archiveText){
+          draftFeedback.add(draftDir,{...body,line:'video-transcriber',edition:'daily'},
+            body.action==='verify'?'verified':'approved',body.text);
+          draftSync?.schedule();
+        }
         return json(res,{...result,cloud,online:Date.now()-lastRenderContact<180000});
       }
       if (p === '/api/drafts/worker' && POST) {
@@ -3378,21 +3412,13 @@ server.listen(PORT, BIND_HOST, () => {
   ensureConf();
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
+  draftSync?.start();
   require('./daily-drafts').start({
     home: CONF_DIR,
     readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),
     readChange: (repo,sha) => gh('GET', '/repos/' + repo + '/commits/' + sha),
-    write(config,messages,accept) {
-      const id='daily-magpie';
-      return require('./daily-drafts').gatewayWrite({
-        config, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
-        async chat(model,input) {
-          const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-          const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens:4200,temperature:0.55});
-          return parseJsonLoose(text);
-        }
-      },messages,accept);
-    },
+    write:writeDraft,
+    onSaved:()=>draftSync?.schedule(),
   });
   probeClis().then(() => console.log('CLI探测:', cliProvCache.map(p => p.id).join(' ') || '无本地CLI'));
 });
