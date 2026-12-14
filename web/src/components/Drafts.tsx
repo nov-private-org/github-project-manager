@@ -71,12 +71,18 @@ function Steps({issue,platform}:{issue:Issue;platform:Platform}){
   const [msg,setMsg]=useState('');
   const pub=PUBLISH[platform];
   const mark=(k:string)=>setDone(d=>({...d,[k]:true}));
-  async function step1(){
-    const ok=await copyText(textOf(issue,platform));
-    const w=window.open(pub.url,'_blank','noopener');
+  /* 必须同步完成：先用同步复制（此刻页面仍有焦点），再在同一次点击里开新窗口——
+     先 await 再开窗会丢失用户手势被拦截；带 noopener 时 window.open 恒返回 null，故开完再断 opener */
+  function step1(){
+    const text=textOf(issue,platform);
+    const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';
+    document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch{}t.remove();
+    const w=window.open(pub.url,'_blank');
+    if(w) w.opener=null;
     mark('t');
-    setMsg((ok?'✓ 文案已在剪贴板。':'⚠ 自动复制失败，请在左侧手动复制。')+
-      (w?' 已在新窗口打开'+pub.name+'，点发帖框 Ctrl+V 粘贴，然后回来点第 2 步。':' 浏览器拦截了新窗口，请点右侧链接手动打开。'));
+    const tail=w?' 已在新窗口打开'+pub.name+'，点发帖框 Ctrl+V 粘贴，然后回来点第 2 步。':' 浏览器拦截了新窗口，请点右上「手动打开'+pub.name+'」。';
+    if(ok){setMsg('✓ 文案已在剪贴板。'+tail);return}
+    copyText(text).then(r=>setMsg((r?'✓ 文案已在剪贴板。':'⚠ 自动复制失败，请用下方「复制全文」。')+tail));
   }
   async function stepImg(i:number){
     try{await copyPng('/drafts/images/'+issue.images[i]);mark('i'+i);
