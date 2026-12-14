@@ -2,7 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ConfigProvider, App as AntApp, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
-import App from './App';
+const Page = React.lazy(() => /^\/drafts\/?$/.test(location.pathname)
+  ? import('./components/Drafts') : import('./App'));
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -18,7 +19,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       }}
     >
       <AntApp>
-        <App />
+        <React.Suspense fallback={<div style={{padding:32}}>正在打开工作台…</div>}>
+          <Page />
+        </React.Suspense>
       </AntApp>
     </ConfigProvider>
   </React.StrictMode>,

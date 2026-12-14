@@ -16,7 +16,7 @@ const badge = (t: Task) => <span className={'pl-tag '+t.track}>{tracks[t.track]}
 type Changes = Partial<Record<'planDate'|'minutes'|'track'|'status',string|number|null>>;
 
 function DraftLink() {
-  return <Button href="http://127.0.0.1:8944/" target="_blank" rel="noreferrer">八仙备稿台 · 本机</Button>;
+  return <Button href="/drafts">八仙备稿台</Button>;
 }
 
 function Editor({task:t,busy,save,close}: {task:Task; busy:boolean; save:(v:Changes)=>void; close:()=>void}) {

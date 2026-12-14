@@ -2643,6 +2643,9 @@ const server = http.createServer(async (req, res) => {
   const POST = req.method === 'POST';
   const DEL = req.method === 'DELETE';
   try {
+    if (p.startsWith('/drafts/images/') || p === '/api/drafts') {
+      return require('./drafts').serve(req, res, url, path.join(CONF_DIR, 'drafts'));
+    }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
@@ -3300,7 +3303,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/' || p === '/index.html') {
+    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

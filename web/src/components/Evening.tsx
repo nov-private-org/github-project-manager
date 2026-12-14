@@ -92,7 +92,7 @@ function Schedule({all,back}:{all:()=>void;back:()=>void}) {
           <details><summary>{i===0?'人设与审稿步骤':'具体怎么做'}</summary>{hint}</details>
         </div>
         <div className="ev-actions">
-          {i===0 && <Button href="http://127.0.0.1:8944/" target="_blank" rel="noreferrer">打开备稿台</Button>}
+          {i===0 && <Button href="/drafts">打开备稿台</Button>}
           <Button type={!done && active===i?'primary':'default'} aria-pressed={done}
             onClick={()=>save({done:{...night.done,[l.id]:!done}})}>{done?'已完成 · 撤销':'完成'}</Button>
         </div>
