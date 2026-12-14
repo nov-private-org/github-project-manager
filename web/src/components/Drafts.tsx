@@ -5,6 +5,7 @@ type Version={style:string;text:string};
 type Issue={
   date:string; line:string; topic:string; platforms:Record<string,string>;
   versions:Record<string,Version[]>; methods?:Record<string,string>;
+  models?:Record<string,string>; facts?:Record<string,string[]>; materials?:Record<string,Version[]>;
   cards?:{title:string}[]; images?:string[];
   sources?:{date:string;name:string;url:string}[];
 };
@@ -33,7 +34,12 @@ function stored(key:string,fallback:string) {
 function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolean}) {
   const variants=issue.versions[platform];
   const multi=variants.length>1;
-  const base=draftKey(issue,platform);
+  const model=issue.models?.[platform];
+  const facts=issue.facts?.[platform]||[];
+  const materials=issue.materials?.[platform];
+  const pending=issue.methods?.[platform]==='模板';
+  const oldKey=draftKey(issue,platform);
+  const base=oldKey+(model?':ai':'');
   const keyOf=(v:Version)=>multi?base+':version:'+v.style:base;
   const [values,setValues]=useState(()=>variants.map(v=>stored(keyOf(v),v.text)));
   const [choice,choose]=useState(()=>multi?stored(base+':choice',''):variants[0].style);
@@ -51,10 +57,25 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
     choose(next);
     save(base+':choice',next,'');
   }
+  if(pending) return <section className="bx-pending">
+    <h2>素材已备好，等待 AI 润色</h2>
+    <p>暂时没有可审核的 AI 稿。服务会在当天自动重试，稍后刷新查看。</p>
+    <details><summary>查看模板素材</summary>{variants.map(v=><p key={v.style}>
+      <b>{v.style}</b>{'\n'}{stored(keyOf(v),v.text)}
+    </p>)}</details>
+  </section>;
   return <>
+    {model && <details className="bx-evidence">
+      <summary>{facts.length?'项目进展':'功能教程'} · {facts[0]?.replace(/^# /,'')||issue.topic}　查看素材</summary>
+      {facts.slice(1).map(f=><p key={f}>{f.replace(/^- /,'')}</p>)}
+      {issue.sources?.map(s=><a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.name} ↗</a>)}
+      {materials && <details><summary>润色前的底稿及本机修改</summary>
+        {materials.map(v=><p key={v.style}><b>{v.style}</b>{'\n'}{stored(oldKey+':version:'+v.style,v.text)}</p>)}
+      </details>}
+    </details>}
     {multi && <div className="bx-review">
       <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 修改和选择仅保存在本机</span>
-      <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{issue.methods?.[platform]}{issue.methods?.[platform]?'生成 · ':''}手动发布</small>
+      <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}手动发布</small>
     </div>}
     {warning && <p role="alert">{warning}</p>}
     <div className={multi?'bx-compare':'bx-columns'}>
@@ -72,7 +93,7 @@ function Review({issue,platform,today}:{issue:Issue;platform:string;today:boolea
       {!multi && <Gallery issue={issue}/>}
     </div>
     {today && selected>=0 && <Steps key={choice+':'+values[selected]} issue={issue} platform={platform} text={values[selected]}/>}
-    {multi && <Gallery issue={issue}/>}
+    {multi && (!model||issue.images?.length) && <Gallery issue={issue}/>}
   </>;
 }
 

@@ -86,6 +86,28 @@ function parseName(n) {
   if (validDay(base)) return {line:'baxian', date:base};
   return null;
 }
+function withPolish(dir,base) {
+  const issue={...base,platforms:{...base.platforms},methods:{...base.methods},
+    sources:[...(base.sources||[])],facts:{},materials:{},models:{}};
+  for (const [platform,versions] of Object.entries(base.platforms)) {
+    if (base.methods?.[platform]!=='模板') continue;
+    const file=path.join(dir,platform,fileOf(base.line,base.date));
+    if (!fs.existsSync(file)) continue;
+    const part=validate(JSON.parse(fs.readFileSync(file,'utf8')));
+    if (part.date!==base.date || part.line!==base.line || part.topic!==base.topic ||
+        !Array.isArray(part.platforms[platform]) || !part.model) throw Error('润色稿与素材不一致');
+    issue.materials[platform]=versions;
+    issue.platforms[platform]=part.platforms[platform];
+    issue.methods[platform]='AI';
+    issue.models[platform]=part.model;
+    issue.facts[platform]=part.facts;
+    for (const source of part.sources||[]) {
+      if (!issue.sources.some(s=>s.url===source.url)) issue.sources.push(source);
+    }
+  }
+  return validate(issue);
+}
+
 function serve(req,res,url,dir) {
   const send=(code,obj)=>{
     res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
@@ -120,7 +142,8 @@ function serve(req,res,url,dir) {
   function load(folder) {
     const file=path.join(folder,name);
     if (!fs.existsSync(file)) return null;
-    const d=validate(JSON.parse(fs.readFileSync(file,'utf8')));
+    const raw=validate(JSON.parse(fs.readFileSync(file,'utf8')));
+    const d=folder===daily?withPolish(folder,raw):raw;
     if (d.line!==line || d.date!==selected || (d.images||[]).some(n=>!/^[a-f0-9]{64}\.png$/.test(n))) throw Error('稿件不完整');
     // 老页面仍可将 platforms 当作字符串表读取。
     const versions={}, platforms={};
@@ -134,4 +157,4 @@ function serve(req,res,url,dir) {
   return send(200,{today:day,line,lines,dates,draft:edition||original,previous:edition&&original});
 
 }
-module.exports={validate,validLine,validDay,install,serve,today,digest,normalize,fileOf};
+module.exports={validate,withPolish,validLine,validDay,install,serve,today,digest,normalize,fileOf};

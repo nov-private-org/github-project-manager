@@ -3342,13 +3342,17 @@ server.listen(PORT, BIND_HOST, () => {
   require('./daily-drafts').start({
     home: CONF_DIR,
     readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),
-    async write(messages) {
-      // Unattended drafting never spawns an agent CLI or exposes tools.
-      const provider = pickProviders().find(p => !p.cli && pickModel(p));
-      if (!provider) return null;
-      bumpUsage(provider.id);
-      const text = await chatOnce(provider, pickModel(provider), messages, {timeout:60000,maxTokens:3200});
-      return parseJsonLoose(text);
+    readChange: (repo,sha) => gh('GET', '/repos/' + repo + '/commits/' + sha),
+    write(config,messages,accept) {
+      const id='daily-magpie';
+      return require('./daily-drafts').gatewayWrite({
+        config, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
+        async chat(model,input) {
+          const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
+          const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens:4200,temperature:0.55});
+          return parseJsonLoose(text);
+        }
+      },messages,accept);
     },
   });
   probeClis().then(() => console.log('CLI探测:', cliProvCache.map(p => p.id).join(' ') || '无本地CLI'));

@@ -91,3 +91,9 @@ body:has(.bx){margin:0}
   .bx-tabs button{font-size:15px}
   .bx-review{gap:4px}
 }
+.bx-evidence,.bx .bx-pending{margin-top:16px;padding:12px 16px;border-radius:12px;background:#edf5f1;color:#244c42;font-size:14px}
+.bx summary{cursor:pointer;font-weight:600}
+.bx-evidence p,.bx-pending p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.bx-evidence a{display:inline-block;margin:5px 16px 5px 0}
+.bx-evidence details{margin-top:8px}
+.bx-review small{overflow-wrap:anywhere}

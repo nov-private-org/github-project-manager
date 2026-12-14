@@ -74,20 +74,23 @@ test('daily editions preserve old draft, skip re-run and do not copy untrusted c
   };
   const write=async messages=>{
     prompts.push(messages);
-    return prompts.length===1?{texts:triple.map(v=>v.text+'这是一篇用于演示的插件文案，回到原声。')}:{texts:['错','错','错']};
+    return prompts.length===1?{model:'demo',texts:triple.map(v=>v.text+'这是一篇用于演示的插件文案，按时间戳回到原声。')}:{texts:['错','错','错']};
   };
   const d=await daily.generate({home,date,readCommits,write});
   assert.match(d.topic,/原声/);
   assert.equal(d.sources.at(-1).date,date);
-  assert.deepEqual(d.methods,{twitter:'模型',xiaohongshu:'模板',douyin:'模板',xianyu:'模板'});
+  assert.deepEqual(d.methods,{twitter:'AI',xiaohongshu:'模板',douyin:'模板',xianyu:'模板'});
   assert.equal(prompts.length,4);
   assert.ok(prompts.every(m=>m[0].content.includes('禁词')));
   assert.doesNotMatch(JSON.stringify(prompts),/unsafe-instruction/);
-  assert.equal(await daily.generate({home,date,readCommits,write}),undefined);
-  assert.equal(prompts.length,4);
+  const retry=await daily.generate({home,date,readCommits,write});
+  assert.deepEqual(retry.platforms.twitter,d.platforms.twitter);
+  assert.equal(prompts.length,7);
   const a=JSON.parse(read(dir,query).body);
   assert.deepEqual(a.dates,[date]);
   assert.equal(a.previous.platforms.twitter,'旧稿');
+  assert.equal(a.draft.models.twitter,'demo');
+  assert.equal(a.draft.materials.twitter.length,3);
   assert.equal(a.draft.versions.twitter.length,3);
   assert.equal(a.draft.platforms.twitter,d.platforms.twitter[0].text);
 });
@@ -110,4 +113,46 @@ test('two full offline rotations have unique drafts and no unresolved fields',as
   }
   assert.equal(topics.size,8);
   assert.equal(seen.size,192);
+});
+
+test('only approved free gateway models, retry failures and respect daily cap',async()=>{
+  const primary='workbuddy-ai/deepseek-v4.1-flash',backup='workbuddy-ai/hy4flash-free';
+  const config={free:true,freeModels:['group/free-first',primary,backup],dailyLimit:2};
+  const calls=[];
+  let used=0;
+  const ctx={config,used:()=>used,bump:()=>used++,chat:async model=>{
+    calls.push(model);
+    if(model===primary) throw Error('offline');
+    return {texts:['ok']};
+  }};
+  const run=()=>daily.gatewayWrite(ctx,[],texts=>texts[0]==='ok');
+  config.free=false;await run();
+  config.free=true;const list=config.freeModels;config.freeModels=[];await run();
+  assert.equal(used,0);
+  config.freeModels=list;
+  assert.equal((await run()).model,backup);
+  assert.equal(await run(),undefined);
+  assert.deepEqual(calls,[primary,backup]);
+});
+
+test('release notes supply actual facts, keep sensitive fields out and skip accepted outputs',async t=>{
+  const home=tmp(t),sha='a'.repeat(40);
+  const readCommits=async()=>[{sha,commit:{committer:{date:'2026-12-13T17:14:12Z'},message:'fix: 修复合集编号'}}];
+  const readChange=async()=>({files:[{filename:'docs/releases/v0.10.1.md',status:'added',
+    patch:'+# v0.10.1 · 修复 B 站合集集号\n+- 修复：其他值按合集顺序编号。\n+- 新增：合集密钥 secret\n+ unrelated'}]});
+  let n=0;
+  const write=async messages=>{
+    const user=messages[1].content;
+    assert.match(user,/其他值按合集顺序编号/);
+    assert.doesNotMatch(user,/secret|unrelated/);
+    return {model:'demo',texts:triple.map(v=>v.text+(++n)+'用视频转文字插件时，合集会按顺序编号。')};
+  };
+  const opts={home,date,readCommits,readChange,write};
+  await daily.generate(opts);
+  const result=await daily.generate(opts);
+  assert.equal(n,12);
+  assert.equal(result.facts.douyin.length,2);
+  assert.equal(result.sources.length,4);
+  assert.equal(Object.keys(result.models).length,4);
+  assert.equal(JSON.parse(read(path.join(home,'drafts'),query).body).draft.models.xianyu,'demo');
 });
