@@ -53,8 +53,11 @@ async function summarize(title,text,write,previous,checkpoint){
   if(!rows.length)return;
   const state=previous?.hash===hash?previous:{hash,parts:[]};
   function report(stage,model){
-    if(model)state.calls=(state.calls||0)+1;
-    checkpoint(state,{done:state.parts.length,total:rows.length,stage,model,calls:state.calls||0});
+    const call=model?{stage,model}:null;
+    if(call)(state.usage??=[]).push(call);
+    const save=()=>checkpoint(state,{done:state.parts.length,total:rows.length,stage,model,calls:state.usage?.length||0});
+    save();
+    if(call)return measurement=>{Object.assign(call,measurement);save();};
   }
   for(let i=state.parts.length;i<rows.length;i++){
     const {source,start}=rows[i];
@@ -95,7 +98,7 @@ async function summarize(title,text,write,previous,checkpoint){
     (parts.length>1?'第 '+(i+1)+' 段 · ':'')+p.overview,
     ...p.points.map((v,n)=>(n+1)+'. '+v.detail+'\n原文「'+v.quote+'」')
   ].join('\n\n')).join('\n\n');
-  return {summary,summaryInfo:{models,calls:state.calls,sections:parts.length,quotes:parts.reduce((n,p)=>n+p.points.length,0),
+  return {summary,summaryInfo:{models,calls:state.usage?.length,usage:state.usage,sections:parts.length,quotes:parts.reduce((n,p)=>n+p.points.length,0),
     stages:parts.map(({extract,review})=>({extract,review}))}};
 }
 function callsNeeded(record,refine){

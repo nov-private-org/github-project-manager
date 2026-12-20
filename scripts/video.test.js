@@ -240,3 +240,31 @@ test('额度区分本地次数、上游估算、已有归档、尚未转写与�
   assert.equal(quota({...cfg,free:false},0,cache).remaining,0);
   assert.equal(quota(cfg,1,cache,[records[1]],true).needed,2);
 });
+
+const {meter,totals,rollup}=require('../video-usage');
+test('用响应编号对账，不能拿并发请求的积分相抵，缓存不重复计算',()=>{
+  const model='workbuddy-ai/deepseek-v4.1-flash',started=Date.now();
+  const row={t:new Date(started).toISOString(),response_id:'a',provider:'workbuddy-ai',req:model,
+    in:100,out:25,cache_read:15,credits:0,user:'private'};
+  const d={id:'a',usage:{prompt_tokens:115,completion_tokens:25,total_tokens:140}};
+  const charge=meter(d,model,started,[{...row,response_id:'b',credits:5},row],started+200);
+  assert.deepEqual(charge,{input:115,output:25,total:140,ms:200,cached:15,credits:0});
+  const unknown=meter(d,model,started,[row,row]);
+  assert.equal(unknown.credits,undefined);
+  assert.equal(unknown.total,140);
+  assert.equal(totals([unknown]).credits,null);
+  assert.equal(totals([charge]).credits,0);
+  assert.deepEqual(rollup(new Map([['a',{usage:totals([charge,{},unknown])}],['b',{}]])),
+    {videos:1,attempts:3,measured:2,total:280});
+});
+test('总结用量分阶段记录，换模型失败也记录尝试次数',async()=>{
+  const r=await summarize('标题','原文',async(_,accept,onModel)=>{
+    onModel('failed');
+    const finish=onModel('free');
+    finish({input:50,output:20,total:70,credits:0});
+    return {model:'free',texts:{overview:'主要内容',points:[{detail:'结论',line:1}]}};
+  },null,()=>{});
+  assert.equal(r.summaryInfo.calls,4);
+  assert.equal(totals(r.summaryInfo.usage).total,140);
+  assert.equal(r.summaryInfo.usage[3].stage,'对照原文复查');
+});

@@ -4,9 +4,10 @@ import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, Cale
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
+type CallUsage={stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
   status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
-  summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number}
+  summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number;usage?:CallUsage[]}
   item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
 type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
@@ -33,7 +34,7 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 }
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
-type Quota=Balance & {used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+type Quota=Balance & {tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
 function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;activity:string}){
   const [state,setState]=useState<Quota>()
   const [failed,setFailed]=useState(false)
@@ -54,22 +55,38 @@ function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;acti
   },[key,refine,activity,tick])
   if(failed)return <Button type="link" onClick={()=>setTick(n=>n+1)}>额度暂不可用，点击重新查询</Button>
   if(!state)return <div className="vp-meta">正在读取可用额度…</div>
-  const {limit,remaining,needed,estimated,tokens,credits,asOf}=state
+  const {limit,remaining,needed,estimated,tokens,credits,asOf,tracked}=state
   const short=Math.floor(remaining/2)
   const need=key?needed===0?'已有总结，复用不耗额度':(estimated?'预计至少 ':'本次预计 ')+needed+' 次':'短视频约可总结 '+short+' 条'
   const warning=remaining<(key?needed:2)
   return <details className={'vp-quota'+(warning?' warn':'')}>
-    <summary><strong>{gateway} · 今日剩余 {remaining} / {limit} 次</strong>　{need}
+    <summary><strong>{gateway} GPM 自设上限 · 剩余 {remaining} / {limit} 次</strong>　{need}
       {warning&&' · 额度不足，可先转写'}<span>额度明细</span></summary>
-    <div>GPM 与每日备稿共用，已用 {state.used} 次，北京时间每天 08:00 重置。转写不扣此额度。</div>
+    <div>工作台内部计数，与每日备稿共用，已用 {state.used} 次，北京时间每天 08:00 重置。转写不扣此额度。</div>
     <div>每段提取和复查各 1 次，多段另用 1 次合并。失败、切换备用模型也计次，正在排队的任务未预扣。</div>
-    <div>WorkBuddy AI · {credits?'剩余 '+credits.remaining+' / '+credits.limit+' 积分':'积分余额未知'}
-      {tokens?' · DeepSeek 估算剩余 '+number(tokens.remaining)+' tokens':' · token 余额未知'}
+    <div>Magpie 读取的 WorkBuddy AI 余额 · {credits?'剩余 '+credits.remaining+' / '+credits.limit+' 积分':'积分余额未知'}
+      {tokens?' · DeepSeek 24 小时窗口估算剩余 '+number(tokens.remaining)+' tokens':' · token 余额未知'}
       {asOf?'（'+clock(asOf)+' 读取）':'（暂无近期数据）'}。网关余额不保证请求成功。</div>
+    {!!tracked?.videos&&<div>已记账 {tracked.videos} 条 · {tracked.measured} / {tracked.attempts} 次有用量 · 共 {number(tracked.total)} tokens</div>}
+    <div>混元 Flash 的免费日限额未知。千帆、智谱、魔搭未参与视频总结。</div>
   </details>
 }
 function activityOf(row:RecordData){
   return [row.status,row.progress?.stage,row.progress?.calls,row.progress?.model].join('/')
+}
+function UsageDetails({rows}:{rows?:CallUsage[]}){
+  if(!rows?.length)return null
+  const metered=rows.filter(c=>c.total!=null)
+  const total=metered.reduce((n,c)=>n+(c.total||0),0)
+  const credits=rows.every(c=>c.credits!=null)?rows.reduce((n,c)=>n+(c.credits||0),0):null
+  return <details className="vp-usage">
+    <summary>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'} · {credits==null?'扣分未知':'网关记录 '+number(credits)+' 积分'}</summary>
+    {rows.map((c,i)=><div key={i}>
+      <strong>{c.stage}</strong>　{c.model.split('/').pop()}　{c.ms!=null?(c.ms/1000).toFixed(1)+' 秒':''}
+      <div>输入 {number(c.input)}{c.cached?'（含缓存 '+number(c.cached)+'）':''} · 输出 {number(c.output)} · {c.credits==null?'扣分未知':number(c.credits)+' 积分'}</div>
+    </div>)}
+    <small>网关记录仅作核算参考，实际结算以平台账单为准。</small>
+  </details>
 }
 function SummaryState({entry}:{entry:RecordData}){
   const p=entry.progress,info=entry.summaryInfo
@@ -77,6 +94,7 @@ function SummaryState({entry}:{entry:RecordData}){
   if(info)return <div className="vp-proof">
     <span>已复查 {info.sections} 段 · {info.quotes} 处原文引用{info.calls?' · 使用 '+info.calls+' 次':''}</span>
     <span>{gateway} Magpie · {info.models.join('、')}</span>
+    <UsageDetails rows={info.usage}/>
   </div>
   if(!p)return null
   const active=entry.status==='正在总结'

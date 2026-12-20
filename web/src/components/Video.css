@@ -204,3 +204,6 @@ body:has(.vp){margin:0}
 .vp-quota summary span{color:#225db9;display:inline-block;margin-left:12px}
 .vp-quota[open] summary{margin-bottom:8px}
 .vp-quota.warn{color:#814612;background:#fff7e9;border-color:#f8dfb4}
+.vp-usage{width:100%;border-top:1px solid #dbe6fa;padding-top:8px;line-height:1.7}
+.vp-usage summary{cursor:pointer;color:#1d539c;font-weight:550}
+.vp-usage>div{margin:10px 0}

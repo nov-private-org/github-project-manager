@@ -24,7 +24,7 @@ function createHistory(root) {
   }
   function metadata(record) {
     const {item, at, method, saved, text, summary} = record;
-    return {item,at,day:dayKey(at),method,saved,hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
+    return {item,at,day:dayKey(at),method,saved,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
     if (!indexes.has(owner)) {
