@@ -2668,15 +2668,7 @@ const videoPanel = require('./video').create({
     const info=job.summaryInfo;
     const note='# '+job.item.title+'\n\n[查看原作]('+job.item.url+')\n\n'+job.summary+'\n'+
       (info?'\n精读模型 '+info.models.join('、')+' · '+info.sections+' 段 · '+info.quotes+' 处原文引用\n':'');
-    try{
-      const uploaded=await gh('PUT',file,{body:{message:'docs: 归档视频摘要 '+job.item.id,content:Buffer.from(note).toString('base64')}});
-      return uploaded.content.html_url;
-    }catch(e){
-      if(![409,422].includes(e.status))throw e;
-      const previous=await gh('GET',file);
-      if(Buffer.from(previous.content,'base64').toString()!==note)throw e;
-      return previous.html_url;
-    }
+    return require('./video-history').uploadNote(gh,file,note,job.item.id);
   }
 });
 let lastRenderContact=0,renderDirections=[];

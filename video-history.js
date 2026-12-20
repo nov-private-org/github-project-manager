@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { cleanUrl } = require('./video');
 
 const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24})$/.test(id);
@@ -76,4 +76,20 @@ function createHistory(root) {
   }
   return {save, get, list, importNote, index};
 }
-module.exports={createHistory,valid};
+// Independent installations may generate different notes for the same video.
+async function uploadNote(gh,file,note,id) {
+  const body={message:'docs: 归档视频摘要 '+id,content:Buffer.from(note).toString('base64')};
+  const suffix=createHash('sha256').update(note).digest('hex').slice(0,16);
+  for(const target of [file,file.slice(0,-3)+'-'+suffix+'.md']){
+    try{
+      const uploaded=await gh('PUT',target,{body});
+      return uploaded.content.html_url;
+    }catch(e){
+      if(![409,422].includes(e.status))throw e;
+      const previous=await gh('GET',target);
+      if(Buffer.from(previous.content,'base64').toString()===note)return previous.html_url;
+      if(target!==file)throw e;
+    }
+  }
+}
+module.exports={createHistory,valid,uploadNote};

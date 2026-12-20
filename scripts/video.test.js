@@ -198,3 +198,22 @@ test('旧归档精读直接用已有原文，失败保留旧稿并隐藏草稿�
   assert.deepEqual(history.get('me',fake.id).summaryInfo.models,['demo']);
   assert.equal(history.get('me',fake.id).legacy.summary,'旧稿');
 });
+
+test('两台机器的精读不同就另存，重试不覆盖也不重复',async()=>{
+  const {uploadNote}=require('../video-history');
+  const files=new Map();
+  const gh=async(method,file,opts)=>{
+    if(method==='GET')return files.get(file);
+    assert.equal(opts.body.sha,undefined);
+    if(files.has(file))throw Object.assign(Error(),{status:422});
+    files.set(file,{content:opts.body.content,html_url:file});
+    return {content:{html_url:file}};
+  };
+  const save=note=>uploadNote(gh,'example.reading.md',note,fake.id);
+  const first=await save('本机');
+  const second=await save('云端');
+  assert.notEqual(first,second);
+  assert.equal(await save('本机'),first);
+  assert.equal(await save('云端'),second);
+  assert.equal(files.size,2);
+});
