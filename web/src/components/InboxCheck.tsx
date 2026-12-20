@@ -21,9 +21,24 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
     }catch{if(sequence.current===id)setError(true)}
     finally{if(start)setStarting(false)}
   }
+  useEffect(()=>{
+    function openCard(){
+      if(location.hash!=='#check-inbox'||document.hidden||window.top!==window)return
+      if(document.referrer&&!/^(localhost|127\.0\.0\.1|gpm\.quads\.ltd|(.+\.)?feishu\.cn)$/.test(new URL(document.referrer).hostname))return
+      history.replaceState(null,'',location.pathname+'#extract')
+      void update(true)
+    }
+    openCard()
+    window.addEventListener('hashchange',openCard)
+    document.addEventListener('visibilitychange',openCard)
+    return ()=>{
+      window.removeEventListener('hashchange',openCard)
+      document.removeEventListener('visibilitychange',openCard)
+    }
+  },[])
   const busy=starting||data?.running||data?.queued&&!data.offline
   useEffect(()=>{
-    if(starting)return
+    if(starting||!data&&sequence.current>0&&!error)return
     const timer=setTimeout(()=>update(),!data&&!error?0:busy?4000:30000)
     return ()=>clearTimeout(timer)
   },[data,starting,error,busy])
