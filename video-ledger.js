@@ -7,6 +7,7 @@ const {createHash,randomUUID}=require('node:crypto');
 const {execFile}=require('node:child_process');
 const {gzipSync,gunzipSync}=require('node:zlib');
 const {cleanUrl}=require('./video');
+const inbox=require('./video-inbox');
 const {valid,createHistory}=require('./video-history');
 const {quota}=require('./video-summary');
 const {gatewayModels}=require('./daily-drafts');
@@ -70,14 +71,14 @@ function videoCalls(index,device){
   for(const row of index.values()){
     const item=row.item;
     const url=cleanUrl(item.url);
-    if(!valid(item.id)||!url||!row.calls?.length)continue;
+    if(!valid(item.id)||(!url&&!item.id.startsWith("fs-"))||!row.calls?.length)continue;
     const run=hash(item.id,row.calls[0].at||row.at);
     for(const [i,c] of row.calls.entries()){
       if(!gatewayModels.includes(c.model))continue;
       const at=c.at||row.at;
       const call={id:hash(run,i,c.model,at),run,at,device,model:c.model,stage:c.stage,ok:c.ok,
         complete:row.completeUsage&&row.calls.every(x=>x.model===gatewayModels[0]),
-        item:{id:item.id,url,title:item.title,author:item.author,duration:item.duration},chars:row.chars};
+        item:{id:item.id,url:url||"",origin:item.origin,title:item.title,author:item.author,duration:item.duration},chars:row.chars};
       for(const key of ['reason','ms','input','output','total','cached','credits','unit','basis','delta','before','after','creditLimit','tokenLimit']){
         if(c[key]!=null)call[key]=c[key];
       }
@@ -91,7 +92,7 @@ function snapshot(c,index){
   const q=quota({},0,read(path.join(magpie,'quotas.json')));
   let log;
   try{log=gateway(c.accountId,now);}catch{log={events:[],partial:true};}
-  return {version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
+  return {inbox:inbox.snapshot(c),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
     calls:videoCalls(index,c.device),events:log.events,partial:log.partial};
 }
 function checkPeer(c,other){
@@ -151,6 +152,7 @@ async function sync(){
   const peer=checkPeer(c,await exchange(local));
   settings(c.owner);
   save(peerFile,peer);
+  if(inbox.receive(c,peer))schedule(6000);
   return merge([local,peer]);
 }
 let pending,timer;
@@ -190,4 +192,10 @@ async function main(){
   }
 }
 if(require.main===module)main().catch(()=>{console.error('无法初始化或同步视频账本');process.exitCode=1;});
-module.exports={view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
+function inboxStatus(owner,check){
+  const c=settings(owner);
+  let peer;
+  try{peer=checkPeer(c,read(peerFile));}catch{}
+  return inbox.handle(c,peer,check);
+}
+module.exports={settings,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};

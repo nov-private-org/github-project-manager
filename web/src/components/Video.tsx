@@ -2,9 +2,10 @@ import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import {budgets,percent,remaining} from './video-budget'
+import InboxCheck from './InboxCheck'
 import './Video.css'
 
-type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
+type Item={origin?:'panel'|'feishu';id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
 type CallUsage={device?:"desktop"|"cloud";tokenLimit?:number;creditLimit?:number;at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
   previewPart?:{part:number;overview:string;points:{detail:string;quote:string}[]}
@@ -20,7 +21,8 @@ type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:RecordData)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status||'')
 const number=(n?:number)=>n==null?'—':n.toLocaleString('zh-CN')
-const platform=(item:Item)=>item.url.includes('bilibili.com')?'B 站':'抖音'
+const origin=(item:Item)=>item.origin==='feishu'?'飞书群聊 · 灵感收件箱':'项目面板'
+const platform=(item:Item)=>!item.url?'附件':item.url.includes('bilibili.com')?'B 站':'抖音'
 function duration(n?:number){return n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'—'}
 async function request<T>(action:string,params:object):Promise<T>{
   const res=await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({action,...params})})
@@ -240,7 +242,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
   const [view,setView]=useState<Mode>(entry.summary&&!preferText?'summary':'text')
   return <div className="vp-reading">
     <div className="vp-meta"><span>{platform(entry.item)}</span>{entry.item.author&&<b>{entry.item.author}</b>}{entry.method&&<span>{entry.method}</span>}
-      <a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a></div>
+      <span>来源 · {origin(entry.item)}</span>{entry.item.url&&<a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a>}</div>
     <SummaryState entry={entry}/>
     {entry.previewPart&&<details className="vp-quota">
       <summary><strong>第 {entry.previewPart.part} 段 · {entry.previewPart.points.length} 条要点待复查</strong>　展开对照原文</summary>
@@ -259,7 +261,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
     </div>
     {entry[view]?<Typography.Paragraph copyable={{tooltips:['复制内容','已复制']}} style={{whiteSpace:'pre-wrap'}}>{entry[view]}</Typography.Paragraph>
       :<div className="vp-missing">{view==='text'?'这条历史笔记没有保存转写原文。':'这条视频还没有生成总结。'}
-        {onOpen&&<Button onClick={()=>onOpen(entry.item.url)}>回到提取页补充</Button>}</div>}
+        {onOpen&&entry.item.url&&<Button onClick={()=>onOpen(entry.item.url)}>回到提取页补充</Button>}</div>}
   </div>
 }
 const archivePath=()=>/^#archive(?:\/|$)/.test(location.hash)
@@ -400,6 +402,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
             <span className="vd-card-body">
               <span className="vd-byline">
                 <span className={'vd-platform '+(platform(row.item)==='抖音'?'douyin':'bili')}><PlayCircleOutlined/>{platform(row.item)}</span>
+                <span>{origin(row.item)}</span>
                 {row.item.author&&<span className="vd-author">{row.item.author}</span>}
                 <span className="vd-time">{selected==='all'&&row.day!=='unknown'?row.day+'　':''}{clock(row.at)||'历史导入'}</span>
               </span>
@@ -456,10 +459,10 @@ function Ledger(){
         <div>
           <div className="vp-meta"><time>{row.at?new Date(row.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'时间未记录'}</time>
             <span>{row.device==='desktop'?'Mac':row.device==='cloud'?'腾讯云':gateway}</span>
-            <span>{platform(row.item)}{row.item.author?' · '+row.item.author:''}</span>
+            <span>来源 · {origin(row.item)}</span><span>{platform(row.item)}{row.item.author?' · '+row.item.author:''}</span>
             <b className={row.ok===false?'vu-fail':''}>{row.reason||(row.ok?'完成':row.ms!=null?'已记录':'等待结果')}</b>
           </div>
-          <a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>
+          {row.item.url?<a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>:<strong>{row.item.title}</strong>}
           <div className="vp-meta">{row.stage} · {row.model} {row.ms!=null&&<span className="vp-time"><ClockCircleOutlined/> {number(row.ms)} ms</span>}</div>
         </div>
         <div className="vu-cost"><div><Spend rows={[row]}/></div><strong>{charge(row)}</strong>
@@ -548,6 +551,7 @@ export default function Video(){
     </aside>
     <main><QuotaContext.Provider value={budget}>{ledger?<Ledger/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
+      <InboxCheck request={request}/>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
       <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
         <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder="粘贴 B 站或抖音链接，也可以粘贴分享文案" onChange={e=>setInput(e.target.value)}/>

@@ -2701,7 +2701,9 @@ const videoPanel = require('./video').create({
   async archive(job,owner){
     const file=(await videoRepo(owner))+'/'+job.item.id+(job.legacy?'.reading':'')+'.md';
     const info=job.summaryInfo;
-    const note='# '+job.item.title+'\n\n[查看原作]('+job.item.url+')\n\n'+job.summary+'\n'+
+    const link=job.item.url?'[查看原作]('+job.item.url+')':'飞书附件';
+    const origin=job.item.origin==='feishu'?'飞书群聊 · 灵感收件箱':'项目面板';
+    const note='# '+job.item.title+'\n\n'+link+'\n\n'+job.summary+'\n\n来源：'+origin+'\n'+
       (info?'\n精读模型 '+info.models.join('、')+' · '+info.sections+' 段 · '+info.quotes+' 处原文引用\n':'');
     return require('./video-history').uploadNote(gh,file,note,job.item.id);
   }
@@ -2783,6 +2785,15 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
+        if(body.action==='inboxStatus'||body.action==='inboxCheck'){
+          return json(res,videoLedger.inboxStatus(owner,body.action==='inboxCheck'));
+        }
+        if(body.action==='inboxVideo'||body.action==='inboxProgress'){
+          if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
+             req.headers['x-forwarded-for']||videoLedger.settings(owner).device!=='desktop')
+            return json(res,{error:'仅限绑定的本机收件箱'},403);
+          return json(res,await videoPanel(owner,body.action,body));
+        }
         if(body.action==='usage'){
           const shared=videoLedger.view(owner,videoHistory.index(owner));
           return json(res,videoHistory.activity(owner,body,shared?.calls));

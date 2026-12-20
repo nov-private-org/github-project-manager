@@ -3,7 +3,7 @@ const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { cleanUrl } = require('./video');
 
-const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24})$/.test(id);
+const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24}|fs-[a-f0-9]{24})$/.test(id);
 
 const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 const dayKey=at=>at>0?dayFormatter.format(at):'unknown';
@@ -85,11 +85,14 @@ function createHistory(root) {
     return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10)};
   }
   function importNote(owner,id,note,href){
+    const origin=note.includes('\n\n来源：飞书群聊 · 灵感收件箱\n')?'feishu':'panel';
+    const file=id.startsWith('fs-');
+    if(file)note=note.replace('\n\n飞书附件\n\n','\n\n[查看原作](attachment)\n\n');
     const parsed=note.match(/^# (.+)\n\n\[查看原作\]\((https:\/\/[^)]+)\)\n\n([\s\S]+)$/);
-    if(!valid(id)||!parsed||!cleanUrl(parsed[2])||!/^https:\/\/github\.com\//.test(href))return;
+    if(!valid(id)||!parsed||(!file&&!cleanUrl(parsed[2]))||!/^https:\/\/github\.com\//.test(href))return;
     const old=get(owner,id);
     if(old?.summary)return;
-    save(owner,{...old,item:old?.item||{title:parsed[1],url:cleanUrl(parsed[2]),id},
+    save(owner,{...old,item:old?.item||{title:parsed[1],url:file?'':cleanUrl(parsed[2]),id,origin},
       summary:parsed[3].trim(),saved:href,updated:old?.at||0});
   }
   return {save, get, list, importNote, index, activity};

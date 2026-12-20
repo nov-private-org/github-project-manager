@@ -272,3 +272,7 @@ body:has(.vp){margin:0}
 .vp-samples>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;border-top:1px solid #edf1f8;margin-top:6px;padding-top:6px}
 .vp-samples>div strong{margin-left:auto;color:#6c4a11}
 .vp-samples small{display:block;margin-top:6px;font-size:12px;color:#586c88}
+.vp-inbox{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:14px 18px;margin-top:16px;background:white;border:1px solid var(--line);border-radius:12px;color:#536581;font-size:13px;line-height:1.85}
+.vp-inbox strong{font-size:15px;color:#192d4c;margin-right:10px}
+.vp-inbox .ant-btn{min-height:36px;color:#1e58bd;border-color:#bfd4f7}
+@media(max-width:640px){.vp-inbox strong{display:block}.vp-inbox .ant-btn{width:100%}}

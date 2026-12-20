@@ -92,7 +92,7 @@ def public_cards(profile, bili):
         app.close()
 
 
-def explore_bili(url):
+def explore_bili(url,single=False):
     info=vt.resolve(url)
     data=view(info['bvid'])
     mid=str(int(data['owner']['mid']))
@@ -115,6 +115,7 @@ def explore_bili(url):
     emit("overview",main=main, author=data['owner']['name'],profile=profile,
          collection=collection.get('title') or ('分 P 视频' if parts else ''),season=season or parts,
          parts=parts if season else [])
+    if single:return
     author={info['bvid']:item(data)}
     for v in season:
         if v['mid']==mid:
@@ -159,7 +160,7 @@ def explore_bili(url):
     emit("end",complete=complete,total=total)
 
 
-def explore_douyin(url):
+def explore_douyin(url,single=False):
     from douyin_resolve import resolve_short_url
     from playwright.sync_api import sync_playwright
     _,vid=resolve_short_url(url)
@@ -178,6 +179,7 @@ def explore_douyin(url):
         emit("overview",main=dict(id=vid,title=tab.title(),url=base+vid),
              author=anchor.inner_text()[:80],profile=profile,collection="",season=[],parts=[])
         app.close()
+    if single:return
     for cards,_ in public_cards(profile,False):
         items=[]
         for ident,text in cards.items():
@@ -218,7 +220,7 @@ if __name__=="__main__":
         if host not in ('www.bilibili.com','b23.tv','www.douyin.com','v.douyin.com'):
             raise ValueError()
         bili=host in ('www.bilibili.com','b23.tv')
-        if action=='inspect':
-            (explore_bili if bili else explore_douyin)(url)
+        if action in ('inspect','single'):
+            (explore_bili if bili else explore_douyin)(url,action=='single')
         elif action=='text':
             transcript(url,bili)

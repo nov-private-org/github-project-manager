@@ -19,6 +19,19 @@ function cleanUrl(input) {
 }
 
 function source(action,url,update) {
+  if(action==='attachment'){
+    if(!/^[a-f0-9]{24}(?:\.[a-zA-Z0-9]{1,12})?$/.test(url))throw Error('附件名无效');
+    const file=path.join(require('./video-inbox').folder,url);
+    if(!fs.lstatSync(file).isFile())throw Error('附件无效');
+    return new Promise((resolve,reject)=>{
+      require('node:child_process').execFile('/usr/bin/curl',['--noproxy','*','-fsS','--max-time','900',
+        '-F','file=@'+file,'http://127.0.0.1:18923/transcribe'],{maxBuffer:8*1024*1024},(err,data)=>{
+        if(err)return reject(Error('附件转写失败'));
+        try{update({kind:'text',text:JSON.parse(data).text,method:'本机语音识别'});resolve();}
+        catch{reject(Error('附件无转写结果'));}
+      });
+    });
+  }
   const cloud=path.join(os.homedir(),'vt-cloud');
   const dir=fs.existsSync(path.join(cloud,'vt_bili.py'))?cloud:path.resolve(__dirname,'../video-transcriber/companion');
   return new Promise((resolve,reject)=>{
@@ -55,11 +68,11 @@ function create({summarize,archive,history,run=source}) {
     busy=true;
     try{
       while(queue.length){
-        const {job,owner}=queue.shift();
+        const {job,owner,attachment}=queue.shift();
         try {
           if(!job.text){
             job.status='正在转写';
-            await run('text',job.item.url,d=>{
+            await run(attachment?'attachment':'text',attachment||job.item.url,d=>{
               if(d.kind==='text'){job.text=d.text;job.method=d.method;}
             });
           }
@@ -118,6 +131,38 @@ function create({summarize,archive,history,run=source}) {
     const now=Date.now();
     for(const [key,s] of sessions)if(now-s.at>86400000)sessions.delete(key);
     for(const [key,j] of cache)if(now-j.at>86400000)cache.delete(key);
+    if(action==='inboxProgress'){
+      const job=cache.get(owner+':'+body.videoId);
+      if(!job)invalid('任务已过期');
+      return publicRecord(job);
+    }
+    if(action==='inboxVideo'){
+      return (async()=>{
+        const attachment=body.attachment;
+        let item;
+        if(attachment){
+          if(typeof attachment!=='string'||!/^[a-f0-9]{24}(?:\.[a-zA-Z0-9]{1,12})?$/.test(attachment))invalid('无效附件');
+          item={id:'fs-'+attachment.slice(0,24),title:'飞书附件 · '+new Date().toLocaleString('zh-CN'),url:''};
+        }else{
+          const url=cleanUrl(body.url);
+          if(!url)invalid('无效视频链接');
+          await run('single',url,d=>{if(d.kind==='overview')item={...d.main,author:d.author};});
+          if(!item||!cleanUrl(item.url)||!require('./video-history').valid(item.id))invalid('作品解析失败');
+        }
+        const key=owner+':'+item.id;
+        const record=cache.get(key)||history?.get(owner,item.id);
+        const job=record||{item:{...item,origin:'feishu'},at:now};
+        cache.set(key,job);
+        if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status)&&(!job.summary||!job.saved)){
+          if(queue.length>=30)invalid('队列已满');
+          job.mode='summary';
+          job.status='排队中';
+          queue.push({owner,job,attachment});
+          processQueue();
+        }else if(job.summary&&job.saved)job.status='完成';
+        return publicRecord(job);
+      })();
+    }
     if(action==='history')return history.list(owner,body);
     if(action==='detail'||action==='refine'){
       const record=history.get(owner,body.videoId);
@@ -174,7 +219,7 @@ function create({summarize,archive,history,run=source}) {
         if(!job){
           const record=history?.get(owner,id);
           const v=all.get(id);
-          job={...record,item:{...v,author:v.mid&&s.profile&&!s.profile.includes('/'+v.mid+'/')?'':s.author},
+          job={...record,item:{...v,origin:record?.item?.origin||'panel',author:v.mid&&s.profile&&!s.profile.includes('/'+v.mid+'/')?'':s.author},
             at:now,status:'未开始',mode};
           cache.set(key,job);
         }
