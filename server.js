@@ -1229,7 +1229,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
     method: 'POST',
     signal: AbortSignal.timeout(opts.timeout || 180000),
     headers: { Authorization: 'Bearer ' + provider.apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
+    body: JSON.stringify({ model, messages, ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
   });
   const text = await res.text();
   let d = null;
@@ -2624,7 +2624,7 @@ function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onMo
     async chat(model,input) {
       onModel?.(model);
       const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-      const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens,temperature});
+      const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens,temperature,noThinking:!!onModel && model==='workbuddy-ai/deepseek-v4.1-flash'});
       return parseJsonLoose(text);
     }
   },messages,accept);
@@ -2748,6 +2748,14 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
+        if(body.action==='quota'){
+          const ids=Array.isArray(body.ids)?[...new Set(body.ids)].slice(0,10):[];
+          const records=ids.filter(id=>typeof id==='string'&&require('./video-history').valid(id))
+            .map(id=>videoHistory.get(owner,id));
+          const data=readJson(path.join(os.homedir(),'.config','magpie','quotas.json'),{});
+          return json(res,require('./video-summary').quota(draftConfig().writer,usageToday()['daily-magpie']||0,
+            data,records,body.refine===true));
+        }
         if(body.action==='history'){
           const warning=await Promise.race([importVideoNotes(owner), sleep(300).then(()=>null)]);
           return json(res,{...videoPanel(owner,body.action,body),warning,syncing:warning===null});

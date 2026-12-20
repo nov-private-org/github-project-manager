@@ -52,7 +52,10 @@ async function summarize(title,text,write,previous,checkpoint){
   const rows=chunks(text).filter(row=>row.source.trim());
   if(!rows.length)return;
   const state=previous?.hash===hash?previous:{hash,parts:[]};
-  const report=(stage,model)=>checkpoint(state,{done:state.parts.length,total:rows.length,stage,model});
+  function report(stage,model){
+    if(model)state.calls=(state.calls||0)+1;
+    checkpoint(state,{done:state.parts.length,total:rows.length,stage,model,calls:state.calls||0});
+  }
   for(let i=state.parts.length;i<rows.length;i++){
     const {source,start}=rows[i];
     const context=text.slice(Math.max(0,start-240),start);
@@ -92,7 +95,38 @@ async function summarize(title,text,write,previous,checkpoint){
     (parts.length>1?'第 '+(i+1)+' 段 · ':'')+p.overview,
     ...p.points.map((v,n)=>(n+1)+'. '+v.detail+'\n原文「'+v.quote+'」')
   ].join('\n\n')).join('\n\n');
-  return {summary,summaryInfo:{models,sections:parts.length,quotes:parts.reduce((n,p)=>n+p.points.length,0),
+  return {summary,summaryInfo:{models,calls:state.calls,sections:parts.length,quotes:parts.reduce((n,p)=>n+p.points.length,0),
     stages:parts.map(({extract,review})=>({extract,review}))}};
 }
-module.exports={summarize,validated,chunks,evidenceLines};
+function callsNeeded(record,refine){
+  if(record?.summary && (!refine||record.summaryInfo))return 0;
+  if(!record?.text)return 2;
+  const total=chunks(record.text).filter(row=>row.source.trim()).length;
+  const draft=record.summaryDraft;
+  return Math.max(0,2*(total-(draft?.parts?.length||0))-(draft?.draft?1:0)+(total>1?1:0));
+}
+
+function quota(config,used,cache,records=[],refine=false,now=Date.now()){
+  const enabled=config?.free===true && Number.isInteger(config.dailyLimit) &&
+    Array.isArray(config.freeModels) && require('./daily-drafts').gatewayModels.some(m=>config.freeModels.includes(m));
+  const limit=enabled?Math.max(0,config.dailyLimit):0;
+  const remaining=Math.max(0,limit-used);
+  const needed=records.reduce((n,row)=>n+callsNeeded(row,refine),0);
+  const result={limit,used,remaining,needed,estimated:records.some(row=>!row?.text && !row?.summary)};
+  // Magpie's cache is per account. Never serialize the account, other providers or stale windows.
+  const rows=Object.values(cache||{}).filter(r=>r?.quota?.provider==='workbuddy-ai');
+  if(rows.length!==1)return result;
+  const {quota:q,at}=rows[0];
+  const timestamp=Date.parse(q.readAt||at);
+  if(!Array.isArray(q.windows)||!(now-timestamp>=0 && now-timestamp<1800000))return result;
+  const current=q.windows.filter(w=>w&&Number.isFinite(w.limit)&&w.limit>0&&(!w.resetsAt||Date.parse(w.resetsAt)>now));
+  const credits=current.find(w=>w.name==='Total credits'&&w.unit==='credits');
+  const tokens=current.find(w=>w.name==='deepseek-v4.1-flash tokens (est.)');
+  result.asOf=timestamp;
+  if(credits && Number.isFinite(credits.used) && credits.used>=0 && credits.used<=100)
+    result.credits={remaining:Math.floor(credits.limit*(100-credits.used)/100),limit:credits.limit};
+  if(tokens && Number.isFinite(tokens.amount) && tokens.amount>=0)
+    result.tokens={remaining:Math.max(0,tokens.limit-tokens.amount),limit:tokens.limit};
+  return result;
+}
+module.exports={summarize,validated,chunks,evidenceLines,quota};

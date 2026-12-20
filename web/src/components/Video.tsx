@@ -5,8 +5,8 @@ import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
 type RecordData={
-  status?:string;progress?:{done:number;total:number;stage:string;model?:string}
-  summaryInfo?:{models:string[];sections:number;quotes:number}
+  status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
+  summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number}
   item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
 type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
@@ -32,11 +32,50 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
   </div>
 }
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
+type Balance={remaining:number;limit:number}
+type Quota=Balance & {used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;activity:string}){
+  const [state,setState]=useState<Quota>()
+  const [failed,setFailed]=useState(false)
+  const [tick,setTick]=useState(0)
+  const key=ids.join(',')
+  useEffect(()=>{
+    let live=true
+    const load=()=>{
+      if(document.hidden)return
+      request<Quota>('quota',{ids:key?key.split(','):[],refine}).then(d=>{
+        if(live){setState(d);setFailed(false)}
+      }).catch(()=>{if(live)setFailed(true)})
+    }
+    load()
+    const interval=setInterval(load,30000)
+    document.addEventListener('visibilitychange',load)
+    return ()=>{live=false;clearInterval(interval);document.removeEventListener('visibilitychange',load)}
+  },[key,refine,activity,tick])
+  if(failed)return <Button type="link" onClick={()=>setTick(n=>n+1)}>额度暂不可用，点击重新查询</Button>
+  if(!state)return <div className="vp-meta">正在读取可用额度…</div>
+  const {limit,remaining,needed,estimated,tokens,credits,asOf}=state
+  const short=Math.floor(remaining/2)
+  const need=key?needed===0?'已有总结，复用不耗额度':(estimated?'预计至少 ':'本次预计 ')+needed+' 次':'短视频约可总结 '+short+' 条'
+  const warning=remaining<(key?needed:2)
+  return <details className={'vp-quota'+(warning?' warn':'')}>
+    <summary><strong>{gateway} · 今日剩余 {remaining} / {limit} 次</strong>　{need}
+      {warning&&' · 额度不足，可先转写'}<span>额度明细</span></summary>
+    <div>GPM 与每日备稿共用，已用 {state.used} 次，北京时间每天 08:00 重置。转写不扣此额度。</div>
+    <div>每段提取和复查各 1 次，多段另用 1 次合并。失败、切换备用模型也计次，正在排队的任务未预扣。</div>
+    <div>WorkBuddy AI · {credits?'剩余 '+credits.remaining+' / '+credits.limit+' 积分':'积分余额未知'}
+      {tokens?' · DeepSeek 估算剩余 '+number(tokens.remaining)+' tokens':' · token 余额未知'}
+      {asOf?'（'+clock(asOf)+' 读取）':'（暂无近期数据）'}。网关余额不保证请求成功。</div>
+  </details>
+}
+function activityOf(row:RecordData){
+  return [row.status,row.progress?.stage,row.progress?.calls,row.progress?.model].join('/')
+}
 function SummaryState({entry}:{entry:RecordData}){
   const p=entry.progress,info=entry.summaryInfo
   if(!p&&!info)return null
   if(info)return <div className="vp-proof">
-    <span>已复查 {info.sections} 段 · {info.quotes} 处原文引用</span>
+    <span>已复查 {info.sections} 段 · {info.quotes} 处原文引用{info.calls?' · 使用 '+info.calls+' 次':''}</span>
     <span>{gateway} Magpie · {info.models.join('、')}</span>
   </div>
   if(!p)return null
@@ -201,7 +240,9 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
       <Spin spinning={busy||reading}>
         {entry?<section className="vp-card vp-detail">
           <div className="vd-timestamp"><ClockCircleOutlined/> {entry.at?fullDay(new Date(entry.at).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}))+' '+clock(entry.at)+' 归档':'历史导入 · 日期未知'}</div>
-          <h2>{entry.item.title}</h2><Reading key={entry.item.id+!!entry.summaryInfo} entry={entry} onOpen={onOpen} onRefine={()=>read(entry.item.id,'refine')}/>
+          <h2>{entry.item.title}</h2>
+          <QuotaBar ids={[entry.item.id]} refine activity={activityOf(entry)}/>
+          <Reading key={entry.item.id+!!entry.summaryInfo} entry={entry} onOpen={onOpen} onRefine={()=>read(entry.item.id,'refine')}/>
         </section>:<div className="vd-list">
           {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>read(row.item.id)}>
             <span className="vd-card-body">
@@ -300,6 +341,7 @@ export default function Video(){
     </aside>
     <main>{library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
+      <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
       <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
         <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder="粘贴 B 站或抖音链接，也可以粘贴分享文案" onChange={e=>setInput(e.target.value)}/>
         <Button loading={busy} disabled={!input.trim()} type="primary" htmlType="submit">解析链接 <ArrowRightOutlined/></Button>

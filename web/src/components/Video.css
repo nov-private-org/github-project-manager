@@ -199,3 +199,8 @@ body:has(.vp){margin:0}
 .vp-proof strong{color:#184fa6}
 .vp-proof progress{width:100%;height:6px;accent-color:var(--blue)}
 .vp-refine:empty{display:none}
+.vp-quota{margin:12px 0;padding:10px 14px;font-size:13px;color:#425777;line-height:1.7;background:#edf4ff;border:1px solid #d7e6ff;border-radius:10px}
+.vp-quota summary{cursor:pointer}
+.vp-quota summary span{color:#225db9;display:inline-block;margin-left:12px}
+.vp-quota[open] summary{margin-bottom:8px}
+.vp-quota.warn{color:#814612;background:#fff7e9;border-color:#f8dfb4}

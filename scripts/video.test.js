@@ -217,3 +217,26 @@ test('两台机器的精读不同就另存，重试不覆盖也不重复',async(
   assert.equal(await save('云端'),second);
   assert.equal(files.size,2);
 });
+
+test('额度区分本地次数、上游估算、已有归档、尚未转写与续跑用量',()=>{
+  const {quota}=require('../video-summary');
+  const cfg={dailyLimit:16,free:true,freeModels:['workbuddy-ai/deepseek-v4.1-flash']};
+  const at=new Date().toISOString();
+  const cache={one:{at,quota:{provider:'workbuddy-ai',user:'private',windows:[
+    {name:'Total credits',unit:'credits',limit:160,used:25},
+    {name:'deepseek-v4.1-flash tokens (est.)',limit:10000,amount:160}]}}};
+  const records=[{text:'甲'.repeat(12500)},{summary:'已生成',text:'原文'},undefined,
+    {text:'待复查',summaryDraft:{draft:{},parts:[]}}];
+  const q=quota(cfg,10,cache,records);
+  assert.equal(q.remaining,6);
+  assert.equal(q.needed,8);
+  assert.equal(q.estimated,true);
+  assert.equal(q.credits.remaining,120);
+  assert.equal(q.tokens.remaining,9840);
+  assert.ok(!JSON.stringify(q).includes('private'));
+  assert.equal(quota(cfg,17,{}).remaining,0);
+  assert.equal(quota(cfg,0,cache,[],false,Date.now()+1800001).credits,undefined);
+  assert.equal(quota(cfg,0,{...cache,two:cache.one}).tokens,undefined);
+  assert.equal(quota({...cfg,free:false},0,cache).remaining,0);
+  assert.equal(quota(cfg,1,cache,[records[1]],true).needed,2);
+});

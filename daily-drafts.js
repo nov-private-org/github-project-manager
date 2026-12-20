@@ -194,4 +194,4 @@ function start({home,readCommits,readChange,write,onSaved}) {
   tick();
   setInterval(tick,60000).unref();
 }
-module.exports={generate,start,gatewayWrite,projectEvidence};
+module.exports={generate,start,gatewayWrite,gatewayModels,projectEvidence};
