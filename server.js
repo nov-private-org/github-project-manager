@@ -2650,7 +2650,35 @@ function writeDraft(config,messages,accept) {
     }
   },messages,accept);
 }
+const videoHistory = require('./video-history').createHistory(CONF_DIR);
+const videoSync = new Map();
+async function videoRepo(owner){
+  if(!owner||owner!==await currentLogin())throw Error('账号已切换');
+  const repo=await ensureSyncRepo();
+  const base='/repos/'+owner+'/'+repo;
+  const meta=await gh('GET',base);
+  if(!meta.private||meta.owner.login!==owner||!meta.description?.includes(SYNC_MARK))throw Error('归档仓库不匹配');
+  return base+'/contents/inspirations/videos';
+}
+async function importVideoNotes(owner){
+  const last=videoSync.get(owner);
+  if(last&&Date.now()-last.at<60000)return last.task;
+  const task=(async()=>{
+    const base=await videoRepo(owner);
+    const files=await gh('GET',base).catch(e=>{if(e.status===404)return [];throw e;});
+    const index=videoHistory.index(owner);
+    const missing=files.filter(f=>f.name.endsWith('.md')&&require('./video-history').valid(f.name.slice(0,-3))&&!index.get(f.name.slice(0,-3))?.hasSummary);
+    for(const file of missing.slice(0,10)){
+      const d=await gh('GET',base+'/'+file.name);
+      videoHistory.importNote(owner,file.name.slice(0,-3),Buffer.from(d.content,'base64').toString('utf8'),d.html_url);
+    }
+    return missing.length>10?'更多历史笔记将在下次同步时导入':'';
+  })().catch(()=>'暂时无法同步私仓，已显示此设备保存的归档');
+  videoSync.set(owner,{task,at:Date.now()});
+  return task;
+}
 const videoPanel = require('./video').create({
+  history:videoHistory,
   async summarize(title,text) {
     const excerpt=text.length>20000?Array.from({length:5},(_,i)=>{
       const offset=Math.floor((text.length-4000)*i/4);
@@ -2663,12 +2691,7 @@ const videoPanel = require('./video').create({
     if(result)return (text.length>20000?'基于分段节选\n\n':'')+result.texts[0];
   },
   async archive(job,owner){
-    if(!owner||owner!==await currentLogin())throw Error('账号已切换');
-    const repo=await ensureSyncRepo();
-    const base='/repos/'+owner+'/'+repo;
-    const meta=await gh('GET',base);
-    if(!meta.private||meta.owner.login!==owner||!meta.description?.includes(SYNC_MARK))throw Error('归档仓库不匹配');
-    const file=base+'/contents/inspirations/videos/'+job.item.id+'.md';
+    const file=(await videoRepo(owner))+'/'+job.item.id+'.md';
     const note='# '+job.item.title+'\n\n[查看原作]('+job.item.url+')\n\n'+job.summary+'\n';
     try{
       const uploaded=await gh('PUT',file,{body:{message:'docs: 归档视频摘要 '+job.item.id,content:Buffer.from(note).toString('base64')}});
@@ -2758,6 +2781,10 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
+        if(body.action==='history'){
+          const warning=await importVideoNotes(owner);
+          return json(res,{...videoPanel(owner,body.action,body),warning});
+        }
         return json(res,videoPanel(owner,body.action,body));
       }
       if (p === '/api/version') return json(res, { v: BOOT_VERSION });

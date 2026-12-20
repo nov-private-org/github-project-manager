@@ -26,3 +26,61 @@ test('未勾选不转写，限制当前账号与已解析条目，复用完成�
   assert.equal(state.jobs[0].status,'完成');
   assert.equal(state.jobs[0].summary,'摘要');
 });
+
+const {createHistory}=require('../video-history');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const fake={id:'BV1bP41177cf',title:'样本视频',url};
+function temp(t) {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'gpm-test-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  return root;
+}
+test('千条作者作品先排序再分页，按标题筛选，合集末页，状态不返回全表',()=>{
+  const works=Array.from({length:1015},(_,i)=>({...fake,id:String(i+1),title:'第'+i+'条',likes:i,views:2000-i}));
+  const panel=create({run:async(_,u,emit)=>{
+    emit({kind:'overview',main:fake,season:works.slice(0,18),parts:[]});
+    emit({kind:'works',items:works});
+  }});
+  const first=panel('me','inspect',{url});
+  assert.equal(first.rows.length,10);
+  const id=first.id;
+  const last=panel('me','status',{id,page:2});
+  assert.equal(last.rows.length,8);
+  const second=panel('me','status',{id,list:'works',page:2});
+  assert.equal(second.rows[0].likes,1004);
+  assert.equal(second.works,undefined);
+  assert.equal(second.matchCount,1015);
+  assert.equal(panel('me','status',{id,list:'works',page:1,sort:'views'}).rows[0].views,2000);
+  assert.equal(panel('me','status',{id,list:'works',filter:'第1014条',page:10}).rows.length,1);
+});
+test('仅转写不调用模型，重启后可复用原文补总结，按账号隔离',async t=>{
+  const root=temp(t);
+  let calls=0,summaries=0;
+  const make=()=>create({history:createHistory(root),run:async(action,u,emit)=>{
+    if(action==='inspect')emit({kind:'overview',main:fake,author:'作者甲',season:[],parts:[]});
+    else {calls++;emit({kind:'text',text:'完整内容',method:'平台字幕'});}
+  },summarize:async()=>{summaries++;return '精华内容';},archive:async()=>'https://github.com/'});
+  let panel=make();
+  for(const mode of ['text','summary']){
+    const {id}=panel('me','inspect',{url});
+    panel('me','run',{id,ids:[fake.id],mode});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(summaries,mode==='text'?0:1);
+    assert.equal(calls,1);
+    panel=make();
+    const history=panel('me','history',{filter:'作者甲'});
+    assert.equal(history.total,1);
+    assert.equal(history.rows[0].text,undefined);
+    const record=panel('me','detail',{videoId:fake.id});
+    assert.equal(record.text,'完整内容');
+    assert.equal(record.summary,mode==='text'?undefined:'精华内容');
+    assert.equal(panel('other','history',{}).total,0);
+    assert.throws(()=>panel('me','detail',{videoId:'../settings'}));
+  }
+});
+test('兼容旧版总结，无历史原文时明确保留缺失状态',t=>{
+  const h=createHistory(temp(t));
+  h.importNote('me',fake.id,'# 原标题\n\n[查看原作]('+url+')\n\n旧笔记\n','https://github.com/old');
+  assert.equal(h.list('me').rows[0].hasText,false);
+  assert.equal(h.get('me',fake.id).summary,'旧笔记');
+});

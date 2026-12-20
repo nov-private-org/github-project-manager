@@ -32,7 +32,7 @@ function source(action,url,update) {
   });
 }
 
-function create({summarize,archive,run=source}) {
+function create({summarize,archive,history,run=source}) {
   const sessions=new Map(), cache=new Map(), queue=[];
   let busy=false;
   async function processQueue() {
@@ -49,33 +49,52 @@ function create({summarize,archive,run=source}) {
             });
           }
           if(!job.text?.trim())throw Error();
+          job.updated=Date.now();
+          history?.save(owner,job);
+          if(job.mode==='text'){job.status='完成';continue;}
           if(!job.summary){
             job.status='正在总结';
             job.summary=await summarize(job.item.title,job.text);
           }
           if(!job.summary){job.status='总结暂不可用'; continue;}
+          history?.save(owner,job);
           job.status='正在归档';
-          job.saved=await archive(job,owner);
+          if(!job.saved)job.saved=await archive(job,owner);
+          history?.save(owner,job);
           job.status='完成';
         }catch{job.status=job.summary?'归档失败':job.text?'总结暂不可用':'转写失败';}
       }
     }finally{busy=false;}
   }
-  function snapshot(s) {
-    const {works,...data}=s;
-    return {...data,works:[...works.values()]};
+  function snapshot(s,body) {
+    const {works,season,parts,owner,...data}=s;
+    const list=['season','parts','works'].includes(body.list)?body.list:season.length?'season':'works';
+    const key=body.sort==='views'?'views':'likes';
+    const q=String(body.filter||'').trim().toLowerCase();
+    const rows=(list==='works'?[...works.values()]:s[list]).filter(v=>!q||v.title.toLowerCase().includes(q));
+    if(list==='works')rows.sort((a,b)=>(b[key]??-1)-(a[key]??-1)||a.id.localeCompare(b.id));
+    const page=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(body.page)|0));
+    return {...data,list,page,matchCount:rows.length,rows:rows.slice((page-1)*10,page*10),
+      counts:{works:works.size,season:season.length,parts:parts.length},
+      known:[...works.values()].filter(v=>v.likes!=null).length};
   }
   return function handle(owner,action,body) {
     const invalid=(message)=>{throw Object.assign(new Error(message),{status:400});};
     const now=Date.now();
     for(const [key,s] of sessions)if(now-s.at>86400000)sessions.delete(key);
     for(const [key,j] of cache)if(now-j.at>86400000)cache.delete(key);
+    if(action==='history')return history.list(owner,body);
+    if(action==='detail'){
+      const record=history.get(owner,body.videoId);
+      if(!record)invalid('未找到视频归档');
+      return record;
+    }
     if(action==='inspect'){
       const url=cleanUrl(body.url);
       if(!url)invalid('请粘贴 B 站或抖音视频链接，也可以粘贴分享文案');
       const prev=[...sessions.values()].filter(s=>s.owner===owner);
       const same=prev.find(s=>s.url===url&&!s.error&&(s.loading||!body.refresh));
-      if(same)return snapshot(same);
+      if(same)return snapshot(same,body);
       if(prev.filter(s=>s.loading).length>=2)invalid('已有两位作者在读取，请稍后再试');
       if(prev.length>=20)sessions.delete(prev.find(s=>!s.loading).id);
       const s={id:randomUUID(),owner,url,at:now,works:new Map(),season:[],parts:[],loading:true,jobs:[]};
@@ -89,11 +108,13 @@ function create({summarize,archive,run=source}) {
         s.loading=false;
         if(!s.main)s.error='平台未返回视频信息。请确认是公开作品，或换用视频长链接。';
       });
-      return snapshot(s);
+      return snapshot(s,body);
     }
     const s=sessions.get(body.id);
     if(!s||s.owner!==owner)invalid('本次提取已过期，请重新解析链接');
     if(action==='run'){
+      const mode=body.mode||'summary';
+      if(!['text','summary'].includes(mode))invalid('无效操作');
       const all=new Map([...s.works.values(),...s.season,...s.parts,s.main].filter(Boolean).map(v=>[v.id,v]));
       if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>10||body.ids.some(id=>!cleanUrl(all.get(id)?.url)))
         invalid('每次请选择当前列表中的 1 至 10 条视频');
@@ -102,18 +123,27 @@ function create({summarize,archive,run=source}) {
         const key=owner+':'+id;
         let job=cache.get(key);
         if(!job){
-          job={item:all.get(id),at:now,status:'未开始'};
+          const record=history?.get(owner,id);
+          const v=all.get(id);
+          job={...record,item:{...v,author:v.mid&&s.profile&&!s.profile.includes('/'+v.mid+'/')?'':s.author},
+            at:now,status:'未开始',mode};
           cache.set(key,job);
         }
         if(!s.jobs.includes(job))s.jobs.push(job);
+        if(job.status==='完成'){
+          job.mode=mode;
+          if(mode==='summary'&&!job.summary)job.status='未开始';
+        }
+        if(mode==='summary'&&['排队中','正在转写'].includes(job.status))job.mode='summary';
         if(['未开始','转写失败','总结暂不可用','归档失败'].includes(job.status)){
+          job.mode=mode;
           job.status='排队中';
           queue.push({owner,job});
         }
       }
       processQueue();
     }else if(action!=='status')invalid('无效操作');
-    return snapshot(s);
+    return snapshot(s,body);
   };
 }
 module.exports={create,cleanUrl};

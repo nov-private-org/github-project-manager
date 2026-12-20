@@ -1,110 +1,210 @@
-import {useEffect, useState} from 'react'
-import {Button, Input, Checkbox, Segmented, Alert, Empty, Spin, Typography} from 'antd'
-import {ArrowLeftOutlined, PlaySquareOutlined, ArrowRightOutlined} from '@ant-design/icons'
+import {useEffect, useRef, useState} from 'react'
+import {Alert, Button, Checkbox, Empty, Input, Pagination, Spin, Typography} from 'antd'
+import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CheckOutlined, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import './Video.css'
 
-type Item={id:string;url:string;title:string;duration?:number;likes?:number;views?:number}
-type Job={item:Item;status:string;text?:string;summary?:string;method?:string;saved?:string}
-type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;works:Item[];season:Item[];parts:Item[];jobs:Job[];total?:number}
-const running=(job:Job)=>['正在转写','正在总结','排队中','正在归档'].includes(job.status)
+type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
+type RecordData={item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
+type Mode='text'|'summary'
+type Job=RecordData & {status:string;mode:Mode}
+type Tab='season'|'parts'|'works'
+type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
+type Library={total:number;page:number;rows:(RecordData&{hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string}
+type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
+const initial:Query={page:1,filter:'',sort:'likes'}
+const running=(j:Job)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status)
 const number=(n?:number)=>n==null?'—':n.toLocaleString('zh-CN')
+const platform=(item:Item)=>item.url.includes('bilibili.com')?'B 站':'抖音'
 function duration(n?:number){return n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'—'}
-async function request(action:string,params:object){
+async function request<T>(action:string,params:object):Promise<T>{
   const res=await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({action,...params})})
   if(res.status===401)throw Error('请先回到工作台登录，再打开视频提取。')
   const d=await res.json()
   if(!res.ok)throw Error(d.error||'暂时无法处理')
-  return d as Data
+  return d
 }
+function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>void}){
+  return <div className="vp-pager"><span>共 {count} 条 · 每页 10 条</span>
+    <Pagination current={page} total={count} pageSize={10} showSizeChanger={false} showLessItems size="small" onChange={change}/>
+  </div>
+}
+function Reading({entry,onOpen,preferText}:{entry:RecordData;preferText?:boolean;onOpen?:(url:string)=>void}){
+  const [view,setView]=useState<Mode>(entry.summary&&!preferText?'summary':'text')
+  return <div className="vp-reading">
+    <div className="vp-meta"><span>{platform(entry.item)}</span>{entry.item.author&&<b>{entry.item.author}</b>}{entry.method&&<span>{entry.method}</span>}
+      <a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a></div>
+    <div className="vp-tabs">
+      <button aria-pressed={view==='summary'} onClick={()=>setView('summary')}>AI 总结</button>
+      <button aria-pressed={view==='text'} onClick={()=>setView('text')}>转写原文 {entry.text&&<small>{entry.text.length} 字</small>}</button>
+    </div>
+    {entry[view]?<Typography.Paragraph copyable={{tooltips:['复制内容','已复制']}} style={{whiteSpace:'pre-wrap'}}>{entry[view]}</Typography.Paragraph>
+      :<div className="vp-missing">{view==='text'?'这条历史笔记没有保存转写原文。':'这条视频还没有生成总结。'}
+        {onOpen&&<Button onClick={()=>onOpen(entry.item.url)}>回到提取页补充</Button>}</div>}
+  </div>
+}
+function Archive({onOpen}:{onOpen:(url:string)=>void}){
+  const [filter,setFilter]=useState('')
+  const [page,setPage]=useState(1)
+  const [list,setList]=useState<Library>()
+  const [entry,setEntry]=useState<RecordData>()
+  const [error,setError]=useState('')
+  const [busy,setBusy]=useState(true)
+  const [retry,setRetry]=useState(0)
+  useEffect(()=>{
+    let live=true
+    const timer=setTimeout(()=>{
+      setBusy(true);setError('')
+      request<Library>('history',{filter,page}).then(d=>{if(live)setList(d)})
+        .catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setBusy(false)})
+    },200)
+    return ()=>{live=false;clearTimeout(timer)}
+  },[filter,page,retry])
+  async function read(videoId:string){
+    setBusy(true);setError('')
+    try{setEntry(await request<RecordData>('detail',{videoId}));window.scrollTo(0,0)}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }
+  return <div>
+    <div className="vp-heading"><h1>视频归档</h1>{entry?<Button icon={<ArrowLeftOutlined/>} onClick={()=>setEntry(undefined)}>返回列表</Button>:
+      <Input aria-label="搜索归档" className="vp-filter" prefix={<SearchOutlined/>} value={filter} allowClear placeholder="搜索标题、作者或摘要" onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}</div>
+    {error&&<Alert type="error" title={error} action={<Button onClick={()=>setRetry(n=>n+1)}>重试</Button>}/>}
+    {list?.warning&&<Alert type="warning" title={list.warning}/>}
+    <Spin spinning={busy}>
+      {entry?<section className="vp-card vp-detail"><h2>{entry.item.title}</h2><Reading entry={entry} onOpen={onOpen}/></section>:
+        <section className="vp-card vp-library">
+          {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>read(row.item.id)}>
+            <span className="vp-icon"><FileTextOutlined/></span>
+            <span><strong>{row.item.title}</strong><span className="vp-meta">
+              {platform(row.item)} {row.item.author||''}　{row.at?new Date(row.at).toLocaleDateString('zh-CN'):'历史导入'}
+              {row.hasText&&<em>转写</em>}{row.hasSummary&&<em>总结</em>}</span>
+              <span className="vp-preview">{row.preview}</span></span>
+            <ArrowRightOutlined/>
+          </button>)}
+          {!busy&&!list?.rows.length&&<Empty description={filter?'没有匹配的笔记':'完成转写或总结后，笔记会出现在这里'}/>}
+          {!!list?.total&&<Pager page={list.page} count={list.total} change={setPage}/>}
+        </section>}
+    </Spin>
+  </div>
+}
+
 export default function Video(){
+  const [library,setLibrary]=useState(location.hash==='#archive')
   const [input,setInput]=useState('')
   const [data,setData]=useState<Data>()
   const [err,setErr]=useState('')
   const [busy,setBusy]=useState(false)
   const [ids,setIds]=useState<string[]>([])
-  const [tab,setTab]=useState('合集')
-  const [sort,setSort]=useState<'likes'|'views'>('likes')
-  const [filter,setFilter]=useState('')
-  const [limit,setLimit]=useState(20)
-  const waiting=!!(data?.loading||data?.jobs.some(running))
+  const [results,setResults]=useState(false)
+  const [query,setQuery]=useState(initial)
+  const [id,setId]=useState(()=>sessionStorage.getItem('video-inspect')||'')
+  const [reload,setReload]=useState(0)
+  const seq=useRef(0)
   useEffect(()=>{
-    document.title='视频提取 · GitHub Project Manager'
-    const id=sessionStorage.getItem('video-inspect')
-    if(id)request('status',{id}).then(d=>{setData(d);setInput(d.url);setTab(d.season.length?'合集':'作者作品')}).catch(()=>sessionStorage.removeItem('video-inspect'))
+    const nav=()=>{setLibrary(location.hash==='#archive');window.scrollTo(0,0)}
+    window.addEventListener('hashchange',nav)
+    return ()=>window.removeEventListener('hashchange',nav)
   },[])
+  useEffect(()=>{document.title=(library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library])
   useEffect(()=>{
-    if(!waiting||!data||busy)return
-    let stop=false
-    const timer=setTimeout(()=>request('status',{id:data.id}).then(d=>{
-      if(stop)return
-      if(!data.main&&d.main)setTab(d.season.length?'合集':'作者作品')
-      setData(d);setErr('')
-    }).catch(e=>{if(!stop){setErr(e.message);setData({...data,loading:false,jobs:data.jobs.map(j=>running(j)?{...j,status:'连接中断'}:j)})}}),data.main?2500:1000)
-    return ()=>{stop=true;clearTimeout(timer)}
-  },[data,waiting,busy])
-  async function submit(action:string,selected=ids){
-    setBusy(true);setErr('')
+    if(!id||busy||library)return
+    const n=++seq.current
+    let timer:ReturnType<typeof setTimeout>
+    async function refresh(){
+      try{
+        const next=await request<Data>('status',{id,...query})
+        if(seq.current!==n)return
+        setData(next);setInput(prev=>prev||next.url);setErr('')
+        if(next.loading||next.jobs.some(running))timer=setTimeout(refresh,next.main?2600:900)
+      }catch(e){
+        if(seq.current!==n)return
+        const msg=(e as Error).message
+        setErr(msg)
+        if(msg.includes('过期')){sessionStorage.removeItem('video-inspect');setId('')}
+      }
+    }
+    timer=setTimeout(refresh,query.filter?200:0)
+    return ()=>{seq.current++;clearTimeout(timer)}
+  },[id,query,busy,library,reload])
+  async function submit(url?:string,mode:Mode='summary',selected=ids){
+    seq.current++;setBusy(true);setErr('')
     try{
-      const d=await request(action,action==='inspect'?{url:input,refresh:data?.url===input}:{id:data?.id,ids:selected})
+      const d=url?await request<Data>('inspect',{url,refresh:data?.url===url}):await request<Data>('run',{id,ids:selected,mode,...query})
       sessionStorage.setItem('video-inspect',d.id)
-      setData(d);setIds([]);setFilter('');setLimit(20)
-      if(action==='inspect')setTab(d.season.length?'合集':'作者作品')
-      else setTab('提取结果')
+      setId(d.id);setData(d);setResults(!url)
+      if(url){setIds([]);setQuery(initial);setInput(url)}
+      else setIds(prev=>prev.filter(k=>!selected.includes(k)))
     }catch(e){setErr((e as Error).message)}finally{setBusy(false)}
   }
-  const author=tab==='作者作品'
-  const list=(author?[...(data?.works||[])].sort((a,b)=>(b[sort]??-1)-(a[sort]??-1)):tab==='分 P'?data?.parts:data?.season)||[]
-  const shown=list.filter(v=>v.title.toLowerCase().includes(filter.toLowerCase()))
-  const options=[...(data?.season.length?['合集']:[]),...(data?.parts.length?['分 P']:[]),'作者作品','提取结果']
-  const toggle=(id:string)=>setIds(a=>a.includes(id)?a.filter(n=>n!==id):a.length<10?[...a,id]:a)
-  return <div className="video-page"><div className="video-shell">
-    <a href="/"><ArrowLeftOutlined/> 工作台</a>
-    <h1><PlaySquareOutlined/> 视频提取</h1>
-    <form onSubmit={e=>{e.preventDefault();submit('inspect')}}>
-      <Input allowClear aria-label="视频链接" value={input} placeholder="粘贴 B 站或抖音视频链接，也可以直接粘贴分享文案" onChange={e=>setInput(e.target.value)}/>
-      <Button loading={busy} disabled={!input.trim()} type="primary" htmlType="submit">解析链接 <ArrowRightOutlined/></Button>
-    </form>
-    {(err||data?.error)&&<Alert type="error" title={err||data?.error} showIcon/>}
-    {!data&&<section className="video-intro"><b>从一个视频，找到这位作者的代表作</b>
-      <p>先看原视频、所属合集和作者作品。按点赞或播放排序，勾选后才开始转写与总结。</p>
-      <Button onClick={()=>setInput('https://www.bilibili.com/video/BV1bP41177cf')}>填入 B 站合集示例</Button></section>}
-    {data?.loading&&!data.main&&<section><Spin/> 正在读取视频和合集…</section>}
-    {data?.main&&<>
-      <section className="video-main">
-        <Checkbox checked={ids.includes(data.main.id)} onChange={()=>toggle(data.main!.id)} aria-label="选择原视频"/>
-        <div><small>原视频　·　<a href={data.profile} target="_blank" rel="noreferrer">{data.author}</a></small>
-        <h2><a href={data.main.url} target="_blank" rel="noreferrer">{data.main.title}</a></h2>
-        <small>{duration(data.main.duration)}　点赞 {number(data.main.likes)}　播放 {number(data.main.views)}</small></div>
-        <Button loading={busy} onClick={()=>submit('run',[data.main!.id])}>仅提取这条</Button>
-      </section>
-      <section className="video-board">
-        <div className="video-tabs">{options.map(t=><button key={t} onClick={()=>{setTab(t);setFilter('');setLimit(20)}} aria-pressed={tab===t}>{t} <small>{t==='合集'?data.season.length:t==='作者作品'?data.works.length:t==='分 P'?data.parts.length:data.jobs.length}</small></button>)}</div>
-        {tab==='提取结果'?<>{!data.jobs.length&&<Empty description="还没有提取任务"/>}
-          {data.jobs.map(j=><article key={j.item.id}><b>{j.item.title}</b>
-            <p>{running(j)&&<Spin size="small"/>} {j.method}　{j.status}　{j.saved&&<a href={j.saved} target="_blank" rel="noreferrer">查看归档 ↗</a>}
-            {!running(j)&&!j.saved&&<Button size="small" onClick={()=>submit('run',[j.item.id])}>重试</Button>}</p>
-            {j.summary&&<Typography.Paragraph copyable style={{whiteSpace:'pre-wrap'}}>{j.summary}</Typography.Paragraph>}
-            {j.text&&<details><summary>展开转写原文 · {j.text.length} 字</summary><Typography.Paragraph copyable style={{whiteSpace:'pre-wrap'}}>{j.text}</Typography.Paragraph></details>}
-          </article>)}</>:<>
-          <div className="video-tools">
-            {author?<Segmented value={sort} onChange={setSort} options={[{label:'点赞最高',value:'likes'},{label:'播放最多',value:'views'}]}/>:<b>{tab==='分 P'?'视频分段':data.collection}</b>}
-            <Input style={{width:170}} value={filter} allowClear placeholder="筛选标题" onChange={e=>setFilter(e.target.value)}/>
+  function openFromArchive(url:string){location.hash='extract';setLibrary(false);setInput(url);submit(url)}
+  function change(q:Partial<Query>){setQuery(prev=>({...prev,page:1,...q}))}
+  const rows=data?.rows||[]
+  const checked=rows.filter(v=>ids.includes(v.id)).length
+  const all=!!rows.length&&checked===rows.length
+  const author=data?.list==='works'
+  const pick=(keys:string[],remove=false)=>{
+    const next=remove?ids.filter(k=>!keys.includes(k)):[...new Set([...ids,...keys])]
+    if(next.length>10){setErr('每次最多选 10 条。请先处理或清空已选视频，再全选这一页。');return}
+    setErr('');setIds(next)
+  }
+  const source=data?.main
+  const actions=(single?:string)=><div className="vp-actions">
+    <Button icon={<AudioOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'text',single?[single]:ids)}>{single?'转写':'批量转写'}</Button>
+    <Button type="primary" icon={<ThunderboltOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'summary',single?[single]:ids)}>{single?'总结':'批量总结'}</Button>
+  </div>
+  return <div className="vp">
+    <aside>
+      <a href="/" className="vp-back"><ArrowLeftOutlined/> 返回工作台</a>
+      <nav><a className={!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
+        <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a></nav>
+    </aside>
+    <main>{library?<Archive onOpen={openFromArchive}/>:<>
+      <div className="vp-heading"><h1>视频提取</h1></div>
+      <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
+        <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder="粘贴 B 站或抖音链接，也可以粘贴分享文案" onChange={e=>setInput(e.target.value)}/>
+        <Button loading={busy} disabled={!input.trim()} type="primary" htmlType="submit">解析链接 <ArrowRightOutlined/></Button>
+      </form>
+      {(err||data?.error)&&<Alert type="warning" title={err||data?.error} showIcon closable={{onClose:()=>setErr('')}} action={id&&err?<Button onClick={()=>setReload(x=>x+1)}>刷新</Button>:undefined}/>}
+      {!data&&!busy&&<section className="vp-card vp-intro"><PlayCircleOutlined/><h2>从一条视频，找到作者的代表作</h2>
+        <p>查看合集和作者作品，选中感兴趣的视频转写或总结。</p>
+        <Button onClick={()=>setInput('https://www.bilibili.com/video/BV1bP41177cf')}>填入 B 站合集示例</Button></section>}
+      {data?.loading&&!source&&<section className="vp-card vp-intro"><Spin/> 正在读取视频和合集…</section>}
+      {source&&data&&<>
+        <section className="vp-card vp-main">
+          <div><div className="vp-meta"><em>原视频</em>{platform(source)}<a href={data.profile} target="_blank" rel="noreferrer">{data.author} <ExportOutlined/></a></div>
+          <h2><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></h2>
+          <div className="vp-meta"><span><ClockCircleOutlined/> {duration(source.duration)}</span><span><LikeOutlined/> {number(source.likes)}</span><span><PlayCircleOutlined/> {number(source.views)}</span></div></div>
+          {actions(source.id)}
+        </section>
+        <section className="vp-card vp-board">
+          <div className="vp-tabs">
+            {(['season','parts','works'] as const).map(key=>key==='works'||data.counts[key]?<button key={key} onClick={()=>{setResults(false);change({list:key,filter:''})}} aria-pressed={!results&&data.list===key}>{{season:'合集',parts:'分 P',works:'作者作品'}[key]} <small>{data.counts[key]}</small></button>:null)}
+            <button aria-pressed={results} onClick={()=>setResults(true)}>提取结果 <small>{data.jobs.length}</small></button>
           </div>
-          {author&&<p className="video-note">{data.loading?'正在补充作品…':data.complete?'已覆盖公开投稿':'仅显示已读样本，未覆盖全部投稿'}　主页 {data.total??'未知'} 条 · 已读 {data.works.length} 条 · 有点赞数 {data.works.filter(v=>v.likes!=null).length} 条</p>}
-          <div className="video-line video-columns"><span/><span>标题</span><span>时长</span><span>点赞</span><span>播放</span></div>
-          {shown.slice(0,limit).map((v,n)=><label key={v.id} className={'video-line '+(ids.includes(v.id)?'picked':'')}>
-            <Checkbox checked={ids.includes(v.id)} disabled={ids.length>=10&&!ids.includes(v.id)} onChange={()=>toggle(v.id)}/>
-            <span><small>{n+1}　</small><a href={v.url} target="_blank" rel="noreferrer">{v.title}</a></span><span>{duration(v.duration)}</span><span>{number(v.likes)}</span><span>{number(v.views)}</span>
-          </label>)}
-          {!shown.length&&<Empty description={data.loading?'正在读取…':'暂无匹配作品'}/>}
-          {shown.length>limit&&<Button block type="text" onClick={()=>setLimit(limit+40)}>显示更多（剩余 {shown.length-limit} 条）</Button>}
-        </>}
-      </section>
-      {tab!=='提取结果'&&<footer><div>已选 <b>{ids.length}</b> / 10</div>
-        <Button type="text" onClick={()=>setIds([])}>清空</Button>
-        <Button onClick={()=>setIds(shown.filter(v=>!author||v[sort]!=null).slice(0,10).map(v=>v.id))}>选前 10 条</Button>
-        <Button type="primary" loading={busy} disabled={!ids.length} onClick={()=>submit('run')}>转写并总结</Button>
-      </footer>}
-    </>}
-  </div></div>
+          {results?<>{!data.jobs.length&&<Empty description="还没有提取任务"/>}
+            {data.jobs.map(j=><article key={j.item.id}>
+              <div className="vp-heading"><b>{j.item.title}</b><span>{running(j)?<Spin size="small"/>:j.status==='完成'?<CheckOutlined/>:null} {j.status}</span></div>
+              {j.status==='完成'&&<a href="#archive"><InboxOutlined/> 查看视频归档</a>}
+              {!running(j)&&j.status!=='完成'&&<Button onClick={()=>submit(undefined,j.mode,[j.item.id])}>重试</Button>}
+              {j.text&&!j.summary&&!running(j)&&<Button onClick={()=>submit(undefined,'summary',[j.item.id])}>生成总结</Button>}
+              {j.text&&<Reading key={j.mode+(j.summary?'summary':'text')} entry={j} preferText={j.mode==='text'}/>}
+            </article>)}</>:<>
+            <div className="vp-tools">
+              {author?<div className="vp-sort">{(['likes','views'] as const).map(key=><button key={key} aria-pressed={query.sort===key} onClick={()=>change({sort:key})}>{key==='likes'?'点赞最高':'播放最多'}</button>)}</div>:<b>{data.list==='parts'?'视频分段':data.collection}</b>}
+              <Input className="vp-filter" prefix={<SearchOutlined/>} value={query.filter} allowClear placeholder="筛选标题" onChange={e=>change({filter:e.target.value})}/>
+            </div>
+            {author&&<div className="vp-note">{data.loading?<><Spin size="small"/> 正在补充作品</>:data.complete?'已覆盖公开投稿':'仅对已读取的作品排序'}　已读 {data.counts.works}{data.total?' / '+data.total:''} 条 · {data.known} 条有点赞数据</div>}
+            <div className="vp-line vp-columns"><Checkbox aria-label="全选本页" title="全选本页" checked={all} indeterminate={checked>0&&!all} disabled={!rows.length} onChange={()=>pick(rows.map(v=>v.id),all)}/><span>标题</span><span>时长</span><span>点赞</span><span>播放</span></div>
+            {rows.map((v,n)=><div key={v.id} className={'vp-line '+(ids.includes(v.id)?'picked':'')}>
+              <Checkbox aria-label={'选择 '+v.title} checked={ids.includes(v.id)} disabled={ids.length>=10&&!ids.includes(v.id)} onChange={()=>pick([v.id],ids.includes(v.id))}/>
+              <span><small>{(data.page-1)*10+n+1}</small><a href={v.url} target="_blank" rel="noreferrer">{v.title}</a></span>
+              <span>{duration(v.duration)}</span><span>{number(v.likes)}</span><span>{number(v.views)}</span>
+            </div>)}
+            {!rows.length&&<Empty description={data.loading?'正在读取…':'暂无匹配作品'}/>}
+            <Pager page={data.page} count={data.matchCount} change={page=>change({page})}/>
+          </>}
+        </section>
+        {!results&&<footer><div>已选 <b>{ids.length}</b> / 10 <Button type="text" disabled={!ids.length} onClick={()=>{setIds([]);setErr('')}}>清空</Button></div>{actions()}</footer>}
+      </>}
+    </>}</main>
+  </div>
 }
