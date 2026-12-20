@@ -2808,9 +2808,9 @@ const server = http.createServer(async (req, res) => {
         const a = auth(), s = settings();
         if(a && a.expires_in>0 && Date.parse(a.obtained_at)+1000*a.expires_in<=Date.now()){
           await renewal.renew();
-          const issue=renewal.issue(auth());
-          if(['bad_refresh_token','invalid_grant','incorrect_client_credentials'].includes(issue))
-            return json(res,{authenticated:false,login:'',clientId:s.clientId,renewal:issue});
+          const current=auth();
+          if(current?.access_token===a.access_token)
+            return json(res,{authenticated:false,login:'',clientId:s.clientId,renewal:renewal.issue(current)||'expired'});
         }
         if (a && auth()) return json(res, { authenticated: true, login: await completeLogin(auth()), clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
         if (patToken()) {

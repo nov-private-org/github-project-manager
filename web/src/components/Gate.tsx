@@ -19,7 +19,8 @@ export default function Gate({ onAuth }: { onAuth: (login: string) => void }) {
       if (s.authenticated) onAuth(s.login);
       else {
         setClientId(old=>old || s.clientId || '');
-        if(s.renewal)setNotice(s.renewal==='incorrect_client_credentials'
+        if(s.renewal==='network'||s.renewal==='unknown')setNotice('GitHub 暂时无法续期。工作台会自动重试，也可以在此重新授权。')
+        else if(s.renewal)setNotice(s.renewal==='incorrect_client_credentials'
           ?'GitHub 拒绝了上次的续期请求。请确认下方应用，再点「开始登录 GitHub」。已有归档保留。'
           :'上一次的续期凭据已失效，请重新授权。已有归档保留。');
       }

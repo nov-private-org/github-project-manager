@@ -6,6 +6,7 @@ import './Video.css'
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
 type CallUsage={at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
+  previewPart?:{part:number;overview:string;points:{detail:string;quote:string}[]}
   status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
   summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number;usage?:CallUsage[]}
   item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
@@ -161,6 +162,11 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
     <div className="vp-meta"><span>{platform(entry.item)}</span>{entry.item.author&&<b>{entry.item.author}</b>}{entry.method&&<span>{entry.method}</span>}
       <a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a></div>
     <SummaryState entry={entry}/>
+    {entry.previewPart&&<details className="vp-quota">
+      <summary><strong>第 {entry.previewPart.part} 段 · {entry.previewPart.points.length} 条要点待复查</strong>　展开对照原文</summary>
+      <p>{entry.previewPart.overview}</p>
+      <ol>{entry.previewPart.points.map((p,i)=><li key={i}>{p.detail}<blockquote>{p.quote}</blockquote></li>)}</ol>
+    </details>}
     {onRefine&&entry.text&&<div className="vp-refine">
       {running(entry)?<span><Spin size="small"/> {entry.status}</span>
         :(!entry.summaryInfo||!entry.saved)&&<Button onClick={onRefine}>{entry.summaryInfo?'重试私仓同步':entry.progress?'继续精读':entry.summary?'用原文重新精读':'精读并总结'}</Button>}

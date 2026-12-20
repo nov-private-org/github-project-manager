@@ -33,6 +33,17 @@ function source(action,url,update) {
 }
 
 function publicRecord({summaryDraft,legacy,...row}){
+  const draft=summaryDraft?.draft?.texts;
+  if(draft?.points?.length&&row.text){
+    const {chunks,evidenceLines,validated}=require('./video-summary');
+    const index=summaryDraft.parts.length;
+    const part=chunks(row.text).filter(r=>r.source.trim())[index];
+    const lines=part&&evidenceLines(part.source);
+    if(lines&&validated(draft,lines)){
+      row.previewPart={part:index+1,overview:draft.overview,
+        points:draft.points.map(p=>({detail:p.detail,quote:lines[p.line-1]}))};
+    }
+  }
   return row;
 }
 

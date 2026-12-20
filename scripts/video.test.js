@@ -290,3 +290,18 @@ test('使用记录保留来源和失败请求，按用户过滤、按时间倒�
   assert.equal(h.activity('me',{filter:'zhipu'}).rows[0].item.url,url);
   assert.equal(h.list('me').rows[0].calls,undefined);
 });
+
+test('中断时可对照经校验的原文和待复查要点，不泄露中间状态或覆盖旧总结',t=>{
+  const history=createHistory(temp(t));
+  const draft={parts:[],draft:{texts:{overview:'暂定',points:[{detail:'结论',line:1}]}}};
+  const job={item:fake,text:'可核对的原话',summary:'旧稿',summaryDraft:draft};
+  history.save('me',job);
+  const panel=create({history});
+  const read=()=>panel('me','detail',{videoId:fake.id});
+  assert.equal(read().summary,'旧稿');
+  assert.equal(read().summaryDraft,undefined);
+  assert.equal(read().previewPart.points[0].quote,job.text);
+  draft.draft.texts.points[0].line=40;
+  history.save('me',job);
+  assert.equal(read().previewPart,undefined);
+});
