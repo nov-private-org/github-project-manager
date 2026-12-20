@@ -2796,7 +2796,12 @@ const server = http.createServer(async (req, res) => {
         }
         if(body.action==='usage'){
           const shared=videoLedger.view(owner,videoHistory.index(owner));
-          return json(res,videoHistory.activity(owner,body,shared?.calls));
+          const usage=videoHistory.activity(owner,body,shared?.calls);
+          if(shared){
+            const {credits,tokens,ledger}=shared;
+            usage.account={credits,tokens,ledger};
+          }
+          return json(res,usage);
         }
         if(body.action==='balances')return json(res,await videoProbes.list(owner));
         if(body.action==='probe')return json(res,await videoProbes.run(owner,body.provider,body.model));

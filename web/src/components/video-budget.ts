@@ -58,3 +58,57 @@ export function budgets(rows:Usage[],quota?:Quota,wallet?:number|null){
   }
   return result
 }
+
+type Account=Quota&{ledger?:{synced:boolean;partial:boolean;missing:number}}
+const providers:Record<string,string>={modelscope:'魔搭',zhipu:'智谱',qianfan:'百度千帆',siliconflow:'硅基流动'}
+const format=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:8})
+
+function balanceShare(value:Balance){
+  const share=percent(value.remaining,value.limit)
+  if(!share)return
+  const pct=value.remaining/value.limit*100
+  return pct>99&&pct<100?(pct>=99.995?'>99.99%':Number(pct.toFixed(2))+'%'):share
+}
+
+export function usageMeter(row:Usage,account?:Account){
+  const source=row.model.split('/')[0]
+  const cost=row.delta??row.credits
+  const amount=usageLabel(row)
+  const pending=row.ok==null&&!valid(cost)&&!valid(row.total)
+  const unknown=pending?'等待计量':'占比未知'
+  if(row.model===deepseek&&!(valid(cost)&&cost>0)){
+    const {tokens,ledger}=account||{}
+    const limit=row.tokenLimit??tokens?.limit
+    const share=percent(row.total,limit)
+    const balance=ledger?.synced&&!ledger.partial&&tokens&&balanceShare(tokens)
+    const gaps=ledger?.missing||0
+    const detail=[
+      share&&limit?'本次 '+amount+' ÷ '+format(limit)+' tokens（'+(row.tokenLimit?'调用时':'当前')+'估算上限）。':'缺少用量或可用的估算上限。',
+      balance&&tokens?'近 24 小时两端已记录 '+format(tokens.limit-tokens.remaining)+' tokens，估余 '+format(tokens.remaining)+' tokens。':'共享账本未同步或数据不完整。',
+      gaps?'有 '+gaps+' 笔缺少用量，实际余量可能更低。':'',
+      '上限由 Magpie 估算，官方免费余量未知。'+(cost===0?'本次网关记录为 0 积分。':'')
+    ].join('')
+    return {pool:'WorkBuddy 免费模型 · 24h',amount,share:share?'本次约 '+share:unknown,
+      left:balance?'估余 '+balance+(gaps?'（缺 '+gaps+' 笔）':''):'余量未知',detail}
+  }
+  if(source==='workbuddy-ai'){
+    const credits=account?.credits
+    const limit=row.creditLimit??credits?.limit
+    const paid=valid(cost)&&cost>0
+    const share=paid?percent(cost,limit):undefined
+    const balance=credits&&balanceShare(credits)
+    if(!paid)return {pool:'WorkBuddy 免费模型',amount,share:unknown,left:'余量未知',
+      detail:'没有该模型的免费额度上限。'+(cost===0?'网关记录为 0 积分。':'')}
+    return {pool:'WorkBuddy 积分',amount,share:share?'本次 '+share:unknown,
+      left:balance?'当前余 '+balance:valid(row.after)?'当时余 '+format(row.after)+' 积分':'余量未知',
+      detail:(share&&limit?'本次 '+amount+' ÷ '+format(limit)+' 积分（'+(row.creditLimit?'调用时':'当前')+'额度）。':'未获取到积分上限。')+
+        (credits?'最近读取 '+format(credits.remaining)+' / '+format(credits.limit)+' 积分。':'')}
+  }
+  const unit=row.unit||''
+  const share=percent(cost,row.before)
+  return {pool:(providers[source]||source)+'余额',amount,share:share?'占原余额 '+share:unknown,
+    left:valid(row.after)?'当时余 '+format(row.after)+(unit?' '+unit:''):'余量未知',
+    detail:share&&valid(row.before)&&valid(cost)
+      ?'本次观测扣减 '+format(cost)+unit+' ÷ 调用前余额 '+format(row.before)+unit+'。并发和延迟入账可能影响读数。'
+      :'缺少有效的调用前余额或扣减数据，无法从 tokens 推算免费额度占比。'}
+}

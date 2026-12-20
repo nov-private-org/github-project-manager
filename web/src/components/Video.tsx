@@ -1,7 +1,7 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
-import {budgets,percent,remaining,usageLabel} from './video-budget'
+import {budgets,percent,remaining,usageMeter} from './video-budget'
 import {parseNote} from './video-note'
 import InboxCheck from './InboxCheck'
 import './Video.css'
@@ -484,7 +484,20 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   </div>
 }
 type UsageRow=CallUsage&{item:Item;note?:'local'|'cloud'|'desktop'|'text'|null}
-type UsagePage={rows:UsageRow[];total:number;page:number}
+type UsagePage={rows:UsageRow[];total:number;page:number;account?:Pick<Quota,'credits'|'tokens'|'ledger'>}
+function UsageCost({row,account}:{row:UsageRow;account?:UsagePage['account']}){
+  const meter=usageMeter(row,account)
+  return <div className="vu-cost">
+    <details className="vu-meter">
+      <summary>
+        <span>{meter.pool} · <strong>{meter.amount}</strong></span>
+        <span><b>{meter.share}</b> · {meter.left} <InfoCircleOutlined/></span>
+      </summary>
+      <div>{meter.detail}</div>
+    </details>
+    <NoteLink row={row}/>
+  </div>
+}
 function NoteLink({row}:{row:UsageRow}){
   if(!row.note)return <span className="vp-key">暂无笔记</span>
   const target=row.note==='cloud'?'https://gpm.quads.ltd/video':row.note==='desktop'?'http://127.0.0.1:8935/video':''
@@ -536,10 +549,7 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
           {row.item.url?<a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>:<strong>{row.item.title}</strong>}
           <div className="vp-meta">{row.stage} · {row.model.replace(/^workbuddy-ai\//,'WorkBuddy / ')} {row.ms!=null&&<span className="vp-time"><ClockCircleOutlined/> {number(row.ms)} ms</span>}</div>
         </div>
-        <div className="vu-cost">
-          <strong>{usageLabel(row)}</strong>
-          <NoteLink row={row}/>
-        </div>
+        <UsageCost row={row} account={data.account}/>
       </div>)}
       {data&&!data.total&&<Empty description="暂无符合条件的视频调用"/>}
       {data&&<Pager page={data.page} count={data.total} change={setPage}/>}

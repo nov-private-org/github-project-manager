@@ -247,7 +247,12 @@ body:has(.vp){margin:0}
 .vu-row a:not(.vu-note){display:inline-block;margin:5px 0;font-size:16px;font-weight:600;color:#152847}
 .vu-row b{color:#127753}.vu-row .vu-fail{color:#aa4414}
 .vu-cost{text-align:right;font-size:13px;color:#526682}
-.vu-cost strong{display:block;font-size:16px;color:#6941b5;font-variant-numeric:tabular-nums}
+.vu-cost strong{font-size:16px;color:#6941b5;font-variant-numeric:tabular-nums}
+.vu-meter summary{cursor:pointer;list-style:none;border-radius:5px}
+.vu-meter summary::-webkit-details-marker{display:none}
+.vu-meter summary>span{display:block;font-variant-numeric:tabular-nums}
+.vu-meter summary b,.vu-meter summary:hover{color:#2259bf}
+.vu-meter>div{margin-top:6px;padding:8px 12px;text-align:left;font-size:12px;background:#f3f6fc;border-radius:8px}
 .vu-controls{display:flex;gap:8px}
 .vp .vu-note{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;margin-top:7px;font-weight:550;border-radius:7px;background:#edf4ff;color:#1e57bd}
 .vp .vu-note:hover{background:#dceaff;text-decoration:none}

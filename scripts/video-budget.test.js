@@ -45,3 +45,41 @@ test('使用明细只显示实际消费的一个单位，零扣费优先显示 t
   assert.equal(usageLabel({model,ok:false,delta:0}),'用量未知');
   assert.equal(usageLabel({model,ok:true,delta:0}),'未扣费');
 });
+
+const {usageMeter}=require('../web/src/components/video-budget.ts');
+const account={...quota,ledger:{synced:true,partial:false,missing:3},tokens:{limit:100000000,remaining:99831130}};
+test('WorkBuddy 免费 DeepSeek 按调用时参考上限算单次，当前余量单列且标缺失',()=>{
+  const row={model,total:3347,tokenLimit:1e8,delta:0,before:160,after:160};
+  const result=usageMeter(row,account);
+  assert.equal(result.amount,'3,347 tokens');
+  assert.equal(result.share,'本次约 0.00335%');
+  assert.match(result.left,/99.83%（缺 3 笔）/);
+  assert.match(result.detail,/官方免费余量未知/);
+  assert.match(usageMeter(row,{...account,tokens:{remaining:99999999,limit:1e8}}).left,/>99.99%/);
+  assert.match(result.detail,/0 积分/);
+  assert.equal(usageMeter({...row,tokenLimit:10000},account).share,'本次约 33.47%');
+  assert.equal(usageMeter({...row,tokenLimit:undefined},account).share,result.share);
+  assert.equal(usageMeter(row).left,'余量未知');
+  for(const state of [{synced:false},{partial:true}]){
+    assert.equal(usageMeter(row,{...account,ledger:{...account.ledger,...state}}).left,'余量未知');
+  }
+});
+test('积分真实扣减优先，免费混元不套用 DeepSeek 上限',()=>{
+  const credit=usageMeter({model,total:14000,credits:2,creditLimit:100},account);
+  assert.equal(credit.share,'本次 2%');
+  assert.equal(credit.left,'当前余 100%');
+  assert.equal(credit.amount,'2 积分');
+  const free=usageMeter({model:'workbuddy-ai/hy4flash-free',total:40,credits:0},account);
+  assert.equal(free.share,'占比未知');
+  assert.equal(free.left,'余量未知');
+});
+test('魔搭按本次调用前余额算占比，智谱零余额及无计量记录不编造比例',()=>{
+  const m=usageMeter({model:'modelscope/Qwen/m',before:100,after:95,delta:5,unit:'魔粒'},account);
+  assert.equal(m.pool,'魔搭余额');
+  assert.equal(m.share,'占原余额 5%');
+  assert.equal(m.left,'当时余 95 魔粒');
+  const z=usageMeter({model:'zhipu/flash',before:0,after:0,delta:0,unit:'元',total:38},account);
+  assert.equal(z.share,'占比未知');
+  assert.equal(z.amount,'38 tokens');
+  assert.equal(usageMeter({model,ok:false},account).share,'占比未知');
+});
