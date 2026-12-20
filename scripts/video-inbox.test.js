@@ -70,3 +70,13 @@ test('飞书筛选与平台、日期交集，复用保留首来源', async t=>{
   assert.equal(remote.rows[0].desktop,true);
   assert.equal(remote.rows[0].text,undefined);
 });
+test('重试区分视频读取、复查超时和未同步，隐藏未验证错误',()=>{
+  const {retryInfo}=require('../video-inbox');
+  const index=new Map([[item.id,{hasText:true,calls:[{reason:'请求超时'}]}]]);
+  assert.match(retryInfo(item.url,index),/已转写.*请求超时/);
+  index.get(item.id).calls.push({reason:'private'});
+  assert.doesNotMatch(retryInfo(item.url,index),/private/);
+  index.get(item.id).hasSummary=true;
+  assert.match(retryInfo(item.url,index),/等待私仓归档/);
+  assert.match(retryInfo('https://v.douyin.com/abc',index),/短链/);
+});

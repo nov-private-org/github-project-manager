@@ -102,7 +102,7 @@ function snapshot(c,index){
   const inboxEntries=c.device==='desktop'?[...index.values()]
     .filter(r=>r.hasText&&(r.item.origin==='feishu'||r.item.fromInbox))
     .map(({item,at,hasSummary})=>({id:item.id,title:item.title,author:item.author,origin:item.origin,at,hasSummary})):[];
-  return {inboxEntries,inbox:inbox.snapshot(c),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
+  return {inboxEntries,inbox:inbox.snapshot(c,index),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
     calls:videoCalls(index,c.device),events:log.events,partial:log.partial};
 }
 function checkPeer(c,other){
@@ -213,7 +213,7 @@ function inboxStatus(owner,check){
   const c=settings(owner);
   let peer;
   try{peer=checkPeer(c,read(peerFile));}catch{}
-  return inbox.handle(c,peer,check);
+  return inbox.handle(c,peer,check,c.device==='desktop'?createHistory(root).index(owner):undefined);
 }
 function inboxEntries(owner){
   try{

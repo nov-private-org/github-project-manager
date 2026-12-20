@@ -12,7 +12,20 @@ function write(file,value){
   fs.writeFileSync(tmp,JSON.stringify(value),{flag:'wx',mode:0o600});
   fs.renameSync(tmp,file);
 }
-function status(){
+function retryInfo(url,index){
+  const id=url?.match(/^https:\/\/www\.bilibili\.com\/video\/(BV\w{10})(?:\?p=(\d+))?$/);
+  const key=id?id[1]+(id[2]?'-p'+id[2]:''):url?.match(/^https:\/\/www\.douyin\.com\/video\/(\d+)$/)?.[1];
+  const record=index?.get(key);
+  if(record?.hasSummary)return record.saved?'已有总结，等待收件箱同步':'已总结，等待私仓归档';
+  if(record?.hasText){
+    const reason=record.calls?.at(-1)?.reason;
+    const detail=['请求超时','格式未通过复查'].includes(reason)?' · '+reason:'';
+    return '已转写，等待续做总结'+detail;
+  }
+  if(url?.startsWith('https://v.douyin.com/'))return '抖音短链尚未匹配到转写，等待重新读取';
+  return '尚未确认转写结果，等待重新读取';
+}
+function status(index){
   const data=read(path.join(folder,'status.json'));
   let running=false;
   if(data.running&&Number.isInteger(data.pid)&&data.pid>0){
@@ -24,8 +37,9 @@ function status(){
   }
   result.recent=(data.recent||[]).slice(0,40).filter(r=>Number.isSafeInteger(r.at)&&
     ['视频链接','视频补证','链接','图片','视频','音频','富文本','文字'].includes(r.kind)&&
-    ['已记录','待重试','已蒸馏','已同步','视频已归档','视频未读取','未取得作品'].includes(r.stage)).map(({at,kind,stage,text,urls,thumbs,version})=>({
-      at,kind,stage,text:typeof text==='string'?text.slice(0,450):'',
+    ['已记录','待重试','已蒸馏','已同步','视频已归档','视频未读取','未取得作品'].includes(r.stage)).map(({at,kind,stage,text,urls,thumbs,version,retryAt})=>({
+      at,kind,stage,retryAt:Number.isSafeInteger(retryAt)?retryAt:0,
+      text:stage==='待重试'&&kind==='视频补证'?retryInfo(urls?.[0],index):typeof text==='string'?text.slice(0,450):'',
       active:running&&!!version&&version===data.active,
       urls:(urls||[]).filter(u=>typeof u==='string'&&/^https:\/\//.test(u)).slice(0,20),
       thumbs:(thumbs||[]).filter(t=>typeof t==='string'&&t.length<=200000&&t.startsWith('/9j/')&&/^[a-zA-Z0-9+/=]+$/.test(t)).slice(0,24)
@@ -37,15 +51,15 @@ function start(){
   if(process.platform!=='darwin')throw Error('请在 Mac 启动收件箱');
   if(!status().running)execFileSync('/bin/launchctl',['kickstart','gui/'+process.getuid()+'/local.competitor-flow.feishu-inbox'],{stdio:'ignore',timeout:4000});
 }
-function snapshot(c){
+function snapshot(c,index){
   const r=read(requestFile);
-  if(c.device==='desktop')return {...status(),ack:r.ack};
+  if(c.device==='desktop')return {...status(index),ack:r.ack};
   return r.tag===c.tag?{request:r.request,at:r.at}:{};
 }
-function handle(c,peer,check){
+function handle(c,peer,check,index){
   if(c.device==='desktop'){
     if(check)start();
-    return {...status(),local:true,starting:check};
+    return {...status(index),local:true,starting:check};
   }
   const remote=peer?.inbox||{};
   const r=snapshot(c);
@@ -60,4 +74,4 @@ function receive(c,peer){
   write(requestFile,{ack:request});
   return true;
 }
-module.exports={snapshot,handle,receive,folder};
+module.exports={retryInfo,snapshot,handle,receive,folder};

@@ -2,7 +2,7 @@ import {useEffect,useState,useRef} from 'react'
 import {Button,Image} from 'antd'
 import {SyncOutlined} from '@ant-design/icons'
 
-type Status={step?:string;recent?:{at:number;kind:string;stage:string;text?:string;urls?:string[];thumbs?:string[];active?:boolean}[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
+type Status={step?:string;recent?:{at:number;kind:string;stage:string;retryAt?:number;text?:string;urls?:string[];thumbs?:string[];active?:boolean}[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
   added?:number;recorded?:number;pending?:number;retry?:number;distilled?:number;synced?:number}
 
 export default function InboxCheck({request}:{request:<T>(action:string,params:object)=>Promise<T>}){
@@ -56,7 +56,7 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
       <div className="fi-tools"><span role="status">{line}{data?.offline&&!data.queued&&' · Mac 暂未同步'}</span>
         <Button type="primary" icon={<SyncOutlined/>} loading={!!busy} onClick={()=>update(true)}>{busy?'检查中':'立即检查'}</Button></div>
       {current&&<button className="fi-now" onClick={()=>setTasks(current.kind==='视频补证')}>当前 · {current.kind}　{current.urls?.[0]||current.text||new Date(current.at).toLocaleTimeString('zh-CN')}</button>}
-      <div className="fi-stats">{[['已记录',data?.recorded],['待处理',data?.pending],['待重试',data?.retry],['已蒸馏',data?.distilled],['已同步',data?.synced]].map(([name,num])=>
+      <div className="fi-stats">{[['已记录',data?.recorded],['首次处理',data?.pending==null?undefined:Math.max(0,data.pending-(data.retry||0))],['待重试',data?.retry],['已蒸馏',data?.distilled],['已同步',data?.synced]].map(([name,num])=>
         <div key={name}><small>{name}</small><strong>{num??'—'}</strong></div>)}</div>
     </div>
     <div className="fi-tabs"><button aria-pressed={!tasks} onClick={()=>setTasks(false)}>最近消息 {messages.length}</button>
@@ -67,6 +67,7 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
         <div className="fi-info"><b>{tasks?'视频':r.kind}</b><time>{new Date(r.at).toLocaleString('zh-CN',{hour12:false})}</time>
           <span data-stage={r.stage}>{r.active?'处理中':r.stage}</span></div>
         {!!r.text&&<p>{r.text}</p>}
+        {!!r.retryAt&&!r.active&&<small>{r.retryAt>Date.now()?'最早 '+new Date(r.retryAt).toLocaleString('zh-CN',{hour12:false})+' 后重试':'已到重试时间，等待检查'}</small>}
         {!!r.thumbs?.length&&<div className="fi-photos">{r.thumbs.map((img,j)=>
           <Image key={j} width={108} height={108} alt={'消息图片 '+(j+1)} src={'data:image/jpeg;base64,'+img}/>)}</div>}
         {r.kind==='图片'&&!r.thumbs?.length&&<small>暂无缩略图</small>}
