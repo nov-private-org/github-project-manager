@@ -44,12 +44,13 @@ export default function TaskPools(){
   const disabled=!routes.length||!kinds.length||!!loading||board?.busy||routes.some(r=>!board?.channels.some(c=>c.enabled&&c.id===r))
   return <main className="tp">
     <nav><a href="/"><ArrowLeftOutlined/> 工作台</a><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></nav>
-    <h1>任务池</h1><p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。勾选 Dot 时轮流派单。</p>
+    <h1>任务池</h1><p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
     {board?.busy&&<Alert type="info" message="正在处理任务，完成后将自动更新"/>}
     {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>refresh('list')}>刷新</Button>}/>}
     {notice&&<Alert type="success" message={notice}/>}
     {board?.error&&<Alert type="warning" message={board.error}/>}
     {board&&<>
+      {board.alerts.length>0&&board.channels.filter(c=>c.enabled&&c.id!=='dot').every(c=>c.state==='保留一半')&&<Alert type="warning" showIcon message="所有已启用模型都到达半额保留线。请逐个选择是否继续。"/>}
       {board.alerts.map(a=><Alert key={a.id} type="warning" showIcon message={a.message}/>)}
       {board.jobs.some(j=>j.status==='等待额度')&&<Alert type="warning" message="部分任务没有可用额度，已保留。可放行下半程或在执行记录中改派。"/>}
       <section><h2>免费额度 <small>用到一半自动切换 · 仅限已选渠道</small><Button style={{marginLeft:'auto'}} size="small" disabled={!!loading} onClick={()=>refresh('sync')}>核对余量</Button></h2>

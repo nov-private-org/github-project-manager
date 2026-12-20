@@ -98,7 +98,7 @@ function create(ctx){
   const save=s=>ctx.write(file,s);
   let busy=false;
   const view=s=>({pools,channels:channels(ctx).map(c=>{
-    const meter=s.meters[c.id], hold=s.jobs.some(j=>j.route===c.id&&j.hold);
+    const meter=s.meters[c.id], hold=s.jobs.some(j=>j.route===c.id&&j.hold&&j.status!=='执行中');
     return {...c,enabled:c.enabled&&!hold,meter,state:hold?'计量异常':meter?gate(meter,s.permits[c.id]):'',
       used:s.jobs.filter(j=>j.route===c.id&&j.attempt===day()).length};
   }),alerts:s.alerts.filter(a=>s.meters[a.id]?.window===a.window&&s.permits[a.id]!==a.window&&
@@ -156,6 +156,11 @@ function create(ctx){
   }
   async function fill(s,plan){
     const seen=new Set(s.jobs.map(j=>j.id));
+    const models=plan.routes.filter(id=>id!=='dot');
+    const dotIndex=plan.routes.indexOf('dot');
+    const assigned=s.jobs.filter(j=>j.route==='dot'&&j.status!=='已取消');
+    const dotBusy=assigned.some(j=>j.status!=='待复核');
+    const nextDot=dotIndex<0||dotBusy?-1:(dotIndex+assigned.length)%plan.kinds.length;
     for(const [i,kind] of plan.kinds.entries()){
       if(s.jobs.some(j=>j.kind===kind&&!['待复核','已取消'].includes(j.status)))continue;
       let k=s.index[kind]||0;
@@ -168,12 +173,11 @@ function create(ctx){
       }
       s.index[kind]=(k+1)%projects.length;
       if(!seen.has(item.id)){
-        const route=plan.routes.includes('dot')?plan.routes[(i+(plan.turn||0))%plan.routes.length]:plan.routes[0];
-        s.jobs.push({...item,route,routes:route==='dot'?['dot']:[route,...plan.routes.filter(r=>r!==route&&r!=='dot')],status:route==='dot'?'待同步':'排队中',created:new Date().toISOString()});
+        const route=!models.length||i===nextDot?'dot':models[0];
+        s.jobs.push({...item,route,routes:route==='dot'?['dot']:models,status:route==='dot'?'待同步':'排队中',created:new Date().toISOString()});
       }
       save(s);
     }
-    plan.turn=((plan.turn||0)+1)%plan.routes.length;
     plan.last=Date.now();save(s);
   }
   async function work(s,allowed=()=>true){
@@ -215,11 +219,12 @@ function create(ctx){
       }
     }
   }
-  async function handle(owner,body){
+  async function handle(owner,body,internal=false){
     const s=read();
     if(!owner||s.owner&&s.owner!==owner)fail('任务池账号不匹配',403);
     if(body.action==='list')return view(s);
     if(body.action==='alerts')return {alerts:view(s).alerts};
+    if(body.action==='tick'&&!internal)fail('仅供定时器调用');
     if(busy)fail('正在同步，请稍后刷新',409);
     busy=true;
     try{
@@ -273,7 +278,7 @@ function create(ctx){
         }else fail('未知操作');
         await sync(s);
         if(action!=='sync'&&(action!=='tick'||s.plan)){
-          await work(s,j=>action==='tick'?s.plan.kinds.includes(j.kind):kinds.includes(j.kind)&&routes.includes(j.route));
+          await work(s,j=>action==='tick'?s.plan.kinds.includes(j.kind)&&j.routes.every(r=>s.plan.routes.includes(r)):kinds.includes(j.kind)&&j.routes.every(r=>routes.includes(r)));
           if(s.jobs.some(j=>j.status==='待归档'))await sync(s);
         }
       }
@@ -284,7 +289,7 @@ function create(ctx){
     const timer=setInterval(async()=>{
       const s=read();
       if(busy||!s.owner||(!s.plan&&!s.jobs.some(j=>['待同步','待领取','已领取','待归档'].includes(j.status))))return;
-      try{if(await ctx.login()===s.owner)await handle(s.owner,{action:'tick'});}
+      try{if(await ctx.login()===s.owner)await handle(s.owner,{action:'tick'},true);}
       catch{if(!busy){const current=read();current.error='同步未完成，稍后自动重查';save(current);}}
     },15*60000);
     timer.unref();

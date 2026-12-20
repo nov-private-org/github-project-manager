@@ -69,7 +69,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { o
   if (view === 'plan') return (
     <div className="plan-nav">
       <strong>Repo Board</strong>
-      <Button href="/pools" type="text">任务池{poolAlerts>0&&<Tag color="orange">{poolAlerts} 个渠道到半额</Tag>}</Button>
+      <Button href="https://gpm.quads.ltd/pools" type="text">任务池{poolAlerts>0&&<Tag color="orange">{poolAlerts} 个渠道到半额</Tag>}</Button>
       <Button href="/video" type="text">视频提取</Button>
       <Button href="/drafts?line=video-transcriber" type="text">备稿中心</Button>
       <Button type="text" onClick={() => setView('table')}>仓库看板</Button>
@@ -80,7 +80,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { o
   return (
     <div style={{ background: '#fff', borderBottom: '1px solid #e4e7ed', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
       <Button size="small" onClick={() => setView('plan')}>工作台</Button>
-      <Button size="small" href="/pools">任务池{poolAlerts>0&&<Tag color="orange">{poolAlerts} 个渠道到半额</Tag>}</Button>
+      <Button size="small" href="https://gpm.quads.ltd/pools">任务池{poolAlerts>0&&<Tag color="orange">{poolAlerts} 个渠道到半额</Tag>}</Button>
       <Button size="small" href="/video">视频提取</Button>
       <Button size="small" href="/drafts?line=video-transcriber">备稿中心</Button>
       <b style={{ fontSize: 15, whiteSpace: 'nowrap' }}>📦 仓库看板</b>

@@ -101,3 +101,13 @@ test('only the bound account receives one notification per channel window',async
   board.permits={modelscope:'reward'};
   assert.deepEqual(pending(board,'test'),[]);
 });
+
+test('a pending Dot task cannot divert more pools away from the preferred model',async()=>{
+  const f=fixture();
+  f.meters.modelscope=m(200);
+  await f.run({action:'send',kinds:['scan'],routes:['dot']});
+  await f.run({action:'daily',kinds:['competitor','pain'],routes:['dot','modelscope','workbuddy']});
+  assert.equal(f.remote().queue.length,1);
+  assert.deepEqual(f.calls,['modelscope','modelscope']);
+  await assert.rejects(f.run({action:'tick',internal:true}));
+});
