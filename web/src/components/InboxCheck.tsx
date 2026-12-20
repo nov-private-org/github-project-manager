@@ -25,7 +25,7 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
     function openCard(){
       if(location.hash!=='#check-inbox'||document.hidden||window.top!==window)return
       if(document.referrer&&!/^(localhost|127\.0\.0\.1|gpm\.quads\.ltd|(.+\.)?feishu\.cn)$/.test(new URL(document.referrer).hostname))return
-      history.replaceState(null,'',location.pathname+'#extract')
+      history.replaceState(null,'',location.pathname+location.search+'#inbox')
       void update(true)
     }
     openCard()
@@ -46,10 +46,10 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
     :starting||data?.running?'正在检查并蒸馏…':data?.failed?'上次检查异常，已保留进度':data?.time?
       data.time.replace('T',' ')+' · 新增 '+(data.added??0)+' 条':'等待首次检查'
   return <section className="vp-inbox">
-    <div><strong>飞书 · 灵感收件箱</strong> <span role="status">{line}</span>
+    <div><strong>灵感收件箱</strong> <span role="status">{line}</span>
       {data?.offline&&!data.queued&&<span> · Mac 暂未同步</span>}
       {data?.recorded!=null&&<div>已记录 {data.recorded} 条消息　待处理 {data.pending} 条（含重试 {data.retry} 条）　已蒸馏 {data.distilled} 篇　私仓已同步 {data.synced} 篇</div>}
-      {!!data?.recent?.length&&<details><summary>最近 {data.recent.length} 条消息</summary>
+      {!!data?.recent?.length&&<details open><summary>最近 {data.recent.length} 条消息</summary>
         {data.recent.map((r,i)=><div key={i}>{new Date(r.at).toLocaleString('zh-CN')}　{r.kind}　
           <b style={{color:r.stage==='待重试'?'#a44b12':'#17694c'}}>{r.stage}</b></div>)}
       </details>}

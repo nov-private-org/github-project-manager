@@ -260,6 +260,7 @@ body:has(.vp){margin:0}
 @media(max-width:640px){
 .vp aside{flex-wrap:wrap}
 .vp aside nav{width:100%;justify-content:space-between}
+.vp aside nav a{flex:1;justify-content:center;white-space:nowrap;flex-direction:column;height:50px;gap:3px;padding:0}
 .vu-row{grid-template-columns:1fr;gap:8px}
 .vu-cost{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;text-align:left}
 .vu-list,.vu-balances{padding:14px}

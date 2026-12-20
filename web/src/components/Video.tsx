@@ -557,7 +557,10 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
     </section>
   </>
 }
+const inboxPath=()=>['#inbox','#check-inbox'].includes(location.hash)
+
 export default function Video(){
+  const [inbox,setInbox]=useState(inboxPath)
   const budget=useBudgetState()
   const ledgerFilter=useLedgerFilter()
   const [ledger,setLedger]=useState(location.hash==='#usage')
@@ -573,13 +576,13 @@ export default function Video(){
   const [reload,setReload]=useState(0)
   const seq=useRef(0)
   useEffect(()=>{
-    const nav=()=>{setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
+    const nav=()=>{setInbox(inboxPath());setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
     window.addEventListener('hashchange',nav)
     return ()=>window.removeEventListener('hashchange',nav)
   },[])
-  useEffect(()=>{document.title=(ledger?'使用记录':library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library,ledger])
+  useEffect(()=>{document.title=(inbox?'飞书灵感箱':ledger?'使用记录':library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library,ledger,inbox])
   useEffect(()=>{
-    if(!id||busy||library||ledger)return
+    if(!id||busy||library||ledger||inbox)return
     const n=++seq.current
     let timer:ReturnType<typeof setTimeout>
     async function refresh(){
@@ -597,7 +600,7 @@ export default function Video(){
     }
     timer=setTimeout(refresh,query.filter?200:0)
     return ()=>{seq.current++;clearTimeout(timer)}
-  },[id,query,busy,library,reload,ledger])
+  },[id,query,busy,library,reload,ledger,inbox])
   async function submit(url?:string,mode:Mode='summary',selected=ids){
     seq.current++;setBusy(true);setErr('')
     try{
@@ -627,16 +630,17 @@ export default function Video(){
   return <div className={library?"vp vd-open":"vp"}>
     <aside>
       <a href="/" className="vp-back"><ArrowLeftOutlined/> 返回工作台</a>
-      <nav><a className={!ledger&&!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
+      <nav><a className={!ledger&&!library&&!inbox?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
         <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
-        <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a></nav>
+        <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a>
+        <a className={inbox?'active':''} href="#inbox"><InboxOutlined/>飞书灵感箱</a></nav>
     </aside>
-    <main><QuotaContext.Provider value={budget}>{ledger?<Ledger {...ledgerFilter}/>:library?<Archive onOpen={openFromArchive}/>:<>
+    <main><QuotaContext.Provider value={budget}>{inbox?<><div className="vp-heading"><h1>飞书灵感箱</h1></div>
+      <InboxCheck request={request}/></>:ledger?<Ledger {...ledgerFilter}/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
-      <InboxCheck request={request}/>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
       <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
-        <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder={gateway==='本机'?'粘贴 B 站、抖音、YouTube、TikTok 等公开视频链接':'粘贴 B 站或抖音链接，其他平台可发到飞书灵感收件箱'} onChange={e=>setInput(e.target.value)}/>
+        <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder={gateway==='本机'?'粘贴 B 站、抖音、YouTube、TikTok 等公开视频链接':'粘贴 B 站或抖音链接，也可以粘贴分享文案'} onChange={e=>setInput(e.target.value)}/>
         <Button loading={busy} disabled={!input.trim()} type="primary" htmlType="submit">解析链接 <ArrowRightOutlined/></Button>
       </form>
       {(err||data?.error)&&<Alert type="warning" title={err||data?.error} showIcon closable={{onClose:()=>setErr('')}} action={id&&err?<Button onClick={()=>setReload(x=>x+1)}>刷新</Button>:undefined}/>}
