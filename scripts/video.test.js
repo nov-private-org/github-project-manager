@@ -373,3 +373,25 @@ test('旧笔记折叠逐行引文，普通文本或不完整格式不丢内容',
   assert.equal(parseNote(bad).blocks[0].detail,bad);
   assert.equal(parseNote('1. 第一条\n原文「未完').blocks[0].detail,'1. 第一条\n原文「未完');
 });
+
+test('平台先于日期计数、搜索与分页，飞书转发按视频平台归类，附件只在全部',t=>{
+  const h=createHistory(temp(t));
+  const at=Date.parse('2026-12-20T03:00Z');
+  for(let i=0;i<12;i++)h.save('me',{item:{id:String(300000+i),url:'https://v.douyin.com/demo',title:'示例'+i},updated:at+i,text:'原文'});
+  h.save('me',{item:{...fake,url:'https://b23.tv/demo',origin:'feishu',title:'示例'},updated:at+86400000});
+  h.save('me',{item:{id:'fs-'+'0'.repeat(24),title:'示例'},updated:at});
+  assert.equal(h.list('me').archiveTotal,14);
+  const bili=h.list('me',{platform:'bili',day:'latest'});
+  assert.equal(bili.archiveTotal,1);
+  assert.deepEqual(bili.days,[{date:'2026-12-21',count:1}]);
+  assert.equal(bili.rows[0].item.id,fake.id);
+  const douyin=h.list('me',{platform:'douyin',day:'latest',page:2});
+  assert.equal(douyin.day,'2026-12-20');
+  assert.equal(douyin.total,12);
+  assert.equal(douyin.rows.length,2);
+  assert.equal(douyin.archiveTotal,12);
+  const match=h.list('me',{platform:'douyin',filter:'示例11'});
+  assert.equal(match.total,1);
+  assert.deepEqual(match.days,douyin.days);
+  assert.equal(h.list('me',{platform:'bili',day:'2026-12-20'}).total,0);
+});
