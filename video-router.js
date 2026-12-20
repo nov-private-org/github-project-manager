@@ -48,7 +48,10 @@ function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise
         try{
           const input=route.repair?[...messages,{role:'user',content:'上次结构未通过校验。按系统指定的 JSON 结构重新核对本段。只返回一个 texts 对象包裹所有字段。line 必须是本段 source 存在的整数编号。star.a 如需要，必须是 1 到 5 条非空字符串数组。'}]:messages;
           const result=await chat(route,input,usage=>Object.assign(receipt,usage));
-          if(accept(result?.texts))texts=result.texts;
+          const value=result?.texts??result;
+          const candidate=Array.isArray(value)&&value.length===1?value[0]:value;
+          if(accept(candidate))texts=candidate;
+          else if(candidate!==value&&accept(value))texts=value;
           else {
             receipt.reason='格式未通过复查';
             if(!route.repair&&model===gatewayModels[0]&&messages.length)

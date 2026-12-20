@@ -395,3 +395,15 @@ test('平台先于日期计数、搜索与分页，飞书转发按视频平台�
   assert.deepEqual(match.days,douyin.days);
   assert.equal(h.list('me',{platform:'bili',day:'2026-12-20'}).total,0);
 });
+test('合并失败保留已复查的每段结论与原文，明确标记未合并',async()=>{
+  const input='字'.repeat(15000);
+  const result=await summarize('标题',input,async messages=>{
+    const data=JSON.parse(messages[1].content);
+    if(!data.source)return;
+    return {model:'test',texts:{overview:'结论'+data.part,star,points:[{detail:'细节',line:1}]}};
+  },null,()=>{});
+  assert.equal(result.summaryInfo.sectionOnly,true);
+  assert.equal(result.summaryInfo.quotes,2);
+  assert.match(result.summary,/全文合并未通过校验/);
+  assert.match(result.summary,/结论2/);
+});
