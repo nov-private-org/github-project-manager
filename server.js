@@ -2678,9 +2678,9 @@ const videoPanel = require('./video').create({
     const write=router.writer({routes,active:videoProbes.active,
       async workbuddy(force){
         const file=path.join(os.homedir(),'.config','magpie','quotas.json');
-        if(force||!fs.existsSync(file)||Date.now()-fs.statSync(file).mtimeMs>300000)await ledger.refreshQuota(force);
-        const balance=summary.quota(config,0,readJson(file,{}));
-        return {balance:balance.credits?.remaining,tokens:balance.tokens?.remaining};
+        const balance=await ledger.currentQuota(()=>summary.quota(config,0,readJson(file,{})),force);
+        return {balance:balance.credits?.remaining,tokens:balance.tokens?.remaining,
+          creditLimit:balance.credits?.limit,tokenLimit:balance.tokens?.limit};
       },
       async chat({id,model,p},messages,account){
         if(!p)return writeDraft({...config,freeModels:[model]},messages,()=>true,
@@ -2790,11 +2790,10 @@ const server = http.createServer(async (req, res) => {
             .map(id=>videoHistory.get(owner,id));
           const ledger=require('./video-usage');
           const cache=path.join(os.homedir(),'.config','magpie','quotas.json');
-          if(!fs.existsSync(cache)||Date.now()-fs.statSync(cache).mtimeMs>300000)await ledger.refreshQuota();
-          const data=readJson(cache,{});
           const index=videoHistory.index(owner);
-          const result=require('./video-summary').quota(draftConfig().writer,usageToday()['video-magpie']||0,
-            data,records,body.refine===true);
+          const config=draftConfig().writer,used=usageToday()['video-magpie']||0;
+          const result=await ledger.currentQuota(()=>require('./video-summary').quota(config,used,
+            readJson(cache,{}),records,body.refine===true));
           return json(res,{...result,tracked:ledger.rollup(index),forecast:ledger.forecast(index,result.tokens?.remaining)});
         }
         if(body.action==='history'){

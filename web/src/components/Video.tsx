@@ -1,10 +1,11 @@
-import {useEffect, useRef, useState} from 'react'
+import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
+import {budgets,percent,remaining} from './video-budget'
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
-type CallUsage={at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
+type CallUsage={tokenLimit?:number;creditLimit?:number;at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
   previewPart?:{part:number;overview:string;points:{detail:string;quote:string}[]}
   status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
@@ -36,9 +37,28 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
 type Quota={enabled:boolean;forecast?:{samples:number;average:number;videos:number};tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+function useBudgetState(){
+  const [state,setState]=useState<Quota>()
+  const [rows,setRows]=useState<Channel[]>()
+  return {state,setState,rows,setRows}
+}
+const QuotaContext=createContext<ReturnType<typeof useBudgetState>>(null!)
+function Spend({rows,video=false}:{rows:CallUsage[];video?:boolean}){
+  const {state,rows:channels}=useContext(QuotaContext)
+  const wallet=channels?.find(c=>rows[0]?.model.startsWith(c.id+'/'))?.balance
+  const values=budgets(rows,state,wallet)
+  if(!values.length)return <span className="vp-budget-missing">{video?'整条用量不完整或包含多个模型，见逐次明细':'额度或扣费数据不足，无法估算'}</span>
+  return <span className="vp-spend">{values.map(v=><span key={v.label}>
+    {v.share&&<>占{v.label} <b>{v.share}</b></>}
+    {v.times!=null?<>{v.share?' · ':''}{v.current?'当前':'当时'}约还可{video?'总结':'调用'} <b>{number(v.times)} {video?'条':'次'}</b></>
+      :v.share==='0%'?' · 未观测到扣费，次数未知':''}
+  </span>)}</span>
+}
 type CheckResult={model:string;at:number;ok:boolean;before:number;after:number|null;ms:number;tokens?:number;delta?:number;estimate?:number;status?:number;basis?:string}
 type Channel={hasKey:boolean;enabled:boolean;connection?:'connected'|'failed';httpStatus?:number;modelCount?:number;today?:{count:number;spent:number};id:string;name:string;unit?:string;models:string[];balance?:number|null;last?:CheckResult;note?:string;link?:string}
-function TestResult({result:d,unit}:{result:CheckResult;unit?:string}){
+function TestResult({result:d,unit,balance}:{result:CheckResult;unit?:string;balance?:number|null}){
+  const share=percent(d.delta,d.before)
+  const times=d.ok?remaining(balance,d.delta):undefined
   const reason=!d.status?'连接失败':d.status===200?'答案不符':'HTTP '+d.status
   return <>
     <div className="vp-metrics">
@@ -49,12 +69,13 @@ function TestResult({result:d,unit}:{result:CheckResult;unit?:string}){
       <time>{new Date(d.at).toLocaleString('zh-CN',{hour12:false})}</time>
     </div>
     <div>{d.before} → {d.after??'未知'} {unit} · {d.delta==null?'扣费未知':d.delta===0?'未观察到扣费':(d.basis==='流水'?'流水扣除 ':'余额减少 ')+d.delta+' '+unit}
-      {d.estimate!=null?' · 约还能测 '+number(d.estimate)+' 次':''}</div>
+      {share&&<span className="vp-spend"> · 占测试前余额 <b>{share}</b></span>}
+      {times!=null?<span className="vp-spend"> · 当前约还能测 <b>{number(times)} 次</b></span>:d.ok?' · 无法估算次数':''}</div>
   </>
 }
 function ProviderMeter({automatic=false,activity=''}:{automatic?:boolean;activity?:string}){
 
-  const [rows,setRows]=useState<Channel[]>()
+  const {rows,setRows}=useContext(QuotaContext)
   const [busy,setBusy]=useState('')
   const [error,setError]=useState<{message:string;provider?:string;model?:string}>()
   const [choice,setChoice]=useState<Record<string,string>>({})
@@ -70,7 +91,10 @@ function ProviderMeter({automatic=false,activity=''}:{automatic?:boolean;activit
         const last=await request<CheckResult>('probe',{provider:row.id,model:selected(row)})
         setRows(old=>old?.map(c=>c.id===row.id?{...c,balance:last.after,last}:c))
       }
-    }catch(e){setError({message:(e as Error).message,provider:row?.id,model:row&&selected(row)})}finally{setBusy('')}
+    }catch(e){
+      if(!row)setRows(undefined)
+      setError({message:(e as Error).message,provider:row?.id,model:row&&selected(row)})
+    }finally{setBusy('')}
   }
   useEffect(()=>{
     if(!automatic&&!rows)return
@@ -106,16 +130,16 @@ function ProviderMeter({automatic=false,activity=''}:{automatic?:boolean;activit
         {model&&<div className="vp-measure" role="status">
           {testing?<span className="vp-time">正在测试 {model} 并核对余额…</span>
             :failed?<span className="vp-fail"><CloseCircleFilled/> 测试未完成 · {error.message}</span>
-            :d?<TestResult result={d} unit={row.unit}/>:<span>当前模型暂无测试结果</span>}
+            :d?<TestResult result={d} unit={row.unit} balance={row.balance}/>:<span>当前模型暂无测试结果</span>}
         </div>}
         {row.today&&<div>今日 API 流水 · {row.today.count} 次，共 {row.today.spent} 魔粒
-          {row.balance!=null&&row.today.spent>0?' · 按今日均值约可用 '+Math.floor(row.balance*row.today.count/row.today.spent)+' 次推理':''}</div>}
+          {row.balance!=null&&row.today.spent>0&&<span className="vp-spend"> · 平均每次占当前余额 <b>{percent(row.today.spent/row.today.count,row.balance)??'—'}</b> · 约还可推理 <b>{number(remaining(row.balance,row.today.spent/row.today.count))} 次</b></span>}</div>}
       </section>
     })}
   </div>
 }
 function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refine?:boolean;activity:string;showMeter?:boolean}){
-  const [state,setState]=useState<Quota>()
+  const {state,setState}=useContext(QuotaContext)
   const [failed,setFailed]=useState(false)
   const [tick,setTick]=useState(0)
   const key=ids.join(',')
@@ -125,20 +149,33 @@ function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refin
       if(document.hidden)return
       request<Quota>('quota',{ids:key?key.split(','):[],refine}).then(d=>{
         if(live){setState(d);setFailed(false)}
-      }).catch(()=>{if(live)setFailed(true)})
+      }).catch(()=>{if(live){setState(undefined);setFailed(true)}})
     }
     load()
     const interval=setInterval(load,30000)
     document.addEventListener('visibilitychange',load)
     return ()=>{live=false;clearInterval(interval);document.removeEventListener('visibilitychange',load)}
-  },[key,refine,activity,tick])
+  },[key,refine,activity,tick,setState])
   if(failed)return <Button type="link" onClick={()=>setTick(n=>n+1)}>额度暂不可用，点击重新查询</Button>
   if(!state)return <div className="vp-meta">正在读取可用额度…</div>
   const {enabled,needed,estimated,tokens,credits,asOf,tracked}=state
   const need=key?needed===0?'复用已有总结':(estimated?'预计至少 ':'本次预计 ')+needed+' 次模型调用':''
   return <details className={'vp-quota'+(!enabled?' warn':'')}>
-    <summary><strong>{gateway} · WorkBuddy AI {credits?credits.remaining+' / '+credits.limit+' 积分':'积分未知'}</strong>
-      {tokens?'　DeepSeek 估算剩余 '+number(tokens.remaining)+' tokens':''}　{enabled?need:'未配置可用的免费模型'}<span>额度明细</span></summary>
+    <summary className="vp-budget-head">
+      <strong>{gateway} · WorkBuddy AI</strong>
+      {tokens&&<>　DeepSeek 24h 估算剩余 <b>{percent(tokens.remaining,tokens.limit)}</b></>}
+      {tokens&&state.forecast&&<>　平均每条 <b>{percent(state.forecast.average,tokens.limit)}</b> · 约还能总结 <b>{number(state.forecast.videos)} 条</b>（{state.forecast.samples} 条样本）</>}
+      {credits&&<>　积分剩余 <b>{percent(credits.remaining,credits.limit)}</b></>}
+      {enabled?need&&'　'+need:'　未配置可用的免费模型'}<span>额度明细</span>
+    </summary>
+    <div className="vp-budget-pools">
+      {tokens&&<div>DeepSeek 估算窗口 · 已用 {percent(tokens.limit-tokens.remaining,tokens.limit)}
+        <progress aria-label="DeepSeek 剩余比例" value={tokens.remaining} max={tokens.limit}/>
+        剩 {number(tokens.remaining)} / {number(tokens.limit)} tokens</div>}
+      {credits&&<div>WorkBuddy 积分 · 已用 {percent(credits.limit-credits.remaining,credits.limit)}
+        <progress aria-label="积分剩余比例" value={credits.remaining} max={credits.limit}/>
+        剩 {number(credits.remaining)} / {number(credits.limit)} 积分</div>}
+    </div>
     <div>视频总结不限次数，仅使用已选免费模型。提取与复查每段各 1 次，多段另用 1 次合并。</div>
     <div>Magpie {asOf?clock(asOf)+' 更新':'暂无近期数据'}。积分和 DeepSeek 的 24 小时 token 估算分开计算，实际可用量以平台为准。</div>
     {state.forecast&&<div>按 {state.forecast.samples} 条完整 DeepSeek 总结平均 {number(state.forecast.average)} tokens 粗算，当前窗口约可处理 {number(state.forecast.videos)} 条同等用量的视频。未计限流、耗时和其他应用的用量。</div>}
@@ -156,9 +193,10 @@ function UsageDetails({rows}:{rows?:CallUsage[]}){
   const total=metered.reduce((n,c)=>n+(c.total||0),0)
   const credits=rows.every(c=>c.credits!=null)?rows.reduce((n,c)=>n+(c.credits||0),0):null
   return <details className="vp-usage">
-    <summary>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'} · {credits==null?'逐笔查看扣费':'网关记录 '+number(credits)+' 积分'}</summary>
+    <summary><Spend rows={rows} video/><br/>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'} · {credits==null?'逐笔查看扣费':'网关记录 '+number(credits)+' 积分'}</summary>
     {rows.map((c,i)=><div key={i}>
       <strong>{c.stage}</strong>　{c.model.split('/').pop()}　{c.ms!=null?(c.ms/1000).toFixed(1)+' 秒':''}
+      <div><Spend rows={[c]}/></div>
       <div>输入 {number(c.input)}{c.cached?'（含缓存 '+number(c.cached)+'）':''} · 输出 {number(c.output)} · {c.credits==null?'逐笔查看扣费':number(c.credits)+' 积分'}</div>
     </div>)}
     <small>网关记录仅作核算参考，实际结算以平台账单为准。</small>
@@ -396,7 +434,7 @@ function Ledger(){
     <section className="vp-card vu-balances"><h2>平台余额</h2><ProviderMeter automatic activity={stamp}/></section>
     <section className="vp-card vu-list">
       <div className="vp-heading"><h2>视频总结明细</h2><Input allowClear aria-label="搜索使用记录" placeholder="搜索视频、作者或模型" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></div>
-      <div className="vp-meta">北京时间 · 每次模型请求单独记录，余额差仅供参考，包含可能同时发生的其他消费。</div>
+      <div className="vp-meta">北京时间 · 每行是一次模型调用，按相同消耗估算剩余次数。余额差可能包含同时发生的其他消费。</div>
       {error&&<Alert type="warning" title="使用记录读取失败，请刷新"/>}
       {!data&&!error&&<Spin/>}
       {data?.rows.map((row,i)=><div className="vu-row" key={i}>
@@ -408,7 +446,7 @@ function Ledger(){
           <a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>
           <div className="vp-meta">{row.stage} · {row.model} {row.ms!=null&&<span className="vp-time"><ClockCircleOutlined/> {number(row.ms)} ms</span>}</div>
         </div>
-        <div className="vu-cost"><strong>{charge(row)}</strong>
+        <div className="vu-cost"><div><Spend rows={[row]}/></div><strong>{charge(row)}</strong>
           {row.before!=null&&row.after!=null&&<div>{row.before} → {row.after} {row.unit}</div>}
           <div className={row.total!=null?'vp-tokens':''}>{row.total!=null?number(row.total)+' tokens':'用量未知'}</div>
           {row.input!=null&&<small>输入 {number(row.input)} · 输出 {number(row.output)}</small>}
@@ -420,6 +458,7 @@ function Ledger(){
   </>
 }
 export default function Video(){
+  const budget=useBudgetState()
   const [ledger,setLedger]=useState(location.hash==='#usage')
   const [library,setLibrary]=useState(archivePath())
   const [input,setInput]=useState('')
@@ -491,7 +530,7 @@ export default function Video(){
         <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
         <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a></nav>
     </aside>
-    <main>{ledger?<Ledger/>:library?<Archive onOpen={openFromArchive}/>:<>
+    <main><QuotaContext.Provider value={budget}>{ledger?<Ledger/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
       <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
@@ -540,6 +579,6 @@ export default function Video(){
         </section>
         {!results&&<footer><div>已选 <b>{ids.length}</b> / 10 <Button type="text" disabled={!ids.length} onClick={()=>{setIds([]);setErr('')}}>清空</Button></div>{actions()}</footer>}
       </>}
-    </>}</main>
+    </>}</QuotaContext.Provider></main>
   </div>
 }

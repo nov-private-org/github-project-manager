@@ -44,3 +44,28 @@ test('只用同一个模型完整、已计量的视频预测，缺失数据不�
   assert.deepEqual(forecast(records,199),{samples:1,average:50,videos:3});
   assert.equal(forecast(records,undefined),undefined);
 });
+
+test('WorkBuddy 保留调用前的窗口上限，刷新后使用实际剩余量',async()=>{
+  const log=[];
+  const run=writer({routes:candidates(config,[],{}),active:new Set(),
+    workbuddy:async after=>({balance:10,tokens:after?90:100,tokenLimit:after?200:100,creditLimit:20}),
+    chat:async()=>({texts:['ok']})});
+  await run([],()=>true,()=>info=>log.push(info));
+  assert.equal(log[0].tokenLimit,100);
+  assert.equal(log[0].creditLimit,20);
+  assert.equal(log[0].tokensLeft,90);
+});
+
+test('按 WorkBuddy 自身时间刷新，调用后强制读取，新鲜数据不重复查',async()=>{
+  const {currentQuota}=require('../video-usage');
+  let value={asOf:Date.now()-310000};
+  const calls=[];
+  const read=()=>value;
+  const refresh=async force=>{calls.push(force);value={asOf:Date.now(),n:calls.length};};
+  assert.equal((await currentQuota(read,false,refresh)).n,1);
+  assert.equal((await currentQuota(read,false,refresh)).n,1);
+  assert.equal((await currentQuota(read,true,refresh)).n,2);
+  value={};
+  assert.equal((await currentQuota(read,false,refresh)).n,3);
+  assert.deepEqual(calls,[false,true,false]);
+});

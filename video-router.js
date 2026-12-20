@@ -36,6 +36,8 @@ function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise
         const finish=onModel(name);
         const at=Date.now();
         const receipt={at,unit,before:before.balance};
+        if(!source&&before.creditLimit>0)receipt.creditLimit=before.creditLimit;
+        if(!source&&model===gatewayModels[0]&&before.tokenLimit>0)receipt.tokenLimit=before.tokenLimit;
         let texts;
         try{
           const result=await chat(route,messages,usage=>Object.assign(receipt,usage));

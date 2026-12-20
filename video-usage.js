@@ -64,17 +64,24 @@ function forecast(records,limit){
   return {samples:samples.length,average:Math.round(avg),videos:Math.floor(limit/avg)};
 }
 
-// The Linux service has no desktop tray to update the subscription cache.
+// Other providers also write quotas.json, so its mtime cannot establish WorkBuddy freshness.
+async function currentQuota(read,force=false,refresh=refreshQuota){
+  const cached=read();
+  if(!force&&cached.asOf&&Date.now()-cached.asOf<300000)return cached;
+  await refresh(force);
+  return read();
+}
 let pending, last=0;
 async function refreshQuota(force=false){
-  if(process.platform!=='linux')return;
+  const cli=process.platform==='darwin'?'/Applications/magpie.app/Contents/MacOS/magpie':path.join(os.homedir(),'.local','bin','magpie');
+  if(!fs.existsSync(cli))return;
   if(pending)return pending;
   if(!force&&Date.now()-last<300000)return;
   last=Date.now();
   pending=new Promise(resolve=>{
-    execFile(path.join(os.homedir(),'.local','bin','magpie'),['quota','workbuddy-ai','--json'],
-      {timeout:6000,maxBuffer:256*1024},()=>resolve());
+    execFile(cli,['quota','workbuddy-ai','--json'],
+      {timeout:10000,maxBuffer:256*1024},()=>resolve());
   });
   try{await pending;}finally{pending=null;}
 }
-module.exports={meter,totals,rollup,forecast,refreshQuota};
+module.exports={meter,totals,rollup,forecast,refreshQuota,currentQuota};
