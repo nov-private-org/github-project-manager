@@ -53,7 +53,7 @@ async function summarize(title,text,write,previous,checkpoint){
   if(!rows.length)return;
   const state=previous?.hash===hash?previous:{hash,parts:[]};
   function report(stage,model){
-    const call=model?{stage,model}:null;
+    const call=model?{stage,model,at:Date.now()}:null;
     if(call)(state.usage??=[]).push(call);
     const save=()=>checkpoint(state,{done:state.parts.length,total:rows.length,stage,model,calls:state.usage?.length||0});
     save();

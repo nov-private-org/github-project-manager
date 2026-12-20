@@ -167,7 +167,7 @@ async function gatewayWrite({config,used,bump,chat,video=false},messages,accept)
       const result=await chat(model,messages);
       if (accept(result?.texts)) return {model,texts:result.texts};
       console.warn('备稿：模型输出未通过校验',model);
-    } catch { console.warn('备稿：模型暂不可用',model); }
+    } catch (error) { if(video)throw error; console.warn('备稿：模型暂不可用',model); }
   }
 }
 

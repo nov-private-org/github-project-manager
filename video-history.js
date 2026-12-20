@@ -24,7 +24,7 @@ function createHistory(root) {
   }
   function metadata(record) {
     const {item, at, method, saved, text, summary} = record;
-    return {item,at,day:dayKey(at),method,saved,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
+    return {item,at,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
     if (!indexes.has(owner)) {
@@ -63,8 +63,21 @@ function createHistory(root) {
       (selected==='all'||day===selected)&&(!q||[item.title,item.author,item.url,preview].join(' ').toLowerCase().includes(q))
     ).sort((a,b)=>b.at-a.at||a.item.id.localeCompare(b.item.id));
     const current=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(page)|0));
-    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10),
+    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10).map(({calls,...row})=>row),
       days,day:selected,archiveTotal:records.size,today:dayKey(Date.now())};
+  }
+  function activity(owner,{page=1,filter=''}={}){
+    const q=String(filter).trim().toLowerCase();
+    const rows=[];
+    for(const {item,calls} of index(owner).values()){
+      for(const call of calls||[]){
+        if(q&&![item.title,item.author,item.url,call.model].join(' ').toLowerCase().includes(q))continue;
+        rows.push({...call,item});
+      }
+    }
+    rows.sort((a,b)=>(b.at||0)-(a.at||0));
+    const current=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(page)|0));
+    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10)};
   }
   function importNote(owner,id,note,href){
     const parsed=note.match(/^# (.+)\n\n\[查看原作\]\((https:\/\/[^)]+)\)\n\n([\s\S]+)$/);
@@ -74,7 +87,7 @@ function createHistory(root) {
     save(owner,{...old,item:old?.item||{title:parsed[1],url:cleanUrl(parsed[2]),id},
       summary:parsed[3].trim(),saved:href,updated:old?.at||0});
   }
-  return {save, get, list, importNote, index};
+  return {save, get, list, importNote, index, activity};
 }
 // Independent installations may generate different notes for the same video.
 async function uploadNote(gh,file,note,id) {

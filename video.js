@@ -62,7 +62,7 @@ function create({summarize,archive,history,run=source}) {
               job.summaryDraft=draft;
               job.progress=progress;
               history?.save(owner,job);
-            });
+            },owner);
             if(!result){job.status='总结暂不可用';continue;}
             if(job.summary && !job.summaryInfo){
               job.legacy={summary:job.summary,saved:job.saved};

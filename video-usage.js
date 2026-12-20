@@ -55,12 +55,21 @@ function rollup(records){
     measured:tracked.reduce((n,r)=>n+r.measured,0),total:tracked.reduce((n,r)=>n+r.total,0)};
 }
 
+function forecast(records,limit){
+  if(!Number.isFinite(limit))return;
+  const samples=[...records.values()].filter(r=>r.completeUsage&&r.calls?.length&&r.calls.every(c=>
+    c.model==='workbuddy-ai/deepseek-v4.1-flash'&&c.total>0&&c.ok!==false));
+  if(!samples.length)return;
+  const avg=samples.reduce((n,row)=>n+row.usage.total,0)/samples.length;
+  return {samples:samples.length,average:Math.round(avg),videos:Math.floor(limit/avg)};
+}
+
 // The Linux service has no desktop tray to update the subscription cache.
 let pending, last=0;
-async function refreshQuota(){
+async function refreshQuota(force=false){
   if(process.platform!=='linux')return;
   if(pending)return pending;
-  if(Date.now()-last<300000)return;
+  if(!force&&Date.now()-last<300000)return;
   last=Date.now();
   pending=new Promise(resolve=>{
     execFile(path.join(os.homedir(),'.local','bin','magpie'),['quota','workbuddy-ai','--json'],
@@ -68,4 +77,4 @@ async function refreshQuota(){
   });
   try{await pending;}finally{pending=null;}
 }
-module.exports={meter,totals,rollup,refreshQuota};
+module.exports={meter,totals,rollup,forecast,refreshQuota};

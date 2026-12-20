@@ -281,3 +281,12 @@ test('个人视频超过备稿每日上限仍能总结，但不能绕过免费�
   assert.equal(await ask({...options,video:true,config:{free:false,freeModels:gatewayModels}}),undefined);
   assert.equal(calls,1);
 });
+
+test('使用记录保留来源和失败请求，按用户过滤、按时间倒序，列表不返回明细',t=>{
+  const h=createHistory(temp(t));
+  h.save('me',{item:fake,text:'原文',summaryDraft:{usage:[{at:1,model:'zhipu/a'},{at:3,model:'workbuddy-ai/b',ok:false}]}});
+  assert.equal(h.activity('other').total,0);
+  assert.equal(h.activity('me').rows[0].ok,false);
+  assert.equal(h.activity('me',{filter:'zhipu'}).rows[0].item.url,url);
+  assert.equal(h.list('me').rows[0].calls,undefined);
+});

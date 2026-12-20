@@ -1226,15 +1226,15 @@ function noProviderReason() {
 async function chatOnce(provider, model, messages, opts = {}) {
   if (provider.cli) return cliChat(provider.cli, model, messages, opts);
   const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
-    method: 'POST',
+    method: 'POST', redirect:'error',
     signal: AbortSignal.timeout(opts.timeout || 180000),
     headers: { Authorization: 'Bearer ' + provider.apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
+    body: JSON.stringify({ model, messages, ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), ...(opts.modelscope?{enable_thinking:false}:{}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
   });
   const text = await res.text();
   let d = null;
   try { d = JSON.parse(text); } catch {}
-  if (!res.ok) throw new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status)));
+  if (!res.ok) throw Object.assign(new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status))),{upstream:res.status});
   opts.account?.(d);
   const msg = d && d.choices && d.choices[0] && d.choices[0].message;
   if (!msg) throw new Error('模型没有返回内容');
@@ -2626,7 +2626,7 @@ function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onMo
       const onUsage=onModel?.(model);
       const started=Date.now();
       const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-      const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens,temperature,
+      const text=await chatOnce(gateway,model,input,{timeout:video?30000:100000,maxTokens,temperature,
         account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined,
         noThinking:video && model==='workbuddy-ai/deepseek-v4.1-flash'});
       return parseJsonLoose(text);
@@ -2671,10 +2671,30 @@ async function importVideoNotes(owner){
 }
 const videoPanel = require('./video').create({
   history:videoHistory,
-  async summarize(title,text,previous,checkpoint) {
-    const writer=draftConfig().writer;
-    return require('./video-summary').summarize(title,text,
-      (messages,accept,onModel)=>writeDraft(writer,messages,accept,{temperature:0.15,maxTokens:12000,onModel,video:true}),previous,checkpoint);
+  async summarize(title,text,previous,checkpoint,owner) {
+    const config=draftConfig().writer;
+    const router=require('./video-router'),ledger=require('./video-usage'),summary=require('./video-summary');
+    const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}));
+    const write=router.writer({routes,active:videoProbes.active,
+      async workbuddy(force){
+        const file=path.join(os.homedir(),'.config','magpie','quotas.json');
+        if(force||!fs.existsSync(file)||Date.now()-fs.statSync(file).mtimeMs>300000)await ledger.refreshQuota(force);
+        const balance=summary.quota(config,0,readJson(file,{}));
+        return {balance:balance.credits?.remaining,tokens:balance.tokens?.remaining};
+      },
+      async chat({id,model,p},messages,account){
+        if(!p)return writeDraft({...config,freeModels:[model]},messages,()=>true,
+          {temperature:0.15,maxTokens:12000,onModel:()=>account,video:true});
+        bumpUsage(id);
+        const start=Date.now();
+        const result=await chatOnce({baseUrl:p.baseUrl,apiKey:p.apiKey},model,messages,{
+          noThinking:id==='zhipu',modelscope:id==='modelscope',timeout:45000,maxTokens:2048,temperature:0.15,
+          account:d=>account(ledger.meter(d,model,start,[])),
+        });
+        return parseJsonLoose(result);
+      }
+    });
+    return summary.summarize(title,text,write,previous,checkpoint);
   },
   async archive(job,owner){
     const file=(await videoRepo(owner))+'/'+job.item.id+(job.legacy?'.reading':'')+'.md';
@@ -2761,6 +2781,7 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
+        if(body.action==='usage')return json(res,videoHistory.activity(owner,body));
         if(body.action==='balances')return json(res,await videoProbes.list(owner));
         if(body.action==='probe')return json(res,await videoProbes.run(owner,body.provider,body.model));
         if(body.action==='quota'){
@@ -2771,8 +2792,10 @@ const server = http.createServer(async (req, res) => {
           const cache=path.join(os.homedir(),'.config','magpie','quotas.json');
           if(!fs.existsSync(cache)||Date.now()-fs.statSync(cache).mtimeMs>300000)await ledger.refreshQuota();
           const data=readJson(cache,{});
-          return json(res,{tracked:ledger.rollup(videoHistory.index(owner)),...require('./video-summary').quota(draftConfig().writer,usageToday()['video-magpie']||0,
-            data,records,body.refine===true)});
+          const index=videoHistory.index(owner);
+          const result=require('./video-summary').quota(draftConfig().writer,usageToday()['video-magpie']||0,
+            data,records,body.refine===true);
+          return json(res,{...result,tracked:ledger.rollup(index),forecast:ledger.forecast(index,result.tokens?.remaining)});
         }
         if(body.action==='history'){
           const warning=await Promise.race([importVideoNotes(owner), sleep(300).then(()=>null)]);

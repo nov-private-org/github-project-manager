@@ -4,7 +4,7 @@ import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, Cale
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
-type CallUsage={stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
+type CallUsage={at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
   status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
   summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number;usage?:CallUsage[]}
@@ -34,10 +34,11 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 }
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
-type Quota={enabled:boolean;tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+type Quota={enabled:boolean;forecast?:{samples:number;average:number;videos:number};tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
 type CheckResult={model:string;at:number;ok:boolean;before:number;after:number|null;ms:number;tokens?:number;delta?:number;estimate?:number;status?:number;basis?:string}
 type Channel={today?:{count:number;spent:number};id:string;name:string;unit?:string;models:string[];balance?:number|null;last?:CheckResult;note?:string;link?:string}
-function ProviderMeter(){
+function ProviderMeter({automatic=false,activity=''}:{automatic?:boolean;activity?:string}){
+
   const [rows,setRows]=useState<Channel[]>()
   const [busy,setBusy]=useState('')
   const [error,setError]=useState('')
@@ -53,6 +54,11 @@ function ProviderMeter(){
       }
     }catch(e){setError((e as Error).message)}finally{setBusy('')}
   }
+  useEffect(()=>{
+    if(!automatic&&!rows)return
+    const timer=setTimeout(()=>check(),250)
+    return ()=>clearTimeout(timer)
+  },[automatic,activity])
   return <div className="vp-meter">
     <Button size="small" disabled={!!busy} loading={busy==='balances'} onClick={()=>check()}>{rows?'刷新余额':'查询其他平台余额'}</Button>
     {error&&<div role="alert">{error}</div>}
@@ -80,7 +86,7 @@ function ProviderMeter(){
     })}
   </div>
 }
-function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;activity:string}){
+function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refine?:boolean;activity:string;showMeter?:boolean}){
   const [state,setState]=useState<Quota>()
   const [failed,setFailed]=useState(false)
   const [tick,setTick]=useState(0)
@@ -107,9 +113,10 @@ function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;acti
       {tokens?'　DeepSeek 估算剩余 '+number(tokens.remaining)+' tokens':''}　{enabled?need:'未配置可用的免费模型'}<span>额度明细</span></summary>
     <div>视频总结不限次数，仅使用已选免费模型。提取与复查每段各 1 次，多段另用 1 次合并。</div>
     <div>Magpie {asOf?clock(asOf)+' 更新':'暂无近期数据'}。积分和 DeepSeek 的 24 小时 token 估算分开计算，实际可用量以平台为准。</div>
+    {state.forecast&&<div>按 {state.forecast.samples} 条完整 DeepSeek 总结平均 {number(state.forecast.average)} tokens 粗算，当前窗口约可处理 {number(state.forecast.videos)} 条同等用量的视频。未计限流、耗时和其他应用的用量。</div>}
     {!!tracked?.videos&&<div>已记账 {tracked.videos} 条 · {tracked.measured} / {tracked.attempts} 次有用量 · 共 {number(tracked.total)} tokens</div>}
-    <div>混元 Flash 的免费日限额未知。千帆、智谱、魔搭未参与视频总结。</div>
-    <ProviderMeter/>
+    <div>混元 Flash 的免费日限额未知。直连备用模型需要启用免费白名单并通过测试。</div>
+    {showMeter&&<ProviderMeter activity={activity}/>}
   </details>
 }
 function activityOf(row:RecordData){
@@ -121,10 +128,10 @@ function UsageDetails({rows}:{rows?:CallUsage[]}){
   const total=metered.reduce((n,c)=>n+(c.total||0),0)
   const credits=rows.every(c=>c.credits!=null)?rows.reduce((n,c)=>n+(c.credits||0),0):null
   return <details className="vp-usage">
-    <summary>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'} · {credits==null?'扣分未知':'网关记录 '+number(credits)+' 积分'}</summary>
+    <summary>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'} · {credits==null?'逐笔查看扣费':'网关记录 '+number(credits)+' 积分'}</summary>
     {rows.map((c,i)=><div key={i}>
       <strong>{c.stage}</strong>　{c.model.split('/').pop()}　{c.ms!=null?(c.ms/1000).toFixed(1)+' 秒':''}
-      <div>输入 {number(c.input)}{c.cached?'（含缓存 '+number(c.cached)+'）':''} · 输出 {number(c.output)} · {c.credits==null?'扣分未知':number(c.credits)+' 积分'}</div>
+      <div>输入 {number(c.input)}{c.cached?'（含缓存 '+number(c.cached)+'）':''} · 输出 {number(c.output)} · {c.credits==null?'逐笔查看扣费':number(c.credits)+' 积分'}</div>
     </div>)}
     <small>网关记录仅作核算参考，实际结算以平台账单为准。</small>
   </details>
@@ -134,7 +141,7 @@ function SummaryState({entry}:{entry:RecordData}){
   if(!p&&!info)return null
   if(info)return <div className="vp-proof">
     <span>已复查 {info.sections} 段 · {info.quotes} 处原文引用{info.calls?' · 使用 '+info.calls+' 次':''}</span>
-    <span>{gateway} Magpie · {info.models.join('、')}</span>
+    <span>{gateway} · {info.models.join('、')}</span>
     <UsageDetails rows={info.usage}/>
   </div>
   if(!p)return null
@@ -143,7 +150,7 @@ function SummaryState({entry}:{entry:RecordData}){
   const done=p.done*2+(p.stage==='对照原文复查'?1:0)
   return <div className="vp-proof" role="status">
     <strong>{active?(p.model?'正在用 '+p.model+' 总结':'正在准备总结'):'总结暂停，已保存进度'}</strong>
-    <span>{gateway} Magpie · {p.done<p.total?'第 '+(p.done+1)+' / '+p.total+' 段 · ':''}{p.stage}</span>
+    <span>{gateway} · {p.done<p.total?'第 '+(p.done+1)+' / '+p.total+' 段 · ':''}{p.stage}</span>
     <progress max={steps} value={done} aria-label="已完成的总结步骤"/>
     {!active&&<span>模型未返回可用结果或免费额度已用完，可稍后继续。</span>}
   </div>
@@ -328,7 +335,59 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     </div>
   </div>
 }
+function charge(row:CallUsage){
+  const delta=row.delta??row.credits
+  if(delta==null)return '扣费未知'
+  return (row.basis?row.basis+' ':'')+number(delta)+' '+(row.unit||'积分')
+}
+type UsagePage={rows:(CallUsage&{item:Item})[];total:number;page:number}
+function Ledger(){
+  const [data,setData]=useState<UsagePage>()
+  const [query,setQuery]=useState('')
+  const [page,setPage]=useState(1)
+  const [tick,setTick]=useState(0)
+  const [error,setError]=useState(false)
+  useEffect(()=>{
+    let live=true
+    const load=()=>request<UsagePage>('usage',{filter:query,page}).then(d=>{
+      if(live){setData(d);setError(false)}
+    }).catch(()=>{if(live)setError(true)})
+    const timer=setTimeout(load,query?200:0)
+    const repeat=setInterval(()=>{if(!document.hidden)load()},8000)
+    return ()=>{live=false;clearTimeout(timer);clearInterval(repeat)}
+  },[page,query,tick])
+  const stamp=[tick,data?.total,data?.rows[0]?.at,data?.rows[0]?.ok].join('/')
+  return <>
+    <div className="vp-heading"><h1>使用记录</h1><Button onClick={()=>setTick(n=>n+1)}>刷新</Button></div>
+    <QuotaBar ids={[]} activity={stamp} showMeter={false}/>
+    <section className="vp-card vu-balances"><h2>平台余额</h2><ProviderMeter automatic activity={stamp}/></section>
+    <section className="vp-card vu-list">
+      <div className="vp-heading"><h2>视频总结明细</h2><Input allowClear aria-label="搜索使用记录" placeholder="搜索视频、作者或模型" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></div>
+      <div className="vp-meta">北京时间 · 每次模型请求单独记录，余额差仅供参考，包含可能同时发生的其他消费。</div>
+      {error&&<Alert type="warning" title="使用记录读取失败，请刷新"/>}
+      {!data&&!error&&<Spin/>}
+      {data?.rows.map((row,i)=><div className="vu-row" key={i}>
+        <div>
+          <div className="vp-meta"><time>{row.at?new Date(row.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'时间未记录'}</time>
+            <span>{platform(row.item)}{row.item.author?' · '+row.item.author:''}</span>
+            <b className={row.ok===false?'vu-fail':''}>{row.reason||(row.ok?'完成':row.ms!=null?'已记录':'等待结果')}</b>
+          </div>
+          <a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>
+          <div className="vp-meta">{row.stage} · {row.model} {row.ms!=null?' · '+(row.ms/1000).toFixed(1)+' 秒':''}</div>
+        </div>
+        <div className="vu-cost"><strong>{charge(row)}</strong>
+          {row.before!=null&&row.after!=null&&<div>{row.before} → {row.after} {row.unit}</div>}
+          <div>{row.total!=null?number(row.total)+' tokens':'用量未知'}</div>
+          {row.input!=null&&<small>输入 {number(row.input)} · 输出 {number(row.output)}</small>}
+        </div>
+      </div>)}
+      {data&&!data.total&&<Empty description="暂无符合条件的视频调用"/>}
+      {data&&<Pager page={data.page} count={data.total} change={setPage}/>}
+    </section>
+  </>
+}
 export default function Video(){
+  const [ledger,setLedger]=useState(location.hash==='#usage')
   const [library,setLibrary]=useState(archivePath())
   const [input,setInput]=useState('')
   const [data,setData]=useState<Data>()
@@ -341,13 +400,13 @@ export default function Video(){
   const [reload,setReload]=useState(0)
   const seq=useRef(0)
   useEffect(()=>{
-    const nav=()=>{setLibrary(archivePath());window.scrollTo(0,0)}
+    const nav=()=>{setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
     window.addEventListener('hashchange',nav)
     return ()=>window.removeEventListener('hashchange',nav)
   },[])
-  useEffect(()=>{document.title=(library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library])
+  useEffect(()=>{document.title=(ledger?'使用记录':library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library,ledger])
   useEffect(()=>{
-    if(!id||busy||library)return
+    if(!id||busy||library||ledger)return
     const n=++seq.current
     let timer:ReturnType<typeof setTimeout>
     async function refresh(){
@@ -365,7 +424,7 @@ export default function Video(){
     }
     timer=setTimeout(refresh,query.filter?200:0)
     return ()=>{seq.current++;clearTimeout(timer)}
-  },[id,query,busy,library,reload])
+  },[id,query,busy,library,reload,ledger])
   async function submit(url?:string,mode:Mode='summary',selected=ids){
     seq.current++;setBusy(true);setErr('')
     try{
@@ -395,10 +454,11 @@ export default function Video(){
   return <div className={library?"vp vd-open":"vp"}>
     <aside>
       <a href="/" className="vp-back"><ArrowLeftOutlined/> 返回工作台</a>
-      <nav><a className={!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
-        <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a></nav>
+      <nav><a className={!ledger&&!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
+        <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
+        <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a></nav>
     </aside>
-    <main>{library?<Archive onOpen={openFromArchive}/>:<>
+    <main>{ledger?<Ledger/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
       <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
