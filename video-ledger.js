@@ -18,6 +18,9 @@ const peerFile=path.join(root,'video-ledger-peer.json');
 const hash=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const day=86400000;
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
+function readOptional(file){
+  try{return read(file);}catch(e){if(e.code==='ENOENT')return null;throw e;}
+}
 function save(file,value){
   const tmp=file+'.'+randomUUID();
   fs.writeFileSync(tmp,JSON.stringify(value),{mode:0o600,flag:'wx'});
@@ -102,7 +105,8 @@ function snapshot(c,index){
   const inboxEntries=c.device==='desktop'?[...index.values()]
     .filter(r=>r.hasText&&(r.item.origin==='feishu'||r.item.fromInbox))
     .map(({item,at,hasSummary})=>({id:item.id,title:item.title,author:item.author,origin:item.origin,at,hasSummary})):[];
-  return {inboxEntries,inbox:inbox.snapshot(c,index),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
+  const poolAlerts=c.device==='cloud'?require('./pool-notify').pending(readOptional(path.join(root,'task-pools.json')),c.owner):[];
+  return {poolAlerts,inboxEntries,inbox:inbox.snapshot(c,index),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
     calls:videoCalls(index,c.device),events:log.events,partial:log.partial};
 }
 function checkPeer(c,other){
@@ -170,6 +174,7 @@ async function sync(){
   settings(c.owner);
   save(peerFile,peer);
   if(inbox.receive(c,peer))schedule(6000);
+  await require('./pool-notify').notify(root,peer,readOptional,save).catch(()=>console.warn('任务池提醒发送失败，稍后重试'));
   return merge([local,peer]);
 }
 let pending,timer;

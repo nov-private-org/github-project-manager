@@ -1,0 +1,31 @@
+body:has(.tp){background:#f5f7fa;margin:0;overflow:auto}
+.tp{max-width:1080px;margin:auto;padding:24px 22px 60px;color:#182336;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.tp nav,.tp-plan,.tp-actions,.tp-row,.tp h2{display:flex;align-items:center;gap:10px}
+.tp nav,.tp-row,.tp-plan{justify-content:space-between}
+.tp a{color:#245ed6;text-decoration:none}
+.tp h1{font-size:28px;margin:19px 0 0}
+.tp>p{color:#59677d;margin:2px 0 18px}
+.tp section,.tp-plan{background:white;border:1px solid #e1e6ed;border-radius:12px;padding:22px;margin-top:16px}
+.tp-plan{background:#edf8f2;color:#176648;padding:14px 20px}
+.tp h2{font-size:16px;margin:0 0 14px}
+.tp h2 a{margin-left:auto;font-size:13px;font-weight:400}
+.tp small{font-size:13px;font-weight:400;color:#61718a}
+.tp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.tp-grid>label{display:flex;gap:10px;align-items:baseline;padding:14px;border:1px solid #dce3ee;border-radius:9px;cursor:pointer}
+.tp-grid .chosen{border-color:#3370ff;background:#f2f6ff}
+.tp-grid .locked{background:#f7f8fa;color:#6e7785;cursor:not-allowed}
+.tp span>small{display:block;margin-top:4px}
+.tp-actions{border-top:1px solid #eef0f5;padding-top:16px;flex-wrap:wrap}
+.tp-actions small{flex:1;min-width:220px}
+.tp-row{padding:15px 0;width:100%;border:0;border-top:1px solid #eef0f5;text-align:left;background:none;cursor:pointer;font:inherit;color:inherit}
+.tp-row:hover b{color:#245ed6}
+.tp details{margin:0 0 18px;overflow-wrap:anywhere}
+.tp summary{cursor:pointer;color:#245ed6}
+@media(max-width:760px){.tp{padding:12px}.tp-grid{grid-template-columns:1fr;gap:8px}.tp section{padding:14px}.tp-grid>label{padding:10px}.tp-actions small{flex-basis:100%}.tp h2{flex-wrap:wrap}.tp-row{overflow-wrap:anywhere}.tp .tp-actions button{flex:1}}
+.tp-meter{padding:12px 14px;background:#f7f9fc;border-radius:8px}
+.tp-meter small{display:block;margin-top:7px}
+.tp-meter p{margin:7px 0 0;font-weight:500}
+.tp-meter progress{width:100%;height:7px;accent-color:#3370ff}
+.tp-meter button{margin-top:8px}
+.tp section>.tp-grid:last-child{margin-bottom:0}
+.tp .ant-alert{margin:8px 0}

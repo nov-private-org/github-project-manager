@@ -2716,6 +2716,16 @@ function imageSettings() {
     provider:models().providers.find(p=>p.id==='zhipu'),used:usageToday()['draft-images']||0
   };
 }
+const taskPools=require('./task-pool').create({
+  gh,home:CONF_DIR,read:readJson,write:writeJson,login:currentLogin,
+  providers:()=>models().providers,writer:()=>draftConfig().writer,
+  gateway:{baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'},
+  async quota(owner){
+    await require('./video-usage').refreshQuota(true);
+    return videoLedger.view(owner,videoHistory.index(owner));
+  },
+  bump:bumpUsage,chat:chatOnce
+});
 const siteGate = require('./site-gate');
 const server = http.createServer(async (req, res) => {
   try {
@@ -2780,6 +2790,10 @@ const server = http.createServer(async (req, res) => {
           }
         } else if(body.action!=='ping') throw bad('未知配图动作');
         return json(res,{ok:true});
+      }
+      if (POST && p === '/api/task-pools') {
+        if (needAuth(res)) return;
+        return json(res,await taskPools.handle(await currentLogin(),body));
       }
       if (POST && p === '/api/video') {
         if (needAuth(res)) return;
@@ -3489,7 +3503,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/') {
+    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -3530,6 +3544,7 @@ server.listen(PORT, BIND_HOST, () => {
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();
+  taskPools.start();
   require('./daily-drafts').start({
     home: CONF_DIR,
     readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),
