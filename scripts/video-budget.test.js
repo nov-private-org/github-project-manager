@@ -48,12 +48,14 @@ test('使用明细只显示实际消费的一个单位，零扣费优先显示 t
 
 const {usageMeter}=require('../web/src/components/video-budget.ts');
 const account={...quota,ledger:{synced:true,partial:false,missing:3},tokens:{limit:100000000,remaining:99831130}};
-test('WorkBuddy 免费 DeepSeek 按调用时参考上限算单次，当前余量单列且标缺失',()=>{
+test('WorkBuddy 免费 DeepSeek 按调用时参考上限算单次，每行不重复全局缺失次数',()=>{
   const row={model,total:3347,tokenLimit:1e8,delta:0,before:160,after:160};
   const result=usageMeter(row,account);
   assert.equal(result.amount,'3,347 tokens');
   assert.equal(result.share,'本次约 0.00335%');
-  assert.match(result.left,/99.83%（缺 3 笔）/);
+  assert.equal(result.left,'估余 99.83%');
+  assert.doesNotMatch(result.detail,/3 笔/);
+  assert.match(result.detail,/查看余额/);
   assert.match(result.detail,/官方免费余量未知/);
   assert.match(usageMeter(row,{...account,tokens:{remaining:99999999,limit:1e8}}).left,/>99.99%/);
   assert.match(result.detail,/0 积分/);

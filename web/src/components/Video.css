@@ -253,6 +253,8 @@ body:has(.vp){margin:0}
 .vu-meter summary>span{display:block;font-variant-numeric:tabular-nums}
 .vu-meter summary b,.vu-meter summary:hover{color:#2259bf}
 .vu-meter>div{margin-top:6px;padding:8px 12px;text-align:left;font-size:12px;background:#f3f6fc;border-radius:8px}
+.vu-missing p{margin:6px 0}
+.vu-missing>div{display:flex;flex-wrap:wrap;gap:2px 12px;border-top:1px solid #d7e6ff;padding:6px 0;font-variant-numeric:tabular-nums}
 .vu-controls{display:flex;gap:8px}
 .vp .vu-note{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;margin-top:7px;font-weight:550;border-radius:7px;background:#edf4ff;color:#1e57bd}
 .vp .vu-note:hover{background:#dceaff;text-decoration:none}

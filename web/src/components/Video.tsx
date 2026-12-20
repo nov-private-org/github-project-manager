@@ -40,7 +40,8 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 }
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
-type SharedLedger={synced:boolean;partial:boolean;syncedAt?:number;spent:number;requests:number;failed:number;missing:number}
+type Unmetered={at:number;device:'desktop'|'cloud';failed:boolean;cause?:'canceled'|'reasoning-limit';ms?:number}
+type SharedLedger={unmetered?:Unmetered[];failedUnmetered?:number;synced:boolean;partial:boolean;syncedAt?:number;spent:number;requests:number;failed:number;missing:number}
 type Forecast={minimum:number;buckets:{label:string;samples:number;failed:number;missing:number;unfinished:number;low?:number;high?:number}[]}
 type Quota={enabled:boolean;ledger?:SharedLedger;forecast?:Forecast;tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
 function useBudgetState(){
@@ -182,7 +183,7 @@ function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refin
       </div>
       <div><strong>DeepSeek · 近 24 小时</strong>
         {ledger?<><div>已记录 <b>{number(ledger.spent)} tokens</b></div>
-          {ledger.requests} 次请求 · {ledger.failed} 次失败 · {ledger.missing} 次用量缺失</>:' · 暂无共享数据'}
+          {ledger.requests} 次请求 · {ledger.failed} 次失败 · 已计量 {ledger.requests-ledger.missing} 次</>:' · 暂无共享数据'}
       </div>
     </div>
     <div className={ledger?.synced&&!ledger.partial?'vp-pass':'vp-fail'}>
@@ -511,6 +512,24 @@ function useLedgerFilter(){
   const [page,setPage]=useState(1)
   return {query,setQuery,page,setPage}
 }
+function UnmeteredRequests({ledger}:{ledger?:SharedLedger}){
+  if(!ledger?.missing)return null
+  const failed=ledger.failedUnmetered
+  const label=failed==null?ledger.missing+' 次请求':[
+    failed?failed+' 次失败请求':'',ledger.missing>failed?(ledger.missing-failed)+' 次成功请求':''
+  ].filter(Boolean).join('、')
+  return <details className="vp-quota vu-missing">
+    <summary>DeepSeek 近 24 小时 · {label}未返回用量</summary>
+    <p>这是 Mac 和腾讯云的合计。以下请求的消耗未知，未计入估算，实际余量可能更低。</p>
+    {ledger.unmetered?.map((r,i)=><div key={i}>
+      <time>{new Date(r.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}</time>
+      <span>{r.device==='desktop'?'Mac':'腾讯云'}</span>
+      <span>{r.cause==='canceled'?'调用方中断请求':r.cause==='reasoning-limit'?'推理达到输出上限，未生成正文':r.failed?'请求失败':'请求成功，用量未知'}
+        {r.ms!=null?' · '+(r.ms/1000).toFixed(1)+' 秒':''}</span>
+    </div>)}
+    {ledger.unmetered&&ledger.missing>ledger.unmetered.length&&<small>仅显示最近 {ledger.unmetered.length} 次</small>}
+  </details>
+}
 function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>){
   const [data,setData]=useState<UsagePage>()
   const [showBalances,setShowBalances]=useState(false)
@@ -533,6 +552,7 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
     </div></div>
     {showBalances&&<section className="vp-card vu-balances"><h2>平台余额</h2>
       <QuotaBar ids={[]} activity={stamp} showMeter={false}/>
+      <UnmeteredRequests ledger={data?.account?.ledger}/>
       <ProviderMeter automatic activity={stamp}/>
     </section>}
     <section className="vp-card vu-list">

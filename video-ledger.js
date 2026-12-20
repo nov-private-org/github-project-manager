@@ -43,8 +43,15 @@ function gatewayRow(r,accountId,now){
   const model=String(r.model||r.req).split('/').pop();
   if(!['deepseek-v4.1-flash','deepseek-v4.1-flash-sg'].includes(model))return;
   const total=[r.in,r.out,r.cache_read??0].every(v=>Number.isFinite(v)&&v>=0)?r.in+r.out+(r.cache_read||0):0;
-  return {id:r.response_id?hash('response',r.response_id):hash('request',r.rid,r.t,model),
+  const event={id:r.response_id?hash('response',r.response_id):hash('request',r.rid,r.t,model),
     at,total:total||undefined,failed:r.status!==200};
+  // Share a classification only. Gateway error text may contain private request data.
+  if(!total){
+    if(r.status===499)event.cause='canceled';
+    else if(r.status===502&&/reasoning/i.test(r.err)&&/length|max_tokens/i.test(r.err))event.cause='reasoning-limit';
+    if(Number.isFinite(r.ms)&&r.ms>=0)event.ms=r.ms;
+  }
+  return event;
 }
 let logCache;
 function gateway(accountId,now){
@@ -107,9 +114,15 @@ function merge(snapshots,now=Date.now()){
     for(const r of s.calls){
       if(!calls.has(r.id)||r.ok!=null)calls.set(r.id,r);
     }
-    for(const e of s.events)if(e.at>now-day&&e.at<=now)events.set(e.id,e);
+    for(const e of s.events){
+      if(!(e.at>now-day&&e.at<=now))continue;
+      const old=events.get(e.id);
+      if(!old||e.total!=null||old.total==null&&!old.cause)events.set(e.id,{...e,device:s.device});
+    }
   }
   const rows=[...events.values()];
+  const missing=rows.filter(e=>e.total==null).sort((a,b)=>b.at-a.at);
+  const unmetered=missing.slice(0,20).map(({at,device,failed,cause,ms})=>({at,device,failed,cause,ms}));
   const fresh=sorted.filter(s=>s.asOf&&now-s.asOf<1800000&&s.asOf<=now).sort((a,b)=>b.asOf-a.asOf);
   const latest=fresh.find(s=>s.credits);
   const limit=fresh[0]?.limit;
@@ -119,7 +132,8 @@ function merge(snapshots,now=Date.now()){
   return {calls:[...calls.values()],credits:latest?.credits,asOf:latest?.asOf,
     tokens:limit?{limit,remaining:Math.max(0,limit-spent)}:undefined,
     ledger:{synced,partial,syncedAt:sorted.length===2?sorted[0].at:undefined,spent,
-      requests:rows.length,missing:rows.filter(e=>e.total==null).length,failed:rows.filter(e=>e.failed).length}};
+      requests:rows.length,missing:missing.length,failed:rows.filter(e=>e.failed).length,
+      failedUnmetered:missing.filter(e=>e.failed).length,unmetered}};
 }
 function view(owner,index){
   try{

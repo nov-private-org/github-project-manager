@@ -81,15 +81,14 @@ export function usageMeter(row:Usage,account?:Account){
     const limit=row.tokenLimit??tokens?.limit
     const share=percent(row.total,limit)
     const balance=ledger?.synced&&!ledger.partial&&tokens&&balanceShare(tokens)
-    const gaps=ledger?.missing||0
     const detail=[
       share&&limit?'本次 '+amount+' ÷ '+format(limit)+' tokens（'+(row.tokenLimit?'调用时':'当前')+'估算上限）。':'缺少用量或可用的估算上限。',
       balance&&tokens?'近 24 小时两端已记录 '+format(tokens.limit-tokens.remaining)+' tokens，估余 '+format(tokens.remaining)+' tokens。':'共享账本未同步或数据不完整。',
-      gaps?'有 '+gaps+' 笔缺少用量，实际余量可能更低。':'',
+      ledger?.missing?'余量只计已知用量，未计量请求见「查看余额」。':'',
       '上限由 Magpie 估算，官方免费余量未知。'+(cost===0?'本次网关记录为 0 积分。':'')
     ].join('')
     return {pool:'WorkBuddy 免费模型 · 24h',amount,share:share?'本次约 '+share:unknown,
-      left:balance?'估余 '+balance+(gaps?'（缺 '+gaps+' 笔）':''):'余量未知',detail}
+      left:balance?'估余 '+balance:'余量未知',detail}
   }
   if(source==='workbuddy-ai'){
     const credits=account?.credits

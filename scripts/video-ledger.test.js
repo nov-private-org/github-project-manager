@@ -80,3 +80,23 @@ test('明细优先打开当前账号的笔记，跨端使用来源标记，无�
   assert.equal(note(),'local');
   assert.equal(h.activity('one',{filter:'测试'},shared).rows[0].note,'local');
 });
+
+test('未计量按失败和成功分开，展示安全原因，去重优先保留有计量的副本',()=>{
+  const missing=(rid,status,err)=>gatewayRow({...event,response_id:null,rid,status,err,ms:30000,in:0,out:0,cache_read:0},'alice',now);
+  const canceled=missing('a',499,'private');
+  const limit=missing('b',502,'empty reasoning max_tokens private');
+  const success=missing('c',200,'private');
+  const measured={...missing('d',499,''),total:12};
+  const a={...mac,events:[canceled,limit,success,measured]};
+  const b={...cloud,events:[{...measured,total:undefined},first]};
+  const {ledger}=merge([a,b],now);
+  assert.equal(ledger.requests,5);
+  assert.equal(ledger.spent,32);
+  assert.equal(ledger.missing,3);
+  assert.equal(ledger.failed,3);
+  assert.equal(ledger.failedUnmetered,2);
+  assert.deepEqual(ledger.unmetered.map(e=>e.cause),['canceled','reasoning-limit',undefined]);
+  assert.ok(ledger.unmetered.every(e=>e.device==='desktop'&&e.ms===30000&&!e.id));
+  assert.ok(!JSON.stringify(a.events).includes('private'));
+  assert.equal(merge([a,b],now+86400001).ledger.unmetered.length,0);
+});
