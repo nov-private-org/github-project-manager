@@ -55,3 +55,18 @@ test('跨端私仓笔记还原飞书来源',t=>{
   history.importNote('user',item.id,'# 视频\n\n[查看原作]('+item.url+')\n\n摘要\n\n来源：飞书群聊 · 灵感收件箱\n','https://github.com/example/example');
   assert.equal(history.get('user',item.id).item.origin,'feishu');
 });
+test('飞书筛选与平台、日期交集，复用保留首来源', async t=>{
+  const {panel,history}=fixture(t);
+  history.save('user',{item:{...item,origin:'panel'},summary:'面板'});
+  history.save('user',{item:{...item,id:'1234567890123',origin:'feishu'},summary:'飞书'});
+  const list=opts=>panel('user','history',{origin:'feishu',...opts});
+  assert.equal(list({}).archiveTotal,1);
+  assert.equal(list({platform:'bili'}).total,0);
+  assert.equal(list({platform:'douyin'}).days[0].count,1);
+  assert.equal(list({platform:'douyin',day:'2000-01-01'}).total,0);
+  assert.equal(list({platform:'bili',inboxEntries:[{id:item.id,at:Date.now()}]}).total,1);
+  assert.equal(list({origin:'panel'}).total,1);
+  const remote=list({platform:'bili',inboxEntries:[{id:'BV1NDk4zGEFV',title:'远程',at:Date.now(),origin:'feishu'}]});
+  assert.equal(remote.rows[0].desktop,true);
+  assert.equal(remote.rows[0].text,undefined);
+});

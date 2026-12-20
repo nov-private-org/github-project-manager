@@ -156,6 +156,10 @@ function create({summarize,archive,history,run=source}) {
         const key=owner+':'+item.id;
         const record=cache.get(key)||history?.get(owner,item.id);
         const job=record||{item:{...item,origin:'feishu'},at:now};
+        if(record && job.item.origin!=='feishu' && !job.item.fromInbox){
+          job.item={...job.item,fromInbox:true};
+          if(job.text||job.summary)history?.save(owner,job);
+        }
         cache.set(key,job);
         if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status)&&(!job.summary||!job.saved)){
           if(queue.length>=30)invalid('队列已满');

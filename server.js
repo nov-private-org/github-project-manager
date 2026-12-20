@@ -2825,7 +2825,7 @@ const server = http.createServer(async (req, res) => {
         }
         if(body.action==='history'){
           const warning=await Promise.race([importVideoNotes(owner), sleep(300).then(()=>null)]);
-          return json(res,{...videoPanel(owner,body.action,body),warning,syncing:warning===null});
+          return json(res,{...videoPanel(owner,body.action,{...body,inboxEntries:videoLedger.inboxEntries(owner)}),warning,syncing:warning===null});
         }
         return json(res,videoPanel(owner,body.action,body));
       }

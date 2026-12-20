@@ -99,7 +99,10 @@ function snapshot(c,index){
   const q=quota({},0,read(path.join(magpie,'quotas.json')));
   let log;
   try{log=gateway(c.accountId,now);}catch{log={events:[],partial:true};}
-  return {inbox:inbox.snapshot(c),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
+  const inboxEntries=c.device==='desktop'?[...index.values()]
+    .filter(r=>r.hasText&&(r.item.origin==='feishu'||r.item.fromInbox))
+    .map(({item,at,hasSummary})=>({id:item.id,title:item.title,author:item.author,origin:item.origin,at,hasSummary})):[];
+  return {inboxEntries,inbox:inbox.snapshot(c),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
     calls:videoCalls(index,c.device),events:log.events,partial:log.partial};
 }
 function checkPeer(c,other){
@@ -212,4 +215,10 @@ function inboxStatus(owner,check){
   try{peer=checkPeer(c,read(peerFile));}catch{}
   return inbox.handle(c,peer,check);
 }
-module.exports={settings,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
+function inboxEntries(owner){
+  try{
+    const c=settings(owner);
+    return c.device==='cloud'?checkPeer(c,read(peerFile)).inboxEntries?.filter(r=>valid(r.id)&&Number.isFinite(r.at))||[]:[];
+  }catch{return [];}
+}
+module.exports={settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};

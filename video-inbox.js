@@ -22,9 +22,15 @@ function status(){
   for(const key of ['added','recorded','distilled','pending','synced','retry','model_calls']){
     if(Number.isSafeInteger(data[key]))result[key]=data[key];
   }
-  result.recent=(data.recent||[]).slice(0,8).filter(r=>Number.isSafeInteger(r.at)&&
+  result.recent=(data.recent||[]).slice(0,40).filter(r=>Number.isSafeInteger(r.at)&&
     ['视频链接','视频补证','链接','图片','视频','音频','富文本','文字'].includes(r.kind)&&
-    ['已记录','待重试','已蒸馏','已同步'].includes(r.stage)).map(({at,kind,stage})=>({at,kind,stage}));
+    ['已记录','待重试','已蒸馏','已同步','视频已归档','视频未读取','未取得作品'].includes(r.stage)).map(({at,kind,stage,text,urls,thumbs,version})=>({
+      at,kind,stage,text:typeof text==='string'?text.slice(0,450):'',
+      active:running&&!!version&&version===data.active,
+      urls:(urls||[]).filter(u=>typeof u==='string'&&/^https:\/\//.test(u)).slice(0,20),
+      thumbs:(thumbs||[]).filter(t=>typeof t==='string'&&t.length<=200000&&t.startsWith('/9j/')&&/^[a-zA-Z0-9+/=]+$/.test(t)).slice(0,24)
+    }));
+  if(running&&typeof data.step==='string')result.step=data.step.slice(0,60);
   return result;
 }
 function start(){

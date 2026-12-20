@@ -51,10 +51,23 @@ function createHistory(root) {
     fs.renameSync(tmp,target);
     records.set(item.id,metadata(record));
   }
-  function list(owner,{filter='',page=1,day='all',platform='all'}={}) {
+  function list(owner,{filter='',page=1,day='all',platform='all',origin='all',inboxEntries=[]}={}) {
     const q=String(filter).trim().toLowerCase();
     // Archive IDs are canonical even for short links and Feishu imports.
-    const records=[...index(owner).values()].filter(({item})=>
+    const combined=new Map(index(owner));
+    for(const {id,title,author,origin:first,at,hasSummary} of inboxEntries){
+      const row=combined.get(id);
+      if(row){
+        const stamp=row.at||at;
+        combined.set(id,{...row,at:stamp,day:dayKey(stamp),item:{...row.item,fromInbox:true}});
+      }else if(origin==='feishu'){
+        combined.set(id,{item:{id,title,author,origin:first,fromInbox:true},at,day:dayKey(at),desktop:true,
+          preview:hasSummary?'已在 Mac 总结，等待私仓同步':'Mac 已转写，尚未完成总结'});
+      }
+    }
+    const records=[...combined.values()].filter(({item})=>
+      origin==='feishu'?item.origin==='feishu'||item.fromInbox:origin==='panel'?item.origin!=='feishu':true
+    ).filter(({item})=>
       platform==='bili'?item.id.startsWith('BV'):platform==='douyin'?/^\d+$/.test(item.id):platform==='youtube'?item.id.startsWith('yt-'):
       platform==='tiktok'?item.id.startsWith('tt-'):platform==='other'?!/^(BV|\d|yt-|tt-)/.test(item.id):true);
     const counts=new Map();
@@ -96,7 +109,7 @@ function createHistory(root) {
     const origin=note.includes('\n\n来源：飞书群聊 · 灵感收件箱\n')?'feishu':'panel';
     const file=id.startsWith('fs-');
     if(file)note=note.replace('\n\n飞书附件\n\n','\n\n[查看原作](attachment)\n\n');
-    const parsed=note.match(/^# (.+)\n\n\[查看原作\]\((https:\/\/[^)]+)\)\n\n([\s\S]+)$/);
+    const parsed=note.match(/^# (.+)\n\n\[查看原作\]\((https:\/\/[^)]+|attachment)\)\n\n([\s\S]+)$/);
     if(!valid(id)||!parsed||(!file&&!cleanUrl(parsed[2]))||!/^https:\/\/github\.com\//.test(href))return;
     const old=get(owner,id);
     if(old?.summary)return;

@@ -6,7 +6,7 @@ import {parseNote} from './video-note'
 import InboxCheck from './InboxCheck'
 import './Video.css'
 
-type Item={origin?:'panel'|'feishu';id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
+type Item={fromInbox?:boolean;origin?:'panel'|'feishu';id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
 type CallUsage={device?:"desktop"|"cloud";tokenLimit?:number;creditLimit?:number;at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
   previewPart?:{part:number;overview:string;points:{detail:string;quote:string}[]}
@@ -17,12 +17,12 @@ type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{day:string;hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
+type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:RecordData)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status||'')
 const number=(n?:number)=>n==null?'—':n.toLocaleString('zh-CN')
-const origin=(item:Item)=>item.origin==='feishu'?'飞书群聊 · 灵感收件箱':'项目面板'
+const origin=(item:Item)=>item.origin==='feishu'?'飞书群聊 · 灵感收件箱':item.fromInbox?'项目面板 · 飞书收录':'项目面板'
 const externalSites:Record<string,string>={yt:'YouTube',tt:'TikTok',vm:'Vimeo',dm:'Dailymotion',ig:'Instagram',x:'X',wb:'微博',xhs:'小红书'}
 const platform=(item:Item)=>item.id.startsWith('BV')?'B 站':/^\d+$/.test(item.id)?'抖音':externalSites[item.id.split('-')[0]]||'附件'
 function duration(n?:number){return n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'—'}
@@ -296,9 +296,12 @@ const archivePath=()=>/^#archive(?:\/|$)/.test(location.hash)
 const currentNote=()=>location.hash.match(/^#archive\/note\/([a-zA-Z0-9_-]+)$/)?.[1]
 const sites={all:'全部',bili:'B 站',douyin:'抖音',youtube:'YouTube',tiktok:'TikTok',other:'其他'} as const
 type Site=keyof typeof sites
-const currentDay=()=>location.hash.match(/^#archive\/(latest|all|unknown|\d{4}-\d{2}-\d{2})(?:\/(?:bili|douyin|youtube|tiktok|other))?$/)?.[1]||'latest'
+const origins={all:'全部来源',feishu:'飞书灵感箱',panel:'项目面板'} as const
+type Origin=keyof typeof origins
+const currentOrigin=():Origin=>location.hash.startsWith('#archive/feishu/')?'feishu':location.hash.startsWith('#archive/panel/')?'panel':'all'
+const currentDay=()=>location.hash.match(/^#archive\/(?:(?:feishu|panel)\/)?(latest|all|unknown|\d{4}-\d{2}-\d{2})(?:\/(?:bili|douyin|youtube|tiktok|other))?$/)?.[1]||'latest'
 const currentSite=():Site=>(Object.keys(sites) as Site[]).find(k=>location.hash.endsWith('/'+k))||'all'
-const archiveHash=(day:string,site:Site)=>'archive/'+day+(site==='all'?'':'/'+site)
+const archiveHash=(day:string,site:Site,source:Origin)=>'archive/'+(source==='all'?'':source+'/')+day+(site==='all'?'':'/'+site)
 const fullDay=(key:string)=>key==='all'?'全部归档':key==='unknown'?'日期未知':key==='latest'?'最近归档':
   new Date(key+'T00:00:00+08:00').toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'short'})
 const clock=(time:number)=>time?new Date(time).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):''
@@ -307,8 +310,8 @@ function dateLabel(key:string,today?:string){
   if(today&&Date.parse(today)-Date.parse(key)===86400000)return '昨天'
   return ['周日','周一','周二','周三','周四','周五','周六'][new Date(key).getUTCDay()]
 }
-function Dates({list,selected,site,onPick,onSite}:{
-  list?:Library;selected:string;site:Site;onPick:(day:string)=>void;onSite:(site:Site)=>void
+function Dates({list,selected,site,onPick,onSite,source,onSource}:{
+  list?:Library;selected:string;site:Site;source:Origin;onSource:(key:Origin)=>void;onPick:(day:string)=>void;onSite:(site:Site)=>void
 }){
   const [closed,setClosed]=useState<string[]>([])
   const groups=new Map<string,Library['days']>()
@@ -326,11 +329,15 @@ function Dates({list,selected,site,onPick,onSite}:{
     </button>
   }
   return <div className="vd-dates">
-    <div className="vd-title"><CalendarOutlined/>归档日期</div>
+    <fieldset className="vd-source"><legend>归档来源</legend>
+      {(Object.keys(origins) as Origin[]).map(key=><label key={key}>
+        <input type="radio" checked={key===source} onChange={()=>onSource(key)}/>{origins[key]}</label>)}
+    </fieldset>
     <div className="vd-sites" role="group" aria-label="按视频平台筛选">
       {(Object.keys(sites) as Site[]).map(key=><button key={key} aria-pressed={key===site}
         onClick={()=>onSite(key)}>{sites[key]}</button>)}
     </div>
+    <div className="vd-title"><CalendarOutlined/>归档日期</div>
     {row('all',list?.archiveTotal||0)}
     {[...groups].map(([key,days])=>{
       if(key==='unknown')return row(key,days[0].count)
@@ -349,6 +356,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   const [filter,setFilter]=useState('')
   const [day,setDay]=useState(currentDay)
   const [site,setSite]=useState(currentSite)
+  const [source,setSource]=useState(currentOrigin)
   const [page,setPage]=useState(1)
   const [list,setList]=useState<Library>()
   const [entry,setEntry]=useState<RecordData>()
@@ -361,17 +369,17 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   function reset(key:string){
     sequence.current++
     setEntry(undefined);setReading(false);setError('');setDrawer(false)
-    setPage(1);setDay(key);setSite(currentSite())
+    setPage(1);setDay(key);setSite(currentSite());setSource(currentOrigin())
     window.scrollTo(0,0)
   }
   function pick(key:string){
     setFilter('')
-    if(day!==key||currentNote())location.hash=archiveHash(key,site)
+    if(day!==key||currentNote())location.hash=archiveHash(key,site,source)
     else reset(key)
   }
   function pickSite(key:Site){
     if(key===site){setDrawer(false);return}
-    location.hash=archiveHash(day,key)
+    location.hash=archiveHash(day,key,source)
   }
   useEffect(()=>{
     const nav=()=>{
@@ -389,7 +397,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     let timer:ReturnType<typeof setTimeout>
     async function load(){
       try{
-        const d=await request<Library>('history',{filter,page,day,platform:site})
+        const d=await request<Library>('history',{filter,page,day,platform:site,origin:source})
         if(!live)return
         setList(d)
         if(d.syncing&&++attempts<12)timer=setTimeout(load,1800)
@@ -399,7 +407,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     setBusy(true);setError('')
     timer=setTimeout(load,filter?180:0)
     return ()=>{live=false;clearTimeout(timer)}
-  },[filter,page,retry,day,site])
+  },[filter,page,retry,day,site,source])
   useEffect(()=>{
     if(!entry||!running(entry))return
     let active=true
@@ -427,14 +435,15 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     finally{if(n===sequence.current)setReading(false)}
   }
   const selected=day==='latest'?list?.day||day:day
-  const dates=<Dates list={list} selected={selected} site={site} onPick={pick} onSite={pickSite}/>
+  const dates=<Dates list={list} selected={selected} site={site} onPick={pick} onSite={pickSite} source={source}
+    onSource={key=>{setFilter('');location.hash=archiveHash('all',site,key)}}/>
   const count=selected==='all'?list?.archiveTotal:list?.days.find(d=>d.date===selected)?.count??0
   return <div className="vd-layout">
     <div className="vd-rail">{dates}</div>
-    <Drawer title="筛选平台与日期" placement="left" size={284} open={drawer} onClose={()=>setDrawer(false)} styles={{body:{padding:12}}}>{dates}</Drawer>
+    <Drawer title="筛选来源、平台与日期" placement="left" size={284} open={drawer} onClose={()=>setDrawer(false)} styles={{body:{padding:12}}}>{dates}</Drawer>
     <div className="vd-content">
       <div className="vp-heading"><h1>视频归档</h1>
-        <Button className="vd-mobile" icon={<CalendarOutlined/>} onClick={()=>setDrawer(true)}>平台与日期</Button>
+        <Button className="vd-mobile" icon={<CalendarOutlined/>} onClick={()=>setDrawer(true)}>来源、平台与日期</Button>
         {!entry&&<Input aria-label="搜索归档" className="vp-filter" prefix={<SearchOutlined/>} value={filter} allowClear
           placeholder={selected==='all'?'搜索所有归档':'搜索当前日期的归档'} onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}
       </div>
@@ -443,7 +452,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
           if(currentNote())location.hash='archive/'+selected
           else{sequence.current++;setEntry(undefined);setReading(false)}
         }}>返回列表</Button>:<CalendarOutlined/>}
-        <strong>{site!=='all'&&sites[site]+' · '}{fullDay(selected)}</strong>
+        <strong>{source!=='all'&&origins[source]+' · '}{site!=='all'&&sites[site]+' · '}{fullDay(selected)}</strong>
         {count!=null&&<span>{filter?('匹配 '+(list?.total||0)+' / '):'共 '}{count} 条</span>}
         {list?.syncing&&<Spin size="small"/>}
       </div>
@@ -459,7 +468,8 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
           <QuotaBar ids={[entry.item.id]} refine activity={activityOf(entry)}/>
           <Reading key={entry.item.id+!!entry.summaryInfo} entry={entry} onOpen={onOpen} onRefine={()=>read(entry.item.id,'refine')}/>
         </section>:<div className="vd-list">
-          {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>read(row.item.id)}>
+          {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>row.desktop?
+            window.open('http://127.0.0.1:8935/video#archive/note/'+encodeURIComponent(row.item.id),'_blank','noopener,noreferrer'):read(row.item.id)}>
             <span className="vd-card-body">
               <span className="vd-byline">
                 <span className={'vd-platform '+(platform(row.item)==='抖音'?'douyin':'bili')}><PlayCircleOutlined/>{platform(row.item)}</span>
@@ -471,7 +481,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
               <span className="vp-preview">{row.preview}</span>
               <span className="vd-badges">
                 {row.hasText&&<span><FileTextOutlined/>转写原文</span>}{row.hasSummary&&<span><ThunderboltOutlined/>AI 总结</span>}
-                <span>查看笔记 <ArrowRightOutlined/></span>
+                <span>{row.desktop?'在 Mac 查看原文':'查看笔记'} <ArrowRightOutlined/></span>
               </span>
             </span>
           </button>)}

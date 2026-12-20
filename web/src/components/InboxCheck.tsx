@@ -1,11 +1,12 @@
 import {useEffect,useState,useRef} from 'react'
-import {Button} from 'antd'
+import {Button,Image} from 'antd'
 import {SyncOutlined} from '@ant-design/icons'
 
-type Status={recent?:{at:number;kind:string;stage:string}[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
+type Status={step?:string;recent?:{at:number;kind:string;stage:string;text?:string;urls?:string[];thumbs?:string[];active?:boolean}[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
   added?:number;recorded?:number;pending?:number;retry?:number;distilled?:number;synced?:number}
 
 export default function InboxCheck({request}:{request:<T>(action:string,params:object)=>Promise<T>}){
+  const [tasks,setTasks]=useState(false)
   const [data,setData]=useState<Status>()
   const [error,setError]=useState(false)
   const [starting,setStarting]=useState(false)
@@ -43,17 +44,35 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
     return ()=>clearTimeout(timer)
   },[data,starting,error,busy])
   const line=error?'检查服务暂不可用，请重试':data?.queued?(data.offline?'等待 Mac 上线':'已排队，等待 Mac 接收（约 2 分钟）')
-    :starting||data?.running?'正在检查并蒸馏…':data?.failed?'上次检查异常，已保留进度':data?.time?
+    :starting||data?.running?(data?.step||'正在检查新消息…'):data?.failed?'上次检查异常，已保留进度':data?.time?
       data.time.replace('T',' ')+' · 新增 '+(data.added??0)+' 条':'等待首次检查'
-  return <section className="vp-inbox">
-    <div><strong>灵感收件箱</strong> <span role="status">{line}</span>
-      {data?.offline&&!data.queued&&<span> · Mac 暂未同步</span>}
-      {data?.recorded!=null&&<div>已记录 {data.recorded} 条消息　待处理 {data.pending} 条（含重试 {data.retry} 条）　已蒸馏 {data.distilled} 篇　私仓已同步 {data.synced} 篇</div>}
-      {!!data?.recent?.length&&<details open><summary>最近 {data.recent.length} 条消息</summary>
-        {data.recent.map((r,i)=><div key={i}>{new Date(r.at).toLocaleString('zh-CN')}　{r.kind}　
-          <b style={{color:r.stage==='待重试'?'#a44b12':'#17694c'}}>{r.stage}</b></div>)}
-      </details>}
+  const recent=data?.recent||[]
+  const videos=recent.filter(r=>r.kind==='视频补证')
+  const messages=recent.filter(r=>r.kind!=='视频补证')
+  const rows=tasks?videos:messages
+  const current=recent.find(r=>r.active)
+  return <section className="fi">
+    <div className="fi-card">
+      <div className="fi-tools"><span role="status">{line}{data?.offline&&!data.queued&&' · Mac 暂未同步'}</span>
+        <Button type="primary" icon={<SyncOutlined/>} loading={!!busy} onClick={()=>update(true)}>{busy?'检查中':'立即检查'}</Button></div>
+      {current&&<button className="fi-now" onClick={()=>setTasks(current.kind==='视频补证')}>当前 · {current.kind}　{current.urls?.[0]||current.text||new Date(current.at).toLocaleTimeString('zh-CN')}</button>}
+      <div className="fi-stats">{[['已记录',data?.recorded],['待处理',data?.pending],['待重试',data?.retry],['已蒸馏',data?.distilled],['已同步',data?.synced]].map(([name,num])=>
+        <div key={name}><small>{name}</small><strong>{num??'—'}</strong></div>)}</div>
     </div>
-    <Button icon={<SyncOutlined/>} loading={!!busy} onClick={()=>update(true)}>{busy?'检查中':'立即检查'}</Button>
+    <div className="fi-tabs"><button aria-pressed={!tasks} onClick={()=>setTasks(false)}>最近消息 {messages.length}</button>
+      <button aria-pressed={tasks} onClick={()=>setTasks(true)}>视频任务 {videos.length}</button>
+      <a href="#archive/feishu/all">查看飞书视频归档 →</a></div>
+    <div className="fi-card"><Image.PreviewGroup>
+      {rows.map((r,i)=><article key={r.at+'-'+i} className={r.active?'fi-active':''}>
+        <div className="fi-info"><b>{tasks?'视频':r.kind}</b><time>{new Date(r.at).toLocaleString('zh-CN',{hour12:false})}</time>
+          <span data-stage={r.stage}>{r.active?'处理中':r.stage}</span></div>
+        {!!r.text&&<p>{r.text}</p>}
+        {!!r.thumbs?.length&&<div className="fi-photos">{r.thumbs.map((img,j)=>
+          <Image key={j} width={108} height={108} alt={'消息图片 '+(j+1)} src={'data:image/jpeg;base64,'+img}/>)}</div>}
+        {r.kind==='图片'&&!r.thumbs?.length&&<small>暂无缩略图</small>}
+        {r.urls?.map((url,j)=><a className="fi-url" key={j} href={url} target="_blank" rel="noreferrer">{r.urls!.length>1?(j+1)+'. ':''}{url}</a>)}
+      </article>)}
+      {!rows.length&&<p className="fi-empty">{data?tasks?'最近没有视频任务':'最近没有消息':error?'请重新检查':'正在读取收件箱…'}</p>}
+    </Image.PreviewGroup></div>
   </section>
 }
