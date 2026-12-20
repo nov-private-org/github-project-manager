@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
-import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
+import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
@@ -37,23 +37,40 @@ const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','loca
 type Balance={remaining:number;limit:number}
 type Quota={enabled:boolean;forecast?:{samples:number;average:number;videos:number};tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
 type CheckResult={model:string;at:number;ok:boolean;before:number;after:number|null;ms:number;tokens?:number;delta?:number;estimate?:number;status?:number;basis?:string}
-type Channel={today?:{count:number;spent:number};id:string;name:string;unit?:string;models:string[];balance?:number|null;last?:CheckResult;note?:string;link?:string}
+type Channel={hasKey:boolean;enabled:boolean;connection?:'connected'|'failed';httpStatus?:number;modelCount?:number;today?:{count:number;spent:number};id:string;name:string;unit?:string;models:string[];balance?:number|null;last?:CheckResult;note?:string;link?:string}
+function TestResult({result:d,unit}:{result:CheckResult;unit?:string}){
+  const reason=!d.status?'连接失败':d.status===200?'答案不符':'HTTP '+d.status
+  return <>
+    <div className="vp-metrics">
+      <span className={d.ok?'vp-pass':'vp-fail'}>{d.ok?<CheckCircleFilled/>:<CloseCircleFilled/>}
+        {d.ok?'通过':'未通过 · '+reason}</span>
+      <span className="vp-time"><ClockCircleOutlined/>耗时 {number(d.ms)} ms</span>
+      {d.tokens!=null?<span className="vp-tokens">消耗 {number(d.tokens)} tokens</span>:<span className="vp-unknown">未返回 token 用量</span>}
+      <time>{new Date(d.at).toLocaleString('zh-CN',{hour12:false})}</time>
+    </div>
+    <div>{d.before} → {d.after??'未知'} {unit} · {d.delta==null?'扣费未知':d.delta===0?'未观察到扣费':(d.basis==='流水'?'流水扣除 ':'余额减少 ')+d.delta+' '+unit}
+      {d.estimate!=null?' · 约还能测 '+number(d.estimate)+' 次':''}</div>
+  </>
+}
 function ProviderMeter({automatic=false,activity=''}:{automatic?:boolean;activity?:string}){
 
   const [rows,setRows]=useState<Channel[]>()
   const [busy,setBusy]=useState('')
-  const [error,setError]=useState('')
+  const [error,setError]=useState<{message:string;provider?:string;model?:string}>()
   const [choice,setChoice]=useState<Record<string,string>>({})
+  function selected(row:Channel){
+    return [choice[row.id],row.last?.model].find(m=>m&&row.models.includes(m))||row.models[0]
+  }
   async function check(row?:Channel){
     if(busy)return
-    setBusy(row?.id||'balances');setError('')
+    setBusy(row?.id||'balances');setError(undefined)
     try{
       if(!row)setRows(await request<Channel[]>('balances',{}))
       else {
-        const last=await request<CheckResult>('probe',{provider:row.id,model:choice[row.id]||row.models[0]})
+        const last=await request<CheckResult>('probe',{provider:row.id,model:selected(row)})
         setRows(old=>old?.map(c=>c.id===row.id?{...c,balance:last.after,last}:c))
       }
-    }catch(e){setError((e as Error).message)}finally{setBusy('')}
+    }catch(e){setError({message:(e as Error).message,provider:row?.id,model:row&&selected(row)})}finally{setBusy('')}
   }
   useEffect(()=>{
     if(!automatic&&!rows)return
@@ -61,28 +78,38 @@ function ProviderMeter({automatic=false,activity=''}:{automatic?:boolean;activit
     return ()=>clearTimeout(timer)
   },[automatic,activity])
   return <div className="vp-meter">
-    <Button size="small" disabled={!!busy} loading={busy==='balances'} onClick={()=>check()}>{rows?'刷新余额':'查询其他平台余额'}</Button>
-    {error&&<div role="alert">{error}</div>}
-    {rows&&<div className="vp-meta">测一次只发送“2+2 等于几”，可能消耗魔粒。余额差可能受延迟和同时调用影响，仅估算同样的小题。</div>}
+    <div className="vp-meter-line">
+      <Button size="small" disabled={!!busy} loading={busy==='balances'} onClick={()=>check()}>{rows?'刷新余额':'查询其他平台余额'}</Button>
+      {rows&&<span>“测一次”只问 2+2，可能消耗魔粒。余额差受延迟和并发影响，次数仅适用于同类小题。</span>}
+    </div>
+    {error&&!error.provider&&<div role="alert" className="vp-fail"><CloseCircleFilled/> {error.message}</div>}
     {rows?.map(row=>{
-      const d=row.last
-      return <section key={row.id}>
-        <div className="vp-meta">
-          <strong>{row.name} · {row.balance!=null?row.balance+' '+row.unit:'余额未知'}</strong>
-          {row.models.length>0&&<>
-            <select aria-label={row.name+'测试模型'} disabled={!!busy} value={choice[row.id]||row.models[0]} onChange={e=>setChoice({...choice,[row.id]:e.target.value})}>
+      const model=selected(row)
+      const d=row.last?.model===model?row.last:undefined
+      const testing=busy===row.id
+      const failed=error?.provider===row.id&&error.model===model
+      return <section key={row.id} aria-label={row.name}>
+        <div className="vp-meter-line">
+          <strong>{row.name}{row.balance!=null?' · '+row.balance+' '+row.unit:''}</strong>
+          <span className="vp-key">{row.hasKey?'API Key 已配置':'未配置 API Key'}</span>
+          {!row.enabled&&<span>渠道未启用</span>}
+          {row.connection==='connected'&&<span className="vp-pass"><CheckCircleFilled/> 已连接 · 返回 {row.modelCount} 个模型</span>}
+          {row.connection==='failed'&&<span className="vp-fail"><CloseCircleFilled/> {row.httpStatus===401||row.httpStatus===403?'访问被拒绝':'模型列表查询失败'}{row.httpStatus?' · HTTP '+row.httpStatus:''}</span>}
+          {row.note&&<span>{row.note}</span>}{row.link&&<a href={row.link} target="_blank" rel="noreferrer">去控制台 <ExportOutlined/></a>}
+          {model&&<div className="vp-test-controls">
+            <select aria-label={row.name+'测试模型'} disabled={!!busy} value={model} onChange={e=>setChoice({...choice,[row.id]:e.target.value})}>
               {row.models.map(m=><option key={m}>{m}</option>)}
             </select>
-            <Button size="small" disabled={!!busy||row.balance==null} loading={busy===row.id} onClick={()=>check(row)}>测一次</Button>
-          </>}
-          {row.note&&<span>{row.note}</span>}{row.link&&<a href={row.link} target="_blank" rel="noreferrer">去控制台</a>}
+            <Button size="small" disabled={!!busy||row.balance==null} loading={testing} onClick={()=>check(row)}>{testing?'测试中':'测一次'}</Button>
+          </div>}
         </div>
+        {model&&<div className="vp-measure" role="status">
+          {testing?<span className="vp-time">正在测试 {model} 并核对余额…</span>
+            :failed?<span className="vp-fail"><CloseCircleFilled/> 测试未完成 · {error.message}</span>
+            :d?<TestResult result={d} unit={row.unit}/>:<span>当前模型暂无测试结果</span>}
+        </div>}
         {row.today&&<div>今日 API 流水 · {row.today.count} 次，共 {row.today.spent} 魔粒
           {row.balance!=null&&row.today.spent>0?' · 按今日均值约可用 '+Math.floor(row.balance*row.today.count/row.today.spent)+' 次推理':''}</div>}
-        {d&&<div className="vp-measure">
-          {new Date(d.at).toLocaleString('zh-CN')} · {d.model} · {d.ok?'通过':d.status===200?'未答对':'未通过 '+(d.status||'连接失败')} · {d.ms} ms · {number(d.tokens)} tokens
-          <div>{d.before} → {d.after??'未知'} {row.unit} · {d.delta==null?'扣费未知':d.delta===0?'未观察到扣费':(d.basis==='流水'?'流水扣除 ':'余额减少 ')+d.delta+' '+row.unit} · {d.estimate!=null?'约还能测 '+number(d.estimate)+' 次':'暂不能推算次数'}</div>
-        </div>}
       </section>
     })}
   </div>
@@ -379,11 +406,11 @@ function Ledger(){
             <b className={row.ok===false?'vu-fail':''}>{row.reason||(row.ok?'完成':row.ms!=null?'已记录':'等待结果')}</b>
           </div>
           <a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>
-          <div className="vp-meta">{row.stage} · {row.model} {row.ms!=null?' · '+(row.ms/1000).toFixed(1)+' 秒':''}</div>
+          <div className="vp-meta">{row.stage} · {row.model} {row.ms!=null&&<span className="vp-time"><ClockCircleOutlined/> {number(row.ms)} ms</span>}</div>
         </div>
         <div className="vu-cost"><strong>{charge(row)}</strong>
           {row.before!=null&&row.after!=null&&<div>{row.before} → {row.after} {row.unit}</div>}
-          <div>{row.total!=null?number(row.total)+' tokens':'用量未知'}</div>
+          <div className={row.total!=null?'vp-tokens':''}>{row.total!=null?number(row.total)+' tokens':'用量未知'}</div>
           {row.input!=null&&<small>输入 {number(row.input)} · 输出 {number(row.output)}</small>}
         </div>
       </div>)}

@@ -4,7 +4,8 @@ const sources=[
     url:'https://www.modelscope.cn/openapi/v1/magicubes/balance',field:'available_balance'},
   {id:'zhipu',name:'智谱',unit:'元',base:'https://open.bigmodel.cn/api/paas/v4',
     url:'https://open.bigmodel.cn/api/biz/account/query-customer-account-report',field:'availableBalance'},
-  {id:'qianfan',name:'千帆',note:'按模型发放，当前密钥没有已核实的余量接口',link:'https://console.bce.baidu.com/qianfan/'},
+  {id:'qianfan',name:'百度千帆',base:'https://qianfan.baidubce.com/v2',
+    catalog:'https://qianfan.baidubce.com/v2/models',note:'模型接口不返回余额，请到控制台查看额度。',link:'https://console.bce.baidu.com/qianfan/'},
   {id:'siliconflow',name:'硅基流动',note:'平台已停用原余额接口'},
 ];
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -47,14 +48,28 @@ function difference(a,b){
 function createProbe({providers,load,save,fetcher=fetch,wait=sleep}){
   const active=new Set();
   const get=(id)=>providers().find(p=>p.id===id);
-  const configured=(source,p)=>p?.enabled&&p.apiKey&&source.url&&p.baseUrl.replace(/\/$/,'')===source.base;
+  const configured=(source,p)=>p?.enabled&&p.apiKey?.trim()&&source.base&&p.baseUrl?.replace(/\/$/,'')===source.base;
   const free=p=>p.free===true&&Array.isArray(p.freeModels)?p.freeModels.filter(m=>p.models?.includes(m)):[];
   async function list(owner){
     const history=load(owner);
     return Promise.all(sources.map(async s=>{
       const p=get(s.id);
-      const row={id:s.id,name:s.name,unit:s.unit,link:s.link,models:[]};
-      if(!configured(s,p))return {...row,note:s.note||'未启用或未配置官方接口'};
+      const row={id:s.id,name:s.name,unit:s.unit,link:s.link,models:[],
+        hasKey:!!p?.apiKey?.trim(),enabled:!!p?.enabled};
+      if(!row.hasKey||!row.enabled)return row;
+      if(!s.url&&!s.catalog)return {...row,note:s.note};
+      if(!configured(s,p))return {...row,note:'当前地址与官方接口不符，已跳过查询'};
+      if(s.catalog){
+        row.note=s.note;
+        try{
+          const r=await fetcher(s.catalog,{headers:{Authorization:'Bearer '+p.apiKey.trim()},
+            redirect:'error',signal:AbortSignal.timeout(6000)});
+          if(!r.ok)return {...row,connection:'failed',httpStatus:r.status};
+          const data=(await r.json())?.data;
+          if(Array.isArray(data))return {...row,connection:'connected',modelCount:data.length};
+        }catch{}
+        return {...row,connection:'failed'};
+      }
       const detail=await snapshot(s,p,fetcher);
       row.balance=detail.balance;
       if(detail.count>0)row.today={count:detail.count,spent:detail.spent};
@@ -68,7 +83,7 @@ function createProbe({providers,load,save,fetcher=fetch,wait=sleep}){
   async function run(owner,id,model){
     const source=sources.find(s=>s.id===id),p=get(id);
     const fail=message=>{throw Object.assign(Error(message),{status:400});};
-    if(!source||!configured(source,p)||!free(p).includes(model))fail('只可测试已启用的免费模型');
+    if(!source?.url||!configured(source,p)||!free(p).includes(model))fail('只可测试已启用的免费模型');
     if(active.has(id))fail('该渠道正在测试');
     active.add(id);
     try{

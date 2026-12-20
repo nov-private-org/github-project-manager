@@ -56,3 +56,51 @@ test('恰好一次消费按流水计算，不受当日赠送干扰，多次并�
   assert.deepEqual(difference(a,{day:'today',count:1,balance:299,spent:1}),{basis:'流水',delta:1});
   assert.deepEqual(difference(a,{day:'today',count:2,balance:98,spent:2}),{});
 });
+
+test('千帆只读取官方模型列表，连接成功不等于可查余额或可免费推理',async()=>{
+  const config={id:'qianfan',enabled:true,apiKey:require('crypto').randomUUID(),
+    baseUrl:'https://qianfan.baidubce.com/v2/',free:true,freeModels:['test'],models:['test']};
+  let calls=0;
+  const probe=createProbe({providers:()=>[config],load:()=>({}),fetcher:async(url,opts)=>{
+    calls++;
+    assert.equal(url,'https://qianfan.baidubce.com/v2/models');
+    assert.equal(opts.redirect,'error');
+    assert.ok(opts.headers.Authorization==='Bearer '+config.apiKey);
+    return Response.json({data:[{},{}],message:config.apiKey});
+  }});
+  const read=async()=>(await probe.list('me')).find(r=>r.id==='qianfan');
+  const row=await read();
+  assert.ok(row.hasKey&&row.enabled);
+  assert.equal(row.connection,'connected');
+  assert.equal(row.modelCount,2);
+  assert.equal(row.balance,undefined);
+  assert.deepEqual(row.models,[]);
+  assert.ok(!JSON.stringify(row).includes(config.apiKey));
+  await assert.rejects(probe.run('me','qianfan','test'));
+  config.enabled=false;
+  assert.equal((await read()).enabled,false);
+  config.enabled=true;
+  config.baseUrl='https://example.org/v2';
+  assert.equal((await read()).connection,undefined);
+  config.baseUrl='https://qianfan.baidubce.com/v2';
+  config.apiKey=' ';
+  assert.equal((await read()).hasKey,false);
+  assert.equal(calls,1);
+});
+
+test('千帆区分未授权、服务异常和空列表，不暴露响应体或密钥',async()=>{
+  const config={id:'qianfan',enabled:true,apiKey:require('crypto').randomUUID(),baseUrl:'https://qianfan.baidubce.com/v2'};
+  for(const status of [401,403,429,500,200,0]){
+    const probe=createProbe({providers:()=>[config],load:()=>({}),fetcher:async()=>{
+      if(!status)throw Error(config.apiKey);
+      return Response.json({message:config.apiKey},{status});
+    }});
+    const row=(await probe.list('me')).find(r=>r.id==='qianfan');
+    assert.equal(row.hasKey,true);
+    assert.equal(row.connection,'failed');
+    assert.equal(row.httpStatus,status>=400?status:undefined);
+    assert.ok(!JSON.stringify(row).includes(config.apiKey));
+  }
+  const probe=createProbe({providers:()=>[config],load:()=>({}),fetcher:async()=>Response.json({data:[]})});
+  assert.equal((await probe.list('me')).find(r=>r.id==='qianfan').modelCount,0);
+});
