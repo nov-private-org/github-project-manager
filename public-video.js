@@ -65,9 +65,7 @@ async function extract(item,action,emit){
     if(!name)throw Error('没有可用音频');
     const file=path.join(dir,name);
     if((await fs.stat(file)).size>200*1024*1024)throw Error('音频过大');
-    const {stdout}=await exec('/usr/bin/curl',['--noproxy','*','-fsS','--max-time','900','-F','file=@'+file,
-      'http://127.0.0.1:18923/transcribe'],{maxBuffer:8*1024*1024});
-    const text=JSON.parse(stdout).text;
+    const {text}=await require('./video-cloud').transcribe(file);
     if(!text?.trim())throw Error('未识别到语音或可用字幕');
     emit({kind:'text',text,method:item.site+' 语音识别'});
   }finally{await fs.rm(dir,{recursive:true,force:true});}

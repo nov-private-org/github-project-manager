@@ -1,9 +1,9 @@
 const {gatewayModels}=require('./daily-drafts');
 const {sources,snapshot,difference}=require('./provider-probe');
 
-function gatewayOptions(model){
+function gatewayOptions(model,input=[]){
   // Magpie reads reasoning_effort, and otherwise defaults DeepSeek to high reasoning.
-  return model===gatewayModels[0]?{timeout:90000,reasoningEffort:'none'}:{timeout:30000};
+  return model===gatewayModels[0]?{timeout:90000,reasoningEffort:'none'}:{timeout:input.some(m=>m.content?.length>4000)?90000:30000};
 }
 
 function candidates(config,providers,probes){
@@ -29,7 +29,8 @@ function rank(route){
 
 function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise(r=>setTimeout(r,ms))}){
   return async(messages,accept,onModel)=>{
-    for(const route of routes){
+    const queue=[...routes];
+    for(const route of queue){
       const {id,model,p,source,unit}=route;
       const name=source?id+'/'+model:model;
       if(active.has(id))continue;
@@ -45,9 +46,14 @@ function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise
         if(!source&&model===gatewayModels[0]&&before.tokenLimit>0)receipt.tokenLimit=before.tokenLimit;
         let texts;
         try{
-          const result=await chat(route,messages,usage=>Object.assign(receipt,usage));
+          const input=route.repair?[...messages,{role:'user',content:'上次结构未通过校验。按系统指定的 JSON 结构重新核对本段。只返回一个 texts 对象包裹所有字段。line 必须是本段 source 存在的整数编号。star.a 如需要，必须是 1 到 5 条非空字符串数组。'}]:messages;
+          const result=await chat(route,input,usage=>Object.assign(receipt,usage));
           if(accept(result?.texts))texts=result.texts;
-          else receipt.reason='格式未通过复查';
+          else {
+            receipt.reason='格式未通过复查';
+            if(!route.repair&&model===gatewayModels[0]&&messages.length)
+              queue.splice(queue.indexOf(route)+1,0,{...route,repair:true});
+          }
         }catch(e){
           receipt.reason=e?.name==='TimeoutError'?'请求超时':e?.upstream?'请求失败 HTTP '+e.upstream:'请求失败';
         }

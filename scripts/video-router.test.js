@@ -67,3 +67,14 @@ test('只为视频的 WorkBuddy DeepSeek 显式关闭推理并放宽复查超时
   assert.deepEqual(gatewayOptions('workbuddy-ai/deepseek-v4.1-flash'),{timeout:90000,reasoningEffort:'none'});
   assert.deepEqual(gatewayOptions('workbuddy-ai/hy4flash-free'),{timeout:30000});
 });
+test('长文备用模型延时，格式失败原段修正一次，各次单独计量',async()=>{
+  const {gatewayOptions}=require('../video-router');
+  assert.equal(gatewayOptions(gatewayModels[1],[{content:'字'.repeat(5000)}]).timeout,90000);
+  const calls=[],receipts=[];
+  const run=writer({routes:candidates(config,[],{}),active:new Set(),workbuddy:async()=>({tokens:20,balance:1}),
+    chat:async(route,messages)=>{calls.push([route.model,messages.length]);return {texts:calls.length===2?'ok':null};}});
+  const result=await run([{role:'user',content:'test'}],v=>v==='ok',()=>r=>receipts.push(r));
+  assert.equal(result.texts,'ok');
+  assert.deepEqual(calls,[[gatewayModels[0],1],[gatewayModels[0],2]]);
+  assert.deepEqual(receipts.map(r=>r.ok),[false,true]);
+});

@@ -84,7 +84,8 @@ async function summarize(title,text,write,previous,checkpoint){
       {role:'system',content:rules+'\n'+instruction+'\n'+(draft
         ?guideRules+'只返回 JSON {"texts":{'+guideFields+',"points":[{"detail":"要点","line":1}]}}'
         :'只返回 JSON {"texts":{"overview":"一到三句导读","points":[{"detail":"要点","line":1}]}}')},
-      {role:'user',content:JSON.stringify({title,part:i+1,total:rows.length,context,source:numbered,draft})}
+      {role:'user',content:JSON.stringify({title,part:i+1,total:rows.length,context,source:numbered,draft,
+        constraints:{lineMinimum:1,lineMaximum:lines.length,pointsMaximum:10,starActionsMaximum:5}})}
     ],v=>validated(v,lines)&&(!draft||validGuide(v)),model=>report(stage,model));
     if(!state.draft){
       report('提取细节');

@@ -27,14 +27,11 @@ function source(action,url,update) {
     if(!/^[a-f0-9]{24}(?:\.[a-zA-Z0-9]{1,12})?$/.test(url))throw Error('附件名无效');
     const file=path.join(require('./video-inbox').folder,url);
     if(!fs.lstatSync(file).isFile())throw Error('附件无效');
-    return new Promise((resolve,reject)=>{
-      require('node:child_process').execFile('/usr/bin/curl',['--noproxy','*','-fsS','--max-time','900',
-        '-F','file=@'+file,'http://127.0.0.1:18923/transcribe'],{maxBuffer:8*1024*1024},(err,data)=>{
-        if(err)return reject(Error('附件转写失败'));
-        try{update({kind:'text',text:JSON.parse(data).text,method:'本机语音识别'});resolve();}
-        catch{reject(Error('附件无转写结果'));}
-      });
-    });
+    return require('./video-cloud').transcribe(file).then(({text})=>update({kind:'text',text,method:'腾讯云语音识别'}));
+  }
+  if(action==='text'&&process.platform==='darwin'){
+    const {tag}=require('./video-ledger').settings();
+    return require('./video-cloud').remote({action:'transcript',url,tag}).then(update);
   }
   const cloud=path.join(os.homedir(),'vt-cloud');
   const dir=fs.existsSync(path.join(cloud,'vt_bili.py'))?cloud:path.resolve(__dirname,'../video-transcriber/companion');

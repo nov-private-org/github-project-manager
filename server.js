@@ -2626,7 +2626,7 @@ function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onMo
       const onUsage=onModel?.(model);
       const started=Date.now();
       const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-      const options=video?require('./video-router').gatewayOptions(model):{timeout:100000};
+      const options=video?require('./video-router').gatewayOptions(model,input):{timeout:100000};
       const text=await chatOnce(gateway,model,input,{...options,maxTokens,temperature,
         account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined});
       return parseJsonLoose(text);
@@ -2689,7 +2689,7 @@ const videoPanel = require('./video').create({
         bumpUsage(id);
         const start=Date.now();
         const result=await chatOnce({baseUrl:p.baseUrl,apiKey:p.apiKey},model,messages,{
-          noThinking:id==='zhipu',modelscope:id==='modelscope',timeout:45000,maxTokens:2048,temperature:0.15,
+          noThinking:id==='zhipu',modelscope:id==='modelscope',timeout:messages.some(m=>m.content?.length>4000)?90000:45000,maxTokens:4096,temperature:0.15,
           account:d=>account(ledger.meter(d,model,start,[])),
         });
         return parseJsonLoose(result);
@@ -2804,8 +2804,14 @@ const server = http.createServer(async (req, res) => {
         }
         if(body.action==='inboxVideo'||body.action==='inboxProgress'){
           if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
-             req.headers['x-forwarded-for']||videoLedger.settings(owner).device!=='desktop')
-            return json(res,{error:'仅限绑定的本机收件箱'},403);
+             req.headers['x-forwarded-for']||req.headers['x-real-ip']||req.headers['x-forwarded-proto'])
+            return json(res,{error:'仅限已绑定收件箱'},403);
+          const c=videoLedger.settings(owner);
+          if(c.device==='cloud'&&body.tag!==c.tag)return json(res,{error:'未绑定'},403);
+          const localMedia=body.attachment||require('./public-video').identify(body.url)||
+            /^(fs|yt|tt|vm|dm|x|ig|wb|xhs)-/.test(body.videoId||'');
+          if(c.device==='desktop'&&!localMedia)
+            return json(res,await require('./video-cloud').remote({...body,tag:c.tag}));
           return json(res,await videoPanel(owner,body.action,body));
         }
         if(body.action==='usage'){

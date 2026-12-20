@@ -167,6 +167,12 @@ def explore_douyin(url,single=False):
     if not re.fullmatch(r'\d+',vid):
         raise ValueError()
     base="https://www.douyin.com/video/"
+    if single:
+        import vt_jobs
+        info,_=vt_jobs._resolve_platform('douyin',base+vid,None)
+        emit('overview',main=dict(id=vid,title=info.get('title') or vid,url=base+vid,duration=info.get('duration')),
+             author=info.get('author',''),season=[],parts=[])
+        return
     with sync_playwright() as p:
         app=browser(p)
         tab=app.new_page()
@@ -207,10 +213,12 @@ def transcript(url, bili):
         audio=info['audio']
     if info.get('duration',0)>7200:
         raise ValueError()
-    service='http://127.0.0.1:'+('8910' if CLOUD else '18923')
+    if not CLOUD:
+        raise RuntimeError('转写仅在云端运行')
+    service='http://127.0.0.1:8910'
     request=urllib.request.Request(service+'/transcribe-url',json.dumps(audio).encode(),{'Content-Type':'application/json'})
     with urllib.request.urlopen(request,timeout=1200) as response:
-        emit("text",method="语音识别",text=json.load(response)['text'])
+        emit("text",method="腾讯云语音识别",text=json.load(response)['text'])
 
 
 if __name__=="__main__":
