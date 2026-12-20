@@ -305,3 +305,24 @@ test('中断时可对照经校验的原文和待复查要点，不泄露中间�
   history.save('me',job);
   assert.equal(read().previewPart,undefined);
 });
+
+test('B 站详情和合集的作者字段都能还原，跨作者合集不会误计到作者作品',()=>{
+  const {execFileSync}=require('node:child_process');
+  execFileSync('python3',['-B','-c',`
+import sys, types
+sys.path.insert(0,'scripts')
+sys.modules['vt_bili']=types.SimpleNamespace(resolve=lambda url:{'bvid':'BV1bP41177cf'},API='',_get_json=lambda url:{})
+import video_source as source
+source.action="inspect"
+def ep(bvid,mid):
+    return {'bvid':bvid,'title':'video','arc':{'author':{'mid':mid},'stat':{'like':12}}}
+source.view=lambda bvid:{'bvid':bvid,'owner':{'mid':10,'name':'creator'},'ugc_season':{'sections':[
+    {'episodes':[ep('BV1UUbGzuEHn',10),ep('BV1CZ421T7ZF',20)]}]}}
+source.public_cards=lambda *args:[]
+out={}
+source.emit=lambda kind,**kw:out.update({kind:kw})
+source.explore_bili('https://www.bilibili.com/video/BV1bP41177cf')
+assert len(out['overview']['season'])==2
+assert [(i['id'],i['likes']) for i in out['works']['items']]==[('BV1bP41177cf',None),('BV1UUbGzuEHn',12)]
+`],{cwd:require('node:path').resolve(__dirname,'..')});
+});

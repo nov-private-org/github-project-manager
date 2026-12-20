@@ -1229,7 +1229,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
     method: 'POST', redirect:'error',
     signal: AbortSignal.timeout(opts.timeout || 180000),
     headers: { Authorization: 'Bearer ' + provider.apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), ...(opts.modelscope?{enable_thinking:false}:{}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
+    body: JSON.stringify({ model, messages, ...(opts.reasoningEffort ? {reasoning_effort:opts.reasoningEffort} : {}), ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), ...(opts.modelscope?{enable_thinking:false}:{}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
   });
   const text = await res.text();
   let d = null;
@@ -2626,9 +2626,9 @@ function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onMo
       const onUsage=onModel?.(model);
       const started=Date.now();
       const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-      const text=await chatOnce(gateway,model,input,{timeout:video?30000:100000,maxTokens,temperature,
-        account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined,
-        noThinking:video && model==='workbuddy-ai/deepseek-v4.1-flash'});
+      const options=video?require('./video-router').gatewayOptions(model):{timeout:100000};
+      const text=await chatOnce(gateway,model,input,{...options,maxTokens,temperature,
+        account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined});
       return parseJsonLoose(text);
     }
   },messages,accept);

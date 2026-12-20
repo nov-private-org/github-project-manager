@@ -32,7 +32,7 @@ def item(d):
     if not BV.fullmatch(bvid):
         return None
     stats = d.get("stat") or {}
-    owner = d.get("owner") or {}
+    owner = d.get("owner") or d.get("author") or {}
     return dict(id=bvid, url=BASE+bvid, title=d.get("title") or bvid, duration=d.get("duration"),
                 likes=stats.get("like"), views=stats.get("view"), mid=str(owner.get("mid") or ""),
                 date=d.get("pubdate"))

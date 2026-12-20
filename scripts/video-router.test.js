@@ -61,3 +61,9 @@ test('按 WorkBuddy 自身时间刷新，调用后强制读取，新鲜数据不
   assert.equal((await currentQuota(read,false,refresh)).n,3);
   assert.deepEqual(calls,[false,true,false]);
 });
+
+test('只为视频的 WorkBuddy DeepSeek 显式关闭推理并放宽复查超时',()=>{
+  const {gatewayOptions}=require('../video-router');
+  assert.deepEqual(gatewayOptions('workbuddy-ai/deepseek-v4.1-flash'),{timeout:90000,reasoningEffort:'none'});
+  assert.deepEqual(gatewayOptions('workbuddy-ai/hy4flash-free'),{timeout:30000});
+});

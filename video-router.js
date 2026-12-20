@@ -1,6 +1,11 @@
 const {gatewayModels}=require('./daily-drafts');
 const {sources,snapshot,difference}=require('./provider-probe');
 
+function gatewayOptions(model){
+  // Magpie reads reasoning_effort, and otherwise defaults DeepSeek to high reasoning.
+  return model===gatewayModels[0]?{timeout:90000,reasoningEffort:'none'}:{timeout:30000};
+}
+
 function candidates(config,providers,probes){
   const list=[];
   for(const model of gatewayModels){
@@ -62,4 +67,4 @@ function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise
     }
   };
 }
-module.exports={candidates,writer};
+module.exports={candidates,writer,gatewayOptions};
