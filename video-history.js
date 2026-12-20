@@ -40,11 +40,11 @@ function createHistory(root) {
     return indexes.get(owner);
   }
   function save(owner,job) {
-    const {item,method,text,summary,saved}=job;
+    const {item,method,text,summary,saved,summaryInfo,summaryDraft,progress,legacy}=job;
     const records=index(owner);
     // Summaries and sync retries must not move earlier entries into today's archive.
     const at=records.get(item.id)?.at ?? job.updated ?? Date.now();
-    const record={item,method,text,summary,saved,at};
+    const record={item,method,text,summary,saved,at,summaryInfo,summaryDraft,progress,legacy};
     const target=file(owner,item.id);
     const tmp=target+'.'+randomUUID();
     fs.writeFileSync(tmp,JSON.stringify(record),{mode:0o600});

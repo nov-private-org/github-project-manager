@@ -136,3 +136,65 @@ test('先以日期筛选再分页，搜索不会改写每日总数，旧导入�
   assert.equal(empty.total,0);
   assert.deepEqual(empty.days,list.days);
 });
+
+const {summarize,chunks,evidenceLines,validated}=require('../video-summary');
+test('长稿完整分段，两轮核对，合并不丢中间的例外，模型切换可见',async()=>{
+  const text='甲'.repeat(5600)+'只有试用期满才有资格。'+'乙'.repeat(28500)+'😀';
+  assert.equal(chunks(text).map(c=>c.source).join(''),text);
+  const seen=[],progress=[];
+  const result=await summarize('标题',text,async(messages,accept,onModel)=>{
+    const data=JSON.parse(messages[1].content);
+    const model=data.draft?'backup':'first';
+    onModel(model);
+    if(!data.source)return {model,texts:['全文导读']};
+    seen.push(data.source.map(v=>v[1]).join(''));
+    const line=data.source.find(v=>v[1].includes('试用期'))?.[0]||1;
+    const texts={overview:'前提',points:[{detail:'注意限制',line}]};
+    assert.ok(accept(texts));
+    return {model,texts};
+  },null,(_,p)=>progress.push(p));
+  assert.equal(seen.filter((_,i)=>i%2===0).join(''),text);
+  assert.equal(seen.filter((_,i)=>i%2).join(''),text);
+  assert.match(result.summary,/只有试用期满才有资格/);
+  assert.deepEqual(result.summaryInfo.models,['first','backup']);
+  assert.ok(progress.some(p=>p.stage==='对照原文复查'&&p.model==='backup'));
+  assert.ok(progress.some(p=>p.stage==='合并各段'&&p.done===p.total));
+});
+
+test('不能引用不存在的段落，恢复任务时不重复提取',async()=>{
+  const lines=evidenceLines('原话');
+  const texts={overview:'摘录',points:[{detail:'内容',line:1}]};
+  assert.ok(!validated({...texts,points:[{line:2,detail:'虚构'}]},lines));
+  let state,n=0;
+  const write=async()=>++n===2?undefined:{model:'fixture',texts};
+  const save=s=>state=structuredClone(s);
+  assert.equal(await summarize('标题','原话',write,null,save),undefined);
+  const r=await summarize('标题','原话',write,state,save);
+  assert.equal(n,3);
+  assert.match(r.summary,/原文「原话」/);
+});
+
+test('旧归档精读直接用已有原文，失败保留旧稿并隐藏草稿，重试保存来源',async t=>{
+  const history=createHistory(temp(t));
+  history.save('me',{item:fake,text:'转写',summary:'旧稿',saved:'old',updated:1234});
+  let calls=0;
+  const panel=create({history,run:()=>assert.fail(),archive:async job=>job.legacy.saved+'-new',
+    summarize:async(_title,_text,previous,save)=>{
+      if(!calls++){save({hash:'x'},{stage:'复查'});return;}
+      assert.equal(previous.hash,'x');
+      return {summary:'精读结果',summaryInfo:{models:['demo']}};
+    }});
+  const params={videoId:fake.id};
+  assert.throws(()=>panel('other','refine',params));
+  const read=()=>panel('me','detail',params);
+  panel('me','refine',params);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(read().summary,'旧稿');
+  assert.ok(!read().summaryDraft);
+  panel('me','refine',params);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(read().at,1234);
+  assert.equal(read().saved,'old-new');
+  assert.deepEqual(history.get('me',fake.id).summaryInfo.models,['demo']);
+  assert.equal(history.get('me',fake.id).legacy.summary,'旧稿');
+});

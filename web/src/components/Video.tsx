@@ -4,7 +4,10 @@ import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, Cale
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
-type RecordData={item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
+type RecordData={
+  status?:string;progress?:{done:number;total:number;stage:string;model?:string}
+  summaryInfo?:{models:string[];sections:number;quotes:number}
+  item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
 type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
@@ -12,7 +15,7 @@ type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;
 type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{day:string;hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
-const running=(j:Job)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status)
+const running=(j:RecordData)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status||'')
 const number=(n?:number)=>n==null?'—':n.toLocaleString('zh-CN')
 const platform=(item:Item)=>item.url.includes('bilibili.com')?'B 站':'抖音'
 function duration(n?:number){return n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'—'}
@@ -28,11 +31,37 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
     <Pagination current={page} total={count} pageSize={10} showSizeChanger={false} showLessItems size="small" onChange={change}/>
   </div>
 }
-function Reading({entry,onOpen,preferText}:{entry:RecordData;preferText?:boolean;onOpen?:(url:string)=>void}){
+const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
+function SummaryState({entry}:{entry:RecordData}){
+  const p=entry.progress,info=entry.summaryInfo
+  if(!p&&!info)return null
+  if(info)return <div className="vp-proof">
+    <span>已复查 {info.sections} 段 · {info.quotes} 处原文引用</span>
+    <span>{gateway} Magpie · {info.models.join('、')}</span>
+  </div>
+  if(!p)return null
+  const active=entry.status==='正在总结'
+  const steps=p.total*2+(p.total>1?1:0)
+  const done=p.done*2+(p.stage==='对照原文复查'?1:0)
+  return <div className="vp-proof" role="status">
+    <strong>{active?(p.model?'正在用 '+p.model+' 总结':'正在准备总结'):'总结暂停，已保存进度'}</strong>
+    <span>{gateway} Magpie · {p.done<p.total?'第 '+(p.done+1)+' / '+p.total+' 段 · ':''}{p.stage}</span>
+    <progress max={steps} value={done} aria-label="已完成的总结步骤"/>
+    {!active&&<span>模型未返回可用结果或免费额度已用完，可稍后继续。</span>}
+  </div>
+}
+function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:()=>void;preferText?:boolean;onOpen?:(url:string)=>void}){
   const [view,setView]=useState<Mode>(entry.summary&&!preferText?'summary':'text')
   return <div className="vp-reading">
     <div className="vp-meta"><span>{platform(entry.item)}</span>{entry.item.author&&<b>{entry.item.author}</b>}{entry.method&&<span>{entry.method}</span>}
       <a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a></div>
+    <SummaryState entry={entry}/>
+    {onRefine&&entry.text&&<div className="vp-refine">
+      {running(entry)?<span><Spin size="small"/> {entry.status}</span>
+        :(!entry.summaryInfo||!entry.saved)&&<Button onClick={onRefine}>{entry.summaryInfo?'重试私仓同步':entry.progress?'继续精读':entry.summary?'用原文重新精读':'精读并总结'}</Button>}
+      {!entry.summaryInfo&&entry.summary&&<span>旧版总结未记录模型</span>}
+      {entry.status==='已归档，私仓待同步'&&<span>已保存在工作台，私仓待同步</span>}
+    </div>}
     <div className="vp-tabs">
       <button aria-pressed={view==='summary'} onClick={()=>setView('summary')}>AI 总结</button>
       <button aria-pressed={view==='text'} onClick={()=>setView('text')}>转写原文 {entry.text&&<small>{entry.text.length} 字</small>}</button>
@@ -127,11 +156,25 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     timer=setTimeout(load,filter?180:0)
     return ()=>{live=false;clearTimeout(timer)}
   },[filter,page,retry,day])
-  async function read(videoId:string){
+  useEffect(()=>{
+    if(!entry||!running(entry))return
+    let active=true
+    const timer=setTimeout(async()=>{
+      try{
+        const next=await request<RecordData>('detail',{videoId:entry.item.id})
+        if(active){
+          setEntry(next)
+          if(!running(next))setRetry(n=>n+1)
+        }
+      }catch(e){if(active)setError((e as Error).message)}
+    },2000)
+    return ()=>{active=false;clearTimeout(timer)}
+  },[entry])
+  async function read(videoId:string,action='detail'){
     const n=++sequence.current
     setReading(true);setError('')
     try{
-      const item=await request<RecordData>('detail',{videoId})
+      const item=await request<RecordData>(action,{videoId})
       if(n===sequence.current){setEntry(item);window.scrollTo(0,0)}
     }catch(e){if(n===sequence.current)setError((e as Error).message)}
     finally{if(n===sequence.current)setReading(false)}
@@ -149,7 +192,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
           placeholder={selected==='all'?'搜索所有归档':'搜索当前日期的归档'} onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}
       </div>
       <div className="vd-context">
-        {entry?<Button type="text" icon={<ArrowLeftOutlined/>} onClick={()=>setEntry(undefined)}>返回列表</Button>:<CalendarOutlined/>}
+        {entry?<Button type="text" icon={<ArrowLeftOutlined/>} onClick={()=>{sequence.current++;setEntry(undefined);setReading(false)}}>返回列表</Button>:<CalendarOutlined/>}
         <strong>{fullDay(selected)}</strong>
         {count!=null&&<span>{filter?('匹配 '+(list?.total||0)+' / '):'共 '}{count} 条</span>}
         {list?.syncing&&<Spin size="small"/>}
@@ -158,7 +201,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
       <Spin spinning={busy||reading}>
         {entry?<section className="vp-card vp-detail">
           <div className="vd-timestamp"><ClockCircleOutlined/> {entry.at?fullDay(new Date(entry.at).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}))+' '+clock(entry.at)+' 归档':'历史导入 · 日期未知'}</div>
-          <h2>{entry.item.title}</h2><Reading entry={entry} onOpen={onOpen}/>
+          <h2>{entry.item.title}</h2><Reading key={entry.item.id+!!entry.summaryInfo} entry={entry} onOpen={onOpen} onRefine={()=>read(entry.item.id,'refine')}/>
         </section>:<div className="vd-list">
           {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>read(row.item.id)}>
             <span className="vd-card-body">
