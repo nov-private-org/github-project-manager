@@ -23,7 +23,8 @@ const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:RecordData)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status||'')
 const number=(n?:number)=>n==null?'—':n.toLocaleString('zh-CN')
 const origin=(item:Item)=>item.origin==='feishu'?'飞书群聊 · 灵感收件箱':'项目面板'
-const platform=(item:Item)=>item.id.startsWith('BV')?'B 站':/^\d+$/.test(item.id)?'抖音':'附件'
+const externalSites:Record<string,string>={yt:'YouTube',tt:'TikTok',vm:'Vimeo',dm:'Dailymotion',ig:'Instagram',x:'X',wb:'微博',xhs:'小红书'}
+const platform=(item:Item)=>item.id.startsWith('BV')?'B 站':/^\d+$/.test(item.id)?'抖音':externalSites[item.id.split('-')[0]]||'附件'
 function duration(n?:number){return n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'—'}
 async function request<T>(action:string,params:object):Promise<T>{
   const res=await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json','x-repo-board':'1'},body:JSON.stringify({action,...params})})
@@ -291,11 +292,11 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
   </div>
 }
 const archivePath=()=>/^#archive(?:\/|$)/.test(location.hash)
-const currentNote=()=>location.hash.match(/^#archive\/note\/([a-zA-Z0-9-]+)$/)?.[1]
-const sites={all:'全部',bili:'B 站',douyin:'抖音'} as const
+const currentNote=()=>location.hash.match(/^#archive\/note\/([a-zA-Z0-9_-]+)$/)?.[1]
+const sites={all:'全部',bili:'B 站',douyin:'抖音',youtube:'YouTube',tiktok:'TikTok',other:'其他'} as const
 type Site=keyof typeof sites
-const currentDay=()=>location.hash.match(/^#archive\/(latest|all|unknown|\d{4}-\d{2}-\d{2})(?:\/(?:bili|douyin))?$/)?.[1]||'latest'
-const currentSite=():Site=>location.hash.endsWith('/bili')?'bili':location.hash.endsWith('/douyin')?'douyin':'all'
+const currentDay=()=>location.hash.match(/^#archive\/(latest|all|unknown|\d{4}-\d{2}-\d{2})(?:\/(?:bili|douyin|youtube|tiktok|other))?$/)?.[1]||'latest'
+const currentSite=():Site=>(Object.keys(sites) as Site[]).find(k=>location.hash.endsWith('/'+k))||'all'
 const archiveHash=(day:string,site:Site)=>'archive/'+day+(site==='all'?'':'/'+site)
 const fullDay=(key:string)=>key==='all'?'全部归档':key==='unknown'?'日期未知':key==='latest'?'最近归档':
   new Date(key+'T00:00:00+08:00').toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'short'})
@@ -635,7 +636,7 @@ export default function Video(){
       <InboxCheck request={request}/>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
       <form onSubmit={e=>{e.preventDefault();if(input.trim())submit(input)}}>
-        <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder="粘贴 B 站或抖音链接，也可以粘贴分享文案" onChange={e=>setInput(e.target.value)}/>
+        <Input prefix={<LinkOutlined/>} allowClear aria-label="视频链接" value={input} placeholder={gateway==='本机'?'粘贴 B 站、抖音、YouTube、TikTok 等公开视频链接':'粘贴 B 站或抖音链接，其他平台可发到飞书灵感收件箱'} onChange={e=>setInput(e.target.value)}/>
         <Button loading={busy} disabled={!input.trim()} type="primary" htmlType="submit">解析链接 <ArrowRightOutlined/></Button>
       </form>
       {(err||data?.error)&&<Alert type="warning" title={err||data?.error} showIcon closable={{onClose:()=>setErr('')}} action={id&&err?<Button onClick={()=>setReload(x=>x+1)}>刷新</Button>:undefined}/>}

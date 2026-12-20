@@ -5,6 +5,7 @@ const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
 const {randomUUID}=require('node:crypto');
 
+const external=require('./public-video');
 function cleanUrl(input) {
   const raw=String(input||'').match(/https?:\/\/[^\s，。！【】]+/i)?.[0];
   if (!raw || raw.length>3000) return;
@@ -16,9 +17,12 @@ function cleanUrl(input) {
     return 'https://www.bilibili.com'+u.pathname.replace(/\/$/,'')+(/^[1-9]\d{0,3}$/.test(part)?'?p='+part:'');
   if(['www.douyin.com','douyin.com'].includes(host)&&/^\/video\/\d{6,24}\/?$/.test(u.pathname)) return 'https://www.douyin.com'+u.pathname;
   if(['b23.tv','v.douyin.com'].includes(host)&&/^\/[\w-]{2,90}\/?$/.test(u.pathname))return 'https://'+host+u.pathname;
+  return external.identify(raw)?.url;
 }
 
 function source(action,url,update) {
+  const item=external.identify(url);
+  if(item)return external.extract(item,action,update);
   if(action==='attachment'){
     if(!/^[a-f0-9]{24}(?:\.[a-zA-Z0-9]{1,12})?$/.test(url))throw Error('附件名无效');
     const file=path.join(require('./video-inbox').folder,url);
@@ -185,7 +189,8 @@ function create({summarize,archive,history,run=source}) {
     }
     if(action==='inspect'){
       const url=cleanUrl(body.url);
-      if(!url)invalid('请粘贴 B 站或抖音视频链接，也可以粘贴分享文案');
+      if(!url)invalid('请粘贴支持的视频链接，受限视频可在飞书发送录屏');
+      if(external.identify(url)&&process.platform!=='darwin')invalid('请在飞书灵感收件箱或 Mac 本机提交该平台视频');
       const prev=[...sessions.values()].filter(s=>s.owner===owner);
       const same=prev.find(s=>s.url===url&&!s.error&&(s.loading||!body.refresh));
       if(same)return snapshot(same,body);

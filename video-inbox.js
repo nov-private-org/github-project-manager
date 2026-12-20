@@ -23,7 +23,7 @@ function status(){
     if(Number.isSafeInteger(data[key]))result[key]=data[key];
   }
   result.recent=(data.recent||[]).slice(0,8).filter(r=>Number.isSafeInteger(r.at)&&
-    ['视频链接','链接','图片','视频','音频','富文本','文字'].includes(r.kind)&&
+    ['视频链接','视频补证','链接','图片','视频','音频','富文本','文字'].includes(r.kind)&&
     ['已记录','待重试','已蒸馏','已同步'].includes(r.stage)).map(({at,kind,stage})=>({at,kind,stage}));
   return result;
 }

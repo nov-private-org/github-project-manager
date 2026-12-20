@@ -3,7 +3,7 @@ const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { cleanUrl } = require('./video');
 
-const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24}|fs-[a-f0-9]{24})$/.test(id);
+const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24}|fs-[a-f0-9]{24}|yt-[\w-]{11}|(?:tt|vm|dm|x|ig|wb|xhs)-[a-f0-9]{24})$/.test(id);
 
 const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 const dayKey=at=>at>0?dayFormatter.format(at):'unknown';
@@ -55,7 +55,8 @@ function createHistory(root) {
     const q=String(filter).trim().toLowerCase();
     // Archive IDs are canonical even for short links and Feishu imports.
     const records=[...index(owner).values()].filter(({item})=>
-      platform==='bili'?item.id.startsWith('BV'):platform==='douyin'?/^\d+$/.test(item.id):true);
+      platform==='bili'?item.id.startsWith('BV'):platform==='douyin'?/^\d+$/.test(item.id):platform==='youtube'?item.id.startsWith('yt-'):
+      platform==='tiktok'?item.id.startsWith('tt-'):platform==='other'?!/^(BV|\d|yt-|tt-)/.test(item.id):true);
     const counts=new Map();
     for(const row of records)counts.set(row.day,(counts.get(row.day)||0)+1);
     const days=Array.from(counts,([date,count])=>({date,count})).sort((a,b)=>
