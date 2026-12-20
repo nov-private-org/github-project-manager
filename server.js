@@ -2673,7 +2673,7 @@ async function importVideoNotes(owner){
       videoHistory.importNote(owner,file.name.slice(0,-3),Buffer.from(d.content,'base64').toString('utf8'),d.html_url);
     }
     return missing.length>10?'更多历史笔记将在下次同步时导入':'';
-  })().catch(()=>'暂时无法同步私仓，已显示此设备保存的归档');
+  })().catch(()=>'暂时无法同步私仓，已显示当前工作台保存的归档');
   videoSync.set(owner,{task,at:Date.now()});
   return task;
 }

@@ -59,7 +59,14 @@ function create({summarize,archive,history,run=source}) {
           if(!job.summary){job.status='总结暂不可用'; continue;}
           history?.save(owner,job);
           job.status='正在归档';
-          if(!job.saved)job.saved=await archive(job,owner);
+          if(!job.saved){
+            try { job.saved=await archive(job,owner); }
+            catch(error){
+              if(!history)throw error;
+              job.status='已归档，私仓待同步';
+              continue;
+            }
+          }
           history?.save(owner,job);
           job.status='完成';
         }catch{job.status=job.summary?'归档失败':job.text?'总结暂不可用':'转写失败';}
@@ -135,7 +142,7 @@ function create({summarize,archive,history,run=source}) {
           if(mode==='summary'&&!job.summary)job.status='未开始';
         }
         if(mode==='summary'&&['排队中','正在转写'].includes(job.status))job.mode='summary';
-        if(['未开始','转写失败','总结暂不可用','归档失败'].includes(job.status)){
+        if(['未开始','转写失败','总结暂不可用','归档失败','已归档，私仓待同步'].includes(job.status)){
           job.mode=mode;
           job.status='排队中';
           queue.push({owner,job});

@@ -183,8 +183,8 @@ export default function Video(){
           {results?<>{!data.jobs.length&&<Empty description="还没有提取任务"/>}
             {data.jobs.map(j=><article key={j.item.id}>
               <div className="vp-heading"><b>{j.item.title}</b><span>{running(j)?<Spin size="small"/>:j.status==='完成'?<CheckOutlined/>:null} {j.status}</span></div>
-              {j.status==='完成'&&<a href="#archive"><InboxOutlined/> 查看视频归档</a>}
-              {!running(j)&&j.status!=='完成'&&<Button onClick={()=>submit(undefined,j.mode,[j.item.id])}>重试</Button>}
+              {(j.status==='完成'||j.status==='已归档，私仓待同步')&&<a href="#archive"><InboxOutlined/> 查看视频归档</a>}
+              {!running(j)&&j.status!=='完成'&&<Button onClick={()=>submit(undefined,j.mode,[j.item.id])}>{j.status==='已归档，私仓待同步'?'重试同步':'重试'}</Button>}
               {j.text&&!j.summary&&!running(j)&&<Button onClick={()=>submit(undefined,'summary',[j.item.id])}>生成总结</Button>}
               {j.text&&<Reading key={j.mode+(j.summary?'summary':'text')} entry={j} preferText={j.mode==='text'}/>}
             </article>)}</>:<>

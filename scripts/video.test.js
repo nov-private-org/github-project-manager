@@ -84,3 +84,22 @@ test('兼容旧版总结，无历史原文时明确保留缺失状态',t=>{
   assert.equal(h.list('me').rows[0].hasText,false);
   assert.equal(h.get('me',fake.id).summary,'旧笔记');
 });
+test('私仓断线仍可读归档，再试同步不重复转写或调用总结',async t=>{
+  const history=createHistory(temp(t));
+  let transcripts=0,summaries=0,uploads=0;
+  const panel=create({history,run:async(action,u,emit)=>{
+    if(action==='inspect')emit({kind:'overview',main:fake,season:[],parts:[]});
+    else{transcripts++;emit({kind:'text',text:'原文'});}
+  },summarize:async()=>{summaries++;return '摘要';},archive:async()=>{
+    if(!uploads++)throw Error('network');
+    return 'https://github.com/ok';
+  }});
+  const {id}=panel('me','inspect',{url});
+  for(const expected of ['已归档，私仓待同步','完成']){
+    panel('me','run',{id,ids:[fake.id],mode:'summary'});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(panel('me','status',{id}).jobs[0].status,expected);
+    assert.equal(history.get('me',fake.id).summary,'摘要');
+  }
+  assert.deepEqual([transcripts,summaries,uploads],[1,1,2]);
+});
