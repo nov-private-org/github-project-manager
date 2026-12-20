@@ -2782,8 +2782,8 @@ const server = http.createServer(async (req, res) => {
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
         if(body.action==='history'){
-          const warning=await importVideoNotes(owner);
-          return json(res,{...videoPanel(owner,body.action,body),warning});
+          const warning=await Promise.race([importVideoNotes(owner), sleep(300).then(()=>null)]);
+          return json(res,{...videoPanel(owner,body.action,body),warning,syncing:warning===null});
         }
         return json(res,videoPanel(owner,body.action,body));
       }

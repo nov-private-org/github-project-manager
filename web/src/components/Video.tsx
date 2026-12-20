@@ -9,7 +9,7 @@ type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Library={total:number;page:number;rows:(RecordData&{hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string}
+type Library={total:number;page:number;rows:(RecordData&{hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:Job)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status)
@@ -51,12 +51,18 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   const [busy,setBusy]=useState(true)
   const [retry,setRetry]=useState(0)
   useEffect(()=>{
-    let live=true
-    const timer=setTimeout(()=>{
-      setBusy(true);setError('')
-      request<Library>('history',{filter,page}).then(d=>{if(live)setList(d)})
-        .catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setBusy(false)})
-    },200)
+    let live=true,attempts=0
+    let timer:ReturnType<typeof setTimeout>
+    async function load(){
+      try{
+        const d=await request<Library>('history',{filter,page})
+        if(!live)return
+        setList(d)
+        if(d.syncing&&++attempts<12)timer=setTimeout(load,1800)
+      }catch(e){if(live)setError((e as Error).message)}
+      finally{if(live)setBusy(false)}
+    }
+    timer=setTimeout(()=>{setBusy(true);setError('');load()},200)
     return ()=>{live=false;clearTimeout(timer)}
   },[filter,page,retry])
   async function read(videoId:string){
@@ -68,7 +74,8 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     <div className="vp-heading"><h1>视频归档</h1>{entry?<Button icon={<ArrowLeftOutlined/>} onClick={()=>setEntry(undefined)}>返回列表</Button>:
       <Input aria-label="搜索归档" className="vp-filter" prefix={<SearchOutlined/>} value={filter} allowClear placeholder="搜索标题、作者或摘要" onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}</div>
     {error&&<Alert type="error" title={error} action={<Button onClick={()=>setRetry(n=>n+1)}>重试</Button>}/>}
-    {list?.warning&&<Alert type="warning" title={list.warning}/>}
+    {list?.syncing&&!entry&&<div className="vp-meta"><Spin size="small"/> 正在同步私仓笔记</div>}
+    {list?.warning&&!entry&&<Alert type="warning" title={list.warning}/>}
     <Spin spinning={busy}>
       {entry?<section className="vp-card vp-detail"><h2>{entry.item.title}</h2><Reading entry={entry} onOpen={onOpen}/></section>:
         <section className="vp-card vp-library">
