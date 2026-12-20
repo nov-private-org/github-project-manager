@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ConfigProvider, App as AntApp, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
-const Page = React.lazy(() => /^\/drafts\/?$/.test(location.pathname)
+const Page = React.lazy(() => /^\/video\/?$/.test(location.pathname) ? import('./components/Video') : /^\/drafts\/?$/.test(location.pathname)
   ? import('./components/Drafts') : import('./App'));
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
