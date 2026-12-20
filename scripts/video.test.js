@@ -138,6 +138,8 @@ test('先以日期筛选再分页，搜索不会改写每日总数，旧导入�
 });
 
 const {summarize,chunks,evidenceLines,validated}=require('../video-summary');
+const {parseNote}=require('../web/src/components/video-note.ts');
+const star={s:'背景',t:'问题',a:['查证','3.14 元'],r:'实际结果未披露'};
 test('长稿完整分段，两轮核对，合并不丢中间的例外，模型切换可见',async()=>{
   const text='甲'.repeat(5600)+'只有试用期满才有资格。'+'乙'.repeat(28500)+'😀';
   assert.equal(chunks(text).map(c=>c.source).join(''),text);
@@ -146,15 +148,25 @@ test('长稿完整分段，两轮核对，合并不丢中间的例外，模型�
     const data=JSON.parse(messages[1].content);
     const model=data.draft?'backup':'first';
     onModel(model);
-    if(!data.source)return {model,texts:['全文导读']};
+    if(!data.source){
+      assert.ok(data.every(p=>p.star.t==='问题'));
+      const texts={overview:'全文导读',star};
+      assert.ok(accept(texts));
+      assert.ok(!accept(['旧版导读']));
+      return {model,texts};
+    }
     seen.push(data.source.map(v=>v[1]).join(''));
     const line=data.source.find(v=>v[1].includes('试用期'))?.[0]||1;
-    const texts={overview:'前提',points:[{detail:'注意限制',line}]};
+    const texts={overview:'前提',star,points:[{detail:'注意限制',line}]};
     assert.ok(accept(texts));
     return {model,texts};
   },null,(_,p)=>progress.push(p));
   assert.equal(seen.filter((_,i)=>i%2===0).join(''),text);
   assert.equal(seen.filter((_,i)=>i%2).join(''),text);
+  const {guide,blocks}=parseNote(result.summary);
+  assert.equal(guide.overview,'全文导读');
+  assert.equal(blocks.filter(b=>b.quote).length,result.summaryInfo.quotes);
+  assert.equal(blocks.filter(b=>b.detail.startsWith('第 ')).length,result.summaryInfo.sections);
   assert.match(result.summary,/只有试用期满才有资格/);
   assert.deepEqual(result.summaryInfo.models,['first','backup']);
   assert.ok(progress.some(p=>p.stage==='对照原文复查'&&p.model==='backup'));
@@ -163,7 +175,7 @@ test('长稿完整分段，两轮核对，合并不丢中间的例外，模型�
 
 test('不能引用不存在的段落，恢复任务时不重复提取',async()=>{
   const lines=evidenceLines('原话');
-  const texts={overview:'摘录',points:[{detail:'内容',line:1}]};
+  const texts={overview:'摘录',star,points:[{detail:'内容',line:1}]};
   assert.ok(!validated({...texts,points:[{line:2,detail:'虚构'}]},lines));
   let state,n=0;
   const write=async()=>++n===2?undefined:{model:'fixture',texts};
@@ -262,7 +274,7 @@ test('总结用量分阶段记录，换模型失败也记录尝试次数',async(
     onModel('failed');
     const finish=onModel('free');
     finish({input:50,output:20,total:70,credits:0});
-    return {model:'free',texts:{overview:'主要内容',points:[{detail:'结论',line:1}]}};
+    return {model:'free',texts:{overview:'主要内容',star,points:[{detail:'结论',line:1}]}};
   },null,()=>{});
   assert.equal(r.summaryInfo.calls,4);
   assert.equal(totals(r.summaryInfo.usage).total,140);
@@ -325,4 +337,39 @@ source.explore_bili('https://www.bilibili.com/video/BV1bP41177cf')
 assert len(out['overview']['season'])==2
 assert [(i['id'],i['likes']) for i in out['works']['items']]==[('BV1bP41177cf',None),('BV1UUbGzuEHn',12)]
 `],{cwd:require('node:path').resolve(__dirname,'..')});
+});
+
+test('复查固定为 STAR，拒绝漏项和空行动，不另发请求，保留原始引文',async()=>{
+  let n=0;
+  const result=await summarize('标题','第一行\n第二行',async(messages,accept)=>{
+    n++;
+    const texts={overview:'结论\n一条',points:[{detail:'依据',line:1}]};
+    if(n===2){
+      assert.match(messages[0].content,/STAR/);
+      assert.ok(!accept(texts));
+      for(const partial of [{r:''},{a:[]},{a:[' ']},{t:null},{a:'非数组'}]){
+        assert.ok(!accept({...texts,star:{...star,...partial}}));
+      }
+      texts.star=star;
+    }
+    assert.ok(accept(texts));
+    return {model:'demo',texts};
+  },null,()=>{});
+  assert.equal(n,2);
+  const {guide,blocks}=parseNote(result.summary);
+  assert.equal(guide.overview,'结论 一条');
+  assert.equal(guide.r,star.r);
+  assert.deepEqual(guide.actions,star.a);
+  assert.deepEqual(blocks,[{detail:'1. 依据',quote:'第一行\n第二行'}]);
+  assert.ok(!guide.lead.includes('原文'));
+});
+
+test('旧笔记折叠逐行引文，普通文本或不完整格式不丢内容',()=>{
+  const old='导读\n\n1. 第一条\n原文「一\n二」\n\n2. 第二条\n原文「三」';
+  const {guide,blocks}=parseNote(old);
+  assert.equal(guide,null);
+  assert.deepEqual(blocks.map(b=>b.quote),['','一\n二','三']);
+  const bad='一句话结论\n导读\n\n要点与原文\n\n缺少字段';
+  assert.equal(parseNote(bad).blocks[0].detail,bad);
+  assert.equal(parseNote('1. 第一条\n原文「未完').blocks[0].detail,'1. 第一条\n原文「未完');
 });

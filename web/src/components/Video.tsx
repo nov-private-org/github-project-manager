@@ -2,6 +2,7 @@ import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import {budgets,percent,remaining,usageLabel} from './video-budget'
+import {parseNote} from './video-note'
 import InboxCheck from './InboxCheck'
 import './Video.css'
 
@@ -238,6 +239,31 @@ function SummaryState({entry}:{entry:RecordData}){
     {!active&&<span>模型未返回可用结果或免费额度已用完，可稍后继续。</span>}
   </div>
 }
+function SummaryNote({summary}:{summary:string}){
+  const {guide,blocks}=parseNote(summary)
+  const count=blocks.filter(b=>b.quote).length
+  const points=blocks.map(({detail,quote},i)=><div key={i} className="vn-point">
+    <p>{detail}</p>
+    {quote&&<details><summary>查看原文</summary><blockquote>{quote}</blockquote></details>}
+  </div>)
+  return <div className="vn-note">
+    <div className="vn-heading"><strong>{guide?'一句话结论':'内容提要'}</strong>
+      <Typography.Text copyable={{text:guide?.lead||summary,tooltips:['复制总结','已复制']}}>复制总结</Typography.Text>
+    </div>
+    {guide&&<>
+      <p className="vn-lead">{guide.overview}</p>
+      {([['S','背景',guide.s],['T','目标',guide.t],
+        ['A','做法',<ol>{guide.actions.map((action,i)=><li key={i}>{action}</li>)}</ol>],
+        ['R','结果',guide.r]] as const).map(([letter,title,content])=>
+        <div key={letter} className="vn-section">
+          <strong><span>{letter}</span>{title}</strong><div>{content}</div>
+        </div>)}
+    </>}
+    {guide&&blocks.length?<details className="vn-evidence">
+      <summary>要点与原文{count?' · '+count+' 条':''}</summary>{points}
+    </details>:points}
+  </div>
+}
 function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:()=>void;preferText?:boolean;onOpen?:(url:string)=>void}){
   const [view,setView]=useState<Mode>(entry.summary&&!preferText?'summary':'text')
   return <div className="vp-reading">
@@ -259,7 +285,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
       <button aria-pressed={view==='summary'} onClick={()=>setView('summary')}>AI 总结</button>
       <button aria-pressed={view==='text'} onClick={()=>setView('text')}>转写原文 {entry.text&&<small>{entry.text.length} 字</small>}</button>
     </div>
-    {entry[view]?<Typography.Paragraph copyable={{tooltips:['复制内容','已复制']}} style={{whiteSpace:'pre-wrap'}}>{entry[view]}</Typography.Paragraph>
+    {view==='summary'&&entry.summary?<SummaryNote summary={entry.summary}/>:entry[view]?<Typography.Paragraph copyable={{tooltips:['复制内容','已复制']}} style={{whiteSpace:'pre-wrap'}}>{entry[view]}</Typography.Paragraph>
       :<div className="vp-missing">{view==='text'?'这条历史笔记没有保存转写原文。':'这条视频还没有生成总结。'}
         {onOpen&&entry.item.url&&<Button onClick={()=>onOpen(entry.item.url)}>回到提取页补充</Button>}</div>}
   </div>
@@ -606,7 +632,7 @@ export default function Video(){
           {results?<>{!data.jobs.length&&<Empty description="还没有提取任务"/>}
             {data.jobs.map(j=><article key={j.item.id}>
               <div className="vp-heading"><b>{j.item.title}</b><span>{running(j)?<Spin size="small"/>:j.status==='完成'?<CheckOutlined/>:null} {j.status}</span></div>
-              {(j.status==='完成'||j.status==='已归档，私仓待同步')&&<a href="#archive"><InboxOutlined/> 查看视频归档</a>}
+              {(j.status==='完成'||j.status==='已归档，私仓待同步')&&<a href={'#archive/note/'+encodeURIComponent(j.item.id)}><InboxOutlined/> 查看视频归档</a>}
               {!running(j)&&j.status!=='完成'&&<Button onClick={()=>submit(undefined,j.mode,[j.item.id])}>{j.status==='已归档，私仓待同步'?'重试同步':'重试'}</Button>}
               {j.text&&!j.summary&&!running(j)&&<Button onClick={()=>submit(undefined,'summary',[j.item.id])}>生成总结</Button>}
               {j.text&&<Reading key={j.mode+(j.summary?'summary':'text')} entry={j} preferText={j.mode==='text'}/>}
