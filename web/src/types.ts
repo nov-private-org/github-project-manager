@@ -229,6 +229,7 @@ export interface GraphResp {
 }
 
 export interface AuthStatus {
+  renewal?: string;
   authenticated: boolean;
   login: string;
   clientId: string;

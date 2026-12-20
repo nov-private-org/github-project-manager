@@ -17,7 +17,12 @@ export default function Gate({ onAuth }: { onAuth: (login: string) => void }) {
     api.authStatus().then(s=>{
       if (!active.current) return;
       if (s.authenticated) onAuth(s.login);
-      else setClientId(old=>old || s.clientId || '');
+      else {
+        setClientId(old=>old || s.clientId || '');
+        if(s.renewal)setNotice(s.renewal==='incorrect_client_credentials'
+          ?'GitHub 拒绝了上次的续期请求。请确认下方应用，再点「开始登录 GitHub」。已有归档保留。'
+          :'上一次的续期凭据已失效，请重新授权。已有归档保留。');
+      }
     }).catch(()=>setErr('暂时无法读取登录状态，请刷新重试'));
     return ()=>{active.current=false};
   },[onAuth]);

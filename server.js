@@ -91,39 +91,17 @@ function redact(s) {
 
 /* ===== token 自动续命：access token 8 小时过期，refresh token 6 个月滚动续期。
    旋转式（用一次旧 refresh 即作废），必须单飞+原子落盘，否则并发刷新会互相掐死链子 ===== */
-let refreshInflight = null;
-async function refreshAccessToken() {
-  const a = auth();
-  if (!a || !a.refresh_token) return null;
-  if (refreshInflight) return refreshInflight;
-  const p = (async () => {
-    try {
-      const { clientId } = settings();
-      const res = await fetch('https://github.com/login/oauth/access_token', {
-        method: 'POST',
-        signal: AbortSignal.timeout(15000),
-        headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ client_id: clientId, grant_type: 'refresh_token', refresh_token: a.refresh_token }),
-      });
-      const d = await res.json();
-      if (d.access_token) {
-        writeJson(AUTH_FILE, { ...a, access_token: d.access_token, refresh_token: d.refresh_token || a.refresh_token, expires_in: d.expires_in || 0, scopes: d.scope || a.scopes, obtained_at: new Date().toISOString() });
-        return { token: d.access_token };
-      }
-      /* 死因分级：只有 GitHub 明确说 refresh 作废才算死；网络抖动/未知错误一律视为临时，
-         不能让一次 mihomo 假死把用户登录态陪葬 */
-      const err = String((d && d.error) || '');
-      const desc = String((d && d.error_description) || '');
-      if (err === 'invalid_grant' || /expired|revoked/i.test(desc)) return { reason: 'dead' };
-      return { reason: 'unknown', detail: (err + ' ' + desc).slice(0, 120) };
-    } catch (e) { return { reason: 'network', detail: String(e && e.message || '').slice(0, 100) }; }
-  })();
-  refreshInflight = p;
-  try { return await p; } finally { refreshInflight = null; }
-}
+const renewal = require('./github-oauth').createRenewal({
+  load:auth, save:rec=>writeJson(AUTH_FILE,rec), idle:SESSION_IDLE_MS,
+  client:a=>a.client_id || settings().clientId, send:deviceRequest,
+});
+const checkExpiry=()=>renewal.renew().catch(()=>console.warn('GitHub 续期状态保存失败'));
+setTimeout(checkExpiry,1500).unref();
+setInterval(checkExpiry,300000).unref();
 
 /* ===== GitHub API：用自己登录换来的 token，不碰本机 gh 登录态 ===== */
 async function gh(method, pathname, opts = {}) {
+  const session=auth();
   const tk = token();
   if (!tk) { const e = new Error('尚未登录 GitHub'); e.status = 401; throw e; }
   const url = pathname.startsWith('http') ? pathname : 'https://api.github.com' + pathname;
@@ -147,18 +125,18 @@ async function gh(method, pathname, opts = {}) {
       try { data = text ? JSON.parse(text) : null; } catch { data = text; }
       if (!res.ok) {
         if (res.status === 401 && !opts._rf) {
-          const rr = await refreshAccessToken();
-          if (rr && rr.token) return gh(method, pathname, { ...opts, _rf: 1 });
-          if (rr && (rr.reason === 'network' || rr.reason === 'unknown')) {
-            /* 续期通道暂时不通（多半是代理/网络），保留 auth 不杀登录态，报临时错误让前端重试 */
-            const te = new Error('登录续期暂时失败（' + (rr.detail || rr.reason) + '），请稍后重试——登录态仍保留');
-            te.status = 503;
-            throw te;
-          }
+          const rr = await renewal.renew(tk);
+          const latest=auth();
+          if (session && latest && latest.login===session.login && latest.access_token!==tk &&
+              (rr?.renewed || latest.sessionId && latest.sessionId===session.sessionId))
+            return gh(method, pathname, { ...opts, _rf: 1 });
+          if(rr?.reason==='incorrect_client_credentials')throw bad('GitHub 拒绝了续期所用的应用凭据，请在工作台重新授权',401);
+          if(rr?.reason && !['bad_refresh_token','invalid_grant'].includes(rr.reason))
+            throw bad('GitHub 续期暂时不可用，已保留授权，稍后自动重试',503);
         }
         const e = new Error((data && data.message) || ('HTTP ' + res.status));
         e.status = res.status;
-        if (res.status === 401) { try { fs.rmSync(AUTH_FILE, { force: true }); } catch {} e.message = '登录已失效且无法自动续期，请重新登录'; }
+        if (res.status === 401) e.message = 'GitHub 未接受当前授权，请在工作台重新授权';
         throw e;
       }
       return data;
@@ -400,7 +378,7 @@ async function devicePoll(deviceCode) {
   const d = await deviceRequest('/login/oauth/access_token', { client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
   if (!d.access_token) return { ok: false, error: d.error || 'unknown', interval: d.interval };
   const nowIso = new Date().toISOString();
-  const rec = { access_token: d.access_token, refresh_token: d.refresh_token || '', expires_in: d.expires_in || 0, scopes: d.scope || '', login: '', obtained_at: nowIso, last_used: nowIso };
+  const rec = { client_id:clientId, sessionId:crypto.randomUUID(), refresh_token_expires_in:d.refresh_token_expires_in||0, access_token: d.access_token, refresh_token: d.refresh_token || '', expires_in: d.expires_in || 0, scopes: d.scope || '', login: '', obtained_at: nowIso, last_used: nowIso };
   writeJson(AUTH_FILE, rec);
   // Exchange succeeded. Profile lookup can be retried without consuming the code again.
   return { ok: true, login: await completeLogin(rec) };
@@ -2790,7 +2768,13 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/version') return json(res, { v: BOOT_VERSION });
       if (p === '/api/auth/status') {
         const a = auth(), s = settings();
-        if (a) return json(res, { authenticated: true, login: await completeLogin(a), clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
+        if(a && a.expires_in>0 && Date.parse(a.obtained_at)+1000*a.expires_in<=Date.now()){
+          await renewal.renew();
+          const issue=renewal.issue(auth());
+          if(['bad_refresh_token','invalid_grant','incorrect_client_credentials'].includes(issue))
+            return json(res,{authenticated:false,login:'',clientId:s.clientId,renewal:issue});
+        }
+        if (a && auth()) return json(res, { authenticated: true, login: await completeLogin(auth()), clientId: s.clientId, cloneDir: s.cloneDir, projectsDir: s.projectsDir });
         if (patToken()) {
           /* PAT 兜底登录态：没有 refresh 链，login 向 GitHub 问一次然后缓存进内存 */
           if (!patLoginCache) {
@@ -2809,7 +2793,8 @@ const server = http.createServer(async (req, res) => {
         return json(res, { ok: true });
       }
       if (p === '/api/auth/start' && POST) {
-        const scopes = ['repo', 'read:org', 'offline_access'];
+        // Respect the application's expiration policy without forcing the optional eight-hour rollout.
+        const scopes = ['repo', 'read:org'];
         if (body.deleteScope) scopes.push('delete_repo');
         return json(res, await deviceStart(scopes));
       }
