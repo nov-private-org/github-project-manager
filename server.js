@@ -2633,6 +2633,15 @@ function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onMo
     }
   },messages,accept);
 }
+const probeFile=owner=>{
+  if(!/^[\w-]+$/.test(owner))throw bad('账号无效');
+  return path.join(CONF_DIR,'video-probes-'+owner+'.json');
+};
+const videoProbes=require('./provider-probe').createProbe({
+  providers:()=>models().providers,
+  load:owner=>readJson(probeFile(owner),{}),
+  save:(owner,rows)=>writeJson(probeFile(owner),rows),
+});
 const videoHistory = require('./video-history').createHistory(CONF_DIR);
 const videoSync = new Map();
 async function videoRepo(owner){
@@ -2752,6 +2761,8 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
+        if(body.action==='balances')return json(res,await videoProbes.list(owner));
+        if(body.action==='probe')return json(res,await videoProbes.run(owner,body.provider,body.model));
         if(body.action==='quota'){
           const ids=Array.isArray(body.ids)?[...new Set(body.ids)].slice(0,10):[];
           const records=ids.filter(id=>typeof id==='string'&&require('./video-history').valid(id))

@@ -207,3 +207,8 @@ body:has(.vp){margin:0}
 .vp-usage{width:100%;border-top:1px solid #dbe6fa;padding-top:8px;line-height:1.7}
 .vp-usage summary{cursor:pointer;color:#1d539c;font-weight:550}
 .vp-usage>div{margin:10px 0}
+.vp-meter{margin-top:12px}
+.vp-meter section{padding:10px 0;border-top:1px solid #d4e2f6}
+.vp-meter>.vp-meta{margin:8px 0}
+.vp-meter select{max-width:100%;padding:4px 8px;border:1px solid #ccd8ea;border-radius:6px;background:white;color:#254674}
+.vp-measure{margin-top:6px;overflow-wrap:anywhere}

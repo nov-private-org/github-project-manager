@@ -35,6 +35,51 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
 type Quota={enabled:boolean;tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+type CheckResult={model:string;at:number;ok:boolean;before:number;after:number|null;ms:number;tokens?:number;delta?:number;estimate?:number;status?:number;basis?:string}
+type Channel={today?:{count:number;spent:number};id:string;name:string;unit?:string;models:string[];balance?:number|null;last?:CheckResult;note?:string;link?:string}
+function ProviderMeter(){
+  const [rows,setRows]=useState<Channel[]>()
+  const [busy,setBusy]=useState('')
+  const [error,setError]=useState('')
+  const [choice,setChoice]=useState<Record<string,string>>({})
+  async function check(row?:Channel){
+    if(busy)return
+    setBusy(row?.id||'balances');setError('')
+    try{
+      if(!row)setRows(await request<Channel[]>('balances',{}))
+      else {
+        const last=await request<CheckResult>('probe',{provider:row.id,model:choice[row.id]||row.models[0]})
+        setRows(old=>old?.map(c=>c.id===row.id?{...c,balance:last.after,last}:c))
+      }
+    }catch(e){setError((e as Error).message)}finally{setBusy('')}
+  }
+  return <div className="vp-meter">
+    <Button size="small" disabled={!!busy} loading={busy==='balances'} onClick={()=>check()}>{rows?'刷新余额':'查询其他平台余额'}</Button>
+    {error&&<div role="alert">{error}</div>}
+    {rows&&<div className="vp-meta">测一次只发送“2+2 等于几”，可能消耗魔粒。余额差可能受延迟和同时调用影响，仅估算同样的小题。</div>}
+    {rows?.map(row=>{
+      const d=row.last
+      return <section key={row.id}>
+        <div className="vp-meta">
+          <strong>{row.name} · {row.balance!=null?row.balance+' '+row.unit:'余额未知'}</strong>
+          {row.models.length>0&&<>
+            <select aria-label={row.name+'测试模型'} disabled={!!busy} value={choice[row.id]||row.models[0]} onChange={e=>setChoice({...choice,[row.id]:e.target.value})}>
+              {row.models.map(m=><option key={m}>{m}</option>)}
+            </select>
+            <Button size="small" disabled={!!busy||row.balance==null} loading={busy===row.id} onClick={()=>check(row)}>测一次</Button>
+          </>}
+          {row.note&&<span>{row.note}</span>}{row.link&&<a href={row.link} target="_blank" rel="noreferrer">去控制台</a>}
+        </div>
+        {row.today&&<div>今日 API 流水 · {row.today.count} 次，共 {row.today.spent} 魔粒
+          {row.balance!=null&&row.today.spent>0?' · 按今日均值约可用 '+Math.floor(row.balance*row.today.count/row.today.spent)+' 次推理':''}</div>}
+        {d&&<div className="vp-measure">
+          {new Date(d.at).toLocaleString('zh-CN')} · {d.model} · {d.ok?'通过':d.status===200?'未答对':'未通过 '+(d.status||'连接失败')} · {d.ms} ms · {number(d.tokens)} tokens
+          <div>{d.before} → {d.after??'未知'} {row.unit} · {d.delta==null?'扣费未知':d.delta===0?'未观察到扣费':(d.basis==='流水'?'流水扣除 ':'余额减少 ')+d.delta+' '+row.unit} · {d.estimate!=null?'约还能测 '+number(d.estimate)+' 次':'暂不能推算次数'}</div>
+        </div>}
+      </section>
+    })}
+  </div>
+}
 function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;activity:string}){
   const [state,setState]=useState<Quota>()
   const [failed,setFailed]=useState(false)
@@ -64,6 +109,7 @@ function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;acti
     <div>Magpie {asOf?clock(asOf)+' 更新':'暂无近期数据'}。积分和 DeepSeek 的 24 小时 token 估算分开计算，实际可用量以平台为准。</div>
     {!!tracked?.videos&&<div>已记账 {tracked.videos} 条 · {tracked.measured} / {tracked.attempts} 次有用量 · 共 {number(tracked.total)} tokens</div>}
     <div>混元 Flash 的免费日限额未知。千帆、智谱、魔搭未参与视频总结。</div>
+    <ProviderMeter/>
   </details>
 }
 function activityOf(row:RecordData){
