@@ -5,7 +5,7 @@ const quota={tokens:{remaining:99914940,limit:100000000},credits:{remaining:160,
 test('按完整总结累计，旧记录以当前窗口为参考，小额消耗不舍入为零',()=>{
   const [r]=budgets([{model,total:9652,credits:0},{model,total:11918,credits:0}],quota);
   assert.equal(r.share,'0.02157%');
-  assert.equal(r.times,4632);
+  assert.equal(r.times,undefined);
   assert.equal(r.current,true);
   assert.equal(percent(1,1e8),'<0.00001%');
   assert.equal(percent(99999999,1e8),'>99.99999%');
@@ -17,10 +17,10 @@ test('调用时占比和可用次数分别取历史上限和当前余量，积�
   const row={model,tokenLimit:100,total:5,tokensLeft:15,credits:2,creditLimit:20,after:18};
   const [tokens,credits]=budgets([row],quota);
   assert.equal(tokens.share,'5%');
-  assert.equal(tokens.times,19982988);
+  assert.equal(tokens.times,undefined);
   assert.equal(credits.share,'10%');
   assert.equal(credits.times,80);
-  assert.equal(budgets([row])[0].times,3);
+  assert.equal(budgets([row])[0].times,undefined);
   assert.equal(budgets([row])[0].current,false);
 });
 test('第三方按调用前余额计算，已用 5% 则余 19 次，失败、零扣费、缺失数据不推算',()=>{

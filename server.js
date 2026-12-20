@@ -2643,6 +2643,7 @@ const videoProbes=require('./provider-probe').createProbe({
   save:(owner,rows)=>writeJson(probeFile(owner),rows),
 });
 const videoHistory = require('./video-history').createHistory(CONF_DIR);
+const videoLedger=require('./video-ledger');
 const videoSync = new Map();
 async function videoRepo(owner){
   if(!owner||owner!==await currentLogin())throw Error('账号已切换');
@@ -2694,7 +2695,8 @@ const videoPanel = require('./video').create({
         return parseJsonLoose(result);
       }
     });
-    return summary.summarize(title,text,write,previous,checkpoint);
+    try{return await summary.summarize(title,text,write,previous,checkpoint);}
+    finally{videoLedger.schedule();}
   },
   async archive(job,owner){
     const file=(await videoRepo(owner))+'/'+job.item.id+(job.legacy?'.reading':'')+'.md';
@@ -2781,7 +2783,10 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
-        if(body.action==='usage')return json(res,videoHistory.activity(owner,body));
+        if(body.action==='usage'){
+          const shared=videoLedger.view(owner,videoHistory.index(owner));
+          return json(res,videoHistory.activity(owner,body,shared?.calls));
+        }
         if(body.action==='balances')return json(res,await videoProbes.list(owner));
         if(body.action==='probe')return json(res,await videoProbes.run(owner,body.provider,body.model));
         if(body.action==='quota'){
@@ -2794,7 +2799,13 @@ const server = http.createServer(async (req, res) => {
           const config=draftConfig().writer,used=usageToday()['video-magpie']||0;
           const result=await ledger.currentQuota(()=>require('./video-summary').quota(config,used,
             readJson(cache,{}),records,body.refine===true));
-          return json(res,{...result,tracked:ledger.rollup(index),forecast:ledger.forecast(index,result.tokens?.remaining)});
+          const shared=videoLedger.view(owner,index);
+          if(!shared)return json(res,{...result,tokens:undefined,tracked:ledger.rollup(index)});
+          const {calls,credits,tokens,asOf,ledger:stats}=shared;
+          const budget=stats.synced&&!stats.partial?tokens?.remaining:undefined;
+          return json(res,{...result,credits,tokens,asOf,ledger:stats,
+            tracked:{videos:new Set(calls.map(c=>c.item.id)).size,...ledger.totals(calls)},
+            forecast:ledger.forecast(calls,budget)});
         }
         if(body.action==='history'){
           const warning=await Promise.race([importVideoNotes(owner), sleep(300).then(()=>null)]);
@@ -3502,6 +3513,7 @@ server.listen(PORT, BIND_HOST, () => {
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
+  videoLedger.start();
   require('./daily-drafts').start({
     home: CONF_DIR,
     readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),

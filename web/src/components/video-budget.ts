@@ -24,18 +24,18 @@ export function budgets(rows:Usage[],quota?:Quota,wallet?:number|null){
   if(!rows.length||rows.some(r=>r.model!==rows[0].model))return []
   const first=rows[0],last=rows[rows.length-1]
   const result:{label:string;share?:string;times?:number;current:boolean}[]=[]
-  function measure(label:string,costs:(number|undefined)[],limits:(number|undefined)[],current?:number|null,after?:number){
+  function measure(label:string,costs:(number|undefined)[],limits:(number|undefined)[],current?:number|null,after?:number,estimate=true){
     if(!costs.every(valid))return
     const cost=costs.reduce((a,b)=>a+b,0)
     const limit=limits[0]
     if(!limits.every(l=>l===limit))return
     const share=percent(cost,limit)
-    const times=rows.every(r=>r.ok!==false)?remaining(current??after,cost):undefined
+    const times=estimate&&rows.every(r=>r.ok!==false)?remaining(current??after,cost):undefined
     if(share||times!=null)result.push({label,share,times,current:valid(current)})
   }
   if(first.model===deepseek){
-    measure(rows.every(r=>r.tokenLimit)?'估算窗口':'当前估算窗口',rows.map(r=>r.total),
-      rows.map(r=>r.tokenLimit??quota?.tokens?.limit),quota?.tokens?.remaining,last.tokensLeft)
+    measure(rows.every(r=>r.tokenLimit)?'插件参考量':'当前插件参考量',rows.map(r=>r.total),
+      rows.map(r=>r.tokenLimit??quota?.tokens?.limit),quota?.tokens?.remaining,last.tokensLeft,false)
   }
   const costs=rows.map(r=>r.delta??r.credits)
   if(first.model.startsWith('workbuddy-ai/')){

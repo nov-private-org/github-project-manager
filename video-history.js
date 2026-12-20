@@ -24,7 +24,7 @@ function createHistory(root) {
   }
   function metadata(record) {
     const {item, at, method, saved, text, summary} = record;
-    return {item,at,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
+    return {item,at,chars:text?.length,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
     if (!indexes.has(owner)) {
@@ -66,13 +66,18 @@ function createHistory(root) {
     return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10).map(({calls,...row})=>row),
       days,day:selected,archiveTotal:records.size,today:dayKey(Date.now())};
   }
-  function activity(owner,{page=1,filter=''}={}){
+  function activity(owner,{page=1,filter=''}={},shared){
     const q=String(filter).trim().toLowerCase();
     const rows=[];
+    function add(row){
+      const {item,model}=row;
+      if(!q||[item.title,item.author,item.url,model].join(' ').toLowerCase().includes(q))rows.push(row);
+    }
+    for(const row of shared||[])add(row);
     for(const {item,calls} of index(owner).values()){
       for(const call of calls||[]){
-        if(q&&![item.title,item.author,item.url,call.model].join(' ').toLowerCase().includes(q))continue;
-        rows.push({...call,item});
+        if(shared&&call.model?.startsWith('workbuddy-ai/'))continue;
+        add({...call,item});
       }
     }
     rows.sort((a,b)=>(b.at||0)-(a.at||0));

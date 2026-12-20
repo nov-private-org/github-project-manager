@@ -37,14 +37,6 @@ test('积分未用完但 token 窗口耗尽，按实测魔粒流水记账',async
   assert.equal(log[0].delta,1);
   assert.equal(log[0].after,99);
 });
-test('只用同一个模型完整、已计量的视频预测，缺失数据不估算',()=>{
-  const {forecast}=require('../video-usage');
-  const one={completeUsage:true,calls:[{model:gatewayModels[0],total:50}],usage:{total:50}};
-  const records=new Map([[1,one],[2,{...one,completeUsage:false}],[3,{...one,calls:[{model:'other',total:20}]}]]);
-  assert.deepEqual(forecast(records,199),{samples:1,average:50,videos:3});
-  assert.equal(forecast(records,undefined),undefined);
-});
-
 test('WorkBuddy 保留调用前的窗口上限，刷新后使用实际剩余量',async()=>{
   const log=[];
   const run=writer({routes:candidates(config,[],{}),active:new Set(),

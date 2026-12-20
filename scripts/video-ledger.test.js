@@ -1,0 +1,61 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {merge,checkPeer,gatewayRow,videoCalls}=require('../video-ledger');
+const {forecast}=require('../video-usage');
+const model='workbuddy-ai/deepseek-v4.1-flash',now=Date.now();
+const event={provider:'workbuddy-ai',providerAccount:'alice',model,t:new Date(now-200).toISOString(),
+  response_id:'answer',rid:'req',status:200,in:10,out:8,cache_read:2};
+const first=gatewayRow(event,'alice',now);
+const sample=(id,run,total=10)=>({model,item:{id,duration:435},chars:2374,run,total,ok:true,complete:true});
+const mac={version:1,tag:'acct',device:'desktop',at:now-300,asOf:now-330,credits:{remaining:80},limit:100,
+  calls:[{...sample('a',1),id:'a'}],events:[first]};
+const cloud={...mac,device:'cloud',at:now,asOf:now-100,credits:{remaining:60},events:[first,{id:'z',at:now,total:10},{id:'error',at:now,failed:true}]};
+test('只读取同账号近期 DeepSeek 事件，计入缓存，不复制网关标识和正文',()=>{
+  assert.equal(first.total,20);
+  assert.equal(gatewayRow(event,'bob',now),undefined);
+  assert.equal(gatewayRow({...event,model:'other'},'alice',now),undefined);
+  assert.equal(gatewayRow(event,'alice',now+86400000),undefined);
+  assert.ok(!JSON.stringify(first).includes('answer'));
+});
+test('账户隔离、同端拒绝、断线保留历史并标记、重连不重复计费',()=>{
+  assert.throws(()=>checkPeer(mac,{...cloud,tag:'other'}));
+  assert.throws(()=>checkPeer(mac,mac));
+  assert.equal(checkPeer(mac,cloud),cloud);
+  assert.equal(merge([mac],now).ledger.synced,false);
+  const offline=merge([mac,cloud],now+310000);
+  assert.equal(offline.ledger.synced,false);
+  assert.equal(offline.ledger.spent,30);
+  const merged=merge([mac,cloud],now);
+  assert.equal(merged.ledger.synced,true);
+  assert.equal(merged.ledger.spent,30);
+  assert.equal(merged.ledger.failed,1);
+  assert.equal(merged.ledger.missing,1);
+  assert.equal(merged.tokens.remaining,70);
+  assert.equal(merged.credits.remaining,60);
+  assert.equal(merged.calls.length,1);
+  assert.equal(merge([cloud,mac],now+86400001).ledger.spent,0);
+});
+test('视频同步去掉转写原文和跟踪参数，同一调用副本去重，不吞掉真实重试',()=>{
+  const row={item:{id:'BV1bP41177cf',title:'视频',url:'https://www.bilibili.com/video/BV1bP41177cf/?foo=secret'},
+    text:'secret',calls:[{model,at:1,ok:false,total:22,prompt:'secret'},{model,at:2,ok:true,total:45},{model:'zhipu/other',at:3}]};
+  const calls=videoCalls(new Map([['a',row]]),'desktop');
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls).includes('secret'));
+  assert.equal(merge([{...mac,calls},{...cloud,calls}],now).calls.length,2);
+});
+test('同视频两次汇总算一份样本，按时长和字数分组，缺测或样本少不报条数',()=>{
+  const rows=[sample('a',1,15),sample('a',2,5),sample('b',3),sample('c',4),sample('d',5)];
+  const report=()=>forecast(rows,1000).buckets[0];
+  assert.equal(report().samples,4);
+  assert.equal(report().high,undefined);
+  rows.push(sample('e',6),{...sample('e',6),ok:false});
+  assert.equal(report().low,50);
+  assert.equal(report().high,100);
+  assert.equal(report().failed,1);
+  assert.equal(forecast(rows,undefined).buckets[0].low,undefined);
+  rows.push({...sample('f',7),complete:false,ok:false});
+  assert.equal(report().low,45);
+  rows.push({...sample('f',7),total:undefined,ok:false});
+  assert.equal(report().low,undefined);
+  rows.push({...sample('x',9),chars:9000},{...sample('y',10),item:{id:'y',duration:900}});
+  assert.equal(forecast(rows,1000).buckets.length,3);
+});

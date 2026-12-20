@@ -5,7 +5,7 @@ import {budgets,percent,remaining} from './video-budget'
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
-type CallUsage={tokenLimit?:number;creditLimit?:number;at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
+type CallUsage={device?:"desktop"|"cloud";tokenLimit?:number;creditLimit?:number;at?:number;ok?:boolean;reason?:string;before?:number;after?:number;delta?:number;unit?:string;basis?:string;tokensLeft?:number;stage:string;model:string;input?:number;output?:number;total?:number;cached?:number;credits?:number;ms?:number}
 type RecordData={
   previewPart?:{part:number;overview:string;points:{detail:string;quote:string}[]}
   status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
@@ -36,7 +36,9 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 }
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
-type Quota={enabled:boolean;forecast?:{samples:number;average:number;videos:number};tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+type SharedLedger={synced:boolean;partial:boolean;syncedAt?:number;spent:number;requests:number;failed:number;missing:number}
+type Forecast={minimum:number;buckets:{label:string;samples:number;failed:number;missing:number;unfinished:number;low?:number;high?:number}[]}
+type Quota={enabled:boolean;ledger?:SharedLedger;forecast?:Forecast;tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
 function useBudgetState(){
   const [state,setState]=useState<Quota>()
   const [rows,setRows]=useState<Channel[]>()
@@ -158,29 +160,42 @@ function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refin
   },[key,refine,activity,tick,setState])
   if(failed)return <Button type="link" onClick={()=>setTick(n=>n+1)}>额度暂不可用，点击重新查询</Button>
   if(!state)return <div className="vp-meta">正在读取可用额度…</div>
-  const {enabled,needed,estimated,tokens,credits,asOf,tracked}=state
+  const {enabled,needed,estimated,tokens,credits,asOf,tracked,ledger,forecast}=state
   const need=key?needed===0?'复用已有总结':(estimated?'预计至少 ':'本次预计 ')+needed+' 次模型调用':''
   return <details className={'vp-quota'+(!enabled?' warn':'')}>
     <summary className="vp-budget-head">
-      <strong>{gateway} · WorkBuddy AI</strong>
-      {tokens&&<>　DeepSeek 24h 估算剩余 <b>{percent(tokens.remaining,tokens.limit)}</b></>}
-      {tokens&&state.forecast&&<>　平均每条 <b>{percent(state.forecast.average,tokens.limit)}</b> · 约还能总结 <b>{number(state.forecast.videos)} 条</b>（{state.forecast.samples} 条样本）</>}
-      {credits&&<>　积分剩余 <b>{percent(credits.remaining,credits.limit)}</b></>}
+      <strong>WorkBuddy AI · {ledger?.synced?'共享账本':ledger?'账本待同步':'账本未连接'}</strong>
+      {credits?<>　平台积分 <b>{number(credits.remaining)} / {number(credits.limit)}（{percent(credits.remaining,credits.limit)}）</b></>:'　积分暂不可用'}
+      <span className="vp-estimate">DeepSeek 免费余量未知</span>
+      {forecast?.buckets.length&&!forecast.buckets.some(b=>b.low!=null)?'　暂不估算条数':''}
       {enabled?need&&'　'+need:'　未配置可用的免费模型'}<span>额度明细</span>
     </summary>
     <div className="vp-budget-pools">
-      {tokens&&<div>DeepSeek 估算窗口 · 已用 {percent(tokens.limit-tokens.remaining,tokens.limit)}
-        <progress aria-label="DeepSeek 剩余比例" value={tokens.remaining} max={tokens.limit}/>
-        剩 {number(tokens.remaining)} / {number(tokens.limit)} tokens</div>}
-      {credits&&<div>WorkBuddy 积分 · 已用 {percent(credits.limit-credits.remaining,credits.limit)}
-        <progress aria-label="积分剩余比例" value={credits.remaining} max={credits.limit}/>
-        剩 {number(credits.remaining)} / {number(credits.limit)} 积分</div>}
+      <div><strong>平台积分</strong> · {asOf?clock(asOf)+' 读取':'暂无近期读数'}
+        {credits&&<><progress aria-label="积分剩余比例" value={credits.remaining} max={credits.limit}/>
+          剩 {number(credits.remaining)} 积分 · 已用 {percent(credits.limit-credits.remaining,credits.limit)}</>}
+        <div>由 Magpie 读取 · <a href="https://www.workbuddy.ai/docs/workbuddy/usage" target="_blank" rel="noreferrer">官方查询说明 <ExportOutlined/></a></div>
+      </div>
+      <div><strong>DeepSeek · 近 24 小时</strong>
+        {ledger?<><div>已记录 <b>{number(ledger.spent)} tokens</b>{tokens?' · 占插件参考量 '+percent(ledger.spent,tokens.limit):''}</div>
+          {ledger.requests} 次请求 · {ledger.failed} 次失败 · {ledger.missing} 次用量缺失</>:' · 暂无共享数据'}
+      </div>
     </div>
-    <div>视频总结不限次数，仅使用已选免费模型。提取与复查每段各 1 次，多段另用 1 次合并。</div>
-    <div>Magpie {asOf?clock(asOf)+' 更新':'暂无近期数据'}。积分和 DeepSeek 的 24 小时 token 估算分开计算，实际可用量以平台为准。</div>
-    {state.forecast&&<div>按 {state.forecast.samples} 条完整 DeepSeek 总结平均 {number(state.forecast.average)} tokens 粗算，当前窗口约可处理 {number(state.forecast.videos)} 条同等用量的视频。未计限流、耗时和其他应用的用量。</div>}
-    {!!tracked?.videos&&<div>已记账 {tracked.videos} 条 · {tracked.measured} / {tracked.attempts} 次有用量 · 共 {number(tracked.total)} tokens</div>}
-    <div>混元 Flash 的免费日限额未知。直连备用模型需要启用免费白名单并通过测试。</div>
+    <div className={ledger?.synced&&!ledger.partial?'vp-pass':'vp-fail'}>
+      {ledger?.syncedAt?'Mac ⇄ 腾讯云 · '+new Date(ledger.syncedAt).toLocaleString('zh-CN',{hour12:false})+(ledger.synced?' 同步':' 后未更新，显示上次同步数据'):'两端尚未同步，无法确认合计用量'}
+      {ledger?.partial?' · 网关日志不完整':''}
+    </div>
+    <div>仅统计两端 Magpie 流水。{tokens?'插件参考量 '+number(tokens.limit)+' tokens，':''}平台未返回免费模型余额。近 24 小时不代表平台重置周期。</div>
+    {forecast&&<div className="vp-samples">
+      <strong>DeepSeek 视频成本</strong> · 同一视频重复总结只算 1 个样本
+      {forecast.buckets.map(b=><div key={b.label}>
+        <b>{b.label}</b><span>{b.samples} 条完整样本 · {b.failed} 次失败 · {b.missing} 次用量缺失</span>
+        <strong>{b.low!=null?'按参考量约可总结 '+number(b.low)+'–'+number(b.high)+' 条':b.samples<forecast.minimum?'样本不足':'数据不完整'}</strong>
+      </div>)}
+      <small>每组至少 {forecast.minimum} 条不同视频，计入失败和重试。用量缺失或同步中断时暂停推算。区间按历史高低消耗折算，不保证可用次数。</small>
+    </div>}
+    {!!tracked?.videos&&<div>{ledger?'WorkBuddy 两端视频':'本端视频'} · {tracked.videos} 条 · {tracked.measured} / {tracked.attempts} 次有用量 · 累计 {number(tracked.total)} tokens。视频用量与网关流水不相加。</div>}
+    <div>总结仅使用已选免费模型。每段提取和复查各 1 次，多段再合并 1 次。混元 Flash 日限额未知。</div>
     {showMeter&&<ProviderMeter activity={activity}/>}
   </details>
 }
@@ -434,12 +449,13 @@ function Ledger(){
     <section className="vp-card vu-balances"><h2>平台余额</h2><ProviderMeter automatic activity={stamp}/></section>
     <section className="vp-card vu-list">
       <div className="vp-heading"><h2>视频总结明细</h2><Input allowClear aria-label="搜索使用记录" placeholder="搜索视频、作者或模型" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></div>
-      <div className="vp-meta">北京时间 · 每行是一次模型调用，按相同消耗估算剩余次数。余额差可能包含同时发生的其他消费。</div>
+      <div className="vp-meta">北京时间 · WorkBuddy 合并 Mac 和腾讯云的调用，其他平台仅列本端。失败和重试分别记账。</div>
       {error&&<Alert type="warning" title="使用记录读取失败，请刷新"/>}
       {!data&&!error&&<Spin/>}
       {data?.rows.map((row,i)=><div className="vu-row" key={i}>
         <div>
           <div className="vp-meta"><time>{row.at?new Date(row.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'时间未记录'}</time>
+            <span>{row.device==='desktop'?'Mac':row.device==='cloud'?'腾讯云':gateway}</span>
             <span>{platform(row.item)}{row.item.author?' · '+row.item.author:''}</span>
             <b className={row.ok===false?'vu-fail':''}>{row.reason||(row.ok?'完成':row.ms!=null?'已记录':'等待结果')}</b>
           </div>

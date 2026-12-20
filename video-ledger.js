@@ -1,0 +1,193 @@
+// The desktop exchanges two owner-scoped snapshots over the existing deployment SSH link.
+// No browser credentials, transcripts, prompts, raw gateway rows or auth files cross it.
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const {createHash,randomUUID}=require('node:crypto');
+const {execFile}=require('node:child_process');
+const {gzipSync,gunzipSync}=require('node:zlib');
+const {cleanUrl}=require('./video');
+const {valid,createHistory}=require('./video-history');
+const {quota}=require('./video-summary');
+const {gatewayModels}=require('./daily-drafts');
+const root=path.join(os.homedir(),'.repo-board');
+const magpie=path.join(os.homedir(),'.config','magpie');
+const config=path.join(root,'video-ledger.json');
+const peerFile=path.join(root,'video-ledger-peer.json');
+const hash=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const day=86400000;
+const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
+function save(file,value){
+  const tmp=file+'.'+randomUUID();
+  fs.writeFileSync(tmp,JSON.stringify(value),{mode:0o600,flag:'wx'});
+  fs.renameSync(tmp,file);
+}
+function identity(owner){
+  const list=Object.entries(read(path.join(magpie,'plugin-auth.json')))
+    .filter(([key,a])=>key.includes('workbuddy-ai')&&a?.uid&&!String(a.uid).startsWith('anonymous_'));
+  if(list.length!==1||!list[0][1].accountId)throw Error('无法确认唯一 WorkBuddy 账号');
+  const {uid,enterpriseId,accountId}=list[0][1];
+  return {tag:hash('workbuddy-ai',String(uid),enterpriseId||'',owner.toLowerCase()),accountId};
+}
+function settings(owner){
+  const c=read(config);
+  if(!/^[\w-]+$/.test(c.owner)||owner&&c.owner!==owner)throw Error('工作台账号不匹配');
+  const id=identity(c.owner);
+  if(id.tag!==c.tag||!['desktop','cloud'].includes(c.device))throw Error('WorkBuddy 账号不匹配');
+  return {...c,accountId:id.accountId};
+}
+function gatewayRow(r,accountId,now){
+  const at=Date.parse(r.t);
+  if(r.provider!=='workbuddy-ai'||r.providerAccount!==accountId||!(at>now-day&&at<=now))return;
+  const model=String(r.model||r.req).split('/').pop();
+  if(!['deepseek-v4.1-flash','deepseek-v4.1-flash-sg'].includes(model))return;
+  const total=[r.in,r.out,r.cache_read??0].every(v=>Number.isFinite(v)&&v>=0)?r.in+r.out+(r.cache_read||0):0;
+  return {id:r.response_id?hash('response',r.response_id):hash('request',r.rid,r.t,model),
+    at,total:total||undefined,failed:r.status!==200};
+}
+let logCache;
+function gateway(accountId,now){
+  const file=path.join(magpie,'usage.jsonl');
+  const stat=fs.statSync(file);
+  const key=hash(accountId,stat.ino,stat.size,stat.mtimeMs);
+  if(logCache?.key===key)return logCache;
+  const size=Math.min(stat.size,32*1024*1024),buf=Buffer.alloc(size);
+  const fd=fs.openSync(file,'r');
+  try{fs.readSync(fd,buf,0,size,stat.size-size);}finally{fs.closeSync(fd);}
+  const events=[];
+  let partial=false;
+  for(const line of buf.toString().split('\n').slice(size<stat.size?1:0)){
+    if(!line)continue;
+    try{
+      const row=gatewayRow(JSON.parse(line),accountId,now);
+      if(row)events.push(row);
+    }catch{partial=true;}
+  }
+  return logCache={key,events,partial:partial||size<stat.size};
+}
+function videoCalls(index,device){
+  const calls=[];
+  for(const row of index.values()){
+    const item=row.item;
+    const url=cleanUrl(item.url);
+    if(!valid(item.id)||!url||!row.calls?.length)continue;
+    const run=hash(item.id,row.calls[0].at||row.at);
+    for(const [i,c] of row.calls.entries()){
+      if(!gatewayModels.includes(c.model))continue;
+      const at=c.at||row.at;
+      const call={id:hash(run,i,c.model,at),run,at,device,model:c.model,stage:c.stage,ok:c.ok,
+        complete:row.completeUsage&&row.calls.every(x=>x.model===gatewayModels[0]),
+        item:{id:item.id,url,title:item.title,author:item.author,duration:item.duration},chars:row.chars};
+      for(const key of ['reason','ms','input','output','total','cached','credits','unit','basis','delta','before','after','creditLimit','tokenLimit']){
+        if(c[key]!=null)call[key]=c[key];
+      }
+      calls.push(call);
+    }
+  }
+  return calls;
+}
+function snapshot(c,index){
+  const now=Date.now();
+  const q=quota({},0,read(path.join(magpie,'quotas.json')));
+  let log;
+  try{log=gateway(c.accountId,now);}catch{log={events:[],partial:true};}
+  return {version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
+    calls:videoCalls(index,c.device),events:log.events,partial:log.partial};
+}
+function checkPeer(c,other){
+  if(other?.version!==1||other.tag!==c.tag||other.device!==(c.device==='cloud'?'desktop':'cloud')||
+     !Number.isFinite(other.at)||!Array.isArray(other.events)||!Array.isArray(other.calls))throw Error('账本身份或格式不匹配');
+  return other;
+}
+function merge(snapshots,now=Date.now()){
+  const calls=new Map(),events=new Map();
+  const sorted=[...snapshots].sort((a,b)=>a.at-b.at);
+  for(const s of sorted){
+    for(const r of s.calls){
+      if(!calls.has(r.id)||r.ok!=null)calls.set(r.id,r);
+    }
+    for(const e of s.events)if(e.at>now-day&&e.at<=now)events.set(e.id,e);
+  }
+  const rows=[...events.values()];
+  const fresh=sorted.filter(s=>s.asOf&&now-s.asOf<1800000&&s.asOf<=now).sort((a,b)=>b.asOf-a.asOf);
+  const latest=fresh.find(s=>s.credits);
+  const limit=fresh[0]?.limit;
+  const spent=rows.reduce((n,r)=>n+(r.total||0),0);
+  const synced=sorted.length===2&&now-sorted[0].at<300000;
+  const partial=sorted.some(s=>s.partial);
+  return {calls:[...calls.values()],credits:latest?.credits,asOf:latest?.asOf,
+    tokens:limit?{limit,remaining:Math.max(0,limit-spent)}:undefined,
+    ledger:{synced,partial,syncedAt:sorted.length===2?sorted[0].at:undefined,spent,
+      requests:rows.length,missing:rows.filter(e=>e.total==null).length,failed:rows.filter(e=>e.failed).length}};
+}
+function view(owner,index){
+  try{
+    const c=settings(owner);
+    const local=snapshot(c,index);
+    let peer;
+    try{peer=checkPeer(c,read(peerFile));}catch{}
+    return merge(peer?[local,peer]:[local]);
+  }catch{return null;}
+}
+
+// Only this fixed, non-interactive command is available. SSH uses the user's existing host keys.
+const max=32*1024*1024;
+function exchange(local){
+  return new Promise((resolve,reject)=>{
+    const child=execFile('ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=6',
+      'ubuntu@110.42.226.78','cd repo-board && node video-ledger.js receive'],
+      {encoding:'buffer',timeout:20000,maxBuffer:max},(err,out)=>{
+        if(err)return reject(Error('远端账本暂不可用'));
+        try{resolve(JSON.parse(gunzipSync(out,{maxOutputLength:max})));}catch(e){reject(e);}
+      });
+    child.stdin.on('error',reject);
+    child.stdin.end(gzipSync(JSON.stringify(local)));
+  });
+}
+async function sync(){
+  const c=settings();
+  if(c.device!=='desktop')throw Error('只允许从本机发起同步');
+  const local=snapshot(c,createHistory(root).index(c.owner));
+  const peer=checkPeer(c,await exchange(local));
+  settings(c.owner);
+  save(peerFile,peer);
+  return merge([local,peer]);
+}
+let pending,timer;
+function schedule(delay=2000){
+  if(process.platform!=='darwin'||!fs.existsSync(config))return;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+    if(pending){schedule(5000);return;}
+    pending=sync().catch(()=>console.warn('视频账本同步失败，保留上次快照')).finally(()=>{pending=null;});
+  },delay);
+  timer.unref();
+}
+function start(){
+  if(process.platform!=='darwin'||!fs.existsSync(config))return;
+  schedule();
+  setInterval(()=>schedule(),120000).unref();
+}
+async function main(){
+  const [, ,action,device]=process.argv;
+  if(action==='setup'&&['desktop','cloud'].includes(device)){
+    const owners=fs.readdirSync(path.join(root,'video-history')).filter(n=>/^[\w-]+$/.test(n));
+    if(owners.length!==1)throw Error('需唯一工作台账号');
+    const owner=owners[0],{tag}=identity(owner);
+    fs.writeFileSync(config,JSON.stringify({device,owner,tag}),{mode:0o600,flag:'wx'});
+    return;
+  }
+  if(action==='receive'){
+    const c=settings();
+    if(c.device!=='cloud')throw Error('接收端不匹配');
+    const peer=checkPeer(c,JSON.parse(gunzipSync(fs.readFileSync(0),{maxOutputLength:max})));
+    const own=snapshot(c,createHistory(root).index(c.owner));
+    save(peerFile,peer);
+    process.stdout.write(gzipSync(JSON.stringify(own)));
+  }else if(action==='sync'){
+    const data=await sync();
+    console.log(data.ledger,'video calls',data.calls.length);
+  }
+}
+if(require.main===module)main().catch(()=>{console.error('无法初始化或同步视频账本');process.exitCode=1;});
+module.exports={view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
