@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
-import {Alert, Button, Checkbox, Empty, Input, Pagination, Spin, Typography} from 'antd'
-import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CheckOutlined, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
+import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
+import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import './Video.css'
 
 type Item={id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
@@ -9,7 +9,7 @@ type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Library={total:number;page:number;rows:(RecordData&{hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
+type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{day:string;hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:Job)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status)
@@ -42,60 +42,151 @@ function Reading({entry,onOpen,preferText}:{entry:RecordData;preferText?:boolean
         {onOpen&&<Button onClick={()=>onOpen(entry.item.url)}>回到提取页补充</Button>}</div>}
   </div>
 }
+const archivePath=()=>/^#archive(?:\/|$)/.test(location.hash)
+const currentDay=()=>location.hash.match(/^#archive\/(all|unknown|\d{4}-\d{2}-\d{2})$/)?.[1]||'latest'
+const fullDay=(key:string)=>key==='all'?'全部归档':key==='unknown'?'日期未知':key==='latest'?'最近归档':
+  new Date(key+'T00:00:00+08:00').toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'short'})
+const clock=(time:number)=>time?new Date(time).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):''
+function dateLabel(key:string,today?:string){
+  if(key===today)return '今天'
+  if(today&&Date.parse(today)-Date.parse(key)===86400000)return '昨天'
+  return ['周日','周一','周二','周三','周四','周五','周六'][new Date(key).getUTCDay()]
+}
+function Dates({list,selected,onPick}:{list?:Library;selected:string;onPick:(day:string)=>void}){
+  const [closed,setClosed]=useState<string[]>([])
+  const groups=new Map<string,Library['days']>()
+  for(const day of list?.days||[]){
+    const month=day.date.slice(0,7)
+    if(!groups.has(month))groups.set(month,[])
+    groups.get(month)!.push(day)
+  }
+  function row(key:string,count:number){
+    const dated=key!=='all'&&key!=='unknown'
+    return <button key={key} className="vd-row" aria-current={selected===key?'date':undefined}
+      aria-label={fullDay(key)+'，'+count+' 条'} onClick={()=>onPick(key)}>
+      {dated?<><span>{Number(key.slice(5,7))}月{Number(key.slice(8))}日</span><small>{dateLabel(key,list?.today)}</small></>:<><InboxOutlined/>{fullDay(key)}</>}
+      <b>{count}</b>
+    </button>
+  }
+  return <div className="vd-dates">
+    <div className="vd-title"><CalendarOutlined/>归档日期</div>
+    {row('all',list?.archiveTotal||0)}
+    {[...groups].map(([key,days])=>{
+      if(key==='unknown')return row(key,days[0].count)
+      const open=!closed.includes(key)
+      return <div className="vd-month" key={key}>
+        <button className="vd-month-title" aria-expanded={open} onClick={()=>setClosed(prev=>open?[...prev,key]:prev.filter(k=>k!==key))}>
+          <RightOutlined/>{key.slice(0,4)} 年 {Number(key.slice(5))} 月 <small>{days.reduce((sum,d)=>sum+d.count,0)} 条</small>
+        </button>
+        {open&&days.map(d=>row(d.date,d.count))}
+      </div>
+    })}
+  </div>
+}
+
 function Archive({onOpen}:{onOpen:(url:string)=>void}){
   const [filter,setFilter]=useState('')
+  const [day,setDay]=useState(currentDay)
   const [page,setPage]=useState(1)
   const [list,setList]=useState<Library>()
   const [entry,setEntry]=useState<RecordData>()
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(true)
+  const [reading,setReading]=useState(false)
+  const [drawer,setDrawer]=useState(false)
   const [retry,setRetry]=useState(0)
+  const sequence=useRef(0)
+  function reset(key:string){
+    sequence.current++
+    setEntry(undefined);setReading(false);setError('');setDrawer(false)
+    setFilter('');setPage(1);setDay(key)
+    window.scrollTo(0,0)
+  }
+  function pick(key:string){
+    if(day!==key)location.hash='archive/'+key
+    else reset(key)
+  }
+  useEffect(()=>{
+    const nav=()=>{if(archivePath())reset(currentDay())}
+    window.addEventListener('hashchange',nav)
+    return ()=>window.removeEventListener('hashchange',nav)
+  },[])
   useEffect(()=>{
     let live=true,attempts=0
     let timer:ReturnType<typeof setTimeout>
     async function load(){
       try{
-        const d=await request<Library>('history',{filter,page})
+        const d=await request<Library>('history',{filter,page,day})
         if(!live)return
         setList(d)
         if(d.syncing&&++attempts<12)timer=setTimeout(load,1800)
       }catch(e){if(live)setError((e as Error).message)}
       finally{if(live)setBusy(false)}
     }
-    timer=setTimeout(()=>{setBusy(true);setError('');load()},200)
-    return ()=>{live=false;clearTimeout(timer)}
-  },[filter,page,retry])
-  async function read(videoId:string){
     setBusy(true);setError('')
-    try{setEntry(await request<RecordData>('detail',{videoId}));window.scrollTo(0,0)}
-    catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    timer=setTimeout(load,filter?180:0)
+    return ()=>{live=false;clearTimeout(timer)}
+  },[filter,page,retry,day])
+  async function read(videoId:string){
+    const n=++sequence.current
+    setReading(true);setError('')
+    try{
+      const item=await request<RecordData>('detail',{videoId})
+      if(n===sequence.current){setEntry(item);window.scrollTo(0,0)}
+    }catch(e){if(n===sequence.current)setError((e as Error).message)}
+    finally{if(n===sequence.current)setReading(false)}
   }
-  return <div>
-    <div className="vp-heading"><h1>视频归档</h1>{entry?<Button icon={<ArrowLeftOutlined/>} onClick={()=>setEntry(undefined)}>返回列表</Button>:
-      <Input aria-label="搜索归档" className="vp-filter" prefix={<SearchOutlined/>} value={filter} allowClear placeholder="搜索标题、作者或摘要" onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}</div>
-    {error&&<Alert type="error" title={error} action={<Button onClick={()=>setRetry(n=>n+1)}>重试</Button>}/>}
-    {list?.syncing&&!entry&&<div className="vp-meta"><Spin size="small"/> 正在同步私仓笔记</div>}
-    {list?.warning&&!entry&&<Alert type="warning" title={list.warning}/>}
-    <Spin spinning={busy}>
-      {entry?<section className="vp-card vp-detail"><h2>{entry.item.title}</h2><Reading entry={entry} onOpen={onOpen}/></section>:
-        <section className="vp-card vp-library">
+  const selected=day==='latest'?list?.day||day:day
+  const dates=<Dates list={list} selected={selected} onPick={pick}/>
+  const count=selected==='all'?list?.archiveTotal:list?.days.find(d=>d.date===selected)?.count
+  return <div className="vd-layout">
+    <div className="vd-rail">{dates}</div>
+    <Drawer title="选择归档日期" placement="left" size={284} open={drawer} onClose={()=>setDrawer(false)} styles={{body:{padding:12}}}>{dates}</Drawer>
+    <div className="vd-content">
+      <div className="vp-heading"><h1>视频归档</h1>
+        <Button className="vd-mobile" icon={<CalendarOutlined/>} onClick={()=>setDrawer(true)}>切换日期</Button>
+        {!entry&&<Input aria-label="搜索归档" className="vp-filter" prefix={<SearchOutlined/>} value={filter} allowClear
+          placeholder={selected==='all'?'搜索所有归档':'搜索当前日期的归档'} onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}
+      </div>
+      <div className="vd-context">
+        {entry?<Button type="text" icon={<ArrowLeftOutlined/>} onClick={()=>setEntry(undefined)}>返回列表</Button>:<CalendarOutlined/>}
+        <strong>{fullDay(selected)}</strong>
+        {count!=null&&<span>{filter?('匹配 '+(list?.total||0)+' / '):'共 '}{count} 条</span>}
+        {list?.syncing&&<Spin size="small"/>}
+      </div>
+      {error&&<Alert type="error" title={error} action={<Button onClick={()=>setRetry(n=>n+1)}>重试</Button>}/>}
+      <Spin spinning={busy||reading}>
+        {entry?<section className="vp-card vp-detail">
+          <div className="vd-timestamp"><ClockCircleOutlined/> {entry.at?fullDay(new Date(entry.at).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}))+' '+clock(entry.at)+' 归档':'历史导入 · 日期未知'}</div>
+          <h2>{entry.item.title}</h2><Reading entry={entry} onOpen={onOpen}/>
+        </section>:<div className="vd-list">
           {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>read(row.item.id)}>
-            <span className="vp-icon"><FileTextOutlined/></span>
-            <span><strong>{row.item.title}</strong><span className="vp-meta">
-              {platform(row.item)} {row.item.author||''}　{row.at?new Date(row.at).toLocaleDateString('zh-CN'):'历史导入'}
-              {row.hasText&&<em>转写</em>}{row.hasSummary&&<em>总结</em>}</span>
-              <span className="vp-preview">{row.preview}</span></span>
-            <ArrowRightOutlined/>
+            <span className="vd-card-body">
+              <span className="vd-byline">
+                <span className={'vd-platform '+(platform(row.item)==='抖音'?'douyin':'bili')}><PlayCircleOutlined/>{platform(row.item)}</span>
+                {row.item.author&&<span className="vd-author">{row.item.author}</span>}
+                <span className="vd-time">{selected==='all'&&row.day!=='unknown'?row.day+'　':''}{clock(row.at)||'历史导入'}</span>
+              </span>
+              <strong>{row.item.title}</strong>
+              <span className="vp-preview">{row.preview}</span>
+              <span className="vd-badges">
+                {row.hasText&&<span><FileTextOutlined/>转写原文</span>}{row.hasSummary&&<span><ThunderboltOutlined/>AI 总结</span>}
+                <span>查看笔记 <ArrowRightOutlined/></span>
+              </span>
+            </span>
           </button>)}
-          {!busy&&!list?.rows.length&&<Empty description={filter?'没有匹配的笔记':'完成转写或总结后，笔记会出现在这里'}/>}
-          {!!list?.total&&<Pager page={list.page} count={list.total} change={setPage}/>}
-        </section>}
-    </Spin>
+          {!busy&&!list?.rows.length&&<Empty description={filter?'当前范围没有匹配的笔记':list?.archiveTotal?'当天没有归档':'完成转写或总结后，笔记会按日期出现在这里'}>
+            {filter&&<Button onClick={()=>setFilter('')}>清除搜索</Button>}
+          </Empty>}
+          {(list?.total||0)>10&&list&&<Pager page={list.page} count={list.total} change={n=>{setPage(n);window.scrollTo(0,0)}}/>}
+        </div>}
+      </Spin>
+      {list?.warning&&!entry&&<div className="vd-warning"><InfoCircleOutlined/> {list.warning}</div>}
+    </div>
   </div>
 }
-
 export default function Video(){
-  const [library,setLibrary]=useState(location.hash==='#archive')
+  const [library,setLibrary]=useState(archivePath())
   const [input,setInput]=useState('')
   const [data,setData]=useState<Data>()
   const [err,setErr]=useState('')
@@ -107,7 +198,7 @@ export default function Video(){
   const [reload,setReload]=useState(0)
   const seq=useRef(0)
   useEffect(()=>{
-    const nav=()=>{setLibrary(location.hash==='#archive');window.scrollTo(0,0)}
+    const nav=()=>{setLibrary(archivePath());window.scrollTo(0,0)}
     window.addEventListener('hashchange',nav)
     return ()=>window.removeEventListener('hashchange',nav)
   },[])
@@ -158,7 +249,7 @@ export default function Video(){
     <Button icon={<AudioOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'text',single?[single]:ids)}>{single?'转写':'批量转写'}</Button>
     <Button type="primary" icon={<ThunderboltOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'summary',single?[single]:ids)}>{single?'总结':'批量总结'}</Button>
   </div>
-  return <div className="vp">
+  return <div className={library?"vp vd-open":"vp"}>
     <aside>
       <a href="/" className="vp-back"><ArrowLeftOutlined/> 返回工作台</a>
       <nav><a className={!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>

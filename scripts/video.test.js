@@ -103,3 +103,36 @@ test('私仓断线仍可读归档，再试同步不重复转写或调用总结',
   }
   assert.deepEqual([transcripts,summaries,uploads],[1,1,2]);
 });
+
+test('归档按北京时间分日、跨月，补总结及重试不移动日期',t=>{
+  const dir=temp(t);
+  const h=createHistory(dir);
+  const stamp=Date.parse('2026-12-31T15:59:59.999Z');
+  const note=(id,updated)=>({item:{...fake,id},updated,text:'原文'});
+  h.save('me',note('100001',stamp));
+  h.save('me',note('100002',stamp+1));
+  h.save('me',{...note('100001',stamp+99999),summary:'补充笔记'});
+  const reloaded=createHistory(dir);
+  const latest=reloaded.list('me',{day:'latest'});
+  assert.equal(latest.day,'2027-01-01');
+  assert.deepEqual(latest.days,[{date:'2027-01-01',count:1},{date:'2026-12-31',count:1}]);
+  assert.equal(latest.rows[0].item.id,'100002');
+  assert.equal(reloaded.list('me',{day:'2026-12-31',filter:'补充'}).total,1);
+  assert.equal(reloaded.get('me','100001').at,stamp);
+  assert.equal(reloaded.list('other').archiveTotal,0);
+});
+test('先以日期筛选再分页，搜索不会改写每日总数，旧导入不冒充今天',t=>{
+  const h=createHistory(temp(t));
+  const at=Date.parse('2026-12-20T03:00Z');
+  for(let i=0;i<16;i++)h.save('me',{item:{...fake,id:String(200000+i)},updated:at+i,text:'原文'});
+  h.importNote('me',fake.id,'# 原标题\n\n[查看原作]('+url+')\n\n旧笔记\n','https://github.com/old');
+  const list=h.list('me',{day:'2026-12-20',page:2});
+  assert.equal(list.rows.length,6);
+  assert.equal(list.total,16);
+  assert.equal(list.archiveTotal,17);
+  assert.deepEqual(list.days,[{date:'2026-12-20',count:16},{date:'unknown',count:1}]);
+  assert.equal(h.list('me',{day:'unknown'}).rows[0].at,0);
+  const empty=h.list('me',{day:'2026-12-20',filter:'不存在的标题'});
+  assert.equal(empty.total,0);
+  assert.deepEqual(empty.days,list.days);
+});

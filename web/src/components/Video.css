@@ -129,3 +129,68 @@ body:has(.vp){margin:0}
 .vp .vp-tabs{gap:12px}
 .vp .vp-line>span:nth-child(3){padding-left:0}
 }
+
+/* Keep the date index visible while reading a long transcript. */
+.vp.vd-open main{max-width:none;padding:0}
+.vd-layout{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
+.vd-rail{position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 14px;background:#fbfcff;border-right:1px solid var(--line)}
+.vd-dates{color:#394961;font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
+.vd-title,.vd-row,.vd-month-title,.vd-context,.vd-byline,.vd-platform,.vd-badges,.vd-badges>span,.vd-timestamp{display:flex;align-items:center}
+.vd-title{height:48px;gap:10px;font-weight:650;font-size:16px;color:#19283e;padding:0 12px;margin-bottom:24px}
+.vd-title .anticon{color:#62738c;font-size:17px}
+.vd-dates button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;width:100%;text-align:left}
+.vd-dates button:hover{background:#eef3fb}
+.vd-dates .vd-row{gap:9px;padding:10px 12px;border-radius:8px;min-height:43px;margin-bottom:3px}
+.vd-dates .vd-row[aria-current]{background:#e7efff;color:#1f59ce;font-weight:600}
+.vd-row b{margin-left:auto;min-width:24px;text-align:center;border-radius:6px;background:#edf1f7;color:#51617a;font-weight:550;padding:1px 6px;font-size:12px}
+.vd-row[aria-current] b{color:#255aca;background:#fff}
+.vd-row small,.vd-month-title small{font-size:12px;font-weight:400;color:#778399}
+.vd-row[aria-current] small{color:inherit}
+.vd-month{border-top:1px solid #e7eaf1;margin:12px 0;padding-top:10px}
+.vd-dates .vd-month-title{font-size:13px;font-weight:600;padding:8px 10px;gap:8px;margin-bottom:5px;border-radius:6px}
+.vd-month-title .anticon{font-size:10px;transition:transform .16s}
+.vd-month-title[aria-expanded=true] .anticon{transform:rotate(90deg)}
+.vd-month-title small{margin-left:auto}
+.vd-content{min-width:0;width:100%;max-width:1080px;margin:0 auto;padding:26px clamp(24px,3vw,48px) 64px}
+.vd-content .vp-heading{min-height:46px}
+.vd-content .vp-filter{width:260px;background:white}
+.vd-context{gap:9px;margin:24px 0 14px;color:#62718b;flex-wrap:wrap;font-size:13px}
+.vd-context strong{color:#34445b;font-size:15px;font-weight:600}
+.vd-context>.ant-btn{color:var(--blue);margin-left:-12px}
+.vd-content .vd-mobile{display:none}
+.vd-list{display:grid;gap:14px;min-height:90px}
+.vd-list .vp-entry{display:block;border:1px solid #e1e7f1;box-shadow:0 2px 4px #22396c04;border-radius:14px;transition:box-shadow .15s,border-color .15s;padding:20px 24px;overflow:hidden}
+.vd-list .vp-entry:hover{background:white;box-shadow:0 4px 18px #2545800c;border-color:#aac5fa}
+.vd-card-body{display:block}
+.vd-byline{gap:12px;font-size:13px;color:#56677f;margin-bottom:12px}
+.vd-platform{gap:4px;font-size:12px;border-radius:6px;font-weight:600;padding:2px 7px;flex-shrink:0}
+.vd-platform.bili{background:#e8f6ff;color:#0875a7}
+.vd-platform.douyin{background:#eef0f8;color:#373e56}
+.vd-author{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.vd-time{margin-left:auto;color:#69788f;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vd-list .vp-entry strong{display:block;font-size:17px;line-height:1.6;font-weight:620;overflow-wrap:anywhere}
+.vd-list .vp-preview{font-size:14px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.8;margin:6px 0 15px;color:#5b6b82;overflow-wrap:anywhere}
+.vd-badges{gap:18px;color:#62728b;font-size:13px}
+.vd-badges>span{gap:5px}
+.vd-badges>span:last-child{margin-left:auto;color:var(--blue);font-weight:500}
+.vd-warning,.vd-timestamp{font-size:12px;color:#687791;line-height:1.7}
+.vd-warning{margin:20px 0}
+.vd-timestamp{gap:7px;margin-bottom:10px}
+.vd-content .vp-detail{padding:28px 32px;margin-top:0}
+.vd-content .vp-pager{padding-inline:0}
+@media(max-width:1080px){.vd-layout{grid-template-columns:195px minmax(0,1fr)}.vd-rail{padding-inline:9px}.vd-content{padding-inline:20px}}
+@media(max-width:860px){
+  .vd-rail,.vd-dates .vd-title{display:none}
+  .vd-layout{display:block;min-height:auto}
+  .vd-content{padding:14px 12px 32px}
+  .vd-content .vd-mobile{display:inline-flex}
+  .vd-content .vp-filter{width:100%;max-width:100%}
+  .vd-content .vp-heading{gap:10px}
+  .vd-context{margin:16px 0 10px}
+  .vd-context strong{font-size:14px}
+  .vd-content .vp-detail,.vd-list .vp-entry{padding:16px}
+  .vd-list .vp-entry strong{font-size:16px}
+  .vd-badges{font-size:12px;gap:11px}
+  .vd-content .vp-detail h2{font-size:18px}
+  .vd-byline{gap:8px}
+}

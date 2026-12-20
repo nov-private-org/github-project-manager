@@ -5,6 +5,9 @@ const { cleanUrl } = require('./video');
 
 const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24})$/.test(id);
 
+const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
+const dayKey=at=>at>0?dayFormatter.format(at):'unknown';
+
 function createHistory(root) {
   const indexes = new Map();
   function directory(owner) {
@@ -21,7 +24,7 @@ function createHistory(root) {
   }
   function metadata(record) {
     const {item, at, method, saved, text, summary} = record;
-    return {item,at,method,saved,hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
+    return {item,at,day:dayKey(at),method,saved,hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
     if (!indexes.has(owner)) {
@@ -39,20 +42,29 @@ function createHistory(root) {
   function save(owner,job) {
     const {item,method,text,summary,saved}=job;
     const records=index(owner);
-    const record={item,method,text,summary,saved,at:job.updated||Date.now()};
+    // Summaries and sync retries must not move earlier entries into today's archive.
+    const at=records.get(item.id)?.at ?? job.updated ?? Date.now();
+    const record={item,method,text,summary,saved,at};
     const target=file(owner,item.id);
     const tmp=target+'.'+randomUUID();
     fs.writeFileSync(tmp,JSON.stringify(record),{mode:0o600});
     fs.renameSync(tmp,target);
     records.set(item.id,metadata(record));
   }
-  function list(owner,{filter='',page=1}={}) {
+  function list(owner,{filter='',page=1,day='all'}={}) {
     const q=String(filter).trim().toLowerCase();
-    const rows=[...index(owner).values()].filter(({item,preview})=>
-      [item.title,item.author,item.url,preview].join(' ').toLowerCase().includes(q)
-    ).sort((a,b)=>b.at-a.at);
+    const records=index(owner);
+    const counts=new Map();
+    for(const row of records.values())counts.set(row.day,(counts.get(row.day)||0)+1);
+    const days=Array.from(counts,([date,count])=>({date,count})).sort((a,b)=>
+      a.date==='unknown'?1:b.date==='unknown'?-1:b.date.localeCompare(a.date));
+    const selected=day==='latest'?days[0]?.date||'all':day;
+    const rows=[...records.values()].filter(({item,preview,day})=>
+      (selected==='all'||day===selected)&&(!q||[item.title,item.author,item.url,preview].join(' ').toLowerCase().includes(q))
+    ).sort((a,b)=>b.at-a.at||a.item.id.localeCompare(b.item.id));
     const current=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(page)|0));
-    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10)};
+    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10),
+      days,day:selected,archiveTotal:records.size,today:dayKey(Date.now())};
   }
   function importNote(owner,id,note,href){
     const parsed=note.match(/^# (.+)\n\n\[查看原作\]\((https:\/\/[^)]+)\)\n\n([\s\S]+)$/);
