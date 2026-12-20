@@ -1,9 +1,20 @@
 type Balance={remaining:number;limit:number}
 type Quota={credits?:Balance;tokens?:Balance}
-type Usage={model:string;total?:number;delta?:number;credits?:number;before?:number;after?:number;
+type Usage={model:string;unit?:string;total?:number;delta?:number;credits?:number;before?:number;after?:number;
   tokenLimit?:number;creditLimit?:number;tokensLeft?:number;ok?:boolean}
 const deepseek='workbuddy-ai/deepseek-v4.1-flash'
 const valid=(v?:number|null):v is number=>v!=null&&Number.isFinite(v)&&v>=0
+
+export function usageLabel(row:Usage){
+  const cost=row.delta??row.credits
+  if(valid(cost)&&cost>0){
+    const unit=row.unit||'积分'
+    const amount=cost.toLocaleString('zh-CN',{maximumFractionDigits:8})
+    return unit==='元'?'¥'+amount:amount+' '+unit
+  }
+  if(valid(row.total))return row.total.toLocaleString('zh-CN')+' tokens'
+  return cost===0&&row.ok===true?'未扣费':'用量未知'
+}
 
 export function percent(amount?:number,limit?:number){
   if(!valid(amount)||!valid(limit)||!limit)return
@@ -34,7 +45,7 @@ export function budgets(rows:Usage[],quota?:Quota,wallet?:number|null){
     if(share||times!=null)result.push({label,share,times,current:valid(current)})
   }
   if(first.model===deepseek){
-    measure(rows.every(r=>r.tokenLimit)?'插件参考量':'当前插件参考量',rows.map(r=>r.total),
+    measure(rows.every(r=>r.tokenLimit)?'估算上限':'当前估算上限',rows.map(r=>r.total),
       rows.map(r=>r.tokenLimit??quota?.tokens?.limit),quota?.tokens?.remaining,last.tokensLeft,false)
   }
   const costs=rows.map(r=>r.delta??r.credits)

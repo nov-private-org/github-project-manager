@@ -59,3 +59,24 @@ test('同视频两次汇总算一份样本，按时长和字数分组，缺测�
   rows.push({...sample('x',9),chars:9000},{...sample('y',10),item:{id:'y',duration:900}});
   assert.equal(forecast(rows,1000).buckets.length,3);
 });
+
+test('明细优先打开当前账号的笔记，跨端使用来源标记，无笔记不生成链接',t=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'gpm-usage-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const h=require('../video-history').createHistory(root);
+  const item={id:'BV1bP41177cf',title:'测试',url:'https://www.bilibili.com/video/BV1bP41177cf'};
+  const calls=[{model,at:now,ok:true}];
+  const row={item,hasSummary:true,calls};
+  const shared=videoCalls(new Map([[item.id,row]]),'cloud');
+  const note=()=>h.activity('one',{},shared).rows[0].note;
+  h.save('other',{item,summary:'other note'});
+  assert.equal(note(),'cloud');
+  shared[0].hasSummary=false;
+  assert.equal(note(),null);
+  h.save('one',{item,text:'原文'});
+  assert.equal(note(),'text');
+  h.save('one',{item,summary:'自己的笔记'});
+  assert.equal(note(),'local');
+  assert.equal(h.activity('one',{filter:'测试'},shared).rows[0].note,'local');
+});

@@ -35,3 +35,13 @@ test('第三方按调用前余额计算，已用 5% 则余 19 次，失败、零
   assert.deepEqual(budgets([{model,total:1},{model}],quota),[]);
   assert.deepEqual(budgets([{model,total:1,tokenLimit:2},{model,total:1,tokenLimit:4}],quota),[]);
 });
+
+test('使用明细只显示实际消费的一个单位，零扣费优先显示 token',()=>{
+  const {usageLabel}=require('../web/src/components/video-budget.ts');
+  assert.equal(usageLabel({model,total:3347,credits:0,delta:0,before:160,after:160}),'3,347 tokens');
+  assert.equal(usageLabel({model,total:3347,credits:2}),'2 积分');
+  assert.equal(usageLabel({model:'modelscope/m',total:500,unit:'魔粒',delta:1}),'1 魔粒');
+  assert.equal(usageLabel({model:'zhipu/m',total:34,unit:'元',delta:0.000002}),'¥0.000002');
+  assert.equal(usageLabel({model,ok:false,delta:0}),'用量未知');
+  assert.equal(usageLabel({model,ok:true,delta:0}),'未扣费');
+});

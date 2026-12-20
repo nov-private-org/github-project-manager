@@ -68,13 +68,14 @@ function createHistory(root) {
   }
   function activity(owner,{page=1,filter=''}={},shared){
     const q=String(filter).trim().toLowerCase();
+    const records=index(owner);
     const rows=[];
     function add(row){
       const {item,model}=row;
       if(!q||[item.title,item.author,item.url,model].join(' ').toLowerCase().includes(q))rows.push(row);
     }
     for(const row of shared||[])add(row);
-    for(const {item,calls} of index(owner).values()){
+    for(const {item,calls} of records.values()){
       for(const call of calls||[]){
         if(shared&&call.model?.startsWith('workbuddy-ai/'))continue;
         add({...call,item});
@@ -82,7 +83,11 @@ function createHistory(root) {
     }
     rows.sort((a,b)=>(b.at||0)-(a.at||0));
     const current=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(page)|0));
-    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10)};
+    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10).map(row=>{
+      const local=records.get(row.item.id);
+      const note=local?.hasSummary?'local':(row.hasSummary??row.complete)?row.device:local?.hasText?'text':null;
+      return {...row,note};
+    })};
   }
   function importNote(owner,id,note,href){
     const origin=note.includes('\n\n来源：飞书群聊 · 灵感收件箱\n')?'feishu':'panel';

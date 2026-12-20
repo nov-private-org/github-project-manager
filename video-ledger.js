@@ -76,7 +76,7 @@ function videoCalls(index,device){
     for(const [i,c] of row.calls.entries()){
       if(!gatewayModels.includes(c.model))continue;
       const at=c.at||row.at;
-      const call={id:hash(run,i,c.model,at),run,at,device,model:c.model,stage:c.stage,ok:c.ok,
+      const call={id:hash(run,i,c.model,at),run,at,device,model:c.model,stage:c.stage,ok:c.ok,hasSummary:row.hasSummary,
         complete:row.completeUsage&&row.calls.every(x=>x.model===gatewayModels[0]),
         item:{id:item.id,url:url||"",origin:item.origin,title:item.title,author:item.author,duration:item.duration},chars:row.chars};
       for(const key of ['reason','ms','input','output','total','cached','credits','unit','basis','delta','before','after','creditLimit','tokenLimit']){

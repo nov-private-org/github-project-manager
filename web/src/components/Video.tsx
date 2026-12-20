@@ -1,7 +1,7 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
-import {budgets,percent,remaining} from './video-budget'
+import {budgets,percent,remaining,usageLabel} from './video-budget'
 import InboxCheck from './InboxCheck'
 import './Video.css'
 
@@ -179,7 +179,7 @@ function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refin
         <div>由 Magpie 读取 · <a href="https://www.workbuddy.ai/docs/workbuddy/usage" target="_blank" rel="noreferrer">官方查询说明 <ExportOutlined/></a></div>
       </div>
       <div><strong>DeepSeek · 近 24 小时</strong>
-        {ledger?<><div>已记录 <b>{number(ledger.spent)} tokens</b>{tokens?' · 占插件参考量 '+percent(ledger.spent,tokens.limit):''}</div>
+        {ledger?<><div>已记录 <b>{number(ledger.spent)} tokens</b></div>
           {ledger.requests} 次请求 · {ledger.failed} 次失败 · {ledger.missing} 次用量缺失</>:' · 暂无共享数据'}
       </div>
     </div>
@@ -187,12 +187,12 @@ function QuotaBar({ids,refine=false,activity,showMeter=true}:{ids:string[];refin
       {ledger?.syncedAt?'Mac ⇄ 腾讯云 · '+new Date(ledger.syncedAt).toLocaleString('zh-CN',{hour12:false})+(ledger.synced?' 同步':' 后未更新，显示上次同步数据'):'两端尚未同步，无法确认合计用量'}
       {ledger?.partial?' · 网关日志不完整':''}
     </div>
-    <div>仅统计两端 Magpie 流水。{tokens?'插件参考量 '+number(tokens.limit)+' tokens，':''}平台未返回免费模型余额。近 24 小时不代表平台重置周期。</div>
+    <div>只统计本机和腾讯云的请求。{tokens?'按 '+number(tokens.limit)+' tokens 估算可用次数，平台未公布实际限额。':'平台未返回免费模型余额。'}</div>
     {forecast&&<div className="vp-samples">
       <strong>DeepSeek 视频成本</strong> · 同一视频重复总结只算 1 个样本
       {forecast.buckets.map(b=><div key={b.label}>
         <b>{b.label}</b><span>{b.samples} 条完整样本 · {b.failed} 次失败 · {b.missing} 次用量缺失</span>
-        <strong>{b.low!=null?'按参考量约可总结 '+number(b.low)+'–'+number(b.high)+' 条':b.samples<forecast.minimum?'样本不足':'数据不完整'}</strong>
+        <strong>{b.low!=null?'粗估还可总结 '+number(b.low)+'–'+number(b.high)+' 条':b.samples<forecast.minimum?'样本不足':'数据不完整'}</strong>
       </div>)}
       <small>每组至少 {forecast.minimum} 条不同视频，计入失败和重试。用量缺失或同步中断时暂停推算。区间按历史高低消耗折算，不保证可用次数。</small>
     </div>}
@@ -210,11 +210,11 @@ function UsageDetails({rows}:{rows?:CallUsage[]}){
   const total=metered.reduce((n,c)=>n+(c.total||0),0)
   const credits=rows.every(c=>c.credits!=null)?rows.reduce((n,c)=>n+(c.credits||0),0):null
   return <details className="vp-usage">
-    <summary><Spend rows={rows} video/><br/>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'} · {credits==null?'逐笔查看扣费':'网关记录 '+number(credits)+' 积分'}</summary>
+    <summary>本次用量 · {metered.length?(metered.length===rows.length?'':'已知 ')+number(total)+' tokens':'token 用量未知'}{credits?' · '+number(credits)+' 积分':''}</summary>
     {rows.map((c,i)=><div key={i}>
       <strong>{c.stage}</strong>　{c.model.split('/').pop()}　{c.ms!=null?(c.ms/1000).toFixed(1)+' 秒':''}
-      <div><Spend rows={[c]}/></div>
-      <div>输入 {number(c.input)}{c.cached?'（含缓存 '+number(c.cached)+'）':''} · 输出 {number(c.output)} · {c.credits==null?'逐笔查看扣费':number(c.credits)+' 积分'}</div>
+      {!c.model.startsWith('workbuddy-ai/')&&<div><Spend rows={[c]}/></div>}
+      <div>输入 {number(c.input)}{c.cached?'（含缓存 '+number(c.cached)+'）':''} · 输出 {number(c.output)}{c.credits?' · '+number(c.credits)+' 积分':''}</div>
     </div>)}
     <small>网关记录仅作核算参考，实际结算以平台账单为准。</small>
   </details>
@@ -265,6 +265,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
   </div>
 }
 const archivePath=()=>/^#archive(?:\/|$)/.test(location.hash)
+const currentNote=()=>location.hash.match(/^#archive\/note\/([a-zA-Z0-9-]+)$/)?.[1]
 const currentDay=()=>location.hash.match(/^#archive\/(all|unknown|\d{4}-\d{2}-\d{2})$/)?.[1]||'latest'
 const fullDay=(key:string)=>key==='all'?'全部归档':key==='unknown'?'日期未知':key==='latest'?'最近归档':
   new Date(key+'T00:00:00+08:00').toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'short'})
@@ -325,13 +326,19 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     window.scrollTo(0,0)
   }
   function pick(key:string){
-    if(day!==key)location.hash='archive/'+key
+    if(day!==key||currentNote())location.hash='archive/'+key
     else reset(key)
   }
   useEffect(()=>{
-    const nav=()=>{if(archivePath())reset(currentDay())}
+    const nav=()=>{
+      if(!archivePath())return
+      reset(currentDay())
+      const id=currentNote()
+      if(id)void read(id)
+    }
+    if(currentNote())nav()
     window.addEventListener('hashchange',nav)
-    return ()=>window.removeEventListener('hashchange',nav)
+    return ()=>{sequence.current++;window.removeEventListener('hashchange',nav)}
   },[])
   useEffect(()=>{
     let live=true,attempts=0
@@ -368,7 +375,10 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     setReading(true);setError('')
     try{
       const item=await request<RecordData>(action,{videoId})
-      if(n===sequence.current){setEntry(item);window.scrollTo(0,0)}
+      if(n===sequence.current){
+        if(currentNote())setDay(item.at?new Date(item.at).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}):'unknown')
+        setEntry(item);window.scrollTo(0,0)
+      }
     }catch(e){if(n===sequence.current)setError((e as Error).message)}
     finally{if(n===sequence.current)setReading(false)}
   }
@@ -385,12 +395,19 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
           placeholder={selected==='all'?'搜索所有归档':'搜索当前日期的归档'} onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}
       </div>
       <div className="vd-context">
-        {entry?<Button type="text" icon={<ArrowLeftOutlined/>} onClick={()=>{sequence.current++;setEntry(undefined);setReading(false)}}>返回列表</Button>:<CalendarOutlined/>}
+        {entry?<Button type="text" icon={<ArrowLeftOutlined/>} onClick={()=>{
+          if(currentNote())location.hash='archive/'+selected
+          else{sequence.current++;setEntry(undefined);setReading(false)}
+        }}>返回列表</Button>:<CalendarOutlined/>}
         <strong>{fullDay(selected)}</strong>
         {count!=null&&<span>{filter?('匹配 '+(list?.total||0)+' / '):'共 '}{count} 条</span>}
         {list?.syncing&&<Spin size="small"/>}
       </div>
-      {error&&<Alert type="error" title={error} action={<Button onClick={()=>setRetry(n=>n+1)}>重试</Button>}/>}
+      {error&&<Alert type="error" title={error} action={<Button onClick={()=>{
+        const id=currentNote()
+        if(id&&!entry)void read(id)
+        else setRetry(n=>n+1)
+      }}>重试</Button>}/>}
       <Spin spinning={busy||reading}>
         {entry?<section className="vp-card vp-detail">
           <div className="vd-timestamp"><ClockCircleOutlined/> {entry.at?fullDay(new Date(entry.at).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}))+' '+clock(entry.at)+' 归档':'历史导入 · 日期未知'}</div>
@@ -424,16 +441,23 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     </div>
   </div>
 }
-function charge(row:CallUsage){
-  const delta=row.delta??row.credits
-  if(delta==null)return '扣费未知'
-  return (row.basis?row.basis+' ':'')+number(delta)+' '+(row.unit||'积分')
+type UsageRow=CallUsage&{item:Item;note?:'local'|'cloud'|'desktop'|'text'|null}
+type UsagePage={rows:UsageRow[];total:number;page:number}
+function NoteLink({row}:{row:UsageRow}){
+  if(!row.note)return <span className="vp-key">暂无笔记</span>
+  const target=row.note==='cloud'?'https://gpm.quads.ltd/video':row.note==='desktop'?'http://127.0.0.1:8935/video':''
+  return <a className="vu-note" href={target+'#archive/note/'+encodeURIComponent(row.item.id)}>
+    <BookOutlined/>{row.note==='text'?'查看原文':row.note==='desktop'?'在 Mac 查看笔记':'查看笔记'} <ArrowRightOutlined/>
+  </a>
 }
-type UsagePage={rows:(CallUsage&{item:Item})[];total:number;page:number}
-function Ledger(){
-  const [data,setData]=useState<UsagePage>()
+function useLedgerFilter(){
   const [query,setQuery]=useState('')
   const [page,setPage]=useState(1)
+  return {query,setQuery,page,setPage}
+}
+function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>){
+  const [data,setData]=useState<UsagePage>()
+  const [showBalances,setShowBalances]=useState(false)
   const [tick,setTick]=useState(0)
   const [error,setError]=useState(false)
   useEffect(()=>{
@@ -447,28 +471,32 @@ function Ledger(){
   },[page,query,tick])
   const stamp=[tick,data?.total,data?.rows[0]?.at,data?.rows[0]?.ok].join('/')
   return <>
-    <div className="vp-heading"><h1>使用记录</h1><Button onClick={()=>setTick(n=>n+1)}>刷新</Button></div>
-    <QuotaBar ids={[]} activity={stamp} showMeter={false}/>
-    <section className="vp-card vu-balances"><h2>平台余额</h2><ProviderMeter automatic activity={stamp}/></section>
+    <div className="vp-heading"><h1>使用记录</h1><div className="vu-controls">
+      <Button aria-expanded={showBalances} onClick={()=>setShowBalances(v=>!v)}>{showBalances?'收起余额':'查看余额'}</Button>
+      <Button onClick={()=>setTick(n=>n+1)}>刷新</Button>
+    </div></div>
+    {showBalances&&<section className="vp-card vu-balances"><h2>平台余额</h2>
+      <QuotaBar ids={[]} activity={stamp} showMeter={false}/>
+      <ProviderMeter automatic activity={stamp}/>
+    </section>}
     <section className="vp-card vu-list">
       <div className="vp-heading"><h2>视频总结明细</h2><Input allowClear aria-label="搜索使用记录" placeholder="搜索视频、作者或模型" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></div>
-      <div className="vp-meta">北京时间 · WorkBuddy 合并 Mac 和腾讯云的调用，其他平台仅列本端。失败和重试分别记账。</div>
+      <div className="vp-meta">北京时间 · 每次调用单独记录</div>
       {error&&<Alert type="warning" title="使用记录读取失败，请刷新"/>}
       {!data&&!error&&<Spin/>}
-      {data?.rows.map((row,i)=><div className="vu-row" key={i}>
+      {data?.rows.map((row,i)=><div className="vu-row" key={row.item.id+'/'+(row.at??i)+'/'+i}>
         <div>
           <div className="vp-meta"><time>{row.at?new Date(row.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'时间未记录'}</time>
             <span>{row.device==='desktop'?'Mac':row.device==='cloud'?'腾讯云':gateway}</span>
-            <span>来源 · {origin(row.item)}</span><span>{platform(row.item)}{row.item.author?' · '+row.item.author:''}</span>
+            <span>{origin(row.item)}</span><span>{platform(row.item)}{row.item.author?' · '+row.item.author:''}</span>
             <b className={row.ok===false?'vu-fail':''}>{row.reason||(row.ok?'完成':row.ms!=null?'已记录':'等待结果')}</b>
           </div>
           {row.item.url?<a href={row.item.url} target="_blank" rel="noreferrer">{row.item.title} <ExportOutlined/></a>:<strong>{row.item.title}</strong>}
-          <div className="vp-meta">{row.stage} · {row.model} {row.ms!=null&&<span className="vp-time"><ClockCircleOutlined/> {number(row.ms)} ms</span>}</div>
+          <div className="vp-meta">{row.stage} · {row.model.replace(/^workbuddy-ai\//,'WorkBuddy / ')} {row.ms!=null&&<span className="vp-time"><ClockCircleOutlined/> {number(row.ms)} ms</span>}</div>
         </div>
-        <div className="vu-cost"><div><Spend rows={[row]}/></div><strong>{charge(row)}</strong>
-          {row.before!=null&&row.after!=null&&<div>{row.before} → {row.after} {row.unit}</div>}
-          <div className={row.total!=null?'vp-tokens':''}>{row.total!=null?number(row.total)+' tokens':'用量未知'}</div>
-          {row.input!=null&&<small>输入 {number(row.input)} · 输出 {number(row.output)}</small>}
+        <div className="vu-cost">
+          <strong>{usageLabel(row)}</strong>
+          <NoteLink row={row}/>
         </div>
       </div>)}
       {data&&!data.total&&<Empty description="暂无符合条件的视频调用"/>}
@@ -478,6 +506,7 @@ function Ledger(){
 }
 export default function Video(){
   const budget=useBudgetState()
+  const ledgerFilter=useLedgerFilter()
   const [ledger,setLedger]=useState(location.hash==='#usage')
   const [library,setLibrary]=useState(archivePath())
   const [input,setInput]=useState('')
@@ -549,7 +578,7 @@ export default function Video(){
         <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
         <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a></nav>
     </aside>
-    <main><QuotaContext.Provider value={budget}>{ledger?<Ledger/>:library?<Archive onOpen={openFromArchive}/>:<>
+    <main><QuotaContext.Provider value={budget}>{ledger?<Ledger {...ledgerFilter}/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
       <InboxCheck request={request}/>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
