@@ -2618,17 +2618,17 @@ const syncOwner=draftConfig().syncOwner;
 const draftSync=syncOwner?require('./draft-sync').create({
   dir:draftDir,gh,login:currentLogin,repo:ensureSyncRepo,owner:syncOwner,mark:SYNC_MARK
 }):null;
-function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel}={}) {
-  const id='daily-magpie';
+function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
+  const id=video?'video-magpie':'daily-magpie';
   return require('./daily-drafts').gatewayWrite({
-    config, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
+    config, video, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
     async chat(model,input) {
       const onUsage=onModel?.(model);
       const started=Date.now();
       const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
       const text=await chatOnce(gateway,model,input,{timeout:100000,maxTokens,temperature,
         account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined,
-        noThinking:!!onModel && model==='workbuddy-ai/deepseek-v4.1-flash'});
+        noThinking:video && model==='workbuddy-ai/deepseek-v4.1-flash'});
       return parseJsonLoose(text);
     }
   },messages,accept);
@@ -2665,7 +2665,7 @@ const videoPanel = require('./video').create({
   async summarize(title,text,previous,checkpoint) {
     const writer=draftConfig().writer;
     return require('./video-summary').summarize(title,text,
-      (messages,accept,onModel)=>writeDraft(writer,messages,accept,{temperature:0.15,maxTokens:12000,onModel}),previous,checkpoint);
+      (messages,accept,onModel)=>writeDraft(writer,messages,accept,{temperature:0.15,maxTokens:12000,onModel,video:true}),previous,checkpoint);
   },
   async archive(job,owner){
     const file=(await videoRepo(owner))+'/'+job.item.id+(job.legacy?'.reading':'')+'.md';
@@ -2760,7 +2760,7 @@ const server = http.createServer(async (req, res) => {
           const cache=path.join(os.homedir(),'.config','magpie','quotas.json');
           if(!fs.existsSync(cache)||Date.now()-fs.statSync(cache).mtimeMs>300000)await ledger.refreshQuota();
           const data=readJson(cache,{});
-          return json(res,{tracked:ledger.rollup(videoHistory.index(owner)),...require('./video-summary').quota(draftConfig().writer,usageToday()['daily-magpie']||0,
+          return json(res,{tracked:ledger.rollup(videoHistory.index(owner)),...require('./video-summary').quota(draftConfig().writer,usageToday()['video-magpie']||0,
             data,records,body.refine===true)});
         }
         if(body.action==='history'){

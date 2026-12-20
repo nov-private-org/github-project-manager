@@ -158,10 +158,10 @@ async function generate({home,date,readCommits,readChange,write,onSaved}) {
 
 // Exact model IDs only. Routing groups can include paid providers.
 const gatewayModels=['workbuddy-ai/deepseek-v4.1-flash','workbuddy-ai/hy4flash-free'];
-async function gatewayWrite({config,used,bump,chat},messages,accept) {
-  if (config?.free!==true || !Array.isArray(config.freeModels) || !Number.isInteger(config.dailyLimit)) return;
+async function gatewayWrite({config,used,bump,chat,video=false},messages,accept) {
+  if (config?.free!==true || !Array.isArray(config.freeModels) || (!video && !Number.isInteger(config.dailyLimit))) return;
   for (const model of gatewayModels) {
-    if (!config.freeModels.includes(model) || used()>=config.dailyLimit) continue;
+    if (!config.freeModels.includes(model) || (!video && used()>=config.dailyLimit)) continue;
     bump();
     try {
       const result=await chat(model,messages);

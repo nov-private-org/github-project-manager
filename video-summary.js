@@ -110,12 +110,10 @@ function callsNeeded(record,refine){
 }
 
 function quota(config,used,cache,records=[],refine=false,now=Date.now()){
-  const enabled=config?.free===true && Number.isInteger(config.dailyLimit) &&
+  const enabled=config?.free===true &&
     Array.isArray(config.freeModels) && require('./daily-drafts').gatewayModels.some(m=>config.freeModels.includes(m));
-  const limit=enabled?Math.max(0,config.dailyLimit):0;
-  const remaining=Math.max(0,limit-used);
   const needed=records.reduce((n,row)=>n+callsNeeded(row,refine),0);
-  const result={limit,used,remaining,needed,estimated:records.some(row=>!row?.text && !row?.summary)};
+  const result={enabled,used,needed,estimated:records.some(row=>!row?.text && !row?.summary)};
   // Magpie's cache is per account. Never serialize the account, other providers or stale windows.
   const rows=Object.values(cache||{}).filter(r=>r?.quota?.provider==='workbuddy-ai');
   if(rows.length!==1)return result;

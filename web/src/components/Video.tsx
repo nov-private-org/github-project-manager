@@ -34,7 +34,7 @@ function Pager({page,count,change}:{page:number;count:number;change:(v:number)=>
 }
 const gateway=location.hostname==='gpm.quads.ltd'?'腾讯云':['127.0.0.1','localhost'].includes(location.hostname)?'本机':'服务端'
 type Balance={remaining:number;limit:number}
-type Quota=Balance & {tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
+type Quota={enabled:boolean;tracked?:{videos:number;total:number;attempts:number;measured:number};used:number;needed:number;estimated:boolean;asOf?:number;credits?:Balance;tokens?:Balance}
 function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;activity:string}){
   const [state,setState]=useState<Quota>()
   const [failed,setFailed]=useState(false)
@@ -55,18 +55,13 @@ function QuotaBar({ids,refine=false,activity}:{ids:string[];refine?:boolean;acti
   },[key,refine,activity,tick])
   if(failed)return <Button type="link" onClick={()=>setTick(n=>n+1)}>额度暂不可用，点击重新查询</Button>
   if(!state)return <div className="vp-meta">正在读取可用额度…</div>
-  const {limit,remaining,needed,estimated,tokens,credits,asOf,tracked}=state
-  const short=Math.floor(remaining/2)
-  const need=key?needed===0?'已有总结，复用不耗额度':(estimated?'预计至少 ':'本次预计 ')+needed+' 次':'短视频约可总结 '+short+' 条'
-  const warning=remaining<(key?needed:2)
-  return <details className={'vp-quota'+(warning?' warn':'')}>
-    <summary><strong>{gateway} GPM 自设上限 · 剩余 {remaining} / {limit} 次</strong>　{need}
-      {warning&&' · 额度不足，可先转写'}<span>额度明细</span></summary>
-    <div>工作台内部计数，与每日备稿共用，已用 {state.used} 次，北京时间每天 08:00 重置。转写不扣此额度。</div>
-    <div>每段提取和复查各 1 次，多段另用 1 次合并。失败、切换备用模型也计次，正在排队的任务未预扣。</div>
-    <div>Magpie 读取的 WorkBuddy AI 余额 · {credits?'剩余 '+credits.remaining+' / '+credits.limit+' 积分':'积分余额未知'}
-      {tokens?' · DeepSeek 24 小时窗口估算剩余 '+number(tokens.remaining)+' tokens':' · token 余额未知'}
-      {asOf?'（'+clock(asOf)+' 读取）':'（暂无近期数据）'}。网关余额不保证请求成功。</div>
+  const {enabled,needed,estimated,tokens,credits,asOf,tracked}=state
+  const need=key?needed===0?'复用已有总结':(estimated?'预计至少 ':'本次预计 ')+needed+' 次模型调用':''
+  return <details className={'vp-quota'+(!enabled?' warn':'')}>
+    <summary><strong>{gateway} · WorkBuddy AI {credits?credits.remaining+' / '+credits.limit+' 积分':'积分未知'}</strong>
+      {tokens?'　DeepSeek 估算剩余 '+number(tokens.remaining)+' tokens':''}　{enabled?need:'未配置可用的免费模型'}<span>额度明细</span></summary>
+    <div>视频总结不限次数，仅使用已选免费模型。提取与复查每段各 1 次，多段另用 1 次合并。</div>
+    <div>Magpie {asOf?clock(asOf)+' 更新':'暂无近期数据'}。积分和 DeepSeek 的 24 小时 token 估算分开计算，实际可用量以平台为准。</div>
     {!!tracked?.videos&&<div>已记账 {tracked.videos} 条 · {tracked.measured} / {tracked.attempts} 次有用量 · 共 {number(tracked.total)} tokens</div>}
     <div>混元 Flash 的免费日限额未知。千帆、智谱、魔搭未参与视频总结。</div>
   </details>

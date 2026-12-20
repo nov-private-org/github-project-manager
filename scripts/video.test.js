@@ -228,16 +228,16 @@ test('额度区分本地次数、上游估算、已有归档、尚未转写与�
   const records=[{text:'甲'.repeat(12500)},{summary:'已生成',text:'原文'},undefined,
     {text:'待复查',summaryDraft:{draft:{},parts:[]}}];
   const q=quota(cfg,10,cache,records);
-  assert.equal(q.remaining,6);
+  assert.equal(q.remaining,undefined);
   assert.equal(q.needed,8);
   assert.equal(q.estimated,true);
   assert.equal(q.credits.remaining,120);
   assert.equal(q.tokens.remaining,9840);
   assert.ok(!JSON.stringify(q).includes('private'));
-  assert.equal(quota(cfg,17,{}).remaining,0);
+  assert.equal(quota(cfg,17,{}).enabled,true);
   assert.equal(quota(cfg,0,cache,[],false,Date.now()+1800001).credits,undefined);
   assert.equal(quota(cfg,0,{...cache,two:cache.one}).tokens,undefined);
-  assert.equal(quota({...cfg,free:false},0,cache).remaining,0);
+  assert.equal(quota({...cfg,free:false},0,cache).enabled,false);
   assert.equal(quota(cfg,1,cache,[records[1]],true).needed,2);
 });
 
@@ -267,4 +267,17 @@ test('总结用量分阶段记录，换模型失败也记录尝试次数',async(
   assert.equal(r.summaryInfo.calls,4);
   assert.equal(totals(r.summaryInfo.usage).total,140);
   assert.equal(r.summaryInfo.usage[3].stage,'对照原文复查');
+});
+
+test('个人视频超过备稿每日上限仍能总结，但不能绕过免费白名单',async()=>{
+  const {gatewayWrite,gatewayModels}=require('../daily-drafts');
+  let calls=0;
+  const options={config:{free:true,dailyLimit:16,freeModels:[gatewayModels[0]]},used:()=>99,
+    bump:()=>calls++,chat:async()=>({texts:['ok']})};
+  const ask=opts=>gatewayWrite(opts,[],()=>true);
+  assert.equal(await ask(options),undefined);
+  assert.ok(await ask({...options,video:true}));
+  assert.equal(await ask({...options,video:true,config:{free:true,freeModels:['paid']}}),undefined);
+  assert.equal(await ask({...options,video:true,config:{free:false,freeModels:gatewayModels}}),undefined);
+  assert.equal(calls,1);
 });
