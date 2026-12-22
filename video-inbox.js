@@ -51,12 +51,15 @@ function start(){
   if(process.platform!=='darwin')throw Error('请在 Mac 启动收件箱');
   if(!status().running)execFileSync('/bin/launchctl',['kickstart','gui/'+process.getuid()+'/local.competitor-flow.feishu-inbox'],{stdio:'ignore',timeout:4000});
 }
+function unfinished(){
+  try{return require('./idea-library').unfinished(folder);}catch{return [];}
+}
 function ideas(){
   try{return require('./idea-library').library(folder);}catch{return null;}
 }
 function snapshot(c,index){
   const r=read(requestFile);
-  if(c.device==='desktop')return {...status(index),ideas:ideas(),ack:r.ack};
+  if(c.device==='desktop')return {...status(index),ideas:ideas(),unfinished:unfinished(),ack:r.ack};
   return r.tag===c.tag?{request:r.request,at:r.at}:{};
 }
 function handle(c,peer,check,index){
@@ -64,11 +67,16 @@ function handle(c,peer,check,index){
     if(check)start();
     return {...status(index),ideas:ideas(),local:true,starting:check};
   }
-  const remote=peer?.inbox||{};
+  const offline=!peer?.at||Date.now()-peer.at>300000;
+  const remote={...peer?.inbox};
+  if(offline){
+    remote.running=false;
+    remote.recent=remote.recent?.map(row=>({...row,active:false}));
+  }
   const r=snapshot(c);
   const queued=r.request&&r.request!==remote.ack&&Date.now()-r.at<3600000;
   if(check&&!queued&&!remote.running)write(requestFile,{tag:c.tag,request:randomUUID(),at:Date.now()});
-  return {...remote,local:false,queued:!!(queued||check&&!remote.running),offline:!peer?.at||Date.now()-peer.at>300000};
+  return {...remote,local:false,queued:!!(queued||check&&!remote.running),offline};
 }
 function receive(c,peer){
   const {request,at}=peer.inbox||{};

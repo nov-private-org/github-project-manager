@@ -2726,6 +2726,19 @@ const taskPools=require('./task-pool').create({
   },
   bump:bumpUsage,chat:chatOnce
 });
+const ideaRelay=require('./idea-relay').create({
+  panel:videoPanel,pool:taskPools,
+  read:owner=>readJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),{}),
+  save:(owner,data)=>writeJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),data)
+});
+async function relayTick(){
+  if(process.platform!=='linux')return;
+  try{
+    const c=videoLedger.settings();
+    if(c.device==='cloud'&&await currentLogin()===c.owner)
+      await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false));
+  }catch{console.warn('灵感接管暂不可用，保留原队列');}
+}
 const siteGate = require('./site-gate');
 const server = http.createServer(async (req, res) => {
   try {
@@ -2808,7 +2821,9 @@ const server = http.createServer(async (req, res) => {
           catch{return json(res,{error:'暂时无法获取公开媒体流，请打开原作。'},422);}
         }
         if(body.action==='inboxStatus'||body.action==='inboxCheck'){
-          return json(res,videoLedger.inboxStatus(owner,body.action==='inboxCheck'));
+          const status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
+          if(body.action==='inboxCheck'&&status.offline)void relayTick();
+          return json(res,ideaRelay.view(owner,status));
         }
         if(body.action==='inboxVideo'||body.action==='inboxProgress'){
           if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
@@ -3559,6 +3574,7 @@ server.listen(PORT, BIND_HOST, () => {
   draftSync?.start();
   videoLedger.start();
   taskPools.start();
+  setInterval(relayTick,30000).unref();
   require('./daily-drafts').start({
     home: CONF_DIR,
     readCommits: repo => gh('GET', '/repos/' + repo + '/commits?per_page=30'),

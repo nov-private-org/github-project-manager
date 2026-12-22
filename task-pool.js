@@ -294,6 +294,23 @@ function create(ctx){
     },15*60000);
     timer.unref();
   }
-  return {handle,start};
+  function videoReports(owner){
+    const s=read();
+    return s.owner===owner?Object.fromEntries(s.jobs.filter(j=>j.videoRelay).map(j=>[j.id,j])):{};
+  }
+  async function offerVideo(owner,id,url){
+    if(busy||!owner||!require('./idea-library').isPublic(url)||id!==require('./idea-relay').idOf(url))return false;
+    const s=read();
+    if(s.owner!==owner||!s.plan?.routes.includes('dot'))return false;
+    if(s.jobs.some(j=>j.id===id))return true;
+    if(s.jobs.some(j=>j.route==='dot'&&!['待复核','已取消'].includes(j.status)))return false;
+    // Only the public URL crosses to Dot. Standard SHA claim, expiry and source checks still apply.
+    s.jobs.push({id,kind:'scan',title:'灵感视频 · 原作补证',videoRelay:true,route:'dot',routes:['dot'],
+      status:'待同步',created:new Date().toISOString(),evidence:[{url}],
+      question:'仅在已确认空闲且无额外付费时读取公开原作，核对标题、关键观点与证据边界，缺字幕直说。不得推测、购买或登录。'});
+    save(s);
+    return true;
+  }
+  return {handle,start,offerVideo,videoReports};
 }
 module.exports={create,produce,github,reconcile,channels,empty,day,generate};

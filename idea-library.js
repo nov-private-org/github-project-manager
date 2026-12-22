@@ -19,7 +19,7 @@ function library(folder){
       for(const original of JSON.parse(r.urls)){
         const m=JSON.parse(media.get(original)?.detail||'{}');
         const url=cleanUrl(m.source)||cleanUrl(original);
-        if(url&&!videos.some(v=>v.url===url))videos.push({url,title:m.title?.slice(0,140),method:m.method,summary:m.summary?.slice(0,1000)});
+        if(url&&!videos.some(v=>v.url===url))videos.push({url,original:isPublic(original)?original:undefined,title:m.title?.slice(0,140),method:m.method,summary:m.summary?.slice(0,1000)});
       }
       const result=results[key]||{};
       const route=['已有项目','自媒体','新产品','先验证'].find(v=>r.markdown.includes(v));
@@ -29,3 +29,21 @@ function library(folder){
   }finally{db.close();}
 }
 module.exports={library};
+
+// Export only unresolved public video links. The full chat and the message IDs stay on Mac.
+function unfinished(folder){
+  const file=path.join(folder,'inbox.sqlite3');
+  if(!fs.existsSync(file))return [];
+  const db=new (require('node:sqlite').DatabaseSync)(file,{readOnly:true});
+  try{
+    const rows=db.prepare(`SELECT DISTINCT l.value AS url FROM queue q,json_each(q.payload,'$.links') l
+      WHERE q.digest IS NULL AND NOT EXISTS(SELECT 1 FROM media m WHERE m.url=l.value
+        AND length(json_extract(m.detail,'$.summary'))>0) ORDER BY q.created`).all();
+    return [...new Set(rows.map(r=>cleanUrl(r.url)).filter(isPublic))];
+  }finally{db.close();}
+}
+function isPublic(url){
+  return !!url&&cleanUrl(url)===url&&/^https:\/\/(www\.bilibili\.com|b23\.tv|www\.douyin\.com|v\.douyin\.com)\//.test(url);
+}
+module.exports.unfinished=unfinished;
+module.exports.isPublic=isPublic;

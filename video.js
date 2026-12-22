@@ -158,9 +158,11 @@ function create({summarize,archive,history,run=source}) {
           if(job.text||job.summary)history?.save(owner,job);
         }
         cache.set(key,job);
+        if(body.textOnly&&job.text)return {...publicRecord(job),status:'完成'};
+        if(!body.textOnly&&job.mode==='text'&&['正在转写','排队中'].includes(job.status))job.mode='summary';
         if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status)&&(!job.summary||!job.saved)){
           if(queue.length>=30)invalid('队列已满');
-          job.mode='summary';
+          job.mode=body.textOnly?'text':'summary';
           job.status='排队中';
           queue.push({owner,job,attachment});
           processQueue();

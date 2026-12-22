@@ -190,6 +190,15 @@ function schedule(delay=2000){
 function start(){
   if(process.platform!=='darwin'||!fs.existsSync(config))return;
   schedule();
+  // The worker atomically renames its status file at each stage. Keep the
+  // two-minute heartbeat as a fallback for missed filesystem notifications.
+  if(fs.existsSync(inbox.folder)){
+    const watcher=fs.watch(inbox.folder,(_event,file)=>{
+      if(file==='status.json')schedule(900);
+    });
+    watcher.on('error',()=>watcher.close());
+    watcher.unref();
+  }
   setInterval(()=>schedule(),120000).unref();
 }
 async function main(){

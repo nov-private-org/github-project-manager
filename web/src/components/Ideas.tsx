@@ -7,9 +7,10 @@ type Request=<T>(action:string,params:object)=>Promise<T>
 type Outcome={route:string;title:string;summary:string;next:string;ids:number[]}
 type Usage={prompt_tokens:number;completion_tokens:number;total_tokens:number}
 type Research={title:string;summary:string;next?:string;meter?:string;queries?:string[];usage?:Usage[];report:string}
+type Transfer={stage:string;videoId?:string;result?:string;usage?:string;sources?:string[]}
 type Idea={id:number;key:string;at:number;title:string;lesson:string;detail:string;route?:string;outcomes:Outcome[];research?:Research;
-  videos:{title?:string;url:string;method?:string;summary?:string}[]}
-type State={ideas?:Idea[];time?:string;running?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;queued?:boolean;
+  videos:{transfer?:Transfer;title?:string;url:string;method?:string;summary?:string}[]}
+type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];time?:string;running?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;queued?:boolean;
   recent?:{at:number;kind:string;stage:string;active?:boolean;text?:string}[]}
 
 export function Preview({url,request}:{url:string;request:Request}){
@@ -73,6 +74,9 @@ export default function Ideas({request,flow,open,hash}:{hash:string;request:Requ
       {r&&<div className="ia-out"><h3>{r.title}</h3><p>{r.summary}</p>{r.next&&<p>{r.next}</p>}<small>{r.meter}</small>
         <details><summary>调研记录与来源</summary><Text text={r.report}/></details></div>}
       {i.videos.map(v=><div className="ia-out" key={v.url}><b>{v.title||'关联视频'}</b>　<small>{v.method}</small>
+        {v.transfer&&<div><b>{v.transfer.stage}</b>　{v.transfer.videoId&&<a href={'#archive/note/'+encodeURIComponent(v.transfer.videoId)}>查看转写</a>}
+          {v.transfer.result&&<><Text text={v.transfer.result}/><small>{v.transfer.usage}</small>
+          {v.transfer.sources?.map((u,j)=><a key={j} href={u} target="_blank" rel="noreferrer"> 来源 {j+1}</a>)}</>}</div>}
         {v.summary&&<p>{v.summary}</p>}<div className="ia-row">{v.method!=='图文首图'&&<><Preview key={v.url} url={v.url} request={request}/><Button onClick={()=>open(v.url)}>去视频提取</Button></>}
         <a href={v.url} target="_blank" rel="noreferrer">打开原作 ↗</a></div></div>)}
       <details open={!i.outcomes.length}><summary>原始蒸馏笔记</summary><Text text={i.detail}/></details>
@@ -83,6 +87,9 @@ export default function Ideas({request,flow,open,hash}:{hash:string;request:Requ
     {error&&<p role="alert">同步暂时不可用，正在重试。</p>}
     {!data&&!error&&<Spin/>}
     {flow&&data&&<div className="ia-live"><b>{data.failed?'上次检查异常':data.running?data.step||'检查中':data.queued?'检查已排队':'上次检查结束'}</b>　待处理 {data.pending??'—'}　<a href="#check-inbox">立即检查</a>
+      {data.offline&&<p>Mac 暂未同步。腾讯云只能接手已同步的公开视频，新增群消息等待飞书授权。</p>}
+      {data.transfers?.map(t=><p key={t.url}>{t.stage}　<a href={t.url} target="_blank" rel="noreferrer">原作</a>
+        {t.videoId&&<a href={'#archive/note/'+encodeURIComponent(t.videoId)}> 查看转写</a>}{t.result&&<Text text={t.result}/>}</p>)}
       {active.map((t,j)=><p key={j}>{t.active?'处理中':t.stage} · {t.kind}　{t.text?.slice(0,75)}</p>)}</div>}
     {selected?card(selected):hash.includes('/')&&data?<a href={path}>这条笔记尚未同步，返回列表</a>:<>
       <Input allowClear prefix={<SearchOutlined/>} value={q} onChange={e=>search(e.target.value)} placeholder="搜索标题、结论或编号"/>
