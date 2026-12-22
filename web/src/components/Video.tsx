@@ -3,6 +3,7 @@ import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typogra
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import {budgets,percent,remaining,usageMeter} from './video-budget'
 import {parseNote} from './video-note'
+import Ideas,{Preview} from './Ideas'
 import InboxCheck from './InboxCheck'
 import './Video.css'
 
@@ -271,6 +272,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
   return <div className="vp-reading">
     <div className="vp-meta"><span>{platform(entry.item)}</span>{entry.item.author&&<b>{entry.item.author}</b>}{entry.method&&<span>{entry.method}</span>}
       <span>来源 · {origin(entry.item)}</span>{entry.item.url&&<a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a>}</div>
+    {entry.item.url&&<Preview key={entry.item.url} url={entry.item.url} request={request}/>}
     <SummaryState entry={entry}/>
     {entry.previewPart&&<details className="vp-quota">
       <summary><strong>第 {entry.previewPart.part} 段 · {entry.previewPart.points.length} 条要点待复查</strong>　展开对照原文</summary>
@@ -587,9 +589,12 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
     </section>
   </>
 }
+const ideaPath=()=>location.hash.split('/')[0]
 const inboxPath=()=>['#inbox','#check-inbox'].includes(location.hash)
 
 export default function Video(){
+  const [tab,setTab]=useState(ideaPath)
+  const ideas=tab==='#ideas'||tab==='#flow'
   const [inbox,setInbox]=useState(inboxPath)
   const budget=useBudgetState()
   const ledgerFilter=useLedgerFilter()
@@ -606,13 +611,13 @@ export default function Video(){
   const [reload,setReload]=useState(0)
   const seq=useRef(0)
   useEffect(()=>{
-    const nav=()=>{setInbox(inboxPath());setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
+    const nav=()=>{setTab(ideaPath());setInbox(inboxPath());setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
     window.addEventListener('hashchange',nav)
     return ()=>window.removeEventListener('hashchange',nav)
   },[])
-  useEffect(()=>{document.title=(inbox?'飞书灵感箱':ledger?'使用记录':library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library,ledger,inbox])
+  useEffect(()=>{document.title=(ideas?tab==='#ideas'?'灵感归档':'灵感工作流':inbox?'飞书灵感箱':ledger?'使用记录':library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library,ledger,inbox,tab,ideas])
   useEffect(()=>{
-    if(!id||busy||library||ledger||inbox)return
+    if(!id||busy||library||ledger||inbox||ideas)return
     const n=++seq.current
     let timer:ReturnType<typeof setTimeout>
     async function refresh(){
@@ -630,7 +635,7 @@ export default function Video(){
     }
     timer=setTimeout(refresh,query.filter?200:0)
     return ()=>{seq.current++;clearTimeout(timer)}
-  },[id,query,busy,library,reload,ledger,inbox])
+  },[id,query,busy,library,reload,ledger,inbox,ideas])
   async function submit(url?:string,mode:Mode='summary',selected=ids){
     seq.current++;setBusy(true);setErr('')
     try{
@@ -660,12 +665,14 @@ export default function Video(){
   return <div className={library?"vp vd-open":"vp"}>
     <aside>
       <a href="/" className="vp-back"><ArrowLeftOutlined/> 返回工作台</a>
-      <nav><a className={!ledger&&!library&&!inbox?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
+      <nav><a className={!ledger&&!library&&!inbox&&!ideas?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
         <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
         <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a>
+        <a className={tab==='#ideas'?'active':''} href="#ideas"><FileTextOutlined/>灵感归档</a>
+        <a className={tab==='#flow'?'active':''} href="#flow"><ThunderboltOutlined/>灵感工作流</a>
         <a className={inbox?'active':''} href="#inbox"><InboxOutlined/>飞书灵感箱</a></nav>
     </aside>
-    <main><QuotaContext.Provider value={budget}>{inbox?<><div className="vp-heading"><h1>飞书灵感箱</h1></div>
+    <main><QuotaContext.Provider value={budget}>{ideas?<Ideas flow={tab==='#flow'} request={request} open={openFromArchive}/>:inbox?<><div className="vp-heading"><h1>飞书灵感箱</h1></div>
       <InboxCheck request={request}/></>:ledger?<Ledger {...ledgerFilter}/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>
@@ -685,6 +692,7 @@ export default function Video(){
           <div className="vp-meta"><span><ClockCircleOutlined/> {duration(source.duration)}</span><span><LikeOutlined/> {number(source.likes)}</span><span><PlayCircleOutlined/> {number(source.views)}</span></div></div>
           {actions(source.id)}
         </section>
+        <Preview key={source.url} url={source.url} request={request}/>
         <section className="vp-card vp-board">
           <div className="vp-tabs">
             {(['season','parts','works'] as const).map(key=>key==='works'||data.counts[key]?<button key={key} onClick={()=>{setResults(false);change({list:key,filter:''})}} aria-pressed={!results&&data.list===key}>{{season:'合集',parts:'分 P',works:'作者作品'}[key]} <small>{data.counts[key]}</small></button>:null)}

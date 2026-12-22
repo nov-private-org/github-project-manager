@@ -2742,6 +2742,10 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/drafts/images/') || p === '/api/drafts') {
       return require('./drafts').serve(req, res, url, draftDir, draftSync?.status());
     }
+    if (req.method==='GET' && /^\/video-preview\/[a-f0-9-]{36}$/.test(p)) {
+      if(needAuth(res))return;
+      return require('./video-preview').serve(await currentLogin(),p.split('/').pop(),req,res);
+    }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
@@ -2799,6 +2803,10 @@ const server = http.createServer(async (req, res) => {
         if (needAuth(res)) return;
         const owner=await currentLogin();
         if(!owner)return json(res,{error:'请先登录 GitHub'},401);
+        if(body.action==='preview'){
+          try{return json(res,await require('./video-preview').issue(owner,body.url));}
+          catch{return json(res,{error:'暂时无法获取公开媒体流，请打开原作。'},422);}
+        }
         if(body.action==='inboxStatus'||body.action==='inboxCheck'){
           return json(res,videoLedger.inboxStatus(owner,body.action==='inboxCheck'));
         }

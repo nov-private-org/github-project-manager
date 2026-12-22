@@ -51,15 +51,18 @@ function start(){
   if(process.platform!=='darwin')throw Error('请在 Mac 启动收件箱');
   if(!status().running)execFileSync('/bin/launchctl',['kickstart','gui/'+process.getuid()+'/local.competitor-flow.feishu-inbox'],{stdio:'ignore',timeout:4000});
 }
+function ideas(){
+  try{return require('./idea-library').library(folder);}catch{return null;}
+}
 function snapshot(c,index){
   const r=read(requestFile);
-  if(c.device==='desktop')return {...status(index),ack:r.ack};
+  if(c.device==='desktop')return {...status(index),ideas:ideas(),ack:r.ack};
   return r.tag===c.tag?{request:r.request,at:r.at}:{};
 }
 function handle(c,peer,check,index){
   if(c.device==='desktop'){
     if(check)start();
-    return {...status(index),local:true,starting:check};
+    return {...status(index),ideas:ideas(),local:true,starting:check};
   }
   const remote=peer?.inbox||{};
   const r=snapshot(c);

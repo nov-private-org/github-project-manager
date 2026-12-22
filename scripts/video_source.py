@@ -196,6 +196,23 @@ def explore_douyin(url,single=False):
     emit("end",complete=False)
 
 
+def preview(url, bili):
+    if bili:
+        info = vt.resolve(url)
+        params = dict(bvid=info['bvid'], cid=info['cid'], qn=32, fnval=1, fnver=0, platform='html5')
+        query = vt.wbi_sign(params, vt.get_wbi_keys()['mixin'])
+        data = vt._get_json(f'{vt.API}/x/player/wbi/playurl?{query}').get('data') or {}
+        parts = data.get('durl') or []
+        if len(parts) != 1 or not data.get('format','').startswith('mp4'):
+            raise ValueError('no single public MP4')
+        target = parts[0]['url']
+    else:
+        import vt_jobs
+        info,_ = vt_jobs._resolve_platform('douyin',url,None)
+        target = info['audio']['url']
+    emit('preview',url=target.replace('http://','https://',1))
+
+
 def transcript(url, bili):
     if bili:
         info=vt.resolve(url)
@@ -230,5 +247,7 @@ if __name__=="__main__":
         bili=host in ('www.bilibili.com','b23.tv')
         if action in ('inspect','single'):
             (explore_bili if bili else explore_douyin)(url,action=='single')
+        elif action=='preview':
+            preview(url,bili)
         elif action=='text':
             transcript(url,bili)

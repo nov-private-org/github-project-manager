@@ -1,0 +1,27 @@
+.ia{max-width:960px;margin:auto;overflow-wrap:anywhere}
+.ia-row,.ia-watch{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.ia-row{justify-content:space-between}
+.ia-watch:has(video){width:100%}
+.ia-watch video{width:100%;max-height:65vh;background:#111827;border-radius:12px}
+.ia-caption,.ia-item span,.ia small{color:#64748b;font-size:13px}
+.ia .ant-input-affix-wrapper{min-height:44px;border-radius:10px}
+.ia-filters{justify-content:flex-start;gap:5px;margin:16px 0}
+.ia-filters button{border:0;border-radius:18px;color:#526177;background:transparent;padding:7px 11px;font-size:14px}
+.ia-filters [aria-pressed=true]{background:#22499c;color:white}
+.ia-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px}
+.ia .ia-item,.ia-sheet,.ia-live{border-radius:14px;background:white;border:1px solid #dfe6f1;padding:20px;color:#1a2c48;min-width:0}
+.ia .ia-item:hover{border-color:#5985d4;text-decoration:none;box-shadow:0 4px 15px #203e7010}
+.ia-item small,.ia-out small{color:#226757;font-weight:550}
+.ia-item p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#536174;margin:0}
+.ia .ia-sheet h2{font-size:22px;margin:20px 0}
+.ia-out,.ia details{border-top:1px solid #e3eaf2;padding:16px 0}
+.ia h3{margin:5px 0;font-size:17px}
+.ia summary{cursor:pointer;color:#275ac0}
+.ia-text{white-space:pre-wrap;line-height:1.85;margin-top:14px}
+.ia-sheet p,.ia-live p{margin:8px 0 14px;line-height:1.8}
+.ia-sheet,.ia-live{margin-bottom:16px}
+.ia-steps>div{border-left:3px solid #6391e5;padding:12px 16px;background:#f6f9fe;margin:5px 0}
+.ia-steps small{margin-left:12px}
+.ia-steps p{margin:4px 0}
+@media(max-width:860px){.vp aside nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1}.vp aside nav a{justify-content:center;white-space:nowrap}.vp aside{flex-wrap:wrap}}
+@media(max-width:640px){.vp aside nav{flex-basis:100%}.ia-filters button{font-size:12px;padding:7px}.ia .ia-item,.ia-sheet{padding:15px}.ia .ia-sheet h2{font-size:19px}}
