@@ -589,11 +589,11 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
     </section>
   </>
 }
-const ideaPath=()=>location.hash.split('/')[0]
 const inboxPath=()=>['#inbox','#check-inbox'].includes(location.hash)
 
 export default function Video(){
-  const [tab,setTab]=useState(ideaPath)
+  const [hash,setHash]=useState(location.hash)
+  const tab=hash.split('/')[0]
   const ideas=tab==='#ideas'||tab==='#flow'
   const [inbox,setInbox]=useState(inboxPath)
   const budget=useBudgetState()
@@ -611,7 +611,7 @@ export default function Video(){
   const [reload,setReload]=useState(0)
   const seq=useRef(0)
   useEffect(()=>{
-    const nav=()=>{setTab(ideaPath());setInbox(inboxPath());setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
+    const nav=()=>{setHash(location.hash);setInbox(inboxPath());setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)}
     window.addEventListener('hashchange',nav)
     return ()=>window.removeEventListener('hashchange',nav)
   },[])
@@ -672,7 +672,7 @@ export default function Video(){
         <a className={tab==='#flow'?'active':''} href="#flow"><ThunderboltOutlined/>灵感工作流</a>
         <a className={inbox?'active':''} href="#inbox"><InboxOutlined/>飞书灵感箱</a></nav>
     </aside>
-    <main><QuotaContext.Provider value={budget}>{ideas?<Ideas flow={tab==='#flow'} request={request} open={openFromArchive}/>:inbox?<><div className="vp-heading"><h1>飞书灵感箱</h1></div>
+    <main><QuotaContext.Provider value={budget}>{ideas?<Ideas hash={hash} flow={tab==='#flow'} request={request} open={openFromArchive}/>:inbox?<><div className="vp-heading"><h1>飞书灵感箱</h1></div>
       <InboxCheck request={request}/></>:ledger?<Ledger {...ledgerFilter}/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>
       <QuotaBar ids={ids.length?ids:source?[source.id]:[]} activity={data?.jobs.map(activityOf).join(',')||''}/>

@@ -43,12 +43,10 @@ function Steps({idea:i}:{idea:Idea}){
     {j===2&&r?.queries?.map(q=><p key={q}>检索 · {q}</p>)}
   </div>)}<small>无回执的节点用量未知。历史记录只展示已验证状态。</small></div>
 }
-export default function Ideas({request,flow,open}:{request:Request;flow:boolean;open:(url:string)=>void}){
+export default function Ideas({request,flow,open,hash}:{hash:string;request:Request;flow:boolean;open:(url:string)=>void}){
   const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部')
-  const [hash,select]=useState(location.hash)
   useEffect(()=>{
-    const change=()=>{select(location.hash);search('');pick('全部')}
-    window.addEventListener('hashchange',change)
+    search('');pick('全部')
     let live=true,timer:number
     async function refresh(){
       try{const d=await request<State>('inboxStatus',{});if(live){set(d);fail(!d.ideas)}}
@@ -56,7 +54,7 @@ export default function Ideas({request,flow,open}:{request:Request;flow:boolean;
       finally{if(live)timer=window.setTimeout(refresh,flow?5000:30000)}
     }
     void refresh()
-    return ()=>{live=false;clearTimeout(timer);window.removeEventListener('hashchange',change)}
+    return ()=>{live=false;clearTimeout(timer)}
   },[flow,request])
   const list=data?.ideas||[],path=flow?'#flow':'#ideas'
   const selected=list.find(i=>i.id===Number(hash.split('/')[1]))
