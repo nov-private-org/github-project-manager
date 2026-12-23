@@ -11,6 +11,7 @@ const PORT = Number(process.env.PORT || 8935);
 const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
 const CONF_DIR = process.env.REPO_BOARD_HOME || path.join(os.homedir(), '.repo-board');
 // 统一存储：所有 ~/.repo-board 读写实时落到云端数据库（本地与线上共享同一份）
+process.env.DBSTORE_ASYNC_WRITE = '1';
 require('./dbstore').attach(CONF_DIR);
 const AUTH_FILE = path.join(CONF_DIR, 'auth.json');
 const PAT_FILE = path.join(CONF_DIR, 'github-pat');
@@ -164,11 +165,12 @@ async function ghAll(pathname, maxPages = 10) {
 const slim = r => ({
   name: r.name, full_name: r.full_name, private: r.private, fork: r.fork, archived: r.archived,
   description: r.description, topics: r.topics || [], pushed_at: r.pushed_at, created_at: r.created_at,
-  default_branch: r.default_branch, language: r.language, size: r.size, open_issues_count: r.open_issues_count,
+  default_branch: r.default_branch, language: r.language, size: r.size, open_issues_count: r.open_issues_count, stargazers_count: r.stargazers_count || 0,
   owner: r.owner && r.owner.login,
 });
-/* ===== 仓库列表：用户仓与组织仓并行拉取；90 秒内存缓存，所有本地写操作精确回写缓存，
-   所以看板操作后的刷新既即时又准确；外部改动最多 90 秒内自愈 ===== */
+/* ===== 仓库列表：用户仓与组织仓并行拉取；缓存秒回 + 后台静默刷新（SWR）+ 磁盘快照，
+   手动 ?refresh=1 才同步等待 GitHub 最新结果；本地写操作精确回写缓存 ===== */
+const REPOS_CACHE_FILE = path.join(CONF_DIR, 'repos-cache.json');
 let repoCacheData = null;
 let repoInflight = null;
 async function fetchReposLive() {
@@ -189,18 +191,33 @@ async function fetchReposLive() {
   await Promise.all([userP, orgsP]);
   return [...byName.values()];
 }
-async function listRepos() {
-  const now = Date.now();
-  if (repoCacheData && now - repoCacheData.t < 90000) return repoCacheData.data;
+function refreshReposLive() {
   if (repoInflight) return repoInflight;
   repoInflight = (async () => {
     try {
       const data = await fetchReposLive();
       repoCacheData = { t: Date.now(), data };
+      writeJson(REPOS_CACHE_FILE, { t: repoCacheData.t, data });
       return data;
     } finally { repoInflight = null; }
   })();
   return repoInflight;
+}
+async function listRepos(force = false) {
+  if (!repoCacheData) {
+    const disk = readJson(REPOS_CACHE_FILE, null);
+    if (disk && Array.isArray(disk.data) && disk.data.length) repoCacheData = { t: Number(disk.t) || 0, data: disk.data };
+  }
+  if (force) {
+    try { return await refreshReposLive(); }
+    catch (e) { if (repoCacheData) return repoCacheData.data; throw e; }
+  }
+  if (repoCacheData) {
+    if (Date.now() - repoCacheData.t >= 90000 && !repoInflight) void refreshReposLive().catch(() => {});
+    return repoCacheData.data;
+  }
+  try { return await refreshReposLive(); }
+  catch (e) { if (repoCacheData) return repoCacheData.data; throw e; }
 }
 function patchRepoCache(fullName, patch) {
   if (!repoCacheData) return;
@@ -644,15 +661,31 @@ async function loadCirclesRemote() {
   cacheCircles(r.data, r.sha);
   return r.data;
 }
-async function ensureCirclesLoaded() {
-  if (syncMem && Date.now() - syncMem.t < 60000) return syncMem.data;
+function refreshCirclesRemoteBg() {
   if (syncLoading) return syncLoading;
   syncLoading = (async () => {
     try { const d = await loadCirclesRemote(); setSync('ok'); return d; }
-    catch (e) { setSync('offline', e.message); return circles(); }
+    catch (e) { setSync('offline', e.message); return null; }
     finally { syncLoading = null; }
   })();
   return syncLoading;
+}
+async function ensureCirclesLoaded(force = false) {
+  if (force) {
+    if (syncLoading) { try { await syncLoading; } catch {} }
+    return (await refreshCirclesRemoteBg()) || circles();
+  }
+  if (syncMem) {
+    if (Date.now() - syncMem.t >= 60000 && !syncLoading) void refreshCirclesRemoteBg();
+    return syncMem.data;
+  }
+  const local = circles();
+  if (local && Array.isArray(local.circles)) {
+    syncMem = { data: local, sha: null, t: 0 };
+    void refreshCirclesRemoteBg();
+    return syncMem.data;
+  }
+  return (await refreshCirclesRemoteBg()) || local;
 }
 async function mutateCircles(fn) {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -2913,7 +2946,7 @@ const server = http.createServer(async (req, res) => {
 
       if (needAuth(res)) return;
 
-      if (p === '/api/repos') return json(res, await listRepos());
+      if (p === '/api/repos') return json(res, await listRepos(url.searchParams.get('refresh') === '1'));
       if (p === '/api/todo') return json(res, await fetchTodo());
       if (p === '/api/todo/detail') {
         const repo = String(url.searchParams.get('repo') || ''), n = Number(url.searchParams.get('number') || 0);
@@ -3116,7 +3149,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/circles' && !POST && !DEL) { const d = await ensureCirclesLoaded(); return json(res, { ...d, sync: syncState }); }
-      if (p === '/api/circles/sync' && POST) { syncMem = null; const d = await ensureCirclesLoaded(); return json(res, { ...d, sync: syncState }); }
+      if (p === '/api/circles/sync' && POST) { syncMem = null; const d = await ensureCirclesLoaded(true); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles' && POST) { const d = await saveCircleRemote(normCircle(body.name), body.note); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles' && DEL) { const d = await deleteCircleRemote(normCircle(url.searchParams.get('name'))); return json(res, { ...d, sync: syncState }); }
       if (p === '/api/circles/repos' && POST) { const d = await editCircleReposRemote(normCircle(body.name), body.repos || [], body.op === 'remove' ? 'remove' : 'add'); return json(res, { ...d, sync: syncState }); }

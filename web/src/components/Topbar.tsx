@@ -40,7 +40,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { o
 
   const refresh = async () => {
     setStatus('正在同步 GitHub…');
-    await useBoard.getState().loadRepos();
+    await useBoard.getState().loadRepos(true);
     setStatus('已更新');
     setTimeout(() => setStatus(''), 2500);
   };

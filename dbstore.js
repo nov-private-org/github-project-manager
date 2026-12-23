@@ -49,13 +49,54 @@ function psql(sql, asyncMode = false) {
   if (r.status !== 0) throw new Error('云端数据库操作失败: ' + (r.stderr || r.error || '').toString().trim().slice(0, 300));
   return r.stdout;
 }
-const pending = new Map(); // 数据库暂不可用时暂存的写操作：key -> Buffer 或 null（删除）
+const pending = new Map(); // key -> { buf: Buffer|null, seq: number }（待落库/重试队列，按 key 合并最新值）
+const ASYNC_WRITE = process.env.DBSTORE_ASYNC_WRITE === '1';
+let writeSeq = 0;
+let flushing = false;
+function enqueueWrite(key, buf) {
+  pending.set(key, { buf, seq: ++writeSeq });
+  if (ASYNC_WRITE) void flushPending();
+}
+async function flushPending() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    while (pending.size) {
+      for (const [key, item] of [...pending.entries()]) {
+        try {
+          if (item.buf === null) await psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`, true);
+          else await psql(upsertSql(key, item.buf), true);
+          const cur = pending.get(key);
+          if (cur && cur.seq === item.seq) pending.delete(key);
+        } catch (e) {
+          console.error('[dbstore] 写库失败，保留队列待重试:', String(e.message || e).slice(0, 120));
+          return;
+        }
+      }
+    }
+  } finally { flushing = false; }
+}
 function upsertSql(key, buf) {
   return `INSERT INTO blobs(key,content,encoding,size,updated_at) VALUES (${sqlStr(key)},${sqlStr(buf.toString('base64'))},'base64',${buf.length},now())
         ON CONFLICT (key) DO UPDATE SET content=EXCLUDED.content, size=EXCLUDED.size, updated_at=now();`;
 }
+const inflightGet = new Set();
 function getRaw(key) {
   if (cache.has(key)) return cache.get(key);
+  if (ASYNC_WRITE) {
+    // 服务运行期绝不因单键缓存未命中而 spawnSync 冻结事件循环：后台异步补拉，本轮先按未命中返回
+    if (!inflightGet.has(key)) {
+      inflightGet.add(key);
+      void psql(`SELECT content FROM blobs WHERE key=${sqlStr(key)};`, true)
+        .then(out => {
+          out = String(out || '').trim();
+          if (out) cache.set(key, Buffer.from(out, 'base64'));
+        })
+        .catch(() => {})
+        .finally(() => { inflightGet.delete(key); });
+    }
+    return null;
+  }
   let out;
   try { out = psql(`SELECT content FROM blobs WHERE key=${sqlStr(key)};`); }
   catch (e) { console.error('[dbstore] 读库失败:', String(e.message || e).slice(0, 120)); return null; }
@@ -66,13 +107,15 @@ function getRaw(key) {
 }
 function putRaw(key, buf) {
   cache.set(key, buf);
+  if (ASYNC_WRITE) { enqueueWrite(key, buf); return; }
   try { psql(upsertSql(key, buf)); }
-  catch (e) { pending.set(key, buf); console.error('[dbstore] 写库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
+  catch (e) { enqueueWrite(key, buf); console.error('[dbstore] 写库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
 function delRaw(key) {
   cache.delete(key);
+  if (ASYNC_WRITE) { enqueueWrite(key, null); return; }
   try { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); }
-  catch (e) { pending.set(key, null); console.error('[dbstore] 删库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
+  catch (e) { enqueueWrite(key, null); console.error('[dbstore] 删库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
 function listKeys() { return [...cache.keys()]; }
 function toBuf(data) {
@@ -85,11 +128,7 @@ async function refresh() {
   refreshing = true;
   try {
     // 数据库恢复后先重放暂存的写操作
-    for (const [key, buf] of [...pending]) {
-      if (buf === null) await psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`, true);
-      else await psql(upsertSql(key, buf), true);
-      pending.delete(key);
-    }
+    await flushPending();
     // 增量：只取上次刷新后变化的记录 + 全部 key（用于对齐删除），避免每次全量传输图片
     const out = await psql(
       `SELECT key, content FROM blobs WHERE updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true);
@@ -114,7 +153,13 @@ function syncMagpie() {
   const hasReal = orig.existsSync.call(fs, path.join(magpie, 'plugin-auth.json'));
   if (hasReal) {
     for (const name of MAGPIE_FILES) {
-      try { putRaw('magpie/' + name, orig.readFileSync.call(fs, path.join(magpie, name))); } catch {}
+      try {
+        const key = 'magpie/' + name;
+        const buf = orig.readFileSync.call(fs, path.join(magpie, name));
+        const cur = cache.get(key);
+        if (cur && cur.equals(buf)) continue; // 内容未变不写库，避免每 10 秒全量刷 usage.jsonl
+        putRaw(key, buf);
+      } catch {}
     }
   } else {
     let made = false;

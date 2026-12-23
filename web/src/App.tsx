@@ -27,13 +27,14 @@ export default function App() {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const panel = q.get('panel');
-    const v = q.get('view');
-    if (v === 'table' || v === 'graph' || v === 'plan') setView(v);
     if (panel) {
       setAiOpen(true);
       useBoard.getState().setAiTab(panel);
+      const clean = new URLSearchParams(location.search);
+      clean.delete('panel');
+      const qs = clean.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
     }
-    if (panel || v) history.replaceState(null, '', v && v !== 'plan' ? '/?view=' + v : location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -46,6 +47,12 @@ export default function App() {
   }, [view]);
 
   useEffect(() => {
+    const st = useBoard.getState();
+    if (st.authed !== null) {
+      // SPA 内切回仓库页：复用登录态与已有列表，后台静默补齐
+      if (st.authed) { if (!st.repos.length) loadRepos(); loadCircles(); }
+      return;
+    }
     api.authStatus()
       .then(s => {
         setAuthed(s.authenticated, s.login);
@@ -54,6 +61,10 @@ export default function App() {
       .catch(() => setAuthed(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    document.title = (view === 'plan' ? '工作台' : view === 'graph' ? '图库与完整甘特' : '仓库看板') + ' · Repo Board';
+  }, [view]);
 
   /* 版本看门狗：服务更新后提示刷新 */
   useEffect(() => {

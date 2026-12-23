@@ -29,7 +29,7 @@ export const api = {
   },
   logout: () => req('/api/auth/logout', { method: 'POST', body: {} }),
 
-  repos: () => req<import('./types').Repo[]>('/api/repos'),
+  repos: (refresh = false) => req<import('./types').Repo[]>('/api/repos' + (refresh ? '?refresh=1' : '')),
   todo: () => req<Record<string, unknown>>('/api/todo'),
   todoDetail: (repo: string, number: number, pr: boolean) => req<import('./types').TodoDetail>('/api/todo/detail?repo=' + encodeURIComponent(repo) + '&number=' + number + (pr ? '&pr=1' : '')),
   todoComment: (repo: string, number: number, body: string) => req('/api/todo/comment', { method: 'POST', body: { repo, number, body } }),

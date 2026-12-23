@@ -25,7 +25,7 @@ interface BoardState {
   batchMsg: string;
 
   setAuthed: (a: boolean, login?: string) => void;
-  loadRepos: () => Promise<void>;
+  loadRepos: (refresh?: boolean) => Promise<void>;
   loadCircles: () => Promise<void>;
   loadBranches: (names: string[]) => Promise<void>;
   setFilter: (f: string) => void;
@@ -57,19 +57,23 @@ export const useBoard = create<BoardState>((set, get) => ({
   selection: [],
   sortKey: 'push',
   sortAsc: false,
-  view: 'plan',
+  view: (() => {
+    const v = new URLSearchParams(location.search).get('view');
+    return v === 'table' || v === 'graph' ? v : 'plan';
+  })(),
   aiOpen: false,
   aiTab: 'chat',
   batchMsg: '',
 
   setAuthed: (a, login = '') => set({ authed: a, login }),
-  loadRepos: async () => {
-    set({ loadingRepos: true, err: '' });
+  loadRepos: async (refresh = false) => {
+    // 已有列表时后台静默刷新，不闪表格加载圈
+    set(s => ({ loadingRepos: !s.repos.length, err: '' }));
     try {
-      const d = await api.repos() as unknown as { repos?: Repo[] } | Repo[];
+      const d = await api.repos(refresh) as unknown as { repos?: Repo[] } | Repo[];
       set({ repos: Array.isArray(d) ? d : (d.repos || []), loadingRepos: false });
     } catch (e) {
-      set({ err: (e as Error).message, loadingRepos: false });
+      set(s => ({ err: s.repos.length ? s.err : (e as Error).message, loadingRepos: false }));
     }
   },
   loadCircles: async () => {
