@@ -13,6 +13,7 @@ let url = null;
 const SKIP = new Set(['db-conn.json', 'db.json']);
 const cache = new Map(); // key -> Buffer
 let refreshing = false;
+let lastSync = '';
 const orig = {};
 for (const m of ['readFileSync', 'writeFileSync', 'appendFileSync', 'renameSync',
   'unlinkSync', 'rmSync', 'mkdirSync', 'existsSync', 'statSync', 'lstatSync',
@@ -70,16 +71,20 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   try {
-    const out = await psql('SELECT key, content FROM blobs;', true);
-    const next = new Map();
+    // 增量：只取上次刷新后变化的记录 + 全部 key（用于对齐删除），避免每次全量传输图片
+    const out = await psql(
+      `SELECT key, content FROM blobs WHERE updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true);
+    const keysOut = await psql('SELECT key FROM blobs;', true);
+    const valid = new Set(keysOut.split('\n').filter(Boolean));
     for (const line of out.split('\n')) {
       if (!line) continue;
       const i = line.indexOf('|');
       if (i < 0) continue;
-      next.set(line.slice(0, i), Buffer.from(line.slice(i + 1), 'base64'));
+      cache.set(line.slice(0, i), Buffer.from(line.slice(i + 1), 'base64'));
     }
-    cache.clear();
-    for (const [k, v] of next) cache.set(k, v);
+    for (const k of [...cache.keys()]) if (!valid.has(k)) cache.delete(k);
+    // 回退 5 秒容错，避免本机与云端时钟偏差导致漏同步
+    lastSync = new Date(Date.now() - 5000).toISOString();
   } catch (e) { console.error('[dbstore] 刷新失败:', e.message); }
   finally { refreshing = false; }
 }
@@ -187,7 +192,7 @@ function attach(dir, connUrl) {
   psql('SELECT 1;');
   loadAllSync();
   patch();
-  setInterval(() => { void refresh(); }, 3000).unref();
+  setInterval(() => { void refresh(); }, 10000).unref();
   console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
   return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
 }
