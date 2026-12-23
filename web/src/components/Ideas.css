@@ -8,11 +8,19 @@
 .ia-filters{justify-content:flex-start;gap:5px;margin:16px 0}
 .ia-filters button{border:0;border-radius:18px;color:#526177;background:transparent;padding:7px 11px;font-size:14px}
 .ia-filters [aria-pressed=true]{background:#22499c;color:white}
-.ia-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px}
-.ia .ia-item,.ia-sheet,.ia-live{border-radius:14px;background:white;border:1px solid #dfe6f1;padding:20px;color:#1a2c48;min-width:0}
-.ia .ia-item:hover{border-color:#5985d4;text-decoration:none;box-shadow:0 4px 15px #203e7010}
-.ia-item small,.ia-out small{color:#226757;font-weight:550}
-.ia-item p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#536174;margin:0}
+.ia-list{display:flex;flex-direction:column;background:white;border:1px solid #dfe6f1;border-radius:14px;overflow:hidden}
+.ia .ia-item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:start;padding:13px 18px;border:0;border-bottom:1px solid #edf1f8;border-radius:0;background:white;color:#1a2c48;min-width:0}
+.ia .ia-item:last-child{border-bottom:0}
+.ia .ia-item:hover{background:#f7faff;text-decoration:none;box-shadow:none}
+.ia-id{font-size:13px;color:#8b98ab;padding-top:2px;font-variant-numeric:tabular-nums}
+.ia-body{min-width:0;display:block}
+.ia-title{display:block;font-size:16px;font-weight:600;line-height:1.5;color:#14294a;overflow-wrap:anywhere}
+.ia .ia-item:hover .ia-title{color:#22499c}
+.ia-sub{display:block;font-size:13px;color:#5b6b82;line-height:1.65;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ia-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;color:#8b98ab;white-space:nowrap;padding-top:2px}
+.ia-meta small{font-weight:550;color:#226757}
+.ia-sheet,.ia-live{border-radius:14px;background:white;border:1px solid #dfe6f1;padding:20px;color:#1a2c48;min-width:0}
+.ia-out small{color:#226757;font-weight:550}
 .ia .ia-sheet h2{font-size:22px;margin:20px 0}
 .ia-out,.ia details{border-top:1px solid #e3eaf2;padding:16px 0}
 .ia h3{margin:5px 0;font-size:17px}
@@ -31,3 +39,8 @@
 .ia-tracks-label{font-size:12px;color:#8b98ab;margin-right:2px}
 .ia-tracks button{font-size:13px;padding:5px 9px;border:1px solid #e1e8f4;background:white}
 .ia-tracks [aria-pressed=true]{background:#eef3fd;color:#22499c;border-color:#9db7e8}
+@media(max-width:640px){
+  .ia .ia-item{grid-template-columns:40px minmax(0,1fr);gap:8px;padding:11px 13px}
+  .ia-sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .ia-meta{grid-column:2;flex-direction:row;align-items:center;gap:10px;padding-top:0}
+}

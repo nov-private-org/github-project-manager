@@ -48,9 +48,12 @@ function saveOverrides(data) {
     fs.writeFileSync(FILE, lastRaw);
   } catch {}
 }
+function inferText(text) {
+  const s = String(text || '');
+  return TAGS.filter(t => RULES[t].some(re => re.test(s))).slice(0, 3);
+}
 function infer(idea) {
-  const text = [idea.title, idea.lesson, String(idea.detail || '').slice(0, 600)].filter(Boolean).join(' ');
-  return TAGS.filter(t => RULES[t].some(re => re.test(text))).slice(0, 3);
+  return inferText([idea.title, idea.lesson, String(idea.detail || '').slice(0, 600)].filter(Boolean).join(' '));
 }
 function attach(data) {
   if (!data?.ideas?.length) return data;
@@ -69,4 +72,4 @@ function attach(data) {
   if (dirty) saveOverrides(over);
   return data;
 }
-module.exports = { attach, TAGS, infer };
+module.exports = { attach, TAGS, infer, inferText };

@@ -98,10 +98,16 @@ export default function Ideas({request,flow,open,hash}:{request:Request;flow:boo
       <div className="ia-row ia-filters">{['全部','已有项目','新产品','自媒体','先验证'].map(f=><button key={f} aria-pressed={f===filter} onClick={()=>pick(f)}>{f}</button>)}</div>
       {!!tracks.length&&<div className="ia-row ia-filters ia-tracks"><span className="ia-tracks-label">赛道</span>{['全部',...tracks].map(f=><button key={f} aria-pressed={f===track} onClick={()=>setTrack(f)}>{f}</button>)}</div>}
       <div className="ia-list">{shown.map(i=><a href={path+'/'+i.id} key={i.key} className="ia-item">
-        <div className="ia-row"><small>#{i.id}　{i.outcomes.map(o=>o.route).filter((v,k,a)=>a.indexOf(v)===k).join(' / ')||i.route||'已归档'}</small>
-        <span>{i.videos.length?'▷ '+i.videos.length+'　':''}{i.research?'有调研　':''}{new Date(i.at).toLocaleDateString('zh-CN')}</span></div>
-        <h2>{i.title}</h2><p>{flow?(i.research?'已有调研 · ':'未记录调研 · ')+(i.outcomes.length?'已有落地草案':'已蒸馏'):(i.research?.summary||i.outcomes[0]?.summary||i.lesson)}</p>
-        {!!i.tags?.length&&<div className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</div>}
+        <span className="ia-id">#{i.id}</span>
+        <span className="ia-body">
+          <strong className="ia-title">{i.title}</strong>
+          <span className="ia-sub">{flow?(i.research?'已有调研 · ':'未记录调研 · ')+(i.outcomes.length?'已有落地草案':'已蒸馏'):(i.research?.summary||i.outcomes[0]?.summary||i.lesson)}</span>
+          {!!i.tags?.length&&<span className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</span>}
+        </span>
+        <span className="ia-meta">
+          <small>{i.outcomes.map(o=>o.route).filter((v,k,a)=>a.indexOf(v)===k).join(' / ')||i.route||'已归档'}</small>
+          <span>{i.videos.length?'▷ '+i.videos.length+' · ':''}{i.research?'有调研 · ':''}{new Date(i.at).toLocaleDateString('zh-CN')}</span>
+        </span>
       </a>)}</div>{!shown.length&&data&&!error&&<Empty description="没有匹配的灵感"/>}</>}
   </div>
 }

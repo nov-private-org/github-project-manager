@@ -343,3 +343,9 @@ body:has(.vp){margin:0}
 .fi-photos img{object-fit:cover;object-position:top;border-radius:8px}
 .fi-url{display:block;overflow-wrap:anywhere;font-size:13px}
 @media(max-width:560px){.fi-tabs{gap:7px}.fi-tabs a{width:100%}.fi article{padding:14px 12px}.fi-info{gap:6px}.fi-info time{font-size:11px}}
+.vd-tracks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px}
+.vd-tracks button{border:1px solid #e1e8f4;background:white;border-radius:16px;color:#526177;padding:5px 11px;font-size:13px}
+.vd-tracks button:hover{border-color:#a9c0ea;color:#22499c}
+.vd-tracks button[aria-pressed=true]{background:#eef3fd;border-color:#9db7e8;color:#22499c;font-weight:600}
+.vd-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vd-tags span{font-size:12px;line-height:1;padding:4px 8px;border-radius:10px;background:#eef3fd;color:#2754a8;font-weight:500}

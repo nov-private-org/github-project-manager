@@ -18,7 +18,7 @@ type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string})[];warning?:string;syncing?:boolean}
+type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string;tags?:string[]})[];tracks?:string[];warning?:string;syncing?:boolean}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:RecordData)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status||'')
@@ -359,6 +359,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   const [day,setDay]=useState(currentDay)
   const [site,setSite]=useState(currentSite)
   const [source,setSource]=useState(currentOrigin)
+  const [tag,setTag]=useState('all')
   const [page,setPage]=useState(1)
   const [list,setList]=useState<Library>()
   const [entry,setEntry]=useState<RecordData>()
@@ -371,7 +372,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   function reset(key:string){
     sequence.current++
     setEntry(undefined);setReading(false);setError('');setDrawer(false)
-    setPage(1);setDay(key);setSite(currentSite());setSource(currentOrigin())
+    setPage(1);setDay(key);setSite(currentSite());setSource(currentOrigin());setTag('all')
     window.scrollTo(0,0)
   }
   function pick(key:string){
@@ -399,7 +400,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     let timer:ReturnType<typeof setTimeout>
     async function load(){
       try{
-        const d=await request<Library>('history',{filter,page,day,platform:site,origin:source})
+        const d=await request<Library>('history',{filter,page,day,platform:site,origin:source,tag})
         if(!live)return
         setList(d)
         if(d.syncing&&++attempts<12)timer=setTimeout(load,1800)
@@ -409,7 +410,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
     setBusy(true);setError('')
     timer=setTimeout(load,filter?180:0)
     return ()=>{live=false;clearTimeout(timer)}
-  },[filter,page,retry,day,site,source])
+  },[filter,page,retry,day,site,source,tag])
   useEffect(()=>{
     if(!entry||!running(entry))return
     let active=true
@@ -458,6 +459,10 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
         {count!=null&&<span>{filter?('匹配 '+(list?.total||0)+' / '):'共 '}{count} 条</span>}
         {list?.syncing&&<Spin size="small"/>}
       </div>
+      {!entry&&!!list?.tracks?.length&&<div className="vd-tracks">
+        <button aria-pressed={tag==='all'} onClick={()=>{setTag('all');setPage(1)}}>全部赛道</button>
+        {list.tracks.map(t=><button key={t} aria-pressed={tag===t} onClick={()=>{setTag(tag===t?'all':t);setPage(1)}}>{t}</button>)}
+      </div>}
       {error&&<Alert type="error" title={error} action={<Button onClick={()=>{
         const id=currentNote()
         if(id&&!entry)void read(id)
@@ -480,6 +485,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
                 <span className="vd-time">{selected==='all'&&row.day!=='unknown'?row.day+'　':''}{clock(row.at)||'历史导入'}</span>
               </span>
               <strong>{row.item.title}</strong>
+              {!!row.tags?.length&&<span className="vd-tags">{row.tags.map(t=><span key={t}>{t}</span>)}</span>}
               <span className="vp-preview">{row.preview}</span>
               <span className="vd-badges">
                 {row.hasText&&<span><FileTextOutlined/>转写原文</span>}{row.hasSummary&&<span><ThunderboltOutlined/>AI 总结</span>}

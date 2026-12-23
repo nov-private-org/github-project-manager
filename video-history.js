@@ -51,7 +51,7 @@ function createHistory(root) {
     fs.renameSync(tmp,target);
     records.set(item.id,metadata(record));
   }
-  function list(owner,{filter='',page=1,day='all',platform='all',origin='all',inboxEntries=[]}={}) {
+  function list(owner,{filter='',page=1,day='all',platform='all',origin='all',inboxEntries=[],tag='all'}={}) {
     const q=String(filter).trim().toLowerCase();
     // Archive IDs are canonical even for short links and Feishu imports.
     const combined=new Map(index(owner));
@@ -75,12 +75,16 @@ function createHistory(root) {
     const days=Array.from(counts,([date,count])=>({date,count})).sort((a,b)=>
       a.date==='unknown'?1:b.date==='unknown'?-1:b.date.localeCompare(a.date));
     const selected=day==='latest'?days[0]?.date||'all':day;
+    const videoTags=require('./video-tags');
     const rows=records.filter(({item,preview,day})=>
       (selected==='all'||day===selected)&&(!q||[item.title,item.author,item.url,preview].join(' ').toLowerCase().includes(q))
+      &&(!tag||tag==='all'||videoTags.tagsOf({item,preview}).includes(tag))
     ).sort((a,b)=>b.at-a.at||a.item.id.localeCompare(b.item.id));
     const current=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(page)|0));
-    return {page:current,total:rows.length,rows:rows.slice(current*10-10,current*10).map(({calls,...row})=>row),
-      days,day:selected,archiveTotal:records.length,today:dayKey(Date.now())};
+    const pageRows=rows.slice(current*10-10,current*10).map(({calls,...row})=>({...row,tags:videoTags.tagsOf(row)}));
+    videoTags.flush();
+    return {page:current,total:rows.length,rows:pageRows,
+      days,day:selected,archiveTotal:records.length,tracks:videoTags.TAGS,today:dayKey(Date.now())};
   }
   function activity(owner,{page=1,filter=''}={},shared){
     const q=String(filter).trim().toLowerCase();
