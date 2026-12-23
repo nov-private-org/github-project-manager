@@ -2729,7 +2729,7 @@ const taskPools=require('./task-pool').create({
   bump:bumpUsage,chat:chatOnce
 });
 const ideaRelay=require('./idea-relay').create({
-  panel:videoPanel,pool:taskPools,
+  panel:videoPanel,pool:taskPools,history:videoHistory,
   read:owner=>readJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),{}),
   save:(owner,data)=>writeJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),data)
 });

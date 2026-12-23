@@ -227,6 +227,9 @@ def transcript(url, bili):
     else:
         import vt_jobs
         info,_=vt_jobs._resolve_platform('douyin',url,None)
+        if (info or {}).get('kind')=='note':
+            emit("text",method="图文正文",text=(info.get('desc') or info.get('title') or '').strip())
+            return
         audio=info['audio']
     if info.get('duration',0)>7200:
         raise ValueError()
@@ -235,7 +238,10 @@ def transcript(url, bili):
     service='http://127.0.0.1:8910'
     request=urllib.request.Request(service+'/transcribe-url',json.dumps(audio).encode(),{'Content-Type':'application/json'})
     with urllib.request.urlopen(request,timeout=1200) as response:
-        emit("text",method="腾讯云语音识别",text=json.load(response)['text'])
+        text=(json.load(response).get('text') or '').strip()
+    if not text:
+        text='（该视频未识别到语音内容，可能是纯音乐或无人声画面）'
+    emit("text",method="腾讯云语音识别",text=text)
 
 
 if __name__=="__main__":

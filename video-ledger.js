@@ -210,6 +210,10 @@ async function main(){
     fs.writeFileSync(config,JSON.stringify({device,owner,tag}),{mode:0o600,flag:'wx'});
     return;
   }
+  if(action==='receive'||action==='sync'){
+    // 有云端数据库连接时走统一库（Mac 的 SSH receive 不再只写云端磁盘，避免与 dbstore 进程各看一份）
+    try{process.env.DBSTORE_QUIET='1';require('./dbstore').attach(root);}catch{}
+  }
   if(action==='receive'){
     const c=settings();
     if(c.device!=='cloud')throw Error('接收端不匹配');

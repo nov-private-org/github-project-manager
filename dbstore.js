@@ -222,7 +222,7 @@ function attach(dir, connUrl) {
   lastSync = new Date(Date.now() - 5000).toISOString();
   syncMagpie();
   setInterval(() => { void refresh(); syncMagpie(); }, 10000).unref();
-  console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
+  if (!process.env.DBSTORE_QUIET) console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
   return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
 }
 
