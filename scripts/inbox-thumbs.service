@@ -1,0 +1,8 @@
+[Unit]
+Description=Fill Feishu inbox image thumbnails in cloud Postgres
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/ubuntu/repo-board/scripts/fill-inbox-thumbs.py
+TimeoutStartSec=150
+NoNewPrivileges=yes

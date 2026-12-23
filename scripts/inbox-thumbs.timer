@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Feishu inbox thumbnail filler every 20 seconds
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=20s
+AccuracySec=1s
+Unit=inbox-thumbs.service
+
+[Install]
+WantedBy=timers.target
