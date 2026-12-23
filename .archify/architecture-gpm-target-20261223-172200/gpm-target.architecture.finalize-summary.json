@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/tmp/archify-gpm3/candidate.json",
+    "sha256": "22487a70bc2432b8f184efd81de107bdd959bc69dcd8a7f67619946ebc7171be",
+    "bytes": 3407
+  },
+  "artifact": {
+    "path": "/tmp/archify-gpm3/gpm-target.architecture.html",
+    "sha256": "0c2bfd8d1c4a414fdc8cc4dd5470c1f5db326ea3ed8cf138711589e3184f3daa",
+    "bytes": 1220383
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/tmp/archify-gpm3/gpm-target.architecture.finalize.json",
+    "summaryReceipt": "/tmp/archify-gpm3/gpm-target.architecture.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/archify-gpm3/gpm-target.architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 7701,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

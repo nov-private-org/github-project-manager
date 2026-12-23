@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GPM 数据架构：单一真源",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-gpm-target-20261223-172200/gpm-target.architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "feishu", "type": "external", "label": "飞书群聊", "sublabel": "灵感与视频来源" },
+    { "id": "collector", "type": "backend", "label": "Mac 采集器", "sublabel": "收件箱入库 · 幂等事件" },
+    { "id": "api", "type": "backend", "label": "云端 API", "sublabel": "统一读写入口" },
+    { "id": "db", "type": "database", "label": "SQLite 单一真源", "sublabel": "灵感 · 视频 · 圈子 · 账本" },
+    { "id": "worker", "type": "backend", "label": "云端 Worker", "sublabel": "转写 · 总结 · 重试" },
+    { "id": "web", "type": "frontend", "label": "网页界面", "sublabel": "本地 / 线上同一套页面" },
+    { "id": "github", "type": "external", "label": "GitHub 归档仓", "sublabel": "定期导出备份" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "云端服务器 · 唯一真源", "wraps": ["api", "db", "worker"] }
+  ],
+  "connections": [
+    { "id": "ingest", "from": "feishu", "to": "collector", "label": "群消息" },
+    { "id": "push", "from": "collector", "to": "api", "label": "POST /ingest 幂等", "variant": "emphasis" },
+    { "id": "write", "from": "api", "to": "db", "label": "事务写入 / 读取", "variant": "emphasis" },
+    { "id": "claim", "from": "worker", "to": "db", "label": "领任务 · 写回结果" },
+    { "id": "request", "from": "web", "to": "api", "label": "HTTP 请求", "variant": "emphasis" },
+    { "id": "response", "from": "api", "to": "web", "label": "统一返回" },
+    { "id": "export", "from": "api", "to": "github", "label": "定期导出归档", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "单一真源",
+      "items": [
+        "所有页面只读同一套 API，数据只落在同一个 SQLite 库。",
+        "本地和线上打开看到同一份数据，不再有「这台有、那台没有」。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "旧机制下线",
+      "items": [
+        "不再需要 SSH 推快照、desktop/cloud 角色和按需导文件。",
+        "GitHub 仓库只做定期导出备份，丢了也能重建。"
+      ]
+    }
+  ]
+}

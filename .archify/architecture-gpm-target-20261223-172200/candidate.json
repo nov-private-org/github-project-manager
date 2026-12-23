@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GPM 数据架构：云端 Postgres + 每周备份到 Cloudflare",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-gpm-target-20261223-172200/gpm-target.architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "feishu", "type": "external", "label": "飞书群聊", "sublabel": "灵感与视频来源" },
+    { "id": "collector", "type": "backend", "label": "Mac 采集器", "sublabel": "收件箱入库 · 幂等事件" },
+    { "id": "api", "type": "backend", "label": "云端 API", "sublabel": "唯一写入口" },
+    { "id": "db", "type": "database", "label": "云端 Postgres", "sublabel": "生产级 · 唯一真源" },
+    { "id": "worker", "type": "backend", "label": "云端 Worker", "sublabel": "转写 · 总结 · 重试" },
+    { "id": "backup", "type": "backend", "label": "定时备份任务", "sublabel": "每 7 天 pg_dump 全库快照" },
+    { "id": "web", "type": "frontend", "label": "网页界面", "sublabel": "线上 · 任意设备浏览器" },
+    { "id": "local", "type": "frontend", "label": "本地 / 远程宿主机", "sublabel": "经 API 或只读连接取数" },
+    { "id": "r2", "type": "external", "label": "Cloudflare R2", "sublabel": "加密备份文件" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "腾讯云服务器 · 数据只在这里", "wraps": ["api", "db", "worker", "backup"] }
+  ],
+  "connections": [
+    { "id": "ingest", "from": "feishu", "to": "collector", "label": "群消息" },
+    { "id": "push", "from": "collector", "to": "api", "label": "POST /ingest 幂等", "variant": "emphasis" },
+    { "id": "write", "from": "api", "to": "db", "label": "事务读写", "variant": "emphasis" },
+    { "id": "claim", "from": "worker", "to": "db", "label": "领任务 · 写回结果" },
+    { "id": "dump", "from": "db", "to": "backup", "label": "全库快照", "variant": "dashed" },
+    { "id": "upload", "from": "backup", "to": "r2", "label": "加密上传", "variant": "dashed" },
+    { "id": "request", "from": "web", "to": "api", "label": "HTTP 请求", "variant": "emphasis" },
+    { "id": "response", "from": "api", "to": "web", "label": "统一返回" },
+    { "id": "localReq", "from": "local", "to": "api", "label": "HTTP / 隧道", "variant": "emphasis" },
+    { "id": "readOnly", "from": "local", "to": "db", "label": "只读连接 · 白名单", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "升级 Postgres",
+      "items": [
+        "云端 4 核 3.6G 内存够跑，数据量小，调小 shared_buffers 即可。",
+        "腾讯云本机和远程宿主机都能连：安全组白名单 + SSL，或走 SSH 隧道。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "每 7 天备份一次",
+      "items": [
+        "pg_dump 打全库快照（不是只留 7 天数据），gzip + 加密后传 Cloudflare R2。",
+        "本地留最近 4 份，R2 可设生命周期；备份失败要告警，并定期演练恢复。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "访问与写入边界",
+      "items": [
+        "5432 不裸奔公网：只放行固定 IP，或一律走隧道。",
+        "写操作只走云端 API；本地/宿主机用只读账号，避免绕开业务逻辑改库。"
+      ]
+    }
+  ]
+}

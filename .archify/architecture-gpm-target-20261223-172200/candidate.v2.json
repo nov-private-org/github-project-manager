@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GPM 数据架构：云端一个文件，所有端共用",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-gpm-target-20261223-172200/gpm-target.architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "feishu", "type": "external", "label": "飞书群聊", "sublabel": "灵感与视频来源" },
+    { "id": "collector", "type": "backend", "label": "Mac 采集器", "sublabel": "收件箱入库 · 幂等事件" },
+    { "id": "api", "type": "backend", "label": "云端 API", "sublabel": "唯一读写入口" },
+    { "id": "db", "type": "database", "label": "云端 SQLite 单文件", "sublabel": "data.db · 唯一真源" },
+    { "id": "worker", "type": "backend", "label": "云端 Worker", "sublabel": "转写 · 总结 · 重试" },
+    { "id": "web", "type": "frontend", "label": "网页界面", "sublabel": "线上 · 任意设备浏览器" },
+    { "id": "local", "type": "frontend", "label": "本地 GPM", "sublabel": "通过接口读同一份数据" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "云端服务器 · 只放一个数据文件", "wraps": ["api", "db", "worker"] }
+  ],
+  "connections": [
+    { "id": "ingest", "from": "feishu", "to": "collector", "label": "群消息" },
+    { "id": "push", "from": "collector", "to": "api", "label": "POST /ingest 幂等", "variant": "emphasis" },
+    { "id": "write", "from": "api", "to": "db", "label": "事务写入 / 读取", "variant": "emphasis" },
+    { "id": "claim", "from": "worker", "to": "db", "label": "领任务 · 写回结果" },
+    { "id": "request", "from": "web", "to": "api", "label": "HTTP 请求", "variant": "emphasis" },
+    { "id": "response", "from": "api", "to": "web", "label": "统一返回" },
+    { "id": "localReq", "from": "local", "to": "api", "label": "HTTP / 隧道", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "一个文件就是全部数据",
+      "items": [
+        "云端服务器上只放一个 data.db，随时能拷贝、迁移。",
+        "SQLite 有标准驱动，Node / Python 等任何语言都能读写。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "本地读的是同一份",
+      "items": [
+        "SQLite 不支持跨机器直连，本地 GPM 经云端 API 读写同一个文件。",
+        "不再各存一份，也没有「这台有、那台没有」。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "GitHub 仓退居幕后",
+      "items": [
+        "仓库不再当同步总线，最多定期导出做备份。",
+        "导出丢了也能从 data.db 重建，反之亦然。"
+      ]
+    }
+  ]
+}
