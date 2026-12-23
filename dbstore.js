@@ -49,20 +49,31 @@ function psql(sql, asyncMode = false) {
   if (r.status !== 0) throw new Error('云端数据库操作失败: ' + (r.stderr || r.error || '').toString().trim().slice(0, 300));
   return r.stdout;
 }
+const pending = new Map(); // 数据库暂不可用时暂存的写操作：key -> Buffer 或 null（删除）
+function upsertSql(key, buf) {
+  return `INSERT INTO blobs(key,content,encoding,size,updated_at) VALUES (${sqlStr(key)},${sqlStr(buf.toString('base64'))},'base64',${buf.length},now())
+        ON CONFLICT (key) DO UPDATE SET content=EXCLUDED.content, size=EXCLUDED.size, updated_at=now();`;
+}
 function getRaw(key) {
   if (cache.has(key)) return cache.get(key);
-  const out = psql(`SELECT content FROM blobs WHERE key=${sqlStr(key)};`);
+  let out;
+  try { out = psql(`SELECT content FROM blobs WHERE key=${sqlStr(key)};`); }
+  catch (e) { console.error('[dbstore] 读库失败:', String(e.message || e).slice(0, 120)); return null; }
   if (out === '') return null;
   const buf = Buffer.from(out.trim(), 'base64');
   cache.set(key, buf);
   return buf;
 }
 function putRaw(key, buf) {
-  psql(`INSERT INTO blobs(key,content,encoding,size,updated_at) VALUES (${sqlStr(key)},${sqlStr(buf.toString('base64'))},'base64',${buf.length},now())
-        ON CONFLICT (key) DO UPDATE SET content=EXCLUDED.content, size=EXCLUDED.size, updated_at=now();`);
   cache.set(key, buf);
+  try { psql(upsertSql(key, buf)); }
+  catch (e) { pending.set(key, buf); console.error('[dbstore] 写库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
-function delRaw(key) { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); cache.delete(key); }
+function delRaw(key) {
+  cache.delete(key);
+  try { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); }
+  catch (e) { pending.set(key, null); console.error('[dbstore] 删库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
+}
 function listKeys() { return [...cache.keys()]; }
 function toBuf(data) {
   if (Buffer.isBuffer(data)) return data;
@@ -73,6 +84,12 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   try {
+    // 数据库恢复后先重放暂存的写操作
+    for (const [key, buf] of [...pending]) {
+      if (buf === null) await psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`, true);
+      else await psql(upsertSql(key, buf), true);
+      pending.delete(key);
+    }
     // 增量：只取上次刷新后变化的记录 + 全部 key（用于对齐删除），避免每次全量传输图片
     const out = await psql(
       `SELECT key, content FROM blobs WHERE updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true);

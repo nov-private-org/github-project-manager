@@ -6,10 +6,18 @@ export PORT
 # 维护到本地统一数据库（云端 Postgres，经 SSH 隧道，不暴露数据库端口）
 CLOUD_HOST="${GPM_CLOUD_HOST:-ubuntu@110.42.226.78}"
 TUNNEL_PORT="${GPM_DB_PORT:-5433}"
-if ! psql "postgres://gpm@127.0.0.1:$TUNNEL_PORT/gpm" -tAc 'SELECT 1' >/dev/null 2>&1; then
+if ! timeout 2 psql "postgres://gpm@127.0.0.1:$TUNNEL_PORT/gpm" -tAc 'SELECT 1' >/dev/null 2>&1; then
   lsof -ti tcp:$TUNNEL_PORT | xargs kill 2>/dev/null
-  ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-      -fN -L "$TUNNEL_PORT:127.0.0.1:5432" "$CLOUD_HOST" 2>/dev/null || true
+  # 隧道断了自动重连，避免数据库连接中断把服务拖垮
+  (while true; do
+     ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+         -N -L "$TUNNEL_PORT:127.0.0.1:5432" "$CLOUD_HOST" 2>/dev/null
+     sleep 3
+   done) >/dev/null 2>&1 &
+  for i in $(seq 1 40); do
+    timeout 2 psql "postgres://gpm@127.0.0.1:$TUNNEL_PORT/gpm" -tAc 'SELECT 1' >/dev/null 2>&1 && break
+    sleep 0.25
+  done
 fi
 mkdir -p ~/.repo-board
 cat > ~/.repo-board/db-conn.json <<EOF
