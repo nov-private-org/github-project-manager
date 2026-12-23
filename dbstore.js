@@ -3,6 +3,7 @@
 //  - 写：立即同步落库，再更新内存缓存（绝不丢数据）
 //  - 读：命中内存缓存，未命中时同步查库；定时异步刷新以感知另一台设备的改动
 //  - 本地与线上共享同一份云端数据库，内容以 base64 存储，图片等二进制完整入库
+//  - magpie 身份/配额文件：云端写进库，本地从库落地为只读镜像，确保两端账号校验一致
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +12,7 @@ const { spawnSync, spawn } = require('child_process');
 let confDir = null;
 let url = null;
 const SKIP = new Set(['db-conn.json', 'db.json']);
+const MAGPIE_FILES = ['plugin-auth.json', 'quotas.json', 'usage.jsonl'];
 const cache = new Map(); // key -> Buffer
 let refreshing = false;
 let lastSync = '';
@@ -87,6 +89,31 @@ async function refresh() {
     lastSync = new Date(Date.now() - 5000).toISOString();
   } catch (e) { console.error('[dbstore] 刷新失败:', e.message); }
   finally { refreshing = false; }
+}
+
+// magpie 身份/配额文件：云端把真实文件写进库，本地从库落地为只读镜像
+function syncMagpie() {
+  const magpie = path.join(require('os').homedir(), '.config', 'magpie');
+  const hasReal = orig.existsSync.call(fs, path.join(magpie, 'plugin-auth.json'));
+  if (hasReal) {
+    for (const name of MAGPIE_FILES) {
+      try { putRaw('magpie/' + name, orig.readFileSync.call(fs, path.join(magpie, name))); } catch {}
+    }
+  } else {
+    let made = false;
+    for (const name of MAGPIE_FILES) {
+      const buf = getRaw('magpie/' + name);
+      if (buf === null) continue;
+      if (!made) { try { orig.mkdirSync.call(fs, magpie, { recursive: true }); } catch {} made = true; }
+      const dest = path.join(magpie, name);
+      try {
+        if (orig.existsSync.call(fs, dest) && orig.readFileSync.call(fs, dest).equals(buf)) continue;
+        const tmp = dest + '.tmp';
+        orig.writeFileSync.call(fs, tmp, buf, { mode: 0o600 });
+        orig.renameSync.call(fs, tmp, dest);
+      } catch {}
+    }
+  }
 }
 
 function patch() {
@@ -166,8 +193,8 @@ function patch() {
     P.readFile = async (p, ...r) => inDir(p) ? fs.readFileSync(p, ...r) : o.readFile.call(P, p, ...r);
     P.rename = async (a, b, ...r) => inDir(a) || inDir(b) ? fs.renameSync(a, b) : o.rename.call(P, a, b, ...r);
     P.unlink = async (p, ...r) => inDir(p) ? fs.unlinkSync(p) : o.unlink.call(P, p, ...r);
-    P.rm = async (p, opt, ...r) => inDir(p) ? fs.rmSync(p, opt) : o.rm.call(P, p, opt, ...r);
-    P.readdir = async (p, ...r) => inDir(p) ? fs.readdirSync(p) : o.readdir.call(P, p, ...r);
+    P.rm = async (p, opt, ...r) => inDir(p) ? fs.rmSync(p, opt) : o.rm.call(P, p, opt);
+    P.readdir = async (p, ...r) => inDir(p) ? fs.readdirSync(p, ...r) : o.readdir.call(P, p, ...r);
     P.stat = async (p, ...r) => inDir(p) ? fs.statSync(p) : o.stat.call(P, p, ...r);
   } catch {}
 }
@@ -192,7 +219,9 @@ function attach(dir, connUrl) {
   psql('SELECT 1;');
   loadAllSync();
   patch();
-  setInterval(() => { void refresh(); }, 10000).unref();
+  lastSync = new Date(Date.now() - 5000).toISOString();
+  syncMagpie();
+  setInterval(() => { void refresh(); syncMagpie(); }, 10000).unref();
   console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
   return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
 }
