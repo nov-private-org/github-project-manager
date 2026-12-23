@@ -32,6 +32,7 @@ function status(index){
     try{process.kill(data.pid,0);running=true;}catch{}
   }
   const result={running,failed:!!data.error||!!data.running&&!running,time:data.time};
+  if(typeof data.error_detail==='string'&&data.error_detail)result.errorDetail=data.error_detail.slice(0,200);
   for(const key of ['added','recorded','distilled','pending','synced','retry','model_calls']){
     if(Number.isSafeInteger(data[key]))result[key]=data[key];
   }
@@ -62,10 +63,24 @@ function snapshot(c,index){
   if(c.device==='desktop')return {...status(index),ideas:ideas(),unfinished:unfinished(),ack:r.ack};
   return r.tag===c.tag?{request:r.request,at:r.at}:{};
 }
+let lastAutoKick=0,lastManualKick=0;
 function handle(c,peer,check,index){
   if(c.device==='desktop'){
-    if(check)start();
-    return {...status(index),ideas:ideas(),local:true,starting:check};
+    if(check){
+      if(Date.now()-lastManualKick>4000){
+        lastManualKick=Date.now();
+        try{start();}catch{}
+      }
+      return {...status(index),ideas:ideas(),local:true,starting:true};
+    }
+    const st=status(index);
+    // 队列有未处理的新素材或上次中断时，后台空闲即自动拉起（90 秒冷却防重复），不再把错误留给用户点按钮
+    const hasDueNew=(st.pending||0)-(st.retry||0)>0;
+    if(!st.running&&(hasDueNew||st.failed)&&Date.now()-lastAutoKick>90000){
+      lastAutoKick=Date.now();
+      try{start();st.starting=true;}catch{st.starting=false;}
+    }
+    return {...st,ideas:ideas(),local:true,starting:!!st.starting};
   }
   const offline=!peer?.at||Date.now()-peer.at>300000;
   const remote={...peer?.inbox};

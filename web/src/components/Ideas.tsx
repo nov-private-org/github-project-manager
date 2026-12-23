@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Button,Empty,Input,Spin} from 'antd'
-import {PlayCircleOutlined,SearchOutlined} from '@ant-design/icons'
+import {PlayCircleOutlined,SearchOutlined,SyncOutlined} from '@ant-design/icons'
 import './Ideas.css'
 
 type Request=<T>(action:string,params:object)=>Promise<T>
@@ -10,7 +10,7 @@ type Research={title:string;summary:string;next?:string;meter?:string;queries?:s
 type Transfer={stage:string;videoId?:string;result?:string;usage?:string;sources?:string[]}
 type Idea={id:number;key:string;at:number;title:string;lesson:string;detail:string;route?:string;tags?:string[];outcomes:Outcome[];research?:Research;
   videos:{transfer?:Transfer;title?:string;url:string;method?:string;summary?:string}[]}
-type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];tracks?:string[];time?:string;running?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;queued?:boolean;
+type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];tracks?:string[];time?:string;running?:boolean;starting?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;errorDetail?:string;queued?:boolean;
   recent?:{at:number;kind:string;stage:string;active?:boolean;text?:string}[]}
 
 export function Preview({url,request}:{url:string;request:Request}){
@@ -45,7 +45,12 @@ function Steps({idea:i}:{idea:Idea}){
   </div>)}<small>无回执的节点用量未知。历史记录只展示已验证状态。</small></div>
 }
 export default function Ideas({request,flow,open,hash}:{request:Request;flow:boolean;open:(url:string)=>void;hash:string}){
-  const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部'),[track,setTrack]=useState('全部')
+  const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部'),[track,setTrack]=useState('全部'),[checking,setChecking]=useState(false)
+  async function checkNow(){
+    if(checking)return
+    setChecking(true)
+    try{const d=await request<State>('inboxCheck',{});set(d);fail(!d.ideas)}catch{fail(true)}finally{setChecking(false)}
+  }
   useEffect(()=>{
     search('');pick('全部');setTrack('全部')
     let live=true,timer:number
@@ -88,11 +93,28 @@ export default function Ideas({request,flow,open,hash}:{request:Request;flow:boo
     <p className="ia-caption">{list.length} 篇笔记　·　{data?.time?.replace('T',' ')||'读取中'} {data?.offline?' · Mac 离线，显示上次同步结果':''}</p>
     {error&&<p role="alert">同步暂时不可用，正在重试。</p>}
     {!data&&!error&&<Spin/>}
-    {flow&&data&&<div className="ia-live"><b>{data.failed?'上次检查异常':data.running?data.step||'检查中':data.queued?'检查已排队':'上次检查结束'}</b>　待处理 {data.pending??'—'}　<a href="#check-inbox">立即检查</a>
-      {data.offline&&<p>Mac 暂未同步。腾讯云只能接手已同步的公开视频，新增群消息等待飞书授权。</p>}
-      {data.transfers?.map(t=><p key={t.url}>{t.stage}　<a href={t.url} target="_blank" rel="noreferrer">原作</a>
-        {t.videoId&&<a href={'#archive/note/'+encodeURIComponent(t.videoId)}> 查看转写</a>}{t.result&&<Text text={t.result}/>}</p>)}
-      {active.map((t,j)=><p key={j}>{t.active?'处理中':t.stage} · {t.kind}　{t.text?.slice(0,75)}</p>)}</div>}
+    {flow&&data&&(()=>{
+      const waiting=Math.max(0,data.pending??0)
+      const busy=data.running||checking||data.starting||data.queued
+      const title=data.running?'正在自动整理新素材':busy?'已触发自动整理，后台启动中':data.failed?'上次整理未跑完，已安排自动重试':waiting>0?'新素材已排队，后台自动整理':'新素材已自动整理'
+      const note=data.running?(data.step||'正在分析素材'):busy?'后台收件箱正在启动，无需手动操作':data.failed?'后台每 5 分钟自动重试；偶发失败会自动拆开逐条处理，不影响其它素材。':waiting>0?`还有 ${waiting} 条待整理（含到期重试），每 5 分钟自动执行，无需你操作`:`最近检查完成于 ${data.time?.replace('T',' ')||'—'}`
+      return <div className="ia-live ia-flow-status">
+        <div className="ia-live-head">
+          <div className="ia-live-status">
+            <span className={'ia-live-dot'+(busy?' is-busy':data.failed?' is-warn':'')} aria-hidden="true"/>
+            <div><b>{title}</b><p>{note}</p></div>
+          </div>
+          <Button size="small" icon={<SyncOutlined spin={busy}/>} loading={checking} disabled={data.running} onClick={checkNow}>{busy?'处理中':'立即检查'}</Button>
+        </div>
+        {data.offline&&<p className="ia-live-note">Mac 暂未连接，当前显示上次同步结果；新增群消息待 Mac 上线后继续自动处理。</p>}
+        {data.failed&&data.errorDetail&&<p className="ia-live-note">上次中断信息：{data.errorDetail}</p>}
+        {!!data.transfers?.length&&<details className="ia-queue-details"><summary>云端视频接力进度（{data.transfers.length}）</summary>
+          {data.transfers.map(t=><p key={t.url}>{t.stage}　<a href={t.url} target="_blank" rel="noreferrer">原作</a>
+            {t.videoId&&<a href={'#archive/note/'+encodeURIComponent(t.videoId)}> 查看转写</a>}{t.result&&<Text text={t.result}/>}</p>)}</details>}
+        {active.length>0&&<details className="ia-queue-details"><summary>查看待处理明细（{active.length} 条）</summary>
+          {active.map((t,j)=><p key={j}><span className="ia-queue-tag">{t.active?'处理中':t.stage}</span>{t.kind} · {t.text?.slice(0,80)||'（图片/附件）'}</p>)}</details>}
+      </div>
+    })()}
     {selected?card(selected):hash.includes('/')&&data?<a href={path}>这条笔记尚未同步，返回列表</a>:<>
       <Input allowClear prefix={<SearchOutlined/>} value={q} onChange={e=>search(e.target.value)} placeholder="搜索标题、结论或编号"/>
       <div className="ia-row ia-filters">{['全部','已有项目','新产品','自媒体','先验证'].map(f=><button key={f} aria-pressed={f===filter} onClick={()=>pick(f)}>{f}</button>)}</div>
