@@ -25,3 +25,9 @@
 .ia-steps p{margin:4px 0}
 @media(max-width:860px){.vp aside nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1}.vp aside nav a{justify-content:center;white-space:nowrap}.vp aside{flex-wrap:wrap}}
 @media(max-width:640px){.vp aside nav{flex-basis:100%}.ia-filters button{font-size:12px;padding:7px}.ia .ia-item,.ia-sheet{padding:15px}.ia .ia-sheet h2{font-size:19px}}
+.ia-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ia-tag{font-size:12px;line-height:1;padding:5px 8px;border-radius:10px;background:#eef3fd;color:#2754a8;font-weight:500}
+.ia-tracks{align-items:center;margin-top:-8px}
+.ia-tracks-label{font-size:12px;color:#8b98ab;margin-right:2px}
+.ia-tracks button{font-size:13px;padding:5px 9px;border:1px solid #e1e8f4;background:white}
+.ia-tracks [aria-pressed=true]{background:#eef3fd;color:#22499c;border-color:#9db7e8}

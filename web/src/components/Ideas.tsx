@@ -8,9 +8,9 @@ type Outcome={route:string;title:string;summary:string;next:string;ids:number[]}
 type Usage={prompt_tokens:number;completion_tokens:number;total_tokens:number}
 type Research={title:string;summary:string;next?:string;meter?:string;queries?:string[];usage?:Usage[];report:string}
 type Transfer={stage:string;videoId?:string;result?:string;usage?:string;sources?:string[]}
-type Idea={id:number;key:string;at:number;title:string;lesson:string;detail:string;route?:string;outcomes:Outcome[];research?:Research;
+type Idea={id:number;key:string;at:number;title:string;lesson:string;detail:string;route?:string;tags?:string[];outcomes:Outcome[];research?:Research;
   videos:{transfer?:Transfer;title?:string;url:string;method?:string;summary?:string}[]}
-type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];time?:string;running?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;queued?:boolean;
+type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];tracks?:string[];time?:string;running?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;queued?:boolean;
   recent?:{at:number;kind:string;stage:string;active?:boolean;text?:string}[]}
 
 export function Preview({url,request}:{url:string;request:Request}){
@@ -44,10 +44,10 @@ function Steps({idea:i}:{idea:Idea}){
     {j===2&&r?.queries?.map(q=><p key={q}>检索 · {q}</p>)}
   </div>)}<small>无回执的节点用量未知。历史记录只展示已验证状态。</small></div>
 }
-export default function Ideas({request,flow,open,hash}:{hash:string;request:Request;flow:boolean;open:(url:string)=>void}){
-  const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部')
+export default function Ideas({request,flow,open,hash}:{request:Request;flow:boolean;open:(url:string)=>void;hash:string}){
+  const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部'),[track,setTrack]=useState('全部')
   useEffect(()=>{
-    search('');pick('全部')
+    search('');pick('全部');setTrack('全部')
     let live=true,timer:number
     async function refresh(){
       try{const d=await request<State>('inboxStatus',{});if(live){set(d);fail(!d.ideas)}}
@@ -57,16 +57,18 @@ export default function Ideas({request,flow,open,hash}:{hash:string;request:Requ
     void refresh()
     return ()=>{live=false;clearTimeout(timer)}
   },[flow,request])
-  const list=data?.ideas||[],path=flow?'#flow':'#ideas'
+  const list=data?.ideas||[],path=flow?'#flow':'#ideas',tracks=data?.tracks||[]
   const selected=list.find(i=>i.id===Number(hash.split('/')[1]))
   const shown=list.filter(i=>(filter==='全部'||i.outcomes.some(o=>o.route===filter)||!i.outcomes.length&&i.route===filter)
-    &&[i.id,i.title,i.lesson,i.research?.summary,...i.outcomes.flatMap(o=>[o.title,o.summary,o.next])].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+    &&(track==='全部'||!!i.tags?.includes(track))
+    &&[i.id,i.title,i.lesson,i.research?.summary,...(i.tags||[]),...i.outcomes.flatMap(o=>[o.title,o.summary,o.next])].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
   const active=data?.recent?.filter(r=>r.active||r.stage==='待重试'||r.stage==='已记录')||[]
   function card(i:Idea){
     const r=i.research
     return <section className="ia-sheet" key={i.key}>
       <div className="ia-row"><a href={path}>← 全部灵感</a><a href={(flow?'#ideas/':'#flow/')+i.id}>{flow?'查看归档':'查看工作流'} →</a></div>
       <h2>#{i.id}　{i.title}</h2>
+      {!!i.tags?.length&&<div className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</div>}
       {flow&&<Steps idea={i}/>}
       {!flow&&i.outcomes.map(o=><div key={o.title} className="ia-out"><small>{o.route}</small><h3>{o.title}</h3><p>{o.summary}</p><p><b>下一步　</b>{o.next}</p>
         {o.ids.length>1&&<span>相关笔记 {o.ids.map(id=><a key={id} href={path+'/'+id}> #{id} </a>)}</span>}</div>)}
@@ -94,10 +96,12 @@ export default function Ideas({request,flow,open,hash}:{hash:string;request:Requ
     {selected?card(selected):hash.includes('/')&&data?<a href={path}>这条笔记尚未同步，返回列表</a>:<>
       <Input allowClear prefix={<SearchOutlined/>} value={q} onChange={e=>search(e.target.value)} placeholder="搜索标题、结论或编号"/>
       <div className="ia-row ia-filters">{['全部','已有项目','新产品','自媒体','先验证'].map(f=><button key={f} aria-pressed={f===filter} onClick={()=>pick(f)}>{f}</button>)}</div>
+      {!!tracks.length&&<div className="ia-row ia-filters ia-tracks"><span className="ia-tracks-label">赛道</span>{['全部',...tracks].map(f=><button key={f} aria-pressed={f===track} onClick={()=>setTrack(f)}>{f}</button>)}</div>}
       <div className="ia-list">{shown.map(i=><a href={path+'/'+i.id} key={i.key} className="ia-item">
         <div className="ia-row"><small>#{i.id}　{i.outcomes.map(o=>o.route).filter((v,k,a)=>a.indexOf(v)===k).join(' / ')||i.route||'已归档'}</small>
         <span>{i.videos.length?'▷ '+i.videos.length+'　':''}{i.research?'有调研　':''}{new Date(i.at).toLocaleDateString('zh-CN')}</span></div>
         <h2>{i.title}</h2><p>{flow?(i.research?'已有调研 · ':'未记录调研 · ')+(i.outcomes.length?'已有落地草案':'已蒸馏'):(i.research?.summary||i.outcomes[0]?.summary||i.lesson)}</p>
+        {!!i.tags?.length&&<div className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</div>}
       </a>)}</div>{!shown.length&&data&&!error&&<Empty description="没有匹配的灵感"/>}</>}
   </div>
 }

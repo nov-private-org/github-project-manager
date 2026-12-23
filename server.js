@@ -2733,6 +2733,7 @@ const ideaRelay=require('./idea-relay').create({
   read:owner=>readJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),{}),
   save:(owner,data)=>writeJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),data)
 });
+const ideaTags=require('./idea-tags');
 async function relayTick(){
   if(process.platform!=='linux')return;
   try{
@@ -2825,7 +2826,7 @@ const server = http.createServer(async (req, res) => {
         if(body.action==='inboxStatus'||body.action==='inboxCheck'){
           const status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
           if(body.action==='inboxCheck'&&status.offline)void relayTick();
-          return json(res,ideaRelay.view(owner,status));
+          return json(res,{...ideaTags.attach(ideaRelay.view(owner,status)),tracks:ideaTags.TAGS});
         }
         if(body.action==='inboxVideo'||body.action==='inboxProgress'){
           if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
