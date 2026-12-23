@@ -3,6 +3,19 @@
 cd "$(dirname "$0")"
 PORT="${PORT:-8935}"
 export PORT
+# 维护到本地统一数据库（云端 Postgres，经 SSH 隧道，不暴露数据库端口）
+CLOUD_HOST="${GPM_CLOUD_HOST:-ubuntu@110.42.226.78}"
+TUNNEL_PORT="${GPM_DB_PORT:-5433}"
+if ! psql "postgres://gpm@127.0.0.1:$TUNNEL_PORT/gpm" -tAc 'SELECT 1' >/dev/null 2>&1; then
+  lsof -ti tcp:$TUNNEL_PORT | xargs kill 2>/dev/null
+  ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+      -fN -L "$TUNNEL_PORT:127.0.0.1:5432" "$CLOUD_HOST" 2>/dev/null || true
+fi
+mkdir -p ~/.repo-board
+cat > ~/.repo-board/db-conn.json <<EOF
+{"url":"postgres://gpm@127.0.0.1:$TUNNEL_PORT/gpm"}
+EOF
+chmod 600 ~/.repo-board/db-conn.json
 lsof -ti tcp:$PORT | xargs kill 2>/dev/null
 sleep 0.5
 # GitHub 分流：api.github.com 直连（快且稳），github.com 等走本地代理（直连不通）；国内 LLM API 全部直连（走代理慢且易被掐）

@@ -10,6 +10,8 @@ const { opflowSeeds, opflowModeMap, opflowNeedsMap } = require('./opflow-seeds')
 const PORT = Number(process.env.PORT || 8935);
 const BOOT_VERSION = Date.now() + '-' + (() => { try { return fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return 0; } })();
 const CONF_DIR = process.env.REPO_BOARD_HOME || path.join(os.homedir(), '.repo-board');
+// 统一存储：所有 ~/.repo-board 读写实时落到云端数据库（本地与线上共享同一份）
+require('./dbstore').attach(CONF_DIR);
 const AUTH_FILE = path.join(CONF_DIR, 'auth.json');
 const PAT_FILE = path.join(CONF_DIR, 'github-pat');
 const SETTINGS_FILE = path.join(CONF_DIR, 'settings.json');

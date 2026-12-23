@@ -1,0 +1,195 @@
+// 云端数据库统一存储层（写穿透 + 内存读缓存 + 定时刷新）
+// ~/.repo-board 下所有文件读写映射到云端 Postgres 的 blobs 表：
+//  - 写：立即同步落库，再更新内存缓存（绝不丢数据）
+//  - 读：命中内存缓存，未命中时同步查库；定时异步刷新以感知另一台设备的改动
+//  - 本地与线上共享同一份云端数据库，内容以 base64 存储，图片等二进制完整入库
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { spawnSync, spawn } = require('child_process');
+
+let confDir = null;
+let url = null;
+const SKIP = new Set(['db-conn.json', 'db.json']);
+const cache = new Map(); // key -> Buffer
+let refreshing = false;
+const orig = {};
+for (const m of ['readFileSync', 'writeFileSync', 'appendFileSync', 'renameSync',
+  'unlinkSync', 'rmSync', 'mkdirSync', 'existsSync', 'statSync', 'lstatSync',
+  'readdirSync', 'realpathSync', 'chmodSync']) orig[m] = fs[m];
+
+function inDir(p) {
+  if (!confDir) return false;
+  let r;
+  try { r = path.resolve(String(p)); } catch { return false; }
+  return r === confDir || r.startsWith(confDir + path.sep);
+}
+function toKey(p) { return path.relative(confDir, path.resolve(String(p))).split(path.sep).join('/'); }
+function skip(key) { return !key || key.startsWith('.') || key.includes('/..') || SKIP.has(key); }
+function sqlStr(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
+function env() { return Object.assign({}, process.env, { PGCLIENTENCODING: 'UTF8', LC_ALL: 'C' }); }
+
+function psql(sql, asyncMode = false) {
+  const args = ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', url];
+  if (asyncMode) {
+    return new Promise((resolve, reject) => {
+      const c = spawn('psql', args, { env: env() });
+      let out = '', err = '';
+      c.stdout.on('data', d => out += d);
+      c.stderr.on('data', d => err += d);
+      c.on('error', reject);
+      c.on('close', code => code === 0 ? resolve(out) : reject(new Error(err.trim().slice(0, 300))));
+      c.stdin.end(sql);
+    });
+  }
+  const r = spawnSync('psql', args, { input: sql, encoding: 'utf8', env: env(), maxBuffer: 64 * 1024 * 1024, timeout: 30000 });
+  if (r.status !== 0) throw new Error('云端数据库操作失败: ' + (r.stderr || r.error || '').toString().trim().slice(0, 300));
+  return r.stdout;
+}
+function getRaw(key) {
+  if (cache.has(key)) return cache.get(key);
+  const out = psql(`SELECT content FROM blobs WHERE key=${sqlStr(key)};`);
+  if (out === '') return null;
+  const buf = Buffer.from(out.trim(), 'base64');
+  cache.set(key, buf);
+  return buf;
+}
+function putRaw(key, buf) {
+  psql(`INSERT INTO blobs(key,content,encoding,size,updated_at) VALUES (${sqlStr(key)},${sqlStr(buf.toString('base64'))},'base64',${buf.length},now())
+        ON CONFLICT (key) DO UPDATE SET content=EXCLUDED.content, size=EXCLUDED.size, updated_at=now();`);
+  cache.set(key, buf);
+}
+function delRaw(key) { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); cache.delete(key); }
+function listKeys() { return [...cache.keys()]; }
+function toBuf(data) {
+  if (Buffer.isBuffer(data)) return data;
+  if (typeof data === 'string') return Buffer.from(data, 'utf8');
+  return Buffer.from(String(data), 'utf8');
+}
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const out = await psql('SELECT key, content FROM blobs;', true);
+    const next = new Map();
+    for (const line of out.split('\n')) {
+      if (!line) continue;
+      const i = line.indexOf('|');
+      if (i < 0) continue;
+      next.set(line.slice(0, i), Buffer.from(line.slice(i + 1), 'base64'));
+    }
+    cache.clear();
+    for (const [k, v] of next) cache.set(k, v);
+  } catch (e) { console.error('[dbstore] 刷新失败:', e.message); }
+  finally { refreshing = false; }
+}
+
+function patch() {
+  fs.readFileSync = function (p, ...rest) {
+    if (!inDir(p)) return orig.readFileSync.call(fs, p, ...rest);
+    const key = toKey(p);
+    if (skip(key)) return orig.readFileSync.call(fs, p, ...rest);
+    const buf = getRaw(key);
+    if (buf === null) { const e = new Error(`ENOENT: no such file or directory, open '${p}'`); e.code = 'ENOENT'; throw e; }
+    const opt = rest[0];
+    return (opt === 'utf8' || (opt && opt.encoding)) ? buf.toString(opt === 'utf8' ? 'utf8' : opt.encoding) : buf;
+  };
+  fs.writeFileSync = function (p, data, ...rest) {
+    if (!inDir(p)) return orig.writeFileSync.call(fs, p, data, ...rest);
+    const key = toKey(p);
+    if (skip(key)) return orig.writeFileSync.call(fs, p, data, ...rest);
+    putRaw(key, toBuf(data));
+  };
+  fs.appendFileSync = function (p, data, ...rest) {
+    if (!inDir(p)) return orig.appendFileSync.call(fs, p, data, ...rest);
+    const key = toKey(p);
+    if (skip(key)) return orig.appendFileSync.call(fs, p, data, ...rest);
+    putRaw(key, Buffer.concat([getRaw(key) || Buffer.alloc(0), toBuf(data)]));
+  };
+  fs.renameSync = function (a, b, ...rest) {
+    const ia = inDir(a), ib = inDir(b);
+    if (!ia && !ib) return orig.renameSync.call(fs, a, b, ...rest);
+    const buf = ia ? getRaw(toKey(a)) : orig.readFileSync.call(fs, a);
+    if (buf === null) { const e = new Error('ENOENT: ' + a); e.code = 'ENOENT'; throw e; }
+    if (ib) putRaw(toKey(b), buf); else orig.writeFileSync.call(fs, b, buf);
+    if (ia) delRaw(toKey(a)); else orig.unlinkSync.call(fs, a);
+  };
+  fs.unlinkSync = function (p, ...rest) {
+    if (!inDir(p)) return orig.unlinkSync.call(fs, p, ...rest);
+    const key = toKey(p);
+    if (skip(key)) return orig.unlinkSync.call(fs, p, ...rest);
+    delRaw(key);
+  };
+  fs.rmSync = function (p, opt, ...rest) {
+    if (!inDir(p)) return orig.rmSync.call(fs, p, opt, ...rest);
+    const prefix = toKey(p).replace(/\/$/, '');
+    for (const key of listKeys()) {
+      if (key === prefix || (opt && opt.recursive && key.startsWith(prefix + '/'))) delRaw(key);
+    }
+  };
+  fs.mkdirSync = function (p, ...rest) { if (!inDir(p)) return orig.mkdirSync.call(fs, p, ...rest); return undefined; };
+  fs.existsSync = function (p) {
+    if (!inDir(p)) return orig.existsSync.call(fs, p);
+    const key = toKey(p);
+    if (skip(key)) return orig.existsSync.call(fs, p);
+    return getRaw(key) !== null;
+  };
+  fs.statSync = function (p, ...rest) {
+    if (!inDir(p)) return orig.statSync.call(fs, p, ...rest);
+    const buf = getRaw(toKey(p));
+    if (buf === null) { const e = new Error('ENOENT: ' + p); e.code = 'ENOENT'; throw e; }
+    return { size: buf.length, isFile: () => true, isDirectory: () => false, mtime: new Date(), mtimeMs: Date.now() };
+  };
+  fs.lstatSync = function (p, ...rest) { return inDir(p) ? fs.statSync(p) : orig.lstatSync.call(fs, p, ...rest); };
+  fs.readdirSync = function (p, ...rest) {
+    if (!inDir(p)) return orig.readdirSync.call(fs, p, ...rest);
+    const prefix = toKey(p).replace(/\/$/, '');
+    const full = prefix === '' ? '' : prefix + '/';
+    const set = new Set();
+    for (const key of listKeys()) {
+      if (skip(key) || !key.startsWith(full)) continue;
+      set.add(key.slice(full.length).split('/')[0]);
+    }
+    return [...set];
+  };
+  fs.realpathSync = function (p, ...rest) { return inDir(p) ? path.resolve(String(p)) : orig.realpathSync.call(fs, p, ...rest); };
+  fs.chmodSync = function (p, ...rest) { return inDir(p) ? undefined : orig.chmodSync.call(fs, p, ...rest); };
+  try {
+    const P = fs.promises;
+    const o = { writeFile: P.writeFile, readFile: P.readFile, rename: P.rename, unlink: P.unlink, rm: P.rm, readdir: P.readdir, stat: P.stat };
+    P.writeFile = async (p, ...r) => inDir(p) ? fs.writeFileSync(p, ...r) : o.writeFile.call(P, p, ...r);
+    P.readFile = async (p, ...r) => inDir(p) ? fs.readFileSync(p, ...r) : o.readFile.call(P, p, ...r);
+    P.rename = async (a, b, ...r) => inDir(a) || inDir(b) ? fs.renameSync(a, b) : o.rename.call(P, a, b, ...r);
+    P.unlink = async (p, ...r) => inDir(p) ? fs.unlinkSync(p) : o.unlink.call(P, p, ...r);
+    P.rm = async (p, opt, ...r) => inDir(p) ? fs.rmSync(p, opt) : o.rm.call(P, p, opt, ...r);
+    P.readdir = async (p, ...r) => inDir(p) ? fs.readdirSync(p) : o.readdir.call(P, p, ...r);
+    P.stat = async (p, ...r) => inDir(p) ? fs.statSync(p) : o.stat.call(P, p, ...r);
+  } catch {}
+}
+
+function loadAllSync() {
+  const out = psql('SELECT key, content FROM blobs;');
+  cache.clear();
+  for (const line of out.split('\n')) {
+    if (!line) continue;
+    const i = line.indexOf('|');
+    if (i < 0) continue;
+    cache.set(line.slice(0, i), Buffer.from(line.slice(i + 1), 'base64'));
+  }
+}
+function attach(dir, connUrl) {
+  confDir = path.resolve(dir);
+  url = connUrl || process.env.DATABASE_URL;
+  if (!url) {
+    try { url = JSON.parse(orig.readFileSync.call(fs, path.join(confDir, 'db-conn.json'), 'utf8')).url; } catch {}
+  }
+  if (!url) throw new Error('缺少云端数据库连接串 DATABASE_URL / db-conn.json');
+  psql('SELECT 1;');
+  loadAllSync();
+  patch();
+  setInterval(() => { void refresh(); }, 3000).unref();
+  console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
+  return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
+}
+
+module.exports = { attach, psql };
