@@ -1,5 +1,5 @@
 /* ===== 仓库表格：选择/排序/行内编辑描述/标记/分支摘要 + 批量操作条 ===== */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Table, Typography, App, Spin } from 'antd';
 import { CloseOutlined, BranchesOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
@@ -8,6 +8,7 @@ import { api } from '../api';
 import type { Repo, Mark } from '../types';
 import { MARKS } from '../types';
 import SelectionBar from './SelectionBar';
+import RepoInspector from './RepoInspector';
 
 function BranchSum({ full }: { full: string }) {
   const branches = useBoard(s => s.branches[full]);
@@ -36,12 +37,14 @@ function BranchSum({ full }: { full: string }) {
 export default function RepoTable() {
   const { message } = App.useApp();
   const {
-    repos, branches, loadBranches, selection, setSelection, toggleSelect,
-    filter, search, circleFilter, sortKey, sortAsc, setSort, markOf, tagsOf, circlesOf,
+    repos, branches, loadBranches, selection, setSelection,
+    filter, setFilter, search, circleFilter, sortKey, sortAsc, setSort, markOf, tagsOf, circlesOf,
     loadingRepos,
   } = useBoard();
   const [descSaving, setDescSaving] = useState('');
   const [descEditing, setDescEditing] = useState('');
+  const [activeFull, setActiveFull] = useState<string | null>(null);
+  const autoPicked = useRef(false);
 
   const visible = useMemo(() => {
     const helpers = { filter, search, circleFilter, markOf, tagsOf, circlesOf };
@@ -54,6 +57,31 @@ export default function RepoTable() {
     });
     return sorted;
   }, [repos, filter, search, circleFilter, sortKey, sortAsc, markOf, tagsOf, circlesOf]);
+
+  /* App Shell 默认打开第一行的详情面板，关闭后不因筛选自动重开 */
+  useEffect(() => {
+    if (!autoPicked.current && visible.length) {
+      autoPicked.current = true;
+      if (window.innerWidth >= 1180) setActiveFull(visible[0].full_name);
+    }
+  }, [visible]);
+
+  const kpis = useMemo(() => {
+    const privCount = repos.filter(r => r.private).length;
+    const coreCount = repos.filter(r => markOf(r.full_name) === 'core').length;
+    const watchCount = repos.filter(r => markOf(r.full_name) === 'watching').length;
+    const unmarkedCount = repos.filter(r => !r.fork && !markOf(r.full_name)).length;
+    const archCount = repos.filter(r => r.archived).length;
+    return [
+      { key: 'all', label: '全部仓库', value: repos.length, sub: '全部可见仓库' },
+      { key: 'unmarked', label: '未梳理', value: unmarkedCount, sub: '还没设标记' },
+      { key: 'core', label: '核心项目', value: coreCount, sub: '重点投入' },
+      { key: 'watching', label: '观望中', value: watchCount, sub: '待验证方向' },
+      { key: 'priv', label: '私有仓库', value: privCount, sub: `${archCount} 个已归档` },
+    ];
+  }, [repos, markOf]);
+
+  const activeRepo = repos.find(r => r.full_name === activeFull) || null;
 
   /* 分支信息按需批量加载 */
   useEffect(() => {
@@ -205,10 +233,21 @@ export default function RepoTable() {
   ];
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <SelectionBar />
-      <div className="rb-table-wrap" role="region" aria-label="仓库列表" tabIndex={0} style={{ flex: 1, overflow: 'auto', background: '#fff' }}>
+    <div className="rb-board-shell">
+      <div className="rb-board-main">
+        <div className="rb-kpi-strip" aria-label="仓库状态指标">
+          {kpis.map(k => (
+            <button type="button" key={k.key} className="rb-kpi" aria-pressed={filter === k.key} onClick={() => setFilter(k.key)}>
+              <span className="rb-kpi-lbl">{k.label}</span>
+              <span className="rb-kpi-val">{loadingRepos && !repos.length ? '—' : k.value}</span>
+              <span className="rb-kpi-sub">{k.sub}</span>
+            </button>
+          ))}
+        </div>
+        <SelectionBar />
+        <div className="rb-table-wrap" role="region" aria-label="仓库列表" tabIndex={0} style={{ flex: 1, overflow: 'auto', background: '#fff' }}>
         <Table<Repo>
+          rowClassName={r => r.full_name === activeFull ? 'rb-row-current' : ''}
           rowKey="full_name"
           size="small"
           scroll={{ x: 1000 }}
@@ -227,13 +266,15 @@ export default function RepoTable() {
           }}
           onRow={r => ({
             onClick: e => {
-              if ((e.target as HTMLElement).closest('a,button,input,.ant-typography,span.ant-tag')) return;
-              toggleSelect(r.full_name);
+              if ((e.target as HTMLElement).closest('a,button,input,.ant-typography,.rb-tag-mini,.ant-checkbox-wrapper')) return;
+              setActiveFull(r.full_name);
             },
           })}
           locale={{ emptyText: '没有匹配的仓库' }}
         />
+        </div>
       </div>
+      {activeRepo && <RepoInspector repo={activeRepo} onClose={() => setActiveFull(null)} />}
     </div>
   );
 }
