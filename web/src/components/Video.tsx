@@ -5,6 +5,7 @@ import {budgets,percent,remaining,usageMeter} from './video-budget'
 import {parseNote} from './video-note'
 import Ideas,{Preview} from './Ideas'
 import InboxCheck from './InboxCheck'
+import GlobalHeader from './GlobalHeader'
 import './Video.css'
 
 type Item={fromInbox?:boolean;origin?:'panel'|'feishu';id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
@@ -668,9 +669,9 @@ export default function Video(){
     <Button icon={<AudioOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'text',single?[single]:ids)}>{single?'转写':'批量转写'}</Button>
     <Button type="primary" icon={<ThunderboltOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'summary',single?[single]:ids)}>{single?'总结':'批量总结'}</Button>
   </div>
-  return <div className={library?"vp vd-open":"vp"}>
+  return <><GlobalHeader current={tab==='#ideas'?'ideas':tab==='#flow'?'flow':'video'}/><div className={library?"vp vd-open":"vp"}>
     <aside>
-      <a href="/" className="vp-back"><ArrowLeftOutlined/> 返回工作台</a>
+      <div className="vp-side-label">视频工作台</div>
       <nav><a className={!ledger&&!library&&!inbox&&!ideas?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
         <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
         <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a>
@@ -730,5 +731,5 @@ export default function Video(){
         {!results&&<footer><div>已选 <b>{ids.length}</b> / 10 <Button type="text" disabled={!ids.length} onClick={()=>{setIds([]);setErr('')}}>清空</Button></div>{actions()}</footer>}
       </>}
     </>}</QuotaContext.Provider></main>
-  </div>
+  </div></>
 }

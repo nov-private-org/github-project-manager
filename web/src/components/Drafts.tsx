@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import GlobalHeader from './GlobalHeader';
 import './drafts.css';
 import {DraftFeedback,SyncIndicator,saveRevision,type Revision,type SyncInfo} from './DraftFeedback';
 import {DraftApproval,type Decision} from './DraftApproval';
@@ -293,8 +294,8 @@ export default function Drafts(){
   const platforms=issue?Object.keys(issue.platforms):[];
   const activePlatform=platforms.includes(platform)?platform:platforms[0];
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
-  return <div className="bx"><header><nav>
-    <a href="/">← 工作台</a><i/>备稿中心
+  return <><GlobalHeader current="drafts"/><div className="bx"><header><nav>
+    <span>备稿中心</span>
     {issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>{selectDate(e.target.value);showPrevious(false);set(undefined)}}>
       {archive!.dates.map(day=><option key={day} value={day}>{day===archive!.today?'今天 · ':''}{day}</option>)}
     </select>}
@@ -317,5 +318,5 @@ export default function Drafts(){
     </div>
     {activePlatform && <Review key={[issue.line,issue.date,activePlatform,previous].join(':')}
       issue={issue} platform={activePlatform} today={issue.date===archive!.today} remember={remember}/>}
-    </>}</main></div>;
+    </>}</main></div></>;
 }

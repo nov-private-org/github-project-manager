@@ -13,9 +13,10 @@ import ChatPanel from './components/ChatPanel';
 import SkillsModal from './components/SkillsModal';
 import LocalReposModal from './components/LocalReposModal';
 import PublishProjectModal from './components/PublishProjectModal';
+import GlobalHeader from './components/GlobalHeader';
 
 export default function App() {
-  const { authed, setAuthed, loadRepos, loadCircles, view, aiOpen } = useBoard();
+  const { authed, setAuthed, loadRepos, loadCircles, view, setView, aiOpen, setAiOpen, login } = useBoard();
   const { message } = AntApp.useApp();
   const [verBanner, setVerBanner] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -26,13 +27,23 @@ export default function App() {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const panel = q.get('panel');
+    const v = q.get('view');
+    if (v === 'table' || v === 'graph' || v === 'plan') setView(v);
     if (panel) {
-      useBoard.getState().setAiOpen(true);
+      setAiOpen(true);
       useBoard.getState().setAiTab(panel);
-      history.replaceState(null, '', location.pathname);
     }
+    if (panel || v) history.replaceState(null, '', v && v !== 'plan' ? '/?view=' + v : location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (location.pathname !== '/') return;
+    const nextSearch = view === 'plan' ? '' : '?view=' + view;
+    if (location.search !== nextSearch && !location.search.includes('panel=')) {
+      history.replaceState(null, '', '/' + nextSearch);
+    }
+  }, [view]);
 
   useEffect(() => {
     api.authStatus()
@@ -73,7 +84,7 @@ export default function App() {
   if (!authed) return <Gate onAuth={onAuth} />;
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--rb-bg)' }}>
       {verBanner && (
         <Button
           type="text" block
@@ -83,8 +94,18 @@ export default function App() {
           ⚠️ 看板已在后台更新，此页面是旧版——点击此处刷新
         </Button>
       )}
-      <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} onOpenPublish={() => setPublishOpen(true)} />
-      {view !== 'plan' && <CircleBar />}
+      <GlobalHeader
+        current={view === 'plan' ? 'home' : view}
+        login={login}
+        aiOpen={aiOpen}
+        onToggleAi={() => setAiOpen(!aiOpen)}
+        onNavSelect={(key, e) => {
+          if (key === 'home') { e.preventDefault(); setView('plan'); }
+          else if (key === 'board') { e.preventDefault(); setView('table'); }
+        }}
+      />
+      {view !== 'plan' && <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} onOpenPublish={() => setPublishOpen(true)} />}
+      {view !== 'plan' && view !== 'graph' && <CircleBar />}
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {view === 'plan' ? <Planner /> : view === 'table' ? <RepoTable /> : <GraphView />}

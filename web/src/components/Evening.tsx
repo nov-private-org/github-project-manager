@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button } from 'antd';
+import {
+  ArrowRightOutlined, CheckOutlined, RightOutlined, BranchesOutlined,
+  PlaySquareOutlined, FileTextOutlined, ClusterOutlined, CalendarOutlined,
+} from '@ant-design/icons';
+import { useBoard } from '../store';
 import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type Night } from './eveningPlan';
 import './evening.css';
 
@@ -23,32 +28,86 @@ export default function Evening({all}:{all:()=>void}) {
     window.addEventListener('storage',sync);
     return ()=>window.removeEventListener('storage',sync);
   },[]);
-  function move(delta:-1|1) {
-    const next=focusIndex(String(index),delta);
+  function go(next:number) {
+    const target=focusIndex(String(next));
     try {
-      localStorage.setItem(focusKey,String(next));
-      setIndex(next);
+      localStorage.setItem(focusKey,String(target));
+      setIndex(target);
       setError('');
     } catch {setError('进度未保存，请允许浏览器使用本地存储。')}
   }
+  function move(delta:-1|1) { go(index+delta); }
   if(schedule) return <Schedule all={all} back={()=>setSchedule(false)}/>;
   const step=launchSteps[index];
-  return <div className="pl-root"><main className="evening ev-focus">
-    <div className="pl-flex"><small>当前任务　/　视频转文字</small>
-      <Button type="text" onClick={all}>全部计划与甘特</Button></div>
-    <section aria-live="polite">
-      <h1>{step?.[0] || '视频转文字首发已完成'}</h1>
-      <p>{step?.[1] || '可以回到原排期，查看八仙和健身 App。'}</p>
-      <div className="ev-actions">
-        {index===0 && <Button type="primary" size="large" href="https://open.alipay.com/" target="_blank" rel="noreferrer">打开支付宝开放平台 ↗</Button>}
-        {step && <Button type={index===0?'default':'primary'} size="large" onClick={()=>move(1)}>
-          {index===0?'已签约，下一步':'完成这一步'}</Button>}
-        {index>0 && <Button type="text" onClick={()=>move(-1)}>撤销上一步</Button>}
+  const doneCount=Math.min(index,launchSteps.length);
+  const upcoming=launchSteps.slice(index+1,index+4).map((s,k)=>({s,n:index+2+k}));
+  const today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
+  return <div className="pl-root"><main className="ev-home">
+    <div className="ev-home-head">
+      <div>
+        <div className="ev-eyebrow">{today} · 首发工作台</div>
+        <h1>视频转文字 · 首发推进</h1>
+        <p>集中清掉上线前的阻塞项，完成一步勾掉一步；也可以直接点下方步骤跳到对应环节。</p>
       </div>
-      {error && <p role="alert">{error}</p>}
+      <div className="ev-head-actions">
+        <Button icon={<CalendarOutlined/>} onClick={()=>setSchedule(true)}>晚间三件事</Button>
+        <Button onClick={all}>全部计划与甘特</Button>
+      </div>
+    </div>
+
+    <section className="ev-prog-card" aria-label="首发进度">
+      <div className="ev-prog-top">
+        <span className="ev-prog-title">上线前检查清单</span>
+        <span className="ev-prog-count">已完成 <b>{doneCount}</b> / {launchSteps.length}</span>
+      </div>
+      <div className="ev-steps">
+        {launchSteps.map((s,i)=>{
+          const state=i<index?'is-done':i===index?'is-current':'';
+          return <button type="button" key={s[0]} className={'ev-step '+state}
+            aria-current={i===index?'step':undefined} title={`${i+1}. ${s[0]}`} onClick={()=>go(i)}>
+            {i<index?<CheckOutlined/>:i+1}
+          </button>;
+        })}
+      </div>
+      <div className="ev-prog-foot">
+        <span>{index>=launchSteps.length?'首发步骤全部走完，可回到甘特复盘':`当前聚焦：${step?.[0]||''}`}</span>
+        <span>进度仅存本浏览器，跨天保留</span>
+      </div>
     </section>
-    <div className="pl-flex"><small>进度仅存本浏览器，跨天保留</small>
-      <Button type="link" onClick={()=>setSchedule(true)}>查看原排期</Button></div>
+
+    <div className="ev-home-grid">
+      <section className="ev-panel ev-current-panel" aria-live="polite">
+        <div className="ev-panel-meta"><span className="ev-step-tag">第 {Math.min(index+1,launchSteps.length)} 步</span><span className="ev-muted">视频转文字</span></div>
+        <h2>{step?.[0] || '视频转文字首发已完成'}</h2>
+        <p className="ev-current-desc">{step?.[1] || '可以回到原排期，查看八仙和健身 App。'}</p>
+        <div className="ev-current-actions">
+          {index===0 && <Button size="large" href="https://open.alipay.com/" target="_blank" rel="noreferrer">打开支付宝开放平台 <ArrowRightOutlined/></Button>}
+          {step && <Button type="primary" size="large" onClick={()=>move(1)}>{index===0?'已签约，进入下一步':'完成这一步'}</Button>}
+          <Button size="large" disabled={index===0} onClick={()=>move(-1)}>上一步</Button>
+        </div>
+        {error && <p role="alert" className="ev-error">{error}</p>}
+      </section>
+
+      <aside className="ev-side">
+        <section className="ev-panel">
+          <h3>接下来做什么</h3>
+          {upcoming.length?upcoming.map(({s,n})=>
+            <button type="button" key={s[0]} className="ev-next-item" onClick={()=>go(n-1)}>
+              <span className="ev-next-num">{n}</span><span className="ev-next-title">{s[0]}</span><RightOutlined className="ev-next-arrow"/>
+            </button>
+          ):<p className="ev-empty-note">后面没有更多首发步骤了。</p>}
+        </section>
+        <section className="ev-panel ev-quick-panel">
+          <h3>常用入口</h3>
+          <div className="ev-quick-grid">
+            <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
+            <a href="/video#ideas"><FileTextOutlined/><span>灵感归档</span></a>
+            <a href="/video"><PlaySquareOutlined/><span>视频提取</span></a>
+            <a href="/pools"><ClusterOutlined/><span>任务池</span></a>
+          </div>
+        </section>
+      </aside>
+    </div>
   </main></div>;
 }
 

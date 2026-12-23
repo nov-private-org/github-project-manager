@@ -1,5 +1,5 @@
 body:has(.bx){margin:0}
-.bx{height:100dvh;overflow:auto;background:#f5f6f5;color:#172e34;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.bx{min-height:calc(100dvh - 56px);background:#f5f6f5;color:#172e34;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 .bx *{box-sizing:border-box}
 .bx header{background:white;border-bottom:1px solid #e0e6e3}
 .bx nav,.bx main{width:min(1110px,93%);margin:auto}

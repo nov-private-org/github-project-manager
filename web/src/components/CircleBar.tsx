@@ -1,6 +1,6 @@
 /* ===== 圈子栏：chips 筛选/新建/删除/拉取/云同步状态 ===== */
 import { useState } from 'react';
-import { Button, Input, Tag, App } from 'antd';
+import { Button, Input, App } from 'antd';
 import { useBoard } from '../store';
 import { api } from '../api';
 
@@ -58,40 +58,29 @@ export default function CircleBar() {
   };
 
   return (
-    <div style={{ background: '#fff', borderBottom: '1px solid #e4e7ed', padding: '5px 16px', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12 }}>
-      <span style={{ color: '#8f959e' }}>圈子</span>
-      <Tag
-        style={{ cursor: 'pointer', ...(circleFilter === null ? { background: '#1f2329', color: '#fff' } : {}) }}
-        onClick={() => setCircleFilter(null)}
-      >
+    <div className="cb-bar" role="region" aria-label="圈子筛选">
+      <span className="cb-label">圈子</span>
+      <button type="button" className="cb-chip" aria-pressed={circleFilter === null} onClick={() => setCircleFilter(null)}>
         全部
-      </Tag>
+      </button>
       {circles.map(c => (
-        <Tag
+        <button
+          type="button"
           key={c.name}
-          color={circleFilter === c.name ? 'blue' : 'default'}
-          style={{ cursor: 'pointer' }}
+          className="cb-chip"
+          aria-pressed={circleFilter === c.name}
           onClick={() => setCircleFilter(circleFilter === c.name ? null : c.name)}
         >
-          {c.name} {c.repos.length}
-        </Tag>
+          <span>{c.name}</span><span className="cb-count">{c.repos.length}</span>
+        </button>
       ))}
-      <Tag style={{ cursor: 'pointer', borderStyle: 'dashed' }} onClick={newCircle}>+ 新建圈子</Tag>
-      <Button
-        size="small"
-        type="text"
-        loading={syncing}
-        style={{ fontSize: 11, color: syncColor }}
-        title="圈子云端同步状态"
-        onClick={forceSync}
-      >
-        ☁️ {sync?.state === 'ok' ? '已同步' : sync?.state === 'syncing' ? '同步中' : sync?.err ? '同步失败·' + String(sync.err).slice(0, 30) : '同步'}
-      </Button>
+      <button type="button" className="cb-chip cb-new" onClick={newCircle}>+ 新建圈子</button>
+      <button type="button" className="cb-sync" title="点击重新同步圈子到云端" onClick={forceSync} disabled={syncing} style={{ border: 0, background: 'none', cursor: 'pointer' }}>
+        <span className="cb-dot" style={{ color: syncColor }} />
+        <span>{syncing || sync?.state === 'syncing' ? '正在同步…' : sync?.state === 'ok' ? '圈子已同步' : sync?.err ? '同步失败，点击重试' : '点击同步圈子'}</span>
+      </button>
       {circleFilter && (
-        <>
-          <Button size="small" type="primary" ghost disabled>⬇ 拉取该圈子（表格里勾选后用批量克隆）</Button>
-          <Button size="small" danger onClick={delCircle}>删除圈子</Button>
-        </>
+        <Button size="small" type="text" danger onClick={delCircle} style={{ fontSize: 12 }}>删除「{circleFilter}」</Button>
       )}
     </div>
   );

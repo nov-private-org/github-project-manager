@@ -80,7 +80,11 @@ export const useBoard = create<BoardState>((set, get) => ({
     try {
       const d = await api.branches(names.slice(0, 60));
       set({ branches: { ...get().branches, ...d.repos } });
-    } catch { /* 分支信息是增强不是必需 */ }
+    } catch (e) {
+      const next = { ...get().branches };
+      for (const n of names) if (!next[n]) next[n] = { error: (e as Error)?.message || '加载失败' };
+      set({ branches: next });
+    }
   },
   setFilter: (filter) => set({ filter }),
   setSearch: (search) => set({ search }),

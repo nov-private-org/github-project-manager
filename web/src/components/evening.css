@@ -29,3 +29,54 @@
 .ev-focus .ev-actions{gap:12px}
 .ev-focus small{color:#516976}
 @media(max-width:720px){.ev-row{grid-template-columns:1fr;gap:9px;padding:16px}.ev-row b,.ev-row small{display:inline;margin-right:8px}.pl-root main.evening{padding:15px}.evening h1{font-size:22px}}
+
+/* 2026-12-23 首页工作台升级 */
+.pl-root:has(> .ev-home){display:flex;flex-direction:column;background:#f5f6f8}
+.pl-root main.ev-home{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:32px 28px 56px}
+.ev-home-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.ev-eyebrow{font-size:12.5px;color:#8a909c;font-weight:500;margin-bottom:6px}
+.ev-home h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-0.02em;color:#182230}
+.ev-home-head p{margin:8px 0 0;font-size:13.5px;color:#646e7d}
+.ev-head-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ev-prog-card,.ev-home .ev-panel{background:#fff;border:1px solid #e6e9ef;border-radius:12px}
+.ev-prog-card{padding:20px 24px 16px;margin-bottom:20px}
+.ev-prog-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.ev-prog-title{font-size:14px;font-weight:600;color:#26303f}
+.ev-prog-count{font-size:12.5px;color:#8a909c;font-variant-numeric:tabular-nums}
+.ev-prog-count b{color:#3370ff;font-weight:700}
+.ev-steps{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px}
+.ev-steps .ev-step{display:flex;align-items:center;justify-content:center;height:38px;border:1px solid #e5e8ef;border-radius:8px;background:#f7f8fa;color:#6b7280;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.pl-root .ev-steps .ev-step:hover{background:#eef4ff;border-color:#b9ccff;color:#245bdb}
+.ev-steps .ev-step.is-done{background:#eef8f2;border-color:#cdeed9;color:#1a8a4a}
+.ev-steps .ev-step.is-current{background:#3370ff;border-color:#3370ff;color:#fff;box-shadow:0 4px 12px rgba(51,112,255,.22)}
+.pl-root .ev-steps .ev-step.is-current:hover{background:#245bdb;border-color:#245bdb;color:#fff}
+.ev-prog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#8a909c}
+.ev-home-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+.ev-home .ev-panel{padding:24px;margin:0}
+.ev-panel-meta{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.ev-step-tag{display:inline-flex;align-items:center;height:23px;padding:0 9px;border-radius:5px;background:#eef4ff;color:#245bdb;font-size:12px;font-weight:600}
+.ev-muted{font-size:12.5px;color:#8a909c}
+.ev-current-panel{border-top:3px solid #3370ff;padding-top:22px!important}
+.ev-home .ev-current-panel h2{margin:0;font-size:22px;line-height:1.4;letter-spacing:-0.015em;color:#17202d}
+.ev-current-desc{margin:14px 0 28px;font-size:14.5px;line-height:1.85;color:#4b5565;white-space:pre-wrap}
+.ev-current-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ev-error{color:#b42318;font-size:13px;margin:14px 0 0}
+.ev-side{display:flex;flex-direction:column;gap:16px}
+.ev-home .ev-panel h3{margin:0 0 12px;font-size:14px;font-weight:600;color:#26303f}
+.ev-next-item{display:flex;align-items:center;gap:10px;width:100%;padding:11px 10px;border:0;border-radius:8px;background:transparent;text-align:left;color:#374151;cursor:pointer}
+.pl-root .ev-next-item:hover{background:#f4f7ff;color:#1f2329}
+.ev-next-num{width:22px;height:22px;border-radius:6px;background:#f1f3f7;color:#6b7280;font-size:11.5px;font-weight:600;display:inline-grid;place-items:center;flex-shrink:0}
+.ev-next-title{flex:1;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.ev-next-arrow{font-size:11px;color:#b0b7c3}
+.ev-empty-note{font-size:13px;color:#8a909c;margin:4px 0}
+.ev-quick-panel .ev-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ev-quick-grid button,.ev-quick-grid a{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid #eceef3;border-radius:8px;background:#fafbfc;color:#374151;font:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left}
+.pl-root .ev-quick-grid button:hover,.ev-quick-grid a:hover{background:#eef4ff;border-color:#c9d8fb;color:#245bdb}
+.ev-quick-grid .anticon{color:#5b6b85;font-size:14px}
+@media(max-width:960px){.ev-home-grid{grid-template-columns:1fr}.ev-steps{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:600px){.pl-root main.ev-home{padding:20px 14px 40px}.ev-home .ev-panel{padding:18px}.ev-prog-card{padding:16px}.ev-home h1{font-size:22px}}
+/* 覆盖 planner.css 中 .pl-root button:not(.ant-btn) 的白底无边框规则 */
+.pl-root .ev-steps button.ev-step{background:#f6f7fa;border:1px solid #e5e8ef;color:#6b7280}
+.pl-root .ev-steps button.ev-step:hover{background:#eef4ff;border-color:#b9ccff;color:#245bdb}
+.pl-root .ev-steps button.ev-step.is-done{background:#eef8f2;border-color:#cdeed9;color:#1a8a4a}
+.pl-root .ev-steps button.ev-step.is-current{background:#3370ff;border-color:#3370ff;color:#fff}

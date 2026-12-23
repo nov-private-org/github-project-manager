@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useState} from 'react'
 import {Alert,Button,Checkbox,Drawer,Empty,Popconfirm,Tag} from 'antd'
-import {ArrowLeftOutlined,SyncOutlined,SendOutlined} from '@ant-design/icons'
+import {SyncOutlined,SendOutlined} from '@ant-design/icons'
+import GlobalHeader from './GlobalHeader'
 import './TaskPools.css'
 
 type Job={id:string;title:string;kind:string;route:string;status:string;created:string;question:string
@@ -42,9 +43,8 @@ export default function TaskPools(){
   const label=(id:string)=>board?.channels.find(c=>c.id===id)?.name||id
   const names=(ids:string[])=>ids.map(id=>board?.pools[id]?.name||label(id)).join('、')
   const disabled=!routes.length||!kinds.length||!!loading||board?.busy||routes.some(r=>!board?.channels.some(c=>c.enabled&&c.id===r))
-  return <main className="tp">
-    <nav><a href="/"><ArrowLeftOutlined/> 工作台</a><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></nav>
-    <h1>任务池</h1><p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
+  return <><GlobalHeader current="pools"/><main className="tp">
+    <div className="tp-topline"><h1>任务池</h1><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></div><p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
     {board?.busy&&<Alert type="info" message="正在处理任务，完成后将自动更新"/>}
     {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>refresh('list')}>刷新</Button>}/>}
     {notice&&<Alert type="success" message={notice}/>}
@@ -91,5 +91,5 @@ export default function TaskPools(){
         <h3>调研来源</h3>{[...new Set([...job.evidence.map(e=>e.url),...job.sources||[]])].filter(u=>/^https:\/\//.test(u)).map(url=><p key={url}><a href={url} rel="noreferrer" target="_blank">{job.evidence.find(e=>e.url===url)?.title||url}</a></p>)}
         {job.archive&&<a href={job.archive} target="_blank" rel="noreferrer">查看 GitHub 归档 ↗</a>}</>}
     </Drawer>
-  </main>
+  </main></>
 }

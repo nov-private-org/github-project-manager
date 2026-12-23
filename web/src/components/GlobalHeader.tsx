@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react';
+import { Dropdown, App } from 'antd';
+import {
+  AppstoreOutlined, BranchesOutlined, PlaySquareOutlined, FileTextOutlined, ThunderboltOutlined,
+  EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined,
+} from '@ant-design/icons';
+import { api } from '../api';
+import './global.css';
+
+export type NavKey = 'home' | 'board' | 'video' | 'ideas' | 'flow' | 'drafts' | 'pools' | string;
+
+const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof AppstoreOutlined }[] = [
+  { key: 'home', label: '工作台', href: '/', icon: AppstoreOutlined },
+  { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
+  { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
+  { key: 'ideas', label: '灵感归档', href: '/video#ideas', icon: FileTextOutlined },
+  { key: 'flow', label: '灵感工作流', href: '/video#flow', icon: ThunderboltOutlined },
+  { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
+  { key: 'pools', label: '任务池', href: '/pools', icon: ClusterOutlined },
+];
+
+export default function GlobalHeader({
+  current, login = '', aiOpen, onToggleAi, onNavSelect,
+}: {
+  current: NavKey;
+  login?: string;
+  aiOpen?: boolean;
+  onToggleAi?: () => void;
+  onNavSelect?: (key: string, e: React.MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  const { modal } = App.useApp();
+  const [poolAlerts, setPoolAlerts] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const poll = () => fetch('/api/task-pools', {
+      method: 'POST',
+      headers: { 'x-repo-board': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'alerts' }),
+    }).then(r => r.json()).then(d => { if (alive) setPoolAlerts(d.alerts?.length || 0); }).catch(() => {});
+    void poll();
+    const t = setInterval(poll, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  const logout = () => {
+    modal.confirm({
+      title: '退出登录？',
+      content: '会清除本机保存的 GitHub token，下次使用需要重新授权。',
+      okText: '退出登录',
+      cancelText: '取消',
+      onOk: async () => { await api.logout(); location.href = '/'; },
+    });
+  };
+
+  const userMenu = {
+    items: [
+      { key: 'models', icon: <SettingOutlined />, label: <a href="/?panel=models">模型与额度设置</a> },
+      ...(login ? [{ key: 'logout', icon: <LogoutOutlined />, danger: true, label: '退出登录' }] : []),
+    ],
+    onClick: ({ key }: { key: string }) => { if (key === 'logout') logout(); },
+  };
+
+  return (
+    <header className="gh">
+      <div className="gh-inner">
+        <a className="gh-brand" href="/" aria-label="Repo Board 首页">
+          <svg className="gh-logo" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#1f2937" />
+            <rect x="7" y="7" width="8" height="8" rx="2" fill="#5b8cff" />
+            <rect x="17" y="7" width="8" height="8" rx="2" fill="#fff" />
+            <rect x="7" y="17" width="8" height="8" rx="2" fill="#fff" opacity="0.85" />
+            <rect x="17" y="17" width="8" height="8" rx="2" fill="#5b8cff" opacity="0.7" />
+          </svg>
+          <span className="gh-title">Repo Board</span>
+        </a>
+
+        <nav className="gh-nav" aria-label="主导航">
+          <ul className="gh-menu">
+            {NAV_ITEMS.map(item => {
+              const active = item.key === current || (item.key === 'board' && current === 'graph');
+              const Icon = item.icon;
+              return (
+                <li key={item.key}>
+                  <a
+                    href={item.href}
+                    className={'gh-link' + (active ? ' is-active' : '')}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={e => onNavSelect?.(item.key, e)}
+                  >
+                    <Icon className="gh-link-icon" aria-hidden="true" />
+                    <span>{item.label}</span>
+                    {item.key === 'pools' && poolAlerts > 0 && (
+                      <span className="gh-alert-dot" title={`${poolAlerts} 个渠道到达半额保留线`} aria-label={`${poolAlerts} 条提醒`}>{poolAlerts}</span>
+                    )}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="gh-right">
+          {onToggleAi ? (
+            <button type="button" className={'gh-ai-btn' + (aiOpen ? ' is-active' : '')} onClick={onToggleAi} aria-pressed={!!aiOpen} aria-label="AI 助手">
+              <RobotOutlined aria-hidden="true" /><span className="gh-ai-label">AI 助手</span>
+            </button>
+          ) : (
+            <a className="gh-ai-btn" href="/?panel=chat" aria-label="AI 助手">
+              <RobotOutlined aria-hidden="true" /><span className="gh-ai-label">AI 助手</span>
+            </a>
+          )}
+          {login ? (
+            <Dropdown menu={userMenu} trigger={['click']} placement="bottomRight">
+              <button type="button" className="gh-user" aria-label={`账号 ${login} 菜单`}>
+                <span className="gh-avatar" aria-hidden="true">{login.slice(0, 1).toUpperCase()}</span>
+                <span className="gh-username">{login}</span>
+                <DownOutlined className="gh-caret" aria-hidden="true" />
+              </button>
+            </Dropdown>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}

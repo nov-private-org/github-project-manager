@@ -29,3 +29,6 @@ body:has(.tp){background:#f5f7fa;margin:0;overflow:auto}
 .tp-meter button{margin-top:8px}
 .tp section>.tp-grid:last-child{margin-bottom:0}
 .tp .ant-alert{margin:8px 0}
+.tp{max-width:1200px;padding-top:28px}
+.tp-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
+.tp-topline h1{margin:0}
