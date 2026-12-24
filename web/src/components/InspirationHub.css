@@ -1,4 +1,7 @@
-.ih-tabs .ant-tabs-nav { margin-bottom: 16px; }
+/* 标题与状态大卡已移除，收紧顶部；「立即检查」作为 tab 行右侧按钮 */
+.ih-main { padding-top: 14px; }
+.ih-tabs .ant-tabs-nav { margin-bottom: 14px; }
+.ih-tabs .ant-tabs-extra-content { display: inline-flex; align-items: center; }
 .ia .ia-flow-status { margin-bottom: 16px; }
 .ia-flow-details { border-top: 1px solid #e3eaf2; padding: 12px 0; }
 .ia-flow-details > summary { font-size: 13px; color: #275ac0; font-weight: 550; }
