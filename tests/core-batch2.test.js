@@ -483,5 +483,12 @@ test('research case workflow: owner/Bearer scopes, archive, dedupe, list and no 
   const list=await api('/api/v2/research/cases',{owner:true});const c=list.json.items.find(x=>x.id===payload.id);
   assert.equal(c.title,payload.title);assert.equal(c.claims[0].verified,'pending');
   assert.equal(c.sources[0].url.includes('utm_'),false);
+  const revised=structuredClone(payload);revised.claims[0].value=16;revised.claims[0].note='新一期观察';
+  const observation=await api('/api/v2/research/cases',{token:write,body:revised});assert.equal(observation.json.observations,1);
+  const repeat=await api('/api/v2/research/cases',{token:write,body:revised});assert.equal(repeat.json.duplicates,1);
+  const after=await api('/api/v2/research/cases',{owner:true});const latest=after.json.items.find(x=>x.id===payload.id);
+  assert.equal(latest.observation_count,2);assert.equal(latest.claims[0].value,16);
+  const history=await api('/api/v2/research/cases/'+payload.id+'/observations',{token:read});
+  assert.equal(history.json.original.claims[0].value,15);assert.equal(history.json.items[0].claims[0].value,16);
   assert.equal(Number((await pool.query('SELECT count(*) FROM quests')).rows[0].count),0);
 });

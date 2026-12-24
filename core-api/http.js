@@ -112,6 +112,12 @@ function createCoreApi(options = {}) {
         return sendJson(res, 405, { error: 'Method Not Allowed' });
       }
 
+      const researchHistory = p.match(/^\/api\/v2\/research\/cases\/([^/]+)\/observations$/);
+      if (researchHistory && method === 'GET') {
+        needScope('inspiration:read');
+        return sendJson(res, 200, await caseRadar.listObservations(pool, decodeURIComponent(researchHistory[1]), {limit:url.searchParams.get('limit'),offset:url.searchParams.get('offset')}));
+      }
+
       // Inspirations
       if (p === '/api/v2/inspirations/sync' && method === 'POST') {
         needOwner();

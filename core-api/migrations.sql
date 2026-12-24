@@ -138,3 +138,13 @@ CREATE TABLE IF NOT EXISTS research_cases (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS research_cases_created_idx ON research_cases (created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS research_case_observations (
+  seq BIGSERIAL PRIMARY KEY,
+  case_id text NOT NULL REFERENCES research_cases(id) ON DELETE CASCADE,
+  evidence_hash text NOT NULL,
+  payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(case_id,evidence_hash)
+);
+CREATE INDEX IF NOT EXISTS research_case_observations_case_idx ON research_case_observations (case_id,seq DESC);

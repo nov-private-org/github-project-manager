@@ -42,7 +42,7 @@ test('不可信自报、官网存在、仅索引不能自动标为已核实',()=
   for(const level of ['self_report','official','public_media','interview','audited']){
     const c=fixture();c.claims[1].source_level=level;c.claims[1].verified='verified';assert.throws(()=>parseCase(c),/不得标/);
   }
-  const c=fixture();c.claims[1].source_level='platform';c.claims[1].source_id='official';c.claims[1].verified='verified';assert.equal(parseCase(c).claims[1].verified,'verified');
+  const c=fixture();c.claims[1].source_level='platform';c.claims[1].source_id='official';c.claims[1].verified='verified';c.claims[1].evidence={seller:'样本',listing_key:'fake-id',variant:'标准款',excerpt:'样本 fake-id 标准款 30天销售 15 USD',locator:'销售表'};assert.equal(parseCase(c).claims[1].verified,'verified');
 });
 test('拒绝缺失周期、来源引用、重复URL、空证据 pilot、假日期和错误币种',()=>{
   const bad=[c=>delete c.claims[0].period,c=>c.claims[0].source_id='missing',c=>c.sources[1].url=c.sources[0].url,c=>c.sources[0].observed_at='2026-02-30',c=>c.claims[0].currency='USD',c=>{c.claims[1].value=null},c=>c.sources[0].role='context'];
@@ -54,8 +54,9 @@ function marketFixture(){
     {id:'bench',label:'合成类目基准',url:'https://market.example.com/bench',role:'context',access:'readable',observed_at:'2026-12-24'},
     {id:'risk',label:'合成AI影响资料',url:'https://market.example.com/risk',role:'context',access:'readable',observed_at:'2026-12-24'}
   );
-  for(const [value,period] of [[110,'2026-12-01/2026-12-07'],[100,'2026-12-08/2026-12-14']])c.claims.push({subject:'同款商品',metric:'sales_units',value,currency:null,comparator:'eq',period,source_level:'platform',verified:'verified',source_id:'shop',note:'合成平台期间销量'});
-  c.market={listing_status:'on_sale',listing_source_id:'shop',listing_note:'该日在售',min_units_per_window:90,benchmark_source_id:'bench',benchmark_note:'合成类目基准',sales_windows:[{claim_index:2,start:'2026-12-01',end:'2026-12-07'},{claim_index:3,start:'2026-12-08',end:'2026-12-14'}],ai_risk:'low',ai_rationale:'实体交付及复购价值，仍需验证',ai_source_ids:['risk']};return c;
+  const scope={seller:'合成商户',listing_key:'12345',variant:'标准款'};
+  for(const [value,period] of [[110,'2026-12-01/2026-12-07'],[100,'2026-12-08/2026-12-14']])c.claims.push({subject:'同款商品',metric:'sales_units',value,currency:null,comparator:'eq',period,source_level:'platform',verified:'verified',source_id:'shop',note:'合成平台期间销量',evidence:{...scope,excerpt:'合成商户 12345 标准款 '+period+' 销量 '+value,locator:'销量统计 '+period}});
+  c.market={listing_status:'on_sale',listing_source_id:'shop',listing_note:'该日在售',listing_proof:{...scope,excerpt:'合成商户 12345 标准款 在售',locator:'商品 12345 购买按钮'},min_units_per_window:90,benchmark_source_id:'bench',benchmark_note:'合成类目基准',benchmark_excerpt:'类目每周基准 90 件',benchmark_locator:'类目榜单',sales_windows:[{claim_index:2,start:'2026-12-01',end:'2026-12-07'},{claim_index:3,start:'2026-12-08',end:'2026-12-14'}],ai_risk:'low',ai_rationale:'实体交付及复购价值，仍需验证',ai_source_ids:['risk'],ai_excerpt:'实体交付不能由软件替代',ai_locator:'报告履约段落'};return c;
 }
 const NOW=Date.parse('2026-12-24T12:00:00Z');
 test('五平台正控：近期在售、两段等长连续销售、有来源基准、低AI风险才小试',()=>{
@@ -66,7 +67,7 @@ test('五平台正控：近期在售、两段等长连续销售、有来源基�
 });
 test('反例：单次、累计、重叠、非连续、低于基准、波动、过期、未在售、AI风险不明均不可标 pilot',()=>{
  const changes=[
- c=>c.market.sales_windows.pop(),c=>c.claims[2].period='累计已售',c=>c.market.sales_windows[1].start='2026-12-05',c=>c.market.sales_windows[1].start='2026-12-09',c=>c.market.min_units_per_window=120,c=>{c.claims[2].value=400},c=>c.sources[2].observed_at='2026-10-01',c=>c.market.listing_status='off_sale',c=>c.market.ai_risk='unknown',c=>c.market.ai_source_ids=[],c=>c.claims[2].verified='pending',c=>delete c.market
+ c=>c.market.sales_windows.pop(),c=>c.claims[2].period='累计已售',c=>c.market.sales_windows[1].start='2026-12-05',c=>c.market.sales_windows[1].start='2026-12-09',c=>c.market.min_units_per_window=120,c=>{c.claims[2].value=400;c.claims[2].evidence.excerpt='合成商户 12345 标准款 2026-12-01/2026-12-07 销量 400'},c=>c.sources[2].observed_at='2026-10-01',c=>c.market.listing_status='off_sale',c=>c.market.ai_risk='unknown',c=>c.market.ai_source_ids=[],c=>c.claims[2].verified='pending',c=>delete c.market
  ];
  for(const change of changes){const c=marketFixture();change(c);assert.throws(()=>parseCase(c,NOW),/pilot/)}
 });
@@ -75,3 +76,10 @@ test('不足以验证的普通案例仍可入档，不编造销量；历史证�
  const d=marketFixture();d.use='explain';assert.equal(parseCase(d,Date.parse('2027-02-01')).market.eligible,false);
 });
 
+
+test('反例：官网仅存在证明、伪装相同卖家外的来源或缺少短摘录，不可形成小试',()=>{
+ const c=marketFixture();c.sources[2].url='https://developer.example.com/case';
+ assert.throws(()=>parseCase(c,NOW),/不得标|pilot/);
+ const d=marketFixture();d.claims[2].evidence.seller='不同卖家';d.claims[2].evidence.excerpt='不同卖家 12345 标准款 销量 110';assert.throws(()=>parseCase(d,NOW),/pilot/);
+ const e=marketFixture();delete e.claims[2].evidence;assert.throws(()=>parseCase(e,NOW),/不得标/);
+});
