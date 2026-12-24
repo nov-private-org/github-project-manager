@@ -2893,6 +2893,7 @@ const server = http.createServer(async (req, res) => {
               await core.start().catch(()=>{});
               if(body.action==='inboxCheck')await core.syncInbox({limit:200}).catch(()=>{});
               status=core.mergeInboxStatus(status);
+              status=await core.enrichInboxStatus(status).catch(()=>status);
             }
           }catch{}
           if(body.action==='inboxCheck'&&status.offline)void relayTick();
