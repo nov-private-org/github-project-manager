@@ -44,38 +44,76 @@ function Steps({idea:i}:{idea:Idea}){
     {j===2&&r?.queries?.map(q=><p key={q}>检索 · {q}</p>)}
   </div>)}<small>无回执的节点用量未知。历史记录只展示已验证状态。</small></div>
 }
-export default function Ideas({request,flow,open,hash,path:pathProp,embedded}:{request:Request;flow:boolean;open:(url:string)=>void;hash:string;path?:string;embedded?:boolean}){
-  const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部'),[track,setTrack]=useState('全部'),[checking,setChecking]=useState(false)
+
+/* 自动整理状态卡：常驻灵感中心顶部，不属于某个页签 */
+export function FlowStatus({request}:{request:Request}){
+  const [data,set]=useState<State>()
+  const [checking,setChecking]=useState(false)
   async function checkNow(){
     if(checking)return
     setChecking(true)
-    try{const d=await request<State>('inboxCheck',{});set(d);fail(!d.ideas)}catch{fail(true)}finally{setChecking(false)}
+    try{const d=await request<State>('inboxCheck',{});set(d)}catch{}finally{setChecking(false)}
   }
+  useEffect(()=>{
+    let live=true,timer:number
+    async function refresh(){
+      try{const d=await request<State>('inboxStatus',{});if(live)set(d)}
+      catch{}finally{if(live)timer=window.setTimeout(refresh,5000)}
+    }
+    void refresh()
+    return ()=>{live=false;clearTimeout(timer)}
+  },[request])
+  if(!data)return null
+  const waiting=Math.max(0,data.pending??0)
+  const busy=data.running||checking||data.starting||data.queued
+  const title=data.running?'正在自动整理新素材':busy?'已触发自动整理，后台启动中':data.failed?'上次整理未跑完，已安排自动重试':waiting>0?'新素材已排队，后台自动整理':'新素材已自动整理'
+  const note=data.running?(data.step||'正在分析素材'):busy?'后台收件箱正在启动，无需手动操作':data.failed?'后台每 5 分钟自动重试；偶发失败会自动拆开逐条处理，不影响其它素材。':waiting>0?`还有 ${waiting} 条待整理（含到期重试），每 5 分钟自动执行，无需你操作`:`最近检查完成于 ${data.time?.replace('T',' ')||'—'}`
+  const active=data.recent?.filter(r=>r.active||r.stage==='待重试'||r.stage==='已记录')||[]
+  return <div className="ia-live ia-flow-status">
+    <div className="ia-live-head">
+      <div className="ia-live-status">
+        <span className={'ia-live-dot'+(busy?' is-busy':data.failed?' is-warn':'')} aria-hidden="true"/>
+        <div><b>灵感自动整理 · {title}</b><p>{note}</p></div>
+      </div>
+      <Button size="small" icon={<SyncOutlined spin={busy}/>} loading={checking} disabled={data.running} onClick={checkNow}>{busy?'处理中':'立即检查'}</Button>
+    </div>
+    {data.offline&&<p className="ia-live-note">Mac 暂未连接，当前显示上次同步结果；新增群消息待 Mac 上线后继续自动处理。</p>}
+    {data.failed&&data.errorDetail&&<p className="ia-live-note">上次中断信息：{data.errorDetail}</p>}
+    {!!data.transfers?.length&&<details className="ia-queue-details"><summary>云端视频接力进度（{data.transfers.length}）</summary>
+      {data.transfers.map(t=><p key={t.url}>{t.stage}　<a href={t.url} target="_blank" rel="noreferrer">原作</a>
+        {t.videoId&&<a href={'/video#archive/note/'+encodeURIComponent(t.videoId)}> 查看转写</a>}{t.result&&<Text text={t.result}/>}</p>)}</details>}
+    {active.length>0&&<details className="ia-queue-details"><summary>查看待处理明细（{active.length} 条）</summary>
+      {active.map((t,j)=><p key={j}><span className="ia-queue-tag">{t.active?'处理中':t.stage}</span>{t.kind} · {t.text?.slice(0,80)||'（图片/附件）'}</p>)}</details>}
+  </div>
+}
+
+/* 灵感归档：Mac 蒸馏后的笔记，详情同时给出整理流程与落地去向 */
+export default function Ideas({request,open,hash,path}:{request:Request;open:(url:string)=>void;hash:string;path:string}){
+  const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部'),[track,setTrack]=useState('全部')
   useEffect(()=>{
     search('');pick('全部');setTrack('全部')
     let live=true,timer:number
     async function refresh(){
       try{const d=await request<State>('inboxStatus',{});if(live){set(d);fail(!d.ideas)}}
       catch{if(live)fail(true)}
-      finally{if(live)timer=window.setTimeout(refresh,flow?5000:30000)}
+      finally{if(live)timer=window.setTimeout(refresh,30000)}
     }
     void refresh()
     return ()=>{live=false;clearTimeout(timer)}
-  },[flow,request])
-  const list=data?.ideas||[],path=pathProp||(flow?'#flow':'#ideas'),tracks=data?.tracks||[]
+  },[request])
+  const list=data?.ideas||[],tracks=data?.tracks||[]
   const selected=list.find(i=>i.id===Number(hash.split('/')[1]))
   const shown=list.filter(i=>(filter==='全部'||i.outcomes.some(o=>o.route===filter)||!i.outcomes.length&&i.route===filter)
     &&(track==='全部'||!!i.tags?.includes(track))
     &&[i.id,i.title,i.lesson,i.research?.summary,...(i.tags||[]),...i.outcomes.flatMap(o=>[o.title,o.summary,o.next])].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
-  const active=data?.recent?.filter(r=>r.active||r.stage==='待重试'||r.stage==='已记录')||[]
   function card(i:Idea){
     const r=i.research
     return <section className="ia-sheet" key={i.key}>
-      <div className="ia-row"><a href={path}>← 全部灵感</a><a href={(flow?'#archive/':'#flow/')+i.id}>{flow?'查看归档':'查看工作流'} →</a></div>
+      <div className="ia-row"><a href={path}>← 全部笔记</a></div>
       <h2>#{i.id}　{i.title}</h2>
       {!!i.tags?.length&&<div className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</div>}
-      {flow&&<Steps idea={i}/>}
-      {!flow&&i.outcomes.map(o=><div key={o.title} className="ia-out"><small>{o.route}</small><h3>{o.title}</h3><p>{o.summary}</p><p><b>下一步　</b>{o.next}</p>
+      <details className="ia-flow-details" open={!i.outcomes.length}><summary>整理流程（收集 → 解析 → 调研 → 落地）</summary><Steps idea={i}/></details>
+      {i.outcomes.map(o=><div key={o.title} className="ia-out"><small>{o.route}</small><h3>{o.title}</h3><p>{o.summary}</p><p><b>下一步　</b>{o.next}</p>
         {o.ids.length>1&&<span>相关笔记 {o.ids.map(id=><a key={id} href={path+'/'+id}> #{id} </a>)}</span>}</div>)}
       {!i.outcomes.length&&<p>{i.lesson}</p>}
       {r&&<div className="ia-out"><h3>{r.title}</h3><p>{r.summary}</p>{r.next&&<p>{r.next}</p>}<small>{r.meter}</small>
@@ -89,32 +127,10 @@ export default function Ideas({request,flow,open,hash,path:pathProp,embedded}:{r
       <details open={!i.outcomes.length}><summary>原始蒸馏笔记</summary><Text text={i.detail}/></details>
     </section>
   }
-  return <div className="ia">{!embedded&&<div className="ia-row"><h1>{flow?'灵感工作流':'灵感归档'}</h1><a href="#inbox">飞书收件箱 →</a></div>}
+  return <div className="ia">
     <p className="ia-caption">{list.length} 篇笔记　·　{data?.time?.replace('T',' ')||'读取中'} {data?.offline?' · Mac 离线，显示上次同步结果':''}</p>
     {error&&<p role="alert">同步暂时不可用，正在重试。</p>}
     {!data&&!error&&<Spin/>}
-    {flow&&data&&(()=>{
-      const waiting=Math.max(0,data.pending??0)
-      const busy=data.running||checking||data.starting||data.queued
-      const title=data.running?'正在自动整理新素材':busy?'已触发自动整理，后台启动中':data.failed?'上次整理未跑完，已安排自动重试':waiting>0?'新素材已排队，后台自动整理':'新素材已自动整理'
-      const note=data.running?(data.step||'正在分析素材'):busy?'后台收件箱正在启动，无需手动操作':data.failed?'后台每 5 分钟自动重试；偶发失败会自动拆开逐条处理，不影响其它素材。':waiting>0?`还有 ${waiting} 条待整理（含到期重试），每 5 分钟自动执行，无需你操作`:`最近检查完成于 ${data.time?.replace('T',' ')||'—'}`
-      return <div className="ia-live ia-flow-status">
-        <div className="ia-live-head">
-          <div className="ia-live-status">
-            <span className={'ia-live-dot'+(busy?' is-busy':data.failed?' is-warn':'')} aria-hidden="true"/>
-            <div><b>{title}</b><p>{note}</p></div>
-          </div>
-          <Button size="small" icon={<SyncOutlined spin={busy}/>} loading={checking} disabled={data.running} onClick={checkNow}>{busy?'处理中':'立即检查'}</Button>
-        </div>
-        {data.offline&&<p className="ia-live-note">Mac 暂未连接，当前显示上次同步结果；新增群消息待 Mac 上线后继续自动处理。</p>}
-        {data.failed&&data.errorDetail&&<p className="ia-live-note">上次中断信息：{data.errorDetail}</p>}
-        {!!data.transfers?.length&&<details className="ia-queue-details"><summary>云端视频接力进度（{data.transfers.length}）</summary>
-          {data.transfers.map(t=><p key={t.url}>{t.stage}　<a href={t.url} target="_blank" rel="noreferrer">原作</a>
-            {t.videoId&&<a href={'#archive/note/'+encodeURIComponent(t.videoId)}> 查看转写</a>}{t.result&&<Text text={t.result}/>}</p>)}</details>}
-        {active.length>0&&<details className="ia-queue-details"><summary>查看待处理明细（{active.length} 条）</summary>
-          {active.map((t,j)=><p key={j}><span className="ia-queue-tag">{t.active?'处理中':t.stage}</span>{t.kind} · {t.text?.slice(0,80)||'（图片/附件）'}</p>)}</details>}
-      </div>
-    })()}
     {selected?card(selected):hash.includes('/')&&data?<a href={path}>这条笔记尚未同步，返回列表</a>:<>
       <Input allowClear prefix={<SearchOutlined/>} value={q} onChange={e=>search(e.target.value)} placeholder="搜索标题、结论或编号"/>
       <div className="ia-row ia-filters">{['全部','已有项目','新产品','自媒体','先验证'].map(f=><button key={f} aria-pressed={f===filter} onClick={()=>pick(f)}>{f}</button>)}</div>
@@ -123,7 +139,7 @@ export default function Ideas({request,flow,open,hash,path:pathProp,embedded}:{r
         <span className="ia-id">#{i.id}</span>
         <span className="ia-body">
           <strong className="ia-title">{i.title}</strong>
-          <span className="ia-sub">{flow?(i.research?'已有调研 · ':'未记录调研 · ')+(i.outcomes.length?'已有落地草案':'已蒸馏'):(i.research?.summary||i.outcomes[0]?.summary||i.lesson)}</span>
+          <span className="ia-sub">{i.research?.summary||i.outcomes[0]?.summary||i.lesson}</span>
           {!!i.tags?.length&&<span className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</span>}
         </span>
         <span className="ia-meta">
