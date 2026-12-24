@@ -3,6 +3,12 @@
 cd "$(dirname "$0")"
 PORT="${PORT:-8935}"
 export PORT
+# macOS Homebrew 的 libpq 是 keg-only，psql/pg_dump 默认不在 PATH，
+# 不补上会导致 dbstore 启动时 spawnSync psql ENOENT；Linux 无这些目录会自动跳过
+for _pgbin in /opt/homebrew/opt/libpq/bin /usr/local/opt/libpq/bin; do
+  [ -d "$_pgbin" ] && PATH="$_pgbin:$PATH"
+done
+export PATH
 # 维护到本地统一数据库（云端 Postgres，经 SSH 隧道，不暴露数据库端口）
 CLOUD_HOST="${GPM_CLOUD_HOST:-ubuntu@110.42.226.78}"
 TUNNEL_PORT="${GPM_DB_PORT:-5433}"
