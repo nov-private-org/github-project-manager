@@ -460,7 +460,7 @@ test('收件同步后自动增量聚类 + inboxStatus 富化模块归属/处理�
 
 test('research case workflow: owner/Bearer scopes, archive, dedupe, list and no quest creation', async () => {
   const payload = {
-    id:'research-fixture-'+crypto.randomBytes(5).toString('hex'),title:'合成案例',topic:'垂类工具',use:'pilot',
+    id:'research-fixture-'+crypto.randomBytes(5).toString('hex'),title:'合成案例',topic:'垂类工具',use:'explain',
     reason:'原帖自报、官网证明产品存在，经营数字待核验；比较普通样本。',next_check:'48小时内验证意愿',
     sources:[
       {id:'post',label:'原帖',url:'https://www.douyin.com/video/'+Date.now()+'?utm_source=test',role:'origin',access:'indexed',observed_at:'2026-12-24'},

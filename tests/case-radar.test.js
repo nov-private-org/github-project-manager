@@ -5,7 +5,7 @@ const { normalizedUrl, parseCase, plan } = require('../core-api/case-radar');
 
 function fixture(id='sample-product-launch', url='https://www.douyin.com/video/123?utm_source=test') {
   return {
-    id,title:'合成案例：普通开发者',topic:'垂直应用',use:'pilot',
+    id,title:'合成案例：普通开发者',topic:'垂直应用',use:'explain',
     reason:'原帖自报数据；官网仅佐证产品存在。与未获付费的普通样本比较。',
     next_check:'48小时内验证有无用户愿意付费，不先扩功能。',
     sources:[
@@ -20,8 +20,9 @@ function fixture(id='sample-product-launch', url='https://www.douyin.com/video/1
 }
 test('公开搜索路线含原始平台、官网反查、普通失败对照与无付费纪律',()=>{
   const p=plan('宠物SaaS');
-  assert.equal(p.queries.length,6);
-  assert.ok(p.queries.some(q=>q.includes('site:douyin.com/video')&&q.includes('失败')));
+  assert.equal(p.queries.length,10);
+  for(const domain of ['douyin.com','bilibili.com','xiaohongshu.com','goofish.com','taobao.com'])assert.ok(p.queries.some(q=>q.includes(domain)));
+  assert.ok(p.queries.some(q=>q.includes('site:douyin.com')&&q.includes('失败')));
   assert.ok(p.queries.some(q=>q.includes('site:bilibili.com/video')&&q.includes('宠物SaaS')));
   for(const phrase of ['反查','官网/商店只证明','pending','48小时','不自动建任务','禁止绕登录'])assert.ok(p.prompt.includes(phrase),phrase);
 });
@@ -44,7 +45,33 @@ test('不可信自报、官网存在、仅索引不能自动标为已核实',()=
   const c=fixture();c.claims[1].source_level='platform';c.claims[1].source_id='official';c.claims[1].verified='verified';assert.equal(parseCase(c).claims[1].verified,'verified');
 });
 test('拒绝缺失周期、来源引用、重复URL、空证据 pilot、假日期和错误币种',()=>{
-  const bad=[c=>delete c.claims[0].period,c=>c.claims[0].source_id='missing',c=>c.sources[1].url=c.sources[0].url,c=>c.sources[1].access='unavailable',c=>c.sources[0].observed_at='2026-02-30',c=>c.claims[0].currency='USD',c=>{c.claims[1].value=null},c=>c.sources[0].role='context'];
+  const bad=[c=>delete c.claims[0].period,c=>c.claims[0].source_id='missing',c=>c.sources[1].url=c.sources[0].url,c=>c.sources[0].observed_at='2026-02-30',c=>c.claims[0].currency='USD',c=>{c.claims[1].value=null},c=>c.sources[0].role='context'];
   for(const mutate of bad){const c=fixture();mutate(c);assert.throws(()=>parseCase(c))}
 });
-module.exports={fixture};
+function marketFixture(){
+  const c=fixture();c.use='pilot';c.sources[0].access='readable';c.sources.push(
+    {id:'shop',label:'合成在售页',url:'https://item.taobao.com/item.htm?id=12345',role:'corroboration',access:'readable',observed_at:'2026-12-24'},
+    {id:'bench',label:'合成类目基准',url:'https://market.example.com/bench',role:'context',access:'readable',observed_at:'2026-12-24'},
+    {id:'risk',label:'合成AI影响资料',url:'https://market.example.com/risk',role:'context',access:'readable',observed_at:'2026-12-24'}
+  );
+  for(const [value,period] of [[110,'2026-12-01/2026-12-07'],[100,'2026-12-08/2026-12-14']])c.claims.push({subject:'同款商品',metric:'sales_units',value,currency:null,comparator:'eq',period,source_level:'platform',verified:'verified',source_id:'shop',note:'合成平台期间销量'});
+  c.market={listing_status:'on_sale',listing_source_id:'shop',listing_note:'该日在售',min_units_per_window:90,benchmark_source_id:'bench',benchmark_note:'合成类目基准',sales_windows:[{claim_index:2,start:'2026-12-01',end:'2026-12-07'},{claim_index:3,start:'2026-12-08',end:'2026-12-14'}],ai_risk:'low',ai_rationale:'实体交付及复购价值，仍需验证',ai_source_ids:['risk']};return c;
+}
+const NOW=Date.parse('2026-12-24T12:00:00Z');
+test('五平台正控：近期在售、两段等长连续销售、有来源基准、低AI风险才小试',()=>{
+  const c=marketFixture(),p=parseCase(c,NOW);assert.equal(p.market.eligible,true);assert.equal(Object.values(p.market.checks).every(Boolean),true);
+  assert.equal(normalizedUrl('https://item.taobao.com/item.htm?id=12345&spm=x'),'https://item.taobao.com/item.htm?id=12345');
+  assert.equal(normalizedUrl('https://www.goofish.com/item?id=234&spm=x'),'https://www.goofish.com/item?id=234');
+  assert.equal(normalizedUrl('https://www.xiaohongshu.com/discovery/item/0123456789abcdef01234567'),'https://www.xiaohongshu.com/explore/0123456789abcdef01234567');
+});
+test('反例：单次、累计、重叠、非连续、低于基准、波动、过期、未在售、AI风险不明均不可标 pilot',()=>{
+ const changes=[
+ c=>c.market.sales_windows.pop(),c=>c.claims[2].period='累计已售',c=>c.market.sales_windows[1].start='2026-12-05',c=>c.market.sales_windows[1].start='2026-12-09',c=>c.market.min_units_per_window=120,c=>{c.claims[2].value=400},c=>c.sources[2].observed_at='2026-10-01',c=>c.market.listing_status='off_sale',c=>c.market.ai_risk='unknown',c=>c.market.ai_source_ids=[],c=>c.claims[2].verified='pending',c=>delete c.market
+ ];
+ for(const change of changes){const c=marketFixture();change(c);assert.throws(()=>parseCase(c,NOW),/pilot/)}
+});
+test('不足以验证的普通案例仍可入档，不编造销量；历史证据过期不再符合',()=>{
+ const c=marketFixture();c.use='explain';c.market.ai_risk='unknown';assert.equal(parseCase(c,NOW).market.eligible,false);
+ const d=marketFixture();d.use='explain';assert.equal(parseCase(d,Date.parse('2027-02-01')).market.eligible,false);
+});
+

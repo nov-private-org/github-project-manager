@@ -4,19 +4,22 @@ import { v2Req } from '../v2';
 
 type Source = { id: string; label: string; url: string; role: string; access: string; observed_at: string };
 type Claim = { subject: string; metric: string; value: number | null; currency: string | null; comparator: string; period: string; source_level: string; verified: string; source_id: string; note: string };
-type ResearchCase = { id: string; title: string; topic: string; use: string; reason: string; next_check: string; sources: Source[]; claims: Claim[]; created_at?: string };
+type Market = {listing_status:string;listing_source_id:string|null;listing_note:string;min_units_per_window:number|null;benchmark_source_id:string|null;benchmark_note:string;sales_windows:{claim_index:number;start:string;end:string}[];ai_risk:string;ai_rationale:string;ai_source_ids:string[];checks:Record<string,boolean>;eligible:boolean;evaluated_at:string};
+type ResearchCase = { id: string; title: string; topic: string; use: string; reason: string; next_check: string; sources: Source[]; claims: Claim[]; market?: Market; created_at?: string };
 type Plan = { topic: string; queries: string[]; prompt: string };
 type Listing = { items: ResearchCase[]; next_offset: number | null };
 const useName: Record<string,string> = { pilot: '小试', explain: '科普', pass: '不跟' };
 const roleName: Record<string,string> = { origin: '原始出处', corroboration: '交叉佐证', context: '背景' };
 const accessName: Record<string,string> = { readable: '可读', indexed: '仅索引', unavailable: '不可读' };
 const levelName: Record<string,string> = {self_report:'自报',platform:'平台数据',official:'官方声明',audited:'审计',interview:'采访',public_media:'媒体'};
-const metricName: Record<string,string> = {arr:'年化经常性收入',mrr:'月经常性收入',pledged:'筹资额',annual_revenue:'年营收',profit:'利润',personal_income:'个人收入',contract_value:'合同额',funding:'融资额',unclear:'口径不明',revenue:'营收',sales:'销售额',gmv:'GMV',active_users:'活跃用户',downloads:'下载量',orders:'订单量'};
+const metricName: Record<string,string> = {arr:'年化经常性收入',mrr:'月经常性收入',pledged:'筹资额',annual_revenue:'年营收',profit:'利润',personal_income:'个人收入',contract_value:'合同额',funding:'融资额',unclear:'口径不明',revenue:'营收',sales:'销售额',gmv:'GMV',active_users:'活跃用户',downloads:'下载量',orders:'订单量',sales_units:'销量件数'};
+const checkLabels:Record<string,string>={recent_on_sale:'近期在售',comparable_sales:'至少两期可比证据',high_sales:'超过类目基准',stable_sales:'销量稳定',low_ai_risk:'AI低替代风险（判断）'};
+const riskLabels:Record<string,string>={low:'低',medium:'中',high:'高',unknown:'未知'};
 const safeLink = (url:string) => { try { const parsed = new URL(url); return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.href : undefined; } catch { return undefined; } };
 const messageOf = (e:unknown) => e instanceof Error ? e.message : '请求失败';
 
 export default function CaseRadar() {
-  const [topic,setTopic]=useState('数字产品 / AI 垂类工具');
+  const [topic,setTopic]=useState('实体商品 / 服务 / 数字产品 / 智能设备');
   const [plan,setPlan]=useState<Plan>();
   const [rows,setRows]=useState<ResearchCase[]>([]);
   const [next,setNext]=useState<number|null>(null);
@@ -38,7 +41,7 @@ export default function CaseRadar() {
   };
   return <section id="case-radar">
     <h2>创业案例雷达 <Tag color="blue">公开来源 · 不自动扣额度</Tag></h2>
-    <Typography.Paragraph>公开平台找线索 → 反查产品官网与开发商 → 核验数据口径 → 对照普通或失败样本 → 48 小时验证。</Typography.Paragraph>
+    <Typography.Paragraph>抖音、B站、小红书、闲鱼、淘宝 → 核实近期在售、两期真实销量与类目基准 → AI替代风险 → 48 小时验证。不限数字产品、实物或服务。</Typography.Paragraph>
     <Space.Compact style={{width:'100%',maxWidth:650}}>
       <Input value={topic} maxLength={160} aria-label="调研赛道" onChange={e=>{setTopic(e.target.value);setPlan(undefined)}} placeholder="赛道，例如宠物 SaaS / 视频转写"/>
       <Button type="primary" loading={busy} disabled={!topic.trim()} onClick={()=>void run(makePlan)}>生成调研任务</Button>
@@ -56,10 +59,18 @@ export default function CaseRadar() {
     </Space>
     {error&&<Alert showIcon type="error" message={error}/>}
     {notice&&<Alert showIcon type="success" message={notice}/>}
-    {!rows.length?<Empty description="尚未归档；先发现案例再提交证据"/>:<Collapse items={rows.map(c=>({key:c.id,label:<Space wrap><b>{c.title}</b><Tag color={c.use==='pilot'?'green':'default'}>{useName[c.use]||c.use}</Tag><Tag>{c.topic}</Tag></Space>,children:<div style={{overflowWrap:'anywhere'}}>
+    {!rows.length?<Empty description="尚未归档；先发现案例再提交证据"/>:<Collapse items={rows.map(c=>({key:c.id,label:<Space wrap><b>{c.title}</b><Tag color={c.use==='pilot'?'green':'default'}>{c.use==='pilot'&&!c.market?.eligible?'历史小试 · 待复核':useName[c.use]||c.use}</Tag><Tag>{c.topic}</Tag></Space>,children:<div style={{overflowWrap:'anywhere'}}>
       <p>{c.reason}</p><p><b>下一步：</b>{c.next_check}</p>
       <h4>出处与核验状态</h4>{c.sources.map(s=><p key={s.id}><Tag>{roleName[s.role]}</Tag><Tag>{accessName[s.access]}</Tag><a href={safeLink(s.url)} target="_blank" rel="noreferrer">{s.label}</a>　<small>{s.observed_at}</small></p>)}
       <h4>数字口径（自报不等于已证实）</h4>{c.claims.map((m,i)=><Card key={i} size="small" style={{marginBottom:8}}><Space wrap><b>{m.subject} · {metricName[m.metric]||m.metric}</b><Tag color={m.verified==='verified'?'green':'orange'}>{m.verified==='verified'?'数字已证':'待核验'}</Tag><Tag>{levelName[m.source_level]||m.source_level}</Tag></Space><p>{m.value===null?'未知':(m.comparator==='gt'?'> ':m.comparator==='approx'?'约 ':'')+m.value.toLocaleString()+' '+(m.currency||'')} · {m.period}</p><small>{m.note} · {c.sources.find(s=>s.id===m.source_id)?.label}</small></Card>)}
+      {c.market&&<Card title="在售与长期机会筛选" size="small" style={{marginBottom:8}}>
+        <Space wrap>{Object.entries(c.market.checks).map(([k,v])=><Tag color={v?'green':'orange'} key={k}>{v?'✓':'待核'} {checkLabels[k]||k}</Tag>)}</Space>
+        <p><b>{c.market.eligible?'满足筛选门槛，可进一步小试':'证据不足，不作已验证机会'}</b> · {c.market.evaluated_at}</p>
+        <p>在售依据：{c.market.listing_note} · {c.sources.find(s=>s.id===c.market?.listing_source_id)?.label||'未知'}</p>
+        <p>类目基准：{c.market.min_units_per_window??'未知'} / 期 · {c.market.benchmark_note}</p>
+        {c.market.sales_windows.map(w=><p key={w.claim_index}>{w.start}至{w.end} · {c.claims[w.claim_index]?.value??'未知'} · {c.sources.find(s=>s.id===c.claims[w.claim_index]?.source_id)?.label}</p>)}
+        <p>AI替代风险：{riskLabels[c.market.ai_risk]}（6–12个月判断，非销量保证） · {c.market.ai_rationale}</p>
+      </Card>}
       <Button onClick={()=>exportCase(c)}>下载案例 JSON</Button>
     </div>}))}/>}
     {next!==null&&<Button loading={busy} style={{marginTop:12}} onClick={()=>void run(()=>load(next))}>加载更多</Button>}
