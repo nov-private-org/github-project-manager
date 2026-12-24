@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Alert, App, Button, Checkbox, Descriptions, Image, Input, Modal, Select, Space, Tag,
+  Alert, App, Button, Checkbox, Dropdown, Image, Input, Modal, Select, Space, Tag, Tooltip,
 } from 'antd';
-import { CopyOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { CopyOutlined, InfoCircleOutlined, MoreOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { buildModulePrompt } from './agentPrompt';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
 import { CATEGORIES } from './taxonomy';
@@ -36,7 +37,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function ModulesPanel({ openModuleId }: { openModuleId?: string | null }) {
+export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null }) {
   const { message, modal } = App.useApp();
   const [modules, setModules] = useState<ModuleItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -278,34 +279,48 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   const toggleAll = (on: boolean) =>
     setCheckedIds(cur => on ? [...new Set([...cur, ...visibleIds])] : cur.filter(id => !visibleIds.includes(id)));
 
-  return (
-    <div>
-      {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
-      <div className="qm-cats">
-        {['全部', ...dirs].map(d => {
-          const n = d === '全部' ? modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed').length
-            : modules.filter(m => (filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed') && (m.direction || '待定') === d).length;
-          return <button key={d} aria-pressed={directionFilter === d} onClick={() => { setDirectionFilter(d); setCategoryFilter('全部'); }}>{d} <small>{n}</small></button>;
-        })}
-        <Select size="small" allowClear style={{ minWidth: 160 }} placeholder="全部分类" value={categoryFilter === '全部' ? undefined : categoryFilter}
+  const toolbar = (
+    <div className="qm-toolbar">
+      <div className="qm-filters">
+        <div className="qm-cats">
+          {['全部', ...dirs].map(d => {
+            const n = d === '全部' ? modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed').length
+              : modules.filter(m => (filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed') && (m.direction || '待定') === d).length;
+            return <button key={d} aria-pressed={directionFilter === d} onClick={() => { setDirectionFilter(d); setCategoryFilter('全部'); }}>{d}<small>{n}</small></button>;
+          })}
+        </div>
+        <Select size="small" className="qm-cat-select" allowClear placeholder="全部分类" value={categoryFilter === '全部' ? undefined : categoryFilter}
           onChange={v => { setCategoryFilter(v || '全部'); }}
           options={catOptions.map(c => ({ value: c, label: c }))} />
-      </div>
-      <div className="qb-mod-head">
         <div className="qm-filter">
           <button aria-pressed={filter === 'active'} onClick={() => setFilter('active')}>有效 {modules.length - dismissedCount}</button>
           <button aria-pressed={filter === 'dismissed'} onClick={() => setFilter('dismissed')}>不考虑 {dismissedCount}</button>
         </div>
-        <Space>
-          <Button type="primary" ghost icon={<ThunderboltOutlined />}
-            loading={aiBusy} onClick={runAiOrganize}>
-            {aiBusy ? 'AI 整理中…' : 'AI 智能整理'}
-          </Button>
-          <Button loading={busy} onClick={() => void runAutoClassify()}>关键词分类</Button>
-          <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>词面重新分组</Button>
-          <Button onClick={() => void load()} loading={loading}>刷新</Button>
-        </Space>
       </div>
+      <div className="qm-actions">
+        <Button size="small" type="primary" ghost icon={<ThunderboltOutlined />}
+          loading={aiBusy} onClick={runAiOrganize}>
+          {aiBusy ? '整理中…' : 'AI 智能整理'}
+        </Button>
+        <Dropdown trigger={['click']} menu={{
+          items: [
+            { key: 'kw', label: '关键词分类', disabled: busy, onClick: () => void runAutoClassify() },
+            { key: 'recluster', label: '词面重新分组', disabled: busy, onClick: runRecluster },
+          ],
+        }}>
+          <Button size="small" icon={<MoreOutlined />} loading={busy}>更多</Button>
+        </Dropdown>
+        <Tooltip title="刷新">
+          <Button size="small" type="text" icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />
+        </Tooltip>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="qm-root">
+      {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 8, flexShrink: 0 }} />}
+      {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
       <div className="qm-split">
         <div className="qm-list">
           {filter === 'active' && !!visible.length && (
@@ -372,6 +387,9 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
                   <div className="qm-col-meta">
                     <ModuleStatusTag status={moduleDetail.module.status} />
                     <span>原始素材 {moduleDetail.members.length} 条{selectedMembers.length ? ` · 已选 ${selectedMembers.length}` : ''}</span>
+                    {!!moduleDetail.notice && (
+                      <Tooltip title={moduleDetail.notice}><InfoCircleOutlined className="qm-notice-icon" aria-label="素材安全提示" /></Tooltip>
+                    )}
                   </div>
                 </div>
                 <Space wrap>
@@ -386,7 +404,6 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
                     }}>拆出新模块</Button>
                 </Space>
               </div>
-              {moduleDetail.notice && <Alert type="info" showIcon message={moduleDetail.notice} style={{ marginBottom: 12 }} />}
               <div className="qb-mod-member-list">
                 {moduleDetail.members.map(m => (
                   <div key={m.id} className="qb-mod-member">
@@ -398,7 +415,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
                       <span className="qb-mod-time">{new Date(m.source_created_at).toLocaleString('zh-CN', { hour12: false })}</span>
                       <Tag color={m.triage_status === 'unprocessed' ? 'blue' : m.triage_status === 'landed' ? 'green' : m.triage_status === 'draft_pending' ? 'orange' : 'default'}>{TRIAGE_LABEL[m.triage_status] || m.triage_status}</Tag>
                     </div>
-                    {!!m.detail && <pre className="qb-pre qb-member-detail">{m.detail.length > 1200 ? m.detail.slice(0, 1200) + '…' : m.detail}</pre>}
+                    {!!m.detail && m.detail.trim() !== (m.title || '').trim() && <pre className="qb-pre qb-member-detail">{m.detail.length > 1200 ? m.detail.slice(0, 1200) + '…' : m.detail}</pre>}
                     {!!m.attachment_urls?.length && (
                       <div className="qb-member-imgs">
                         <Image.PreviewGroup>
@@ -444,16 +461,16 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
 
               <section className="qm-side-section">
                 <h4>信息</h4>
-                <Descriptions size="small" column={1} bordered items={[
-                  { key: 'cat', label: '分类', children: `${moduleDetail.module.direction || '待定'} · ${moduleDetail.module.category || '未分类'}` },
-                  { key: 'members', label: '成员', children: `${moduleDetail.module.member_count} 条（文本 ${moduleDetail.module.text_count} · 图片 ${moduleDetail.module.image_count} · 链接 ${moduleDetail.module.link_count}）` },
-                  { key: 'cluster', label: '聚类来源', children: moduleDetail.module.clustered_by },
-                  { key: 'updated', label: '更新时间', children: new Date(moduleDetail.module.updated_at).toLocaleString('zh-CN', { hour12: false }) },
-                ]} />
+                <div className="qm-kv-list">
+                  <div className="qm-kv"><span>分类</span><b>{moduleDetail.module.direction || '待定'} · {moduleDetail.module.category || '未分类'}</b></div>
+                  <div className="qm-kv"><span>成员</span><div>{moduleDetail.module.member_count} 条<small>文本 {moduleDetail.module.text_count} · 图 {moduleDetail.module.image_count} · 链 {moduleDetail.module.link_count}</small></div></div>
+                  <div className="qm-kv"><span>聚类</span><b>{moduleDetail.module.clustered_by || 'auto'}</b></div>
+                  <div className="qm-kv"><span>更新</span><b>{new Date(moduleDetail.module.updated_at).toLocaleString('zh-CN', { hour12: false })}</b></div>
+                </div>
+                {!!moduleDetail.module.summary && <p className="qm-summary">{moduleDetail.module.summary}</p>}
                 {!!moduleDetail.module.keywords?.length && (
                   <div className="qm-keywords">{moduleDetail.module.keywords.map(k => <Tag key={k}>{k}</Tag>)}</div>
                 )}
-                {!!moduleDetail.module.summary && <p className="qb-mod-summary">{moduleDetail.module.summary}</p>}
               </section>
 
               <section className="qm-side-section">

@@ -53,6 +53,7 @@ function CheckButton() {
 export default function InspirationHub() {
   const [route, setRoute] = useState(parseHash);
   const [queryModule, setQueryModule] = useState(() => new URLSearchParams(location.search).get('module'));
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     document.title = '灵感中心 · GitHub Project Manager';
@@ -83,18 +84,23 @@ export default function InspirationHub() {
   return (
     <>
       <GlobalHeader current="ideas" />
-      <main className="qb ih-main">
-        <div className="qb-board ih-tabs">
-          <Tabs
-            activeKey={route.tab}
-            onChange={switchTab}
-            tabBarExtraContent={<CheckButton />}
-            items={[
-              { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck hideCheckButton /></div> },
-              { key: 'modules', label: '灵感模块', children: <div className="ih-modules"><ModulesPanel openModuleId={moduleId} /></div> },
-            ]}
-          />
-        </div>
+      <main className={'qb ih-main' + (route.tab === 'modules' ? ' ih-modules-mode' : '')}>
+        <Tabs
+          className="ih-tabs"
+          activeKey={route.tab}
+          onChange={switchTab}
+          tabBarExtraContent={(
+            <div className="ih-tab-extra">
+              <div ref={setToolbarSlot} className="ih-toolbar-slot"
+                style={{ display: route.tab === 'modules' ? 'contents' : 'none' }} />
+              <CheckButton />
+            </div>
+          )}
+          items={[
+            { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck hideCheckButton /></div> },
+            { key: 'modules', label: '灵感模块', children: <div className="ih-modules"><ModulesPanel openModuleId={moduleId} toolbarSlot={toolbarSlot} /></div> },
+          ]}
+        />
       </main>
     </>
   );
