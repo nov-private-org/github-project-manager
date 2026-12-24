@@ -15,16 +15,19 @@ const loadApp = () => import('./App');
 const loadVideo = () => import('./components/Video');
 const loadDrafts = () => import('./components/Drafts');
 const loadTaskPools = () => import('./components/TaskPools');
+const loadQuests = () => import('./components/Quests');
 
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
 const LazyDrafts = React.lazy(loadDrafts);
 const LazyTaskPools = React.lazy(loadTaskPools);
+const LazyQuests = React.lazy(loadQuests);
 
-const SPA_PATH = /^\/(video|drafts|pools)?\/?$/;
+const SPA_PATH = /^\/(video|drafts|pools|quests)?\/?$/;
 
 function PageFor({ pathname }: { pathname: string }) {
   if (/^\/pools\/?$/.test(pathname)) return <LazyTaskPools />;
+  if (/^\/quests\/?$/.test(pathname)) return <LazyQuests />;
   if (/^\/video\/?$/.test(pathname)) return <LazyVideo />;
   if (/^\/drafts\/?$/.test(pathname)) return <LazyDrafts />;
   return <LazyApp />;
@@ -66,6 +69,7 @@ export default function Root() {
       void loadVideo();
       void loadDrafts();
       void loadTaskPools();
+      void loadQuests();
     }, 600);
 
     return () => {

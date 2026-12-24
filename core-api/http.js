@@ -1,0 +1,202 @@
+'use strict';
+const { createPool, migrate } = require('./db');
+const { createService, SCOPES } = require('./service');
+const { createInboxSync, DEFAULT_INBOX_DB } = require('./inbox-sync');
+
+function sendJson(res, code, obj, headers = {}) {
+  if (res.writableEnded) return;
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(obj));
+}
+
+async function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > maxBytes) { const e = new Error('请求体过大'); e.status = 413; throw e; }
+    chunks.push(c);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  if (!text) return {};
+  try { return JSON.parse(text); } catch { const e = new Error('请求体不是合法 JSON'); e.status = 400; throw e; }
+}
+
+function createCoreApi(options = {}) {
+  const pool = options.pool || createPool(options.connectionString);
+  const ownPool = !options.pool;
+  const logger = options.logger || console;
+  const enableTimers = !!options.enableTimers;
+  const service = createService(pool);
+  const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
+  const rateBuckets = new Map();
+  let timer1 = null, timer2 = null, started = false;
+
+  async function ensureReady() { await migrate(pool); }
+
+  function checkRate(tokenId) {
+    const now = Date.now();
+    let b = rateBuckets.get(tokenId);
+    if (!b || now - b.start >= 60000) { b = { start: now, count: 0 }; rateBuckets.set(tokenId, b); }
+    b.count += 1;
+    if (rateBuckets.size > 5000) {
+      for (const [k, v] of rateBuckets) if (now - v.start >= 60000) rateBuckets.delete(k);
+    }
+    if (b.count > 60) {
+      const retryAfter = Math.max(1, Math.ceil((b.start + 60000 - now) / 1000));
+      return { ok: false, retryAfter };
+    }
+    return { ok: true };
+  }
+
+  async function handle(req, res, url, access = {}) {
+    try {
+      await ensureReady();
+      const authz = String(req.headers.authorization || '');
+      const bm = authz.match(/^Bearer\s+(\S+)$/i);
+      let principal;
+      if (bm) {
+        const tokenRow = await service.authenticateToken(bm[1]);
+        if (!tokenRow) return sendJson(res, 401, { error: '无效、已过期或已吊销的 Bearer Token' });
+        const rl = checkRate(tokenRow.id);
+        if (!rl.ok) return sendJson(res, 429, { error: 'Token 调用频率超限（60 次/分钟）' }, { 'Retry-After': String(rl.retryAfter) });
+        service.touchLastUsed(tokenRow.id);
+        principal = { type: 'token', id: tokenRow.id, name: tokenRow.name, scopes: tokenRow.scopes || [] };
+      } else {
+        if (!access.ownerSession) return sendJson(res, 401, { error: '需要 owner 会话或 Authorization: Bearer Token' });
+        if (req.headers['x-repo-board'] !== '1') return sendJson(res, 403, { error: '缺少 x-repo-board: 1 请求头（拒绝跨站调用）' });
+        principal = { type: 'owner', id: 'owner', name: access.actor || 'owner', scopes: [...SCOPES] };
+      }
+
+      const p = url.pathname;
+      const method = req.method || 'GET';
+      const needOwner = () => {
+        if (principal.type !== 'owner') { const e = new Error('该管理接口仅限 owner 网页会话调用，禁止 Token 调用'); e.status = 403; throw e; }
+      };
+      const needScope = scope => {
+        if (principal.type === 'token' && !principal.scopes.includes(scope)) {
+          const e = new Error(`缺少所需 scope: ${scope}`); e.status = 403; throw e;
+        }
+      };
+      const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH';
+      const body = isWrite ? await readJsonBody(req) : {};
+
+      // Token management (owner session only)
+      if (p === '/api/v2/tokens') {
+        needOwner();
+        if (method === 'GET') return sendJson(res, 200, { tokens: await service.listTokens() });
+        if (method === 'POST') return sendJson(res, 200, await service.createToken(body));
+        return sendJson(res, 405, { error: 'Method Not Allowed' });
+      }
+      if (p === '/api/v2/tokens/revoke' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, { ok: true, token: await service.revokeToken(body.id) });
+      }
+
+      // Inspirations
+      if (p === '/api/v2/inspirations/sync' && method === 'POST') {
+        needOwner();
+        let synced = 0, batches = 0;
+        for (; batches < 10; batches++) {
+          const r = await inbox.syncOnce({ limit: 200 });
+          synced += r.synced || 0;
+          if (!r.synced || r.skipped || r.synced < 200) break;
+        }
+        return sendJson(res, 200, { ok: true, synced, batches });
+      }
+      if (p === '/api/v2/inspirations/unprocessed' && method === 'GET') {
+        needScope('inspiration:read');
+        const q = url.searchParams;
+        return sendJson(res, 200, await service.listInspirations({
+          limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
+        }));
+      }
+      const inspMatch = p.match(/^\/api\/v2\/inspirations\/([^/]+)$/);
+      if (inspMatch && method === 'GET') {
+        needScope('inspiration:read');
+        return sendJson(res, 200, await service.getInspiration(decodeURIComponent(inspMatch[1])));
+      }
+
+      // Triage & quests
+      if (p === '/api/v2/triage' && method === 'POST') {
+        needScope('quest:write');
+        return sendJson(res, 200, await service.triage(body, principal.name));
+      }
+      if (p === '/api/v2/quests/approve' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await service.approve(body, principal.name));
+      }
+      if (p === '/api/v2/quests/review' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await service.review(body, principal.name));
+      }
+      if (p === '/api/v2/quests/manage' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await service.manage(body, principal.name));
+      }
+      if (p === '/api/v2/quests' && method === 'GET') {
+        needScope('quest:read');
+        const q = url.searchParams;
+        return sendJson(res, 200, await service.listQuests({
+          quest_type: q.get('quest_type'), status: q.get('status'), arc_id: q.get('arc_id'),
+          claimable_only: q.get('claimable_only'), inspiration_id: q.get('inspiration_id'),
+          limit: q.get('limit'), offset: q.get('offset'),
+        }));
+      }
+      if (p === '/api/v2/quests/claim' && method === 'POST') {
+        needScope('quest:execute');
+        return sendJson(res, 200, await service.claim(body, principal.name));
+      }
+      if (p === '/api/v2/quests/progress' && method === 'POST') {
+        needScope('quest:execute');
+        return sendJson(res, 200, await service.progress(body, principal.name));
+      }
+      if (p === '/api/v2/quests/submit' && method === 'POST') {
+        needScope('quest:execute');
+        return sendJson(res, 200, await service.submit(body, principal.name));
+      }
+      const questMatch = p.match(/^\/api\/v2\/quests\/([^/]+)$/);
+      if (questMatch && method === 'GET') {
+        needScope('quest:read');
+        return sendJson(res, 200, await service.getQuestDetail(decodeURIComponent(questMatch[1])));
+      }
+
+      return sendJson(res, 404, { error: '接口不存在' });
+    } catch (e) {
+      const code = e && Number.isInteger(e.status) ? e.status : (e && e.code === '23505' ? 409 : 500);
+      if (code >= 500) logger.warn('[core-api] 请求异常:', e && e.stack ? e.stack.split('\n')[0] : e);
+      const msg = code >= 500 ? '服务器内部错误，请查看服务日志' : (e.message || '请求失败');
+      return sendJson(res, code, { error: String(msg) });
+    }
+  }
+
+  async function start() {
+    if (started) return;
+    started = true;
+    try { await ensureReady(); } catch (e) { started = false; throw e; }
+    const runSync = () => inbox.syncOnce({ limit: 200 }).catch(e => logger.warn('[inbox-sync] 同步失败:', e.message));
+    const runReap = () => service.reapExpiredLeases().catch(e => logger.warn('[quest-reaper] 回收失败:', e.message));
+    if (enableTimers) {
+      timer1 = setInterval(runSync, 60000); timer1.unref();
+      timer2 = setInterval(runReap, 60000); timer2.unref();
+      const boot = setTimeout(() => { void runSync(); void runReap(); }, 1500);
+      boot.unref();
+    }
+  }
+
+  async function stop() {
+    if (timer1) clearInterval(timer1);
+    if (timer2) clearInterval(timer2);
+    timer1 = timer2 = null;
+    started = false;
+    if (ownPool) await pool.end().catch(() => {});
+  }
+
+  return {
+    pool, service, inbox, handle, start, stop, ensureReady,
+    mergeInboxStatus: inbox.mergeInboxStatus, resolveAttachment: inbox.resolveAttachment,
+    syncInbox: opts => inbox.syncOnce(opts), inboxDbPath: inbox.inboxDbPath,
+  };
+}
+
+module.exports = { createCoreApi, sendJson };

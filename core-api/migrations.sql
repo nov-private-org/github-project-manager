@@ -1,0 +1,103 @@
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  scopes text[] NOT NULL DEFAULT '{}',
+  expires_at timestamptz,
+  revoked_at timestamptz,
+  last_used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS inspirations (
+  id text PRIMARY KEY,
+  external_key text NOT NULL UNIQUE,
+  title text NOT NULL DEFAULT '',
+  summary text NOT NULL DEFAULT '',
+  detail text NOT NULL DEFAULT '',
+  urls jsonb NOT NULL DEFAULT '[]'::jsonb,
+  tags text[] NOT NULL DEFAULT '{}',
+  kind text NOT NULL DEFAULT 'text',
+  source_created_at timestamptz NOT NULL DEFAULT now(),
+  sync_created_at timestamptz NOT NULL DEFAULT now(),
+  triage_status text NOT NULL DEFAULT 'unprocessed'
+    CHECK (triage_status IN ('unprocessed','draft_pending','in_progress','landed','collected','dismissed')),
+  outcomes jsonb NOT NULL DEFAULT '[]'::jsonb,
+  attachments jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS inspirations_triage_created_idx ON inspirations (triage_status, source_created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS inspiration_sync_state (
+  name text PRIMARY KEY,
+  last_created bigint NOT NULL DEFAULT 0,
+  last_external_key text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS quest_arcs (
+  id text PRIMARY KEY,
+  title text NOT NULL,
+  goal text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'active',
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS quest_arcs_title_idx ON quest_arcs (title, sort_order, created_at);
+
+CREATE TABLE IF NOT EXISTS quests (
+  id text PRIMARY KEY,
+  title text NOT NULL,
+  instruction text NOT NULL,
+  acceptance text NOT NULL,
+  quest_type text NOT NULL CHECK (quest_type IN ('main','side')),
+  arc_id text REFERENCES quest_arcs(id) ON DELETE SET NULL,
+  project text NOT NULL,
+  deliverable_type text NOT NULL,
+  deliverable_desc text NOT NULL,
+  priority integer NOT NULL DEFAULT 3,
+  status text NOT NULL DEFAULT 'pending_approval'
+    CHECK (status IN ('pending_approval','available','claimed','submitted','completed','rejected','paused','cancelled')),
+  require_human_review boolean NOT NULL DEFAULT false,
+  claimed_by text,
+  claim_token_hash text,
+  lease_expires_at timestamptz,
+  result_summary text,
+  result_urls jsonb NOT NULL DEFAULT '[]'::jsonb,
+  pr_urls jsonb NOT NULL DEFAULT '[]'::jsonb,
+  risk_flags text[] NOT NULL DEFAULT '{}',
+  idempotency_key text UNIQUE,
+  parent_quest_id text REFERENCES quests(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS quests_status_type_idx ON quests (status, quest_type, priority, created_at);
+CREATE INDEX IF NOT EXISTS quests_arc_idx ON quests (arc_id);
+CREATE INDEX IF NOT EXISTS quests_lease_idx ON quests (status, lease_expires_at) WHERE status = 'claimed';
+CREATE INDEX IF NOT EXISTS quests_claim_token_idx ON quests (claim_token_hash) WHERE claim_token_hash IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS quest_deps (
+  quest_id text NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+  prereq_id text NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+  PRIMARY KEY (quest_id, prereq_id),
+  CHECK (quest_id <> prereq_id)
+);
+CREATE INDEX IF NOT EXISTS quest_deps_prereq_idx ON quest_deps (prereq_id);
+
+CREATE TABLE IF NOT EXISTS quest_inspirations (
+  quest_id text NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+  inspiration_id text NOT NULL REFERENCES inspirations(id) ON DELETE CASCADE,
+  PRIMARY KEY (quest_id, inspiration_id)
+);
+CREATE INDEX IF NOT EXISTS quest_inspirations_insp_idx ON quest_inspirations (inspiration_id);
+
+CREATE TABLE IF NOT EXISTS quest_events (
+  id text PRIMARY KEY,
+  quest_id text REFERENCES quests(id) ON DELETE CASCADE,
+  actor text NOT NULL DEFAULT 'system',
+  event_type text NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS quest_events_quest_idx ON quest_events (quest_id, created_at DESC);

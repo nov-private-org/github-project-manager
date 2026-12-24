@@ -1,0 +1,10 @@
+{
+  "name": "gpm-core-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GPM batch-1 core REST API (tokens, inspirations, quest board) with isolated pg dependency",
+  "main": "index.js",
+  "dependencies": {
+    "pg": "8.16.3"
+  }
+}

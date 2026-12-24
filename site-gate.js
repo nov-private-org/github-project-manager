@@ -78,4 +78,25 @@ async function gate(req,res,config,load,save) {
       (route === '/' || h['sec-fetch-dest'] === 'document')) return loginPage(res,false);
   return reject();
 }
+// 供 /api/v2 返回标准 JSON 401（而非 gate 的 403）时复用同一套会话/Basic/本机规则
+function localBypass(req) {
+  const h = req.headers;
+  return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+    !h['x-forwarded-for'] && !h['x-forwarded-proto'] && !h['x-real-ip'];
+}
+function verifySession(req, config, load) {
+  const pass = String(config.accessPass || '');
+  if (!pass || localBypass(req)) return true;
+  const h = req.headers;
+  const expected = String(config.gateUser || 'board') + ':' + pass;
+  if (!h['sec-fetch-mode'] && h.authorization?.startsWith('Basic ') &&
+      equal(Buffer.from(h.authorization.slice(6),'base64').toString(), expected)) return true;
+  const signature = id => createHmac('sha256', id).update(expected).digest('hex');
+  const now = Date.now();
+  const sessions = (load() || []).filter(s => s.until > now && s.until <= now + TTL*1000);
+  const id = (h.cookie || '').match(/(?:^|;\s*)__Host-board=([a-f0-9]{64})(?:;|$)/)?.[1];
+  return !!(id && sessions.some(s => equal(s.hash, signature(id))));
+}
 module.exports = gate;
+module.exports.verifySession = verifySession;
+module.exports.localBypass = localBypass;

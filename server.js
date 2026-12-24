@@ -2776,18 +2776,47 @@ async function relayTick(){
   }catch{console.warn('灵感接管暂不可用，保留原队列');}
 }
 const siteGate = require('./site-gate');
+let coreApiShared = null;
+function getCoreApi() {
+  if (!coreApiShared) coreApiShared = require('./core-api').getShared();
+  return coreApiShared;
+}
 const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  const isV2 = p === '/api/v2' || p.startsWith('/api/v2/');
+  const hasBearer = isV2 && /^Bearer\s+/i.test(req.headers.authorization || '');
   try {
-    const file = path.join(CONF_DIR, 'site-sessions.json');
-    if (!await siteGate(req, res, settings(), () => readJson(file, []), rows => writeJson(file, rows))) return;
+    // /api/v2 统一由 core-api 返回标准 401/403/429；外部 Bearer 免 Cookie 门禁，网页会话走同一套 siteGate 会话校验
+    if (!isV2) {
+      const file = path.join(CONF_DIR, 'site-sessions.json');
+      if (!await siteGate(req, res, settings(), () => readJson(file, []), rows => writeJson(file, rows))) return;
+    }
   } catch {
     return json(res, { error: '工作台访问验证暂不可用' }, 503);
   }
-  const url = new URL(req.url, 'http://x');
-  const p = url.pathname;
   const POST = req.method === 'POST';
   const DEL = req.method === 'DELETE';
   try {
+    if (isV2) {
+      let ownerSession = false;
+      if (!hasBearer) {
+        const file = path.join(CONF_DIR, 'site-sessions.json');
+        const hasCredentialedRequest = req.headers['x-repo-board'] === '1' || !!req.headers.cookie || /^Basic /i.test(req.headers.authorization || '');
+        ownerSession = hasCredentialedRequest && siteGate.verifySession(req, settings(), () => readJson(file, []));
+      }
+      const core = getCoreApi();
+      await core.start().catch(e => { throw bad('核心任务服务初始化失败: ' + (e && e.message || e), 503); });
+      return await core.handle(req, res, url, { ownerSession, actor: 'owner' });
+    }
+    if (req.method === 'GET' && p.startsWith('/inbox-attachment/')) {
+      try {
+        const att = getCoreApi().resolveAttachment(decodeURIComponent(p.slice('/inbox-attachment/'.length)));
+        if (!att) return json(res, { error: '附件不存在' }, 404);
+        res.writeHead(200, { 'Content-Type': att.mime, 'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff' });
+        return fs.createReadStream(att.file).pipe(res);
+      } catch { return json(res, { error: '附件服务不可用' }, 404); }
+    }
     if (p.startsWith('/drafts/images/') || p === '/api/drafts') {
       return require('./drafts').serve(req, res, url, draftDir, draftSync?.status());
     }
@@ -2857,7 +2886,15 @@ const server = http.createServer(async (req, res) => {
           catch{return json(res,{error:'暂时无法获取公开媒体流，请打开原作。'},422);}
         }
         if(body.action==='inboxStatus'||body.action==='inboxCheck'){
-          const status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
+          let status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
+          try{
+            const core=getCoreApi();
+            if(core.inboxDbPath&&fs.existsSync(core.inboxDbPath)){
+              await core.start().catch(()=>{});
+              if(body.action==='inboxCheck')await core.syncInbox({limit:200}).catch(()=>{});
+              status=core.mergeInboxStatus(status);
+            }
+          }catch{}
           if(body.action==='inboxCheck'&&status.offline)void relayTick();
           return json(res,{...ideaTags.attach(ideaRelay.view(owner,status)),tracks:ideaTags.TAGS});
         }
@@ -3568,7 +3605,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/') {
+    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -3610,6 +3647,7 @@ server.listen(PORT, BIND_HOST, () => {
   draftSync?.start();
   videoLedger.start();
   taskPools.start();
+  try { if (require('./core-api').shouldAutoStart()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }
   setInterval(relayTick,30000).unref();
   require('./daily-drafts').start({
     home: CONF_DIR,

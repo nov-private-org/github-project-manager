@@ -1,0 +1,41 @@
+/* /api/v2 浏览器会话请求：统一携带 x-repo-board 防伪头（服务端同时校验站点 Cookie 会话） */
+export async function v2Req<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const r = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'x-repo-board': '1', ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const text = await r.text();
+  let data: Record<string, unknown> = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text.slice(0, 200) }; }
+  if (!r.ok || (data && typeof data.error === 'string' && data.error)) {
+    throw new Error(String(data.error || `HTTP ${r.status}`));
+  }
+  return data as T;
+}
+
+export interface Quest {
+  id: string; title: string; instruction: string; acceptance: string;
+  quest_type: 'main' | 'side'; arc_id?: string | null; arc_title?: string | null;
+  project: string; deliverable_type: string; deliverable_desc: string;
+  priority: number; status: string; require_human_review: boolean;
+  claimed_by?: string | null; lease_expires_at?: string | null;
+  result_summary?: string | null; result_urls: string[]; pr_urls: string[];
+  risk_flags: string[]; idempotency_key?: string | null; parent_quest_id?: string | null;
+  unmet_prereq_count: number; prereq_ids: string[]; locked_reason?: string | null;
+  created_at: string; updated_at: string;
+}
+
+export interface QuestEvent { id: string; actor: string; event_type: string; payload: Record<string, unknown>; created_at: string }
+export interface QuestDetail {
+  quest: Quest;
+  prereqs: { id: string; title: string; status: string; quest_type: string }[];
+  dependents: { id: string; title: string; status: string; quest_type: string }[];
+  events: QuestEvent[];
+  inspirations: { id: string; title: string; triage_status: string }[];
+}
+
+export interface InspirationItem {
+  id: string; title: string; summary: string; tags: string[]; urls: string[];
+  kind: string; source_created_at: string; triage_status: string; quest_count: number;
+}

@@ -2,7 +2,7 @@ import {useEffect,useState,useRef} from 'react'
 import {Button,Image} from 'antd'
 import {SyncOutlined} from '@ant-design/icons'
 
-type Status={step?:string;recent?:{at:number;kind:string;stage:string;retryAt?:number;text?:string;urls?:string[];thumbs?:string[];active?:boolean}[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
+type Status={step?:string;recent?:{at:number;kind:string;stage:string;retryAt?:number;text?:string;urls?:string[];thumbs?:string[];images?:string[];active?:boolean}[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
   added?:number;recorded?:number;pending?:number;retry?:number;distilled?:number;synced?:number}
 
 export default function InboxCheck({request}:{request:<T>(action:string,params:object)=>Promise<T>}){
@@ -70,7 +70,8 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
         {!!r.retryAt&&!r.active&&<small>{r.retryAt>Date.now()?'最早 '+new Date(r.retryAt).toLocaleString('zh-CN',{hour12:false})+' 后重试':'已到重试时间，等待检查'}</small>}
         {!!r.thumbs?.length&&<div className="fi-photos">{r.thumbs.map((img,j)=>
           <Image key={j} width={108} height={108} alt={'消息图片 '+(j+1)} src={'data:image/jpeg;base64,'+img}/>)}</div>}
-        {r.kind==='图片'&&!r.thumbs?.length&&<small>暂无缩略图</small>}
+        {!!r.images?.length&&<div className="fi-photos">{r.images.map((src,j)=><Image key={j} width={108} height={108} alt={'云端收件图片 '+(j+1)} src={src}/>)}</div>}
+        {r.kind==='图片'&&!r.thumbs?.length&&!r.images?.length&&<small>图片尚未下载到云端收件目录</small>}
         {r.urls?.map((url,j)=><a className="fi-url" key={j} href={url} target="_blank" rel="noreferrer">{r.urls!.length>1?(j+1)+'. ':''}{url}</a>)}
       </article>)}
       {!rows.length&&<p className="fi-empty">{data?tasks?'最近没有视频任务':'最近没有消息':error?'请重新检查':'正在读取收件箱…'}</p>}

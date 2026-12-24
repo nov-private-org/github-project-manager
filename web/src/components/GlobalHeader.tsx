@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Dropdown, App } from 'antd';
+import AgentTokensModal from './AgentTokensModal';
 import {
   AppstoreOutlined, BranchesOutlined, PlaySquareOutlined, FileTextOutlined, ThunderboltOutlined,
-  EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined,
+  EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, ProjectOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
 import './global.css';
@@ -16,7 +17,8 @@ const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof Appsto
   { key: 'ideas', label: '灵感归档', href: '/video#ideas', icon: FileTextOutlined },
   { key: 'flow', label: '灵感工作流', href: '/video#flow', icon: ThunderboltOutlined },
   { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
-  { key: 'pools', label: '任务池', href: '/pools', icon: ClusterOutlined },
+  { key: 'pools', label: '自动调研池', href: '/pools', icon: ClusterOutlined },
+  { key: 'quests', label: '任务看板', href: '/quests', icon: ProjectOutlined },
 ];
 
 export default function GlobalHeader({
@@ -30,6 +32,7 @@ export default function GlobalHeader({
 }) {
   const { modal } = App.useApp();
   const [poolAlerts, setPoolAlerts] = useState(0);
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -56,12 +59,14 @@ export default function GlobalHeader({
   const userMenu = {
     items: [
       { key: 'models', icon: <SettingOutlined />, label: <a href="/?panel=models">模型与额度设置</a> },
+      { key: 'agent-tokens', icon: <KeyOutlined />, label: 'Agent Token 管理' },
       ...(login ? [{ key: 'logout', icon: <LogoutOutlined />, danger: true, label: '退出登录' }] : []),
     ],
-    onClick: ({ key }: { key: string }) => { if (key === 'logout') logout(); },
+    onClick: ({ key }: { key: string }) => { if (key === 'logout') logout(); if (key === 'agent-tokens') setTokenModalOpen(true); },
   };
 
   return (
+    <>
     <header className="gh">
       <div className="gh-inner">
         <a className="gh-brand" href="/" aria-label="Repo Board 首页">
@@ -122,5 +127,7 @@ export default function GlobalHeader({
         </div>
       </div>
     </header>
+    <AgentTokensModal open={tokenModalOpen} onClose={() => setTokenModalOpen(false)} />
+    </>
   );
 }
