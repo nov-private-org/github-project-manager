@@ -597,9 +597,7 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
 }
 const legacyHashTarget=()=>{
   const seg=location.hash.replace(/^#/,'').split('/')[0]
-  const rest=location.hash.slice(1+seg.length)
-  if(seg==='ideas')return '/ideas#archive'+rest
-  if(seg==='flow')return '/ideas#archive'+rest
+  if(seg==='ideas'||seg==='flow')return '/ideas#modules'
   if(seg==='inbox'||seg==='check-inbox')return '/ideas'+location.hash
   return ''
 }

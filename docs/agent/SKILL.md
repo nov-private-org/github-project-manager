@@ -19,13 +19,13 @@ GPM 把云端飞书收件按内容自动聚成「灵感模块」：每条原始�
 ```json
 {
   "raw": { "unprocessed": 0, "grouped": 137, "collected": 0, "dismissed": 0, "in_tasks": 0, "landed": 0, "total": 137 },
-  "modules": { "unprocessed": 40, "processed": 0, "archived": 0, "total": 40 },
+  "modules": { "unprocessed": 40, "processed": 0, "archived": 0, "dismissed": 0, "total": 40 },
   "quests": { "pending_approval": 0, "available": 0, "claimed": 0, "submitted": 0, "completed": 0, "rejected": 0, "cancelled": 0, "paused": 0, "total": 0 }
 }
 ```
 
 - **原始消息未处理数**：`raw.unprocessed`（游离未归模块）+ `raw.grouped`（已归模块但尚未分拣），汇报时两者都说清；已处理 = `collected + dismissed + in_tasks + landed`。
-- **模块未处理数**：`modules.unprocessed`；已处理 `processed`；已归档 `archived`。
+- **模块未处理数**：`modules.unprocessed`；已处理 `processed`；已归档 `archived`；不考虑 `dismissed`。
 - **任务待处理数**：`quests.pending_approval`（另可附 `available / claimed / submitted` 进行中数量）。
 
 ```bash
@@ -39,7 +39,7 @@ curl -s -H "Authorization: Bearer $GPM_TOKEN" "https://gpm.quads.ltd/api/v2/stat
 ```bash
 curl -s -H "Authorization: Bearer $GPM_TOKEN" \
   "https://gpm.quads.ltd/api/v2/modules?status=unprocessed&limit=20"
-# 下一页带 &cursor=<响应里的 next_cursor>；status 可换 processed / archived / all
+# 下一页带 &cursor=<响应里的 next_cursor>；status 可换 processed / archived / dismissed / all
 ```
 
 列表返回轻量字段：`id, title, summary, status, member_count, text_count, image_count, link_count, source_time_range, linked_quest_count, updated_at`，并附带 `counts` 统计。
@@ -92,7 +92,7 @@ curl -s -X POST -H "Authorization: Bearer $GPM_TOKEN" -H "Content-Type: applicat
   - `{"action":"rename","module_id":"...","title":"...","summary":"可选"}`
   - `{"action":"create","inspiration_ids":["..."],"title":"可选","summary":"可选"}`
 - `POST /api/v2/modules/recluster`（**仅 owner 会话**）：强制重聚类未处理素材（默认不动已处理模块、含任务模块与手动调整过的模块；可传 `include_processed` / `include_manual`）。
-- `POST /api/v2/modules/status`（**仅 owner 会话**）：`{"module_id":"...","status":"unprocessed|processed|archived"}`（也支持 `ids[]`）。
+- `POST /api/v2/modules/status`（**仅 owner 会话**）：`{"module_id":"...","status":"unprocessed|processed|archived|dismissed","reason":"可选，仅 dismissed 时记录"}`（也支持 `ids[]`）；`dismissed` 表示不考虑该模块、不删除模块和成员。
 
 ## 5. 执行 Agent：查询任务 → 领取 → 续租 → 提交（scope `quest:read` / `quest:execute`）
 

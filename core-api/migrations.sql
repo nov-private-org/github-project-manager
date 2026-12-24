@@ -114,6 +114,10 @@ CREATE TABLE IF NOT EXISTS idea_modules (
 );
 CREATE INDEX IF NOT EXISTS idea_modules_status_updated_idx ON idea_modules (status, updated_at DESC, id DESC);
 
+ALTER TABLE idea_modules DROP CONSTRAINT IF EXISTS idea_modules_status_check;
+ALTER TABLE idea_modules ADD CONSTRAINT idea_modules_status_check CHECK (status IN ('unprocessed','processed','archived','dismissed'));
+ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS dismiss_reason text NOT NULL DEFAULT '';
+
 ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS inspirations_module_idx ON inspirations (module_id);
 

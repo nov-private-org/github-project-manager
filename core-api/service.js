@@ -8,7 +8,7 @@ const cluster = require('./cluster');
 const SCOPES = Object.freeze(['inspiration:read', 'quest:read', 'quest:write', 'quest:execute']);
 const TRIAGE_STATUSES = new Set(['unprocessed', 'draft_pending', 'in_progress', 'landed', 'collected', 'dismissed']);
 const QUEST_STATUSES = new Set(['pending_approval', 'available', 'claimed', 'submitted', 'completed', 'rejected', 'paused', 'cancelled']);
-const MODULE_STATUSES = new Set(['unprocessed', 'processed', 'archived']);
+const MODULE_STATUSES = new Set(['unprocessed', 'processed', 'archived', 'dismissed']);
 
 const sha256 = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const safeHashEqual = (a, b) => {
@@ -108,6 +108,7 @@ function moduleRowView(m) {
   return {
     id: m.id, title: m.title, summary: m.summary, status: m.status, keywords: m.keywords || [],
     clustered_by: m.clustered_by, created_at: m.created_at, updated_at: m.updated_at,
+    dismiss_reason: m.dismiss_reason || '',
     member_count: Number(m.member_count || 0), text_count: Number(m.text_count || 0),
     image_count: Number(m.image_count || 0), link_count: Number(m.link_count || 0),
     source_time_range: { from: m.source_from || null, to: m.source_to || null },
@@ -903,7 +904,8 @@ function createService(pool) {
       SELECT count(*)::int AS total,
         count(*) FILTER (WHERE status='unprocessed')::int AS unprocessed,
         count(*) FILTER (WHERE status='processed')::int AS processed,
-        count(*) FILTER (WHERE status='archived')::int AS archived
+        count(*) FILTER (WHERE status='archived')::int AS archived,
+        count(*) FILTER (WHERE status='dismissed')::int AS dismissed
       FROM idea_modules`);
     const qRes = await pool.query(`
       SELECT count(*)::int AS total,
@@ -1124,13 +1126,14 @@ function createService(pool) {
     const ids = Array.isArray(body.ids) ? idArray(body.ids, 'ids', 100) : (body.module_id ? [str(body.module_id, 'module_id', { max: 100 })] : null);
     if (!ids) fail('需提供 module_id 或 ids');
     const status = body.status;
-    if (!MODULE_STATUSES.has(status)) fail('status 必须是 unprocessed/processed/archived');
+    if (!MODULE_STATUSES.has(status)) fail('status 必须是 unprocessed/processed/archived/dismissed');
+    const reason = status === 'dismissed' ? (str(body.reason, 'reason', { optional: true, max: 500 }) || '') : '';
     return withTx(pool, async client => {
       await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
       const mods = (await client.query(`SELECT * FROM idea_modules WHERE id = ANY($1) FOR UPDATE`, [ids])).rows;
       if (mods.length !== ids.length) fail('部分模块不存在', 404);
       for (const m of mods) {
-        await client.query(`UPDATE idea_modules SET status=$2, updated_at=now() WHERE id=$1`, [m.id, status]);
+        await client.query(`UPDATE idea_modules SET status=$2, dismiss_reason=$3, updated_at=now() WHERE id=$1`, [m.id, status, reason]);
         if (status === 'unprocessed') {
           await client.query(
             `UPDATE inspirations i SET triage_status='unprocessed', updated_at=now()
@@ -1139,7 +1142,7 @@ function createService(pool) {
             [m.id]
           );
         }
-        await insertEvent(client, null, actor, 'module_status_manual', { module_id: m.id, from: m.status, to: status });
+        await insertEvent(client, null, actor, 'module_status_manual', { module_id: m.id, from: m.status, to: status, ...(reason ? { reason } : {}) });
       }
       const details = [];
       for (const id of ids) details.push(await moduleDetailWith(client, id));

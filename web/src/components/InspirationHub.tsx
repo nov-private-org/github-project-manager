@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Tabs } from 'antd';
 import GlobalHeader from './GlobalHeader';
-import Ideas, { FlowStatus } from './Ideas';
+import { FlowStatus } from './Ideas';
 import InboxCheck from './InboxCheck';
 import ModulesPanel from './ModulesPanel';
 import './Quests.css';
@@ -21,18 +21,15 @@ async function videoRequest<T>(action: string, params: object): Promise<T> {
   return d;
 }
 
-const TAB_KEYS = ['inbox', 'modules', 'archive'] as const;
-type TabKey = typeof TAB_KEYS[number];
+type TabKey = 'inbox' | 'modules';
 
 function parseHash(): { tab: TabKey; hash: string; moduleId: string | null } {
   const raw = location.hash || '';
   const parts = raw.replace(/^#/, '').split('/');
   const seg = parts[0];
-  let tab: TabKey = 'inbox';
-  if (seg === 'modules' || seg === 'archive') tab = seg;
-  else if (seg === 'flow' || seg === 'ideas') tab = 'archive';
+  const tab: TabKey = seg === 'inbox' ? 'inbox' : 'modules';
   const moduleId = tab === 'modules' && parts[1] ? decodeURIComponent(parts[1]) : null;
-  return { tab, hash: '#' + (tab === seg ? seg : tab) + (parts[1] && tab === 'archive' ? '/' + parts[1] : ''), moduleId };
+  return { tab, hash: '#' + tab, moduleId };
 }
 
 export default function InspirationHub() {
@@ -52,10 +49,6 @@ export default function InspirationHub() {
       window.removeEventListener('popstate', sync);
     };
   }, []);
-
-  const openExtract = (url: string) => {
-    location.href = '/video?url=' + encodeURIComponent(url) + '#extract';
-  };
 
   const switchTab = (key: string) => {
     if (queryModule) {
@@ -84,7 +77,6 @@ export default function InspirationHub() {
             items={[
               { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck request={videoRequest} hideCheckButton /></div> },
               { key: 'modules', label: '灵感模块', children: <div className="ih-modules"><ModulesPanel openModuleId={moduleId} /></div> },
-              { key: 'archive', label: '灵感归档', children: <div className="ih-archive"><Ideas hash={route.hash} path="#archive" request={videoRequest} open={openExtract} /></div> },
             ]}
           />
         </div>

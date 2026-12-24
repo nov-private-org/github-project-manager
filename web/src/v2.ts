@@ -46,13 +46,13 @@ export interface InspirationItem {
 
 export interface Stats {
   raw: { unprocessed: number; grouped: number; collected: number; dismissed: number; in_tasks: number; landed: number; total: number };
-  modules: { unprocessed: number; processed: number; archived: number; total: number };
+  modules: { unprocessed: number; processed: number; archived: number; dismissed: number; total: number };
   quests: { pending_approval: number; available: number; claimed: number; submitted: number; completed: number; rejected: number; cancelled: number; paused: number; total: number };
 }
 
 export interface ModuleItem {
   id: string; title: string; summary: string; status: string; keywords: string[]; clustered_by: string;
-  created_at: string; updated_at: string; member_count: number; text_count: number; image_count: number; link_count: number;
+  created_at: string; updated_at: string; dismiss_reason?: string; member_count: number; text_count: number; image_count: number; link_count: number;
   source_time_range: { from?: string | null; to?: string | null };
   linked_quest_count?: number; quest_status_counts?: Record<string, number>; quest_progress?: { total: number; completed: number };
 }

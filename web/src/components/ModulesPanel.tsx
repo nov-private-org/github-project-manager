@@ -27,6 +27,7 @@ const MODULE_STATUS_LABEL: Record<string, { text: string; color: string }> = {
   unprocessed: { text: '未处理', color: 'orange' },
   processed: { text: '已处理', color: 'green' },
   archived: { text: '已归档', color: 'default' },
+  dismissed: { text: '不考虑', color: 'default' },
 };
 
 function ModuleStatusTag({ status }: { status: string }) {
@@ -51,6 +52,9 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   const [moveTarget, setMoveTarget] = useState<ModuleItem | null>(null);
   const [moveInto, setMoveInto] = useState<string | undefined>();
   const [modulePromptModal, setModulePromptModal] = useState<{ title: string; text: string } | null>(null);
+  const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
+  const [dismissTarget, setDismissTarget] = useState<ModuleItem | null>(null);
+  const [dismissReason, setDismissReason] = useState('');
   const autoRef = useRef<string | null>(openModuleId || null);
 
   const load = useCallback(async (silent = false) => {
@@ -118,15 +122,20 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     finally { setBusy(false); }
   };
 
-  const runModuleStatus = async (moduleId: string, status: 'unprocessed' | 'processed' | 'archived') => {
+  const runModuleStatus = async (moduleId: string, status: 'unprocessed' | 'processed' | 'archived' | 'dismissed', reason = '') => {
     setBusy(true);
     try {
-      await v2Req('/api/v2/modules/status', { method: 'POST', body: { module_id: moduleId, status } });
-      message.success('模块状态已更新');
+      await v2Req('/api/v2/modules/status', { method: 'POST', body: { module_id: moduleId, status, reason } });
+      message.success(status === 'dismissed' ? '已标为不考虑' : '模块状态已更新');
       await load(true);
       if (moduleDrawerOpen) await openModule(moduleId);
     } catch (e) { message.error(e instanceof Error ? e.message : '模块状态更新失败'); }
     finally { setBusy(false); }
+  };
+
+  const openDismiss = (m: ModuleItem) => {
+    setDismissTarget(m);
+    setDismissReason(m.dismiss_reason || '');
   };
 
   const runRecluster = () => {
@@ -150,14 +159,20 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   };
 
   const [page, setPage] = useState(1);
+  const dismissedCount = modules.filter(m => m.status === 'dismissed').length;
+  const visible = modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed');
+  const setVisiblePage = (p: number) => setPage(p);
+  const pageModules = visible.slice((page - 1) * 12, page * 12);
   const excerpt = (s: string) => s.includes('：') ? s.slice(s.indexOf('：') + 1) : s;
-  const pageModules = modules.slice((page - 1) * 12, page * 12);
 
   return (
     <div>
       {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
       <div className="qb-mod-head">
-        <span />
+        <div className="qm-filter">
+          <button aria-pressed={filter === 'active'} onClick={() => { setFilter('active'); setPage(1); }}>有效 {modules.length - dismissedCount}</button>
+          <button aria-pressed={filter === 'dismissed'} onClick={() => { setFilter('dismissed'); setPage(1); }}>不考虑 {dismissedCount}</button>
+        </div>
         <Space>
           <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>重新分组</Button>
           <Button onClick={() => void load()} loading={loading}>刷新</Button>
@@ -165,22 +180,26 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
       </div>
       <div className="qm-grid">
         {pageModules.map(m => (
-          <article key={m.id} className="qm-card" onClick={() => void openModule(m.id)}>
+          <article key={m.id} className={'qm-card' + (m.status === 'dismissed' ? ' is-dismissed' : '')} onClick={() => void openModule(m.id)}>
             <div className="qm-top"><ModuleStatusTag status={m.status} /><span className="qm-count">{m.member_count} 条消息</span></div>
             <h3>{m.title}</h3>
             <div className="qm-excerpt">{excerpt(m.summary)}</div>
+            {!!m.dismiss_reason && <div className="qm-reason">不考虑：{m.dismiss_reason}</div>}
             <div className="qm-meta">
               <span>文字 {m.text_count} · 图片 {m.image_count} · 链接 {m.link_count}</span>
               {!!m.linked_quest_count && <Tag color="blue">{m.linked_quest_count} 个任务</Tag>}
             </div>
             <div className="qm-actions" onClick={e => e.stopPropagation()}>
+              {m.status === 'dismissed'
+                ? <Button size="small" type="link" loading={busy} onClick={() => void runModuleStatus(m.id, 'unprocessed')}>恢复</Button>
+                : <Button size="small" type="link" danger onClick={() => openDismiss(m)}>不考虑</Button>}
               <Button size="small" type="link" onClick={() => void openModule(m.id)}>查看消息</Button>
-              <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => openModulePrompt(m)}>提示词</Button>
+              {m.status !== 'dismissed' && <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => openModulePrompt(m)}>提示词</Button>}
             </div>
           </article>
         ))}
       </div>
-      {modules.length > 12 && <div className="qm-pager"><Pagination current={page} total={modules.length} pageSize={12} showSizeChanger={false} size="small" onChange={setPage} /></div>}
+      {visible.length > 12 && <div className="qm-pager"><Pagination current={page} total={visible.length} pageSize={12} showSizeChanger={false} size="small" onChange={setVisiblePage} /></div>}
 
       <Drawer
         title={moduleDetail ? `灵感模块 · ${moduleDetail.module.title}` : '灵感模块'}
@@ -208,8 +227,14 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
                       onOk: () => runModuleStatus(moduleDetail.module.id, st),
                     })}>{MODULE_STATUS_LABEL[st].text}</Button>
                 ))}
+                {moduleDetail.module.status === 'dismissed'
+                  ? <Button size="small" disabled={busy} onClick={() => void runModuleStatus(moduleDetail.module.id, 'unprocessed')}>恢复</Button>
+                  : <Button size="small" danger disabled={busy} onClick={() => openDismiss(moduleDetail.module)}>不考虑</Button>}
               </Space>
             </div>
+            {moduleDetail.module.status === 'dismissed' && !!moduleDetail.module.dismiss_reason && (
+              <Alert type="warning" showIcon message={'不考虑的原因：' + moduleDetail.module.dismiss_reason} style={{ marginTop: 10 }} />
+            )}
             <Descriptions size="small" column={2} bordered style={{ marginTop: 12 }} items={[
               { key: 'members', label: '成员', children: `${moduleDetail.module.member_count} 条（文本 ${moduleDetail.module.text_count} · 图片 ${moduleDetail.module.image_count} · 链接 ${moduleDetail.module.link_count}）` },
               { key: 'cluster', label: '聚类来源', children: moduleDetail.module.clustered_by },
@@ -300,6 +325,13 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
         <p>共 {selectedMembers.length} 条成员。</p>
         <Select style={{ width: '100%' }} placeholder="选择目标模块" value={moveInto} onChange={setMoveInto}
           options={modules.filter(m => m.id !== moveTarget?.id).map(m => ({ value: m.id, label: `${m.title} (${m.member_count} 条)` }))} />
+      </Modal>
+
+      <Modal title={dismissTarget ? `不考虑 · ${dismissTarget.title}` : '不考虑'} open={!!dismissTarget} onCancel={() => setDismissTarget(null)}
+        confirmLoading={busy} okText="标为不考虑" cancelText="取消" okButtonProps={{ danger: true }}
+        onOk={() => dismissTarget && void runModuleStatus(dismissTarget.id, 'dismissed', dismissReason).then(() => setDismissTarget(null))}>
+        <p>不删除消息，只把这个模块标为不考虑，不再出现在有效列表里。</p>
+        <Input.TextArea rows={3} value={dismissReason} onChange={e => setDismissReason(e.target.value)} placeholder="原因（可选），例如：卖课走不通 / 市场已普及 / 与当前方向无关" maxLength={500} />
       </Modal>
 
       <Modal title={modulePromptModal?.title || '交给 Agent 的提示词'} open={!!modulePromptModal} onCancel={() => setModulePromptModal(null)} width={760}

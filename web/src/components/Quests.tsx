@@ -277,7 +277,7 @@ export default function Quests() {
             <div className="qb-kpi">
               <small>模块</small>
               <div className="qb-kpi-main">未处理 {modSt?.unprocessed || 0} / 已处理 {modSt?.processed || 0}</div>
-              <div className="qb-kpi-sub">已归档 {modSt?.archived || 0} · 共 {modSt?.total || 0} 个模块</div>
+              <div className="qb-kpi-sub">已归档 {modSt?.archived || 0} · 不考虑 {modSt?.dismissed || 0} · 共 {modSt?.total || 0} 个模块</div>
             </div>
             <div className="qb-kpi">
               <small>任务</small>

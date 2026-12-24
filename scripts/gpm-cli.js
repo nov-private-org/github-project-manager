@@ -3,7 +3,7 @@
 /* 零依赖 GPM Agent CLI：读取环境变量 GPM_URL（默认 https://gpm.quads.ltd）与 GPM_TOKEN（Bearer Token）。
    子命令（模块优先）：
      stats
-     modules-list [--status unprocessed|processed|archived|all] [--limit 20] [--cursor xxx]
+     modules-list [--status unprocessed|processed|archived|dismissed|all] [--limit 20] [--cursor xxx]
      module-get <module_id>
      module-group --file payload.json  （owner 会话或 quest:write Token：merge/split/move/rename/create）
      recluster [--include-processed true] [--include-manual true]  （owner 会话专属，需设 GPM_COOKIE）
