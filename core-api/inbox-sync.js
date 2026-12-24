@@ -160,7 +160,9 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     let maxCreated = lastCreated;
     try {
       await client.query('BEGIN');
-      for (const item of items) {
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        const raw = rawRows[idx] || {};
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
         await client.query(
           `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, needs_retry)
@@ -170,7 +172,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
              tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments, needs_retry=EXCLUDED.needs_retry,
              retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
-           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), Boolean(r.retry_at > 0 || r.attempts > 0)]
+           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), Boolean(raw.retry_at > 0 || raw.attempts > 0)]
         );
       }
       await client.query(
