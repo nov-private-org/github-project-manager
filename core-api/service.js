@@ -352,7 +352,7 @@ function createService(pool) {
     }
     params.push(lim + 1);
     const r = await pool.query(
-      `SELECT i.id, i.title, i.summary, i.tags, i.urls, i.kind, i.source_created_at, i.triage_status, i.module_id, i.attachments,
+      `SELECT i.id, i.title, i.summary, i.tags, i.urls, i.kind, i.source_created_at, i.triage_status, i.module_id, i.attachments, i.needs_retry,
         m.title AS module_title,
         (SELECT count(*)::int FROM quest_inspirations qi WHERE qi.inspiration_id=i.id) AS quest_count
        FROM inspirations i LEFT JOIN idea_modules m ON m.id=i.module_id
@@ -373,6 +373,7 @@ function createService(pool) {
         module_id: row.module_id || null, module_title: row.module_title || null,
         handling_state: handlingState(row.triage_status, row.module_id),
         attachment_urls: (row.attachments || []).map(f => '/inbox-attachment/' + encodeURIComponent(f)),
+        needs_retry: !!row.needs_retry,
         quest_count: Number(row.quest_count || 0),
       })),
       next_cursor: nextCursor,

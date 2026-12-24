@@ -3,7 +3,7 @@ import { Button, Image, Tag } from 'antd';
 import { SyncOutlined } from '@ant-design/icons';
 import { v2Req, type InspirationItem } from '../v2';
 
-type Filter = 'all' | 'unprocessed' | 'todo' | 'processed';
+type Filter = 'all' | 'unprocessed' | 'retry' | 'processed';
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
   unprocessed: { label: '未处理', color: 'default' },
@@ -16,10 +16,11 @@ const STATUS_LABEL: Record<string, { label: string; color: string }> = {
 };
 
 function bucketOf(i: InspirationItem): Exclude<Filter, 'all'> {
-  if (i.triage_status === 'unprocessed') return i.module_id ? 'todo' : 'unprocessed';
-  return 'processed';
+  if (i.triage_status !== 'unprocessed') return 'processed';
+  return i.needs_retry ? 'retry' : 'unprocessed';
 }
 function statusOf(i: InspirationItem) {
+  if (i.needs_retry && i.triage_status === 'unprocessed') return { label: '待重试', color: 'warning' };
   const key = i.triage_status === 'unprocessed' && i.module_id ? 'grouped' : i.triage_status;
   return STATUS_LABEL[key] || { label: i.triage_status || '未处理', color: 'default' };
 }
@@ -56,7 +57,7 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
   const counts = {
     all: items.length,
     unprocessed: items.filter(i => bucketOf(i) === 'unprocessed').length,
-    todo: items.filter(i => bucketOf(i) === 'todo').length,
+    retry: items.filter(i => bucketOf(i) === 'retry').length,
     processed: items.filter(i => bucketOf(i) === 'processed').length,
   };
   const rows = filter === 'all' ? items : items.filter(i => bucketOf(i) === filter);
@@ -71,7 +72,7 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
   return (
     <section className="fi">
       <div className="fi-tabs">
-        {([['all', '全部'], ['unprocessed', '未处理'], ['todo', '待从事'], ['processed', '已处理']] as const).map(([key, label]) => (
+        {([['all', '全部'], ['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([key, label]) => (
           <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} {counts[key]}</button>
         ))}
         {!hideCheckButton && <Button size="small" className="fi-check-btn" icon={<SyncOutlined />} loading={checking} onClick={() => void checkNow()}>立即检查</Button>}

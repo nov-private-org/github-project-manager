@@ -145,7 +145,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     let rawRows;
     const db = openReadOnlySqlite(inboxDbPath);
     try {
-      rawRows = db.prepare('SELECT id, created, version, payload, digest FROM queue WHERE created >= ? ORDER BY created ASC, id ASC LIMIT ?').all(since, batchLimit);
+      rawRows = db.prepare('SELECT id, created, version, payload, digest, retry_at, attempts FROM queue WHERE created >= ? ORDER BY created ASC, id ASC LIMIT ?').all(since, batchLimit);
     } finally {
       db.close();
     }
@@ -163,13 +163,14 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
       for (const item of items) {
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
         await client.query(
-          `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments)
-           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,now(),'unprocessed',$10::jsonb)
+          `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, needs_retry)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,now(),'unprocessed',$10::jsonb,$11)
            ON CONFLICT (external_key) DO UPDATE SET
              title=EXCLUDED.title, summary=EXCLUDED.summary, detail=EXCLUDED.detail, urls=EXCLUDED.urls,
-             tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments, updated_at=now()`,
+             tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments, needs_retry=EXCLUDED.needs_retry,
+             retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
-           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments)]
+           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), Boolean(r.retry_at > 0 || r.attempts > 0)]
         );
       }
       await client.query(
@@ -188,7 +189,9 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     let clustered = null;
     try { clustered = await cluster.persistIncremental(pool, { maxItems: 200 }); }
     catch (e) { console.warn('[inbox-sync] 增量聚类失败（不影响收件同步）:', e.message); clustered = { error: String(e.message || e).slice(0, 160) }; }
-    return { synced: items.length, maxCreated, clustered };
+    let retrySynced = 0;
+    try { retrySynced = await syncRetryFlags(pool); } catch (e) { console.warn('[inbox-sync] 重试标记同步失败:', e.message); }
+    return { synced: items.length, maxCreated, clustered, retrySynced };
   }
 
   function resolveAttachment(fileName) {
@@ -205,7 +208,36 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     }
   }
 
-  return { syncOnce, resolveAttachment, mergeInboxStatus: status => mergeInboxStatus(status, inboxDbPath), inboxDbPath };
+  return { syncOnce, syncRetryFlags, resolveAttachment, mergeInboxStatus: status => mergeInboxStatus(status, inboxDbPath), inboxDbPath };
+}
+
+/* 把 Mac 快照里的「待重试」消息同步到 inspirations.needs_retry，保证收件箱「待重试」与列表同源 */
+async function syncRetryFlags(pool) {
+  const blob = await pool.query(`SELECT content FROM blobs WHERE key='video-ledger-peer.json'`);
+  if (!blob.rows[0]) return 0;
+  let recent = [];
+  try { recent = JSON.parse(Buffer.from(blob.rows[0].content, 'base64').toString('utf8'))?.inbox?.recent || []; } catch { return 0; }
+  const retryTexts = recent.filter(r => r && r.stage === '待重试' && typeof r.text === 'string' && r.text.trim())
+    .map(r => r.text.trim().slice(0, 40));
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`UPDATE inspirations SET needs_retry=false WHERE needs_retry=true AND retry_source='peer'`);
+    let n = 0;
+    for (const prefix of retryTexts) {
+      const r = await client.query(
+        `UPDATE inspirations SET needs_retry=true, retry_source='peer', updated_at=now()
+         WHERE triage_status='unprocessed' AND summary LIKE $1 AND NOT needs_retry`,
+        [prefix.replace(/[%_\\]/g, '\\$&') + '%']
+      );
+      n += r.rowCount;
+    }
+    await client.query('COMMIT');
+    return n;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally { client.release(); }
 }
 
 module.exports = { DEFAULT_INBOX_DB, createInboxSync, mergeInboxStatus, mapQueueRow };

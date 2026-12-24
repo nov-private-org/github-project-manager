@@ -121,6 +121,9 @@ ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS direction text NOT NULL DEFAUL
 ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT '未分类';
 CREATE INDEX IF NOT EXISTS idea_modules_dir_cat_idx ON idea_modules (direction, category);
 
+ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS needs_retry boolean NOT NULL DEFAULT false;
+ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS retry_source text NOT NULL DEFAULT '';
+
 ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS inspirations_module_idx ON inspirations (module_id);
 

@@ -68,7 +68,6 @@ export function FlowStatus({request}:{request:Request}){
   const busy=data.running||checking||data.starting||data.queued
   const title=data.running?'正在自动整理新素材':busy?'已触发自动整理，后台启动中':data.failed?'上次整理未跑完，已安排自动重试':waiting>0?'新素材已排队，后台自动整理':'新素材已自动整理'
   const note=data.running?(data.step||'正在分析素材'):busy?'后台收件箱正在启动，无需手动操作':data.failed?'后台每 5 分钟自动重试；偶发失败会自动拆开逐条处理，不影响其它素材。':waiting>0?'后台每 5 分钟自动执行，无需手动操作':`最近检查完成于 ${data.time?.replace('T',' ')||'—'}`
-  const active=data.recent?.filter(r=>r.active||r.stage==='待重试'||r.stage==='已记录')||[]
   return <div className="ia-live ia-flow-status">
     <div className="ia-live-head">
       <div className="ia-live-status">
@@ -82,8 +81,6 @@ export function FlowStatus({request}:{request:Request}){
     {!!data.transfers?.length&&<details className="ia-queue-details"><summary>云端视频接力进度（{data.transfers.length}）</summary>
       {data.transfers.map(t=><p key={t.url}>{t.stage}　<a href={t.url} target="_blank" rel="noreferrer">原作</a>
         {t.videoId&&<a href={'/video#archive/note/'+encodeURIComponent(t.videoId)}> 查看转写</a>}{t.result&&<Text text={t.result}/>}</p>)}</details>}
-    {active.length>0&&<details className="ia-queue-details"><summary>查看待处理明细（{active.length} 条）</summary>
-      {active.map((t,j)=><p key={j}><span className="ia-queue-tag">{t.active?'处理中':t.stage}</span>{t.kind} · {t.text?.slice(0,80)||'（图片/附件）'}</p>)}</details>}
   </div>
 }
 
