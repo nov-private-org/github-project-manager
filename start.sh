@@ -9,6 +9,11 @@ for _pgbin in /opt/homebrew/opt/libpq/bin /usr/local/opt/libpq/bin; do
   [ -d "$_pgbin" ] && PATH="$_pgbin:$PATH"
 done
 export PATH
+# 飞书收件箱 sqlite 与图片附件在 Mac 本地（competitor-flow），core-api 默认是云端
+# /home/ubuntu 路径；不指向本地会导致收件同步跳过、/inbox-attachment 图片全部 404
+if [ -z "${GPM_INBOX_DB:-}" ] && [ -f "$HOME/.local/share/competitor-flow/inbox/inbox.sqlite3" ]; then
+  export GPM_INBOX_DB="$HOME/.local/share/competitor-flow/inbox/inbox.sqlite3"
+fi
 # 维护到本地统一数据库（云端 Postgres，经 SSH 隧道，不暴露数据库端口）
 CLOUD_HOST="${GPM_CLOUD_HOST:-ubuntu@110.42.226.78}"
 TUNNEL_PORT="${GPM_DB_PORT:-5433}"
