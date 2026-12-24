@@ -5,7 +5,10 @@
 
 /* 收件箱：一条条消息流 */
 .ih-inbox .fi-card { background: transparent; border: 0; border-radius: 0; overflow: visible; }
-.ih-inbox .fi-stats { background: #fff; border: 1px solid #e5e7ec; border-radius: 10px; margin-bottom: 12px; }
+.ih-inbox .fi-stats { background: #fff; border: 1px solid #e5e7ec; border-radius: 10px; margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); padding: 12px 0; }
+.ih-inbox .fi-stats div { padding: 0 16px; border-left: 1px solid #e5e7ec; }
+.ih-inbox .fi-stats div:first-child { border-left: 0; }
+.ih-inbox .fi-stats small:last-child { display: block; font-size: 11.5px; color: #8c8c8c; margin-top: 2px; }
 .ih-inbox .fi article {
   background: #fff;
   border: 1px solid #e5e7ec;

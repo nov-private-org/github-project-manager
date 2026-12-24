@@ -1,36 +1,48 @@
 import {useEffect,useState,useRef} from 'react'
 import {Button,Image,Tag} from 'antd'
 import {SyncOutlined} from '@ant-design/icons'
+import {v2Req, type Stats} from '../v2'
 
-type Stats={raw?:{unprocessed?:number;grouped?:number;collected?:number;dismissed?:number;in_tasks?:number;landed?:number;total?:number};modules?:{unprocessed?:number;processed?:number;archived?:number;total?:number}}
 type Recent={id?:string;at:number;kind:string;stage:string;retryAt?:number;text?:string;urls?:string[];thumbs?:string[];images?:string[];active?:boolean;
   module_id?:string|null;module_title?:string|null;triage_status?:string;handling_state?:string}
 type Status={step?:string;recent?:Recent[];local:boolean;time?:string;queued?:boolean;offline?:boolean;running?:boolean;failed?:boolean;
   added?:number;recorded?:number;pending?:number;retry?:number;distilled?:number;synced?:number;stats?:Stats}
+type Filter='all'|'unprocessed'|'grouped'|'processed'
 
-const STATUS_META:Record<string,{label:string;color:string;group:'unprocessed'|'processed'}> = {
-  landed:{label:'已落地',color:'green',group:'processed'},
-  draft_pending:{label:'草稿待审',color:'orange',group:'processed'},
-  in_progress:{label:'进行中',color:'processing',group:'processed'},
-  collected:{label:'已收藏',color:'cyan',group:'processed'},
-  dismissed:{label:'已丢弃',color:'default',group:'processed'},
-  grouped:{label:'已归模块',color:'blue',group:'unprocessed'},
-  unprocessed:{label:'未处理',color:'default',group:'unprocessed'},
+const STATUS_META:Record<string,{label:string;color:string}> = {
+  landed:{label:'已落地',color:'green'},
+  draft_pending:{label:'草稿待审',color:'orange'},
+  in_progress:{label:'进行中',color:'processing'},
+  collected:{label:'已收藏',color:'cyan'},
+  dismissed:{label:'已丢弃',color:'default'},
+  grouped:{label:'已归模块',color:'blue'},
+  unprocessed:{label:'未处理',color:'default'},
 }
 function messageState(r:Recent){
-  if(r.triage_status && STATUS_META[r.triage_status]) return STATUS_META[r.triage_status]
-  if(r.handling_state && STATUS_META[r.handling_state]) return STATUS_META[r.handling_state]
-  if(r.module_id) return STATUS_META.grouped
-  return STATUS_META.unprocessed
+  if(r.triage_status && STATUS_META[r.triage_status]) return {...STATUS_META[r.triage_status],state:r.triage_status}
+  if(r.handling_state && STATUS_META[r.handling_state]) return {...STATUS_META[r.handling_state],state:r.handling_state}
+  if(r.module_id) return {...STATUS_META.grouped,state:'grouped'}
+  return {...STATUS_META.unprocessed,state:'unprocessed'}
+}
+function groupOf(r:Recent):Exclude<Filter,'all'>{
+  const s=messageState(r).state
+  return s==='unprocessed'||s==='grouped'?s:'processed'
 }
 
 export default function InboxCheck({request,hideCheckButton}:{request:<T>(action:string,params:object)=>Promise<T>;hideCheckButton?:boolean}){
   const [tasks,setTasks]=useState(false)
-  const [filter,setFilter]=useState<'all'|'unprocessed'|'processed'>('all')
+  const [filter,setFilter]=useState<Filter>('all')
   const [data,setData]=useState<Status>()
+  const [stats,setStats]=useState<Stats|null>(null)
   const [error,setError]=useState(false)
   const [starting,setStarting]=useState(false)
   const sequence=useRef(0)
+  useEffect(()=>{
+    const load=()=>void v2Req<Stats>('/api/v2/stats').then(setStats).catch(()=>{})
+    load()
+    const t=setInterval(load,30000)
+    return ()=>clearInterval(t)
+  },[])
   async function update(start=false){
     const id=++sequence.current
     if(start)setStarting(true)
@@ -70,32 +82,36 @@ export default function InboxCheck({request,hideCheckButton}:{request:<T>(action
   const videos=recent.filter(r=>r.kind==='视频补证')
   const messages=recent.filter(r=>r.kind!=='视频补证')
   const baseRows=tasks?videos:messages
-  const rows=baseRows.filter(r=>{
-    if(filter==='all')return true
-    const group=messageState(r).group
-    return filter==='unprocessed'?group==='unprocessed':group==='processed'
-  })
+  const counts={
+    all:baseRows.length,
+    unprocessed:baseRows.filter(r=>groupOf(r)==='unprocessed').length,
+    grouped:baseRows.filter(r=>groupOf(r)==='grouped').length,
+    processed:baseRows.filter(r=>groupOf(r)==='processed').length,
+  }
+  const rows=filter==='all'?baseRows:baseRows.filter(r=>groupOf(r)===filter)
   const current=recent.find(r=>r.active)
-  const rawStats=data?.stats?.raw
-  const modStats=data?.stats?.modules
+  const rawStats=stats?.raw
+  const modStats=stats?.modules
+  const rawUnprocessed=(rawStats?.unprocessed??0)+(rawStats?.grouped??0)
+  const rawHandled=(rawStats?.collected??0)+(rawStats?.dismissed??0)+(rawStats?.in_tasks??0)+(rawStats?.landed??0)
+  const modHandled=(modStats?.processed??0)+(modStats?.archived??0)
   return <section className="fi">
     <div className="fi-card">
       <div className="fi-tools"><span role="status">{line}{data?.offline&&!data.queued&&' · Mac 暂未同步'}</span>
         {!hideCheckButton&&<Button type="primary" icon={<SyncOutlined/>} loading={!!busy} onClick={()=>update(true)}>{busy?'检查中':'立即检查'}</Button>}</div>
       {current&&<button className="fi-now" onClick={()=>setTasks(current.kind==='视频补证')}>当前 · {current.kind}　{current.urls?.[0]||current.text||new Date(current.at).toLocaleTimeString('zh-CN')}</button>}
-      <div className="fi-stats">{[['已记录',data?.recorded],['首次处理',data?.pending==null?undefined:Math.max(0,data.pending-(data.retry||0))],['待重试',data?.retry],['已蒸馏',data?.distilled],['已同步',data?.synced]].map(([name,num])=>
-        <div key={name}><small>{name}</small><strong>{num??'—'}</strong></div>)}
-        {rawStats&&<div><small>原始未处理</small><strong>{(rawStats.unprocessed??0)+(rawStats.grouped??0)}</strong></div>}
-        {rawStats&&<div><small>原始已处理</small><strong>{(rawStats.collected??0)+(rawStats.dismissed??0)+(rawStats.in_tasks??0)+(rawStats.landed??0)}</strong></div>}
-        {modStats&&<div><small>模块未处理/已处理</small><strong>{modStats.unprocessed??0} / {modStats.processed??0}</strong></div>}
-      </div>
+      {rawStats&&<div className="fi-stats">
+        <div><small>原始消息</small><strong>{rawStats.total??0}</strong><small>未处理 {rawUnprocessed} · 已处理 {rawHandled}</small></div>
+        {modStats&&<div><small>灵感模块</small><strong>{modStats.total??0}</strong><small>未处理 {modStats.unprocessed??0} · 已处理 {modHandled} · 不考虑 {modStats.dismissed??0}</small></div>}
+        {!!data?.retry&&<div><small>待重试</small><strong>{data.retry}</strong></div>}
+      </div>}
     </div>
     <div className="fi-tabs">
       <button aria-pressed={!tasks} onClick={()=>setTasks(false)}>最近消息 {messages.length}</button>
       <button aria-pressed={tasks} onClick={()=>setTasks(true)}>视频任务 {videos.length}</button>
       <span className="fi-filter" role="group" aria-label="消息处理状态筛选">
-        {([['all','全部'],['unprocessed','未处理'],['processed','已处理']] as const).map(([key,label])=>
-          <button key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}
+        {([['all','全部'],['unprocessed','未处理'],['grouped','已归模块'],['processed','已处理']] as const).map(([key,label])=>
+          <button key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label} {counts[key]}</button>)}
       </span>
       <a href="/video#archive/feishu/all">查看飞书视频归档 →</a></div>
     <div className="fi-card"><Image.PreviewGroup>
