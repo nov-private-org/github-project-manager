@@ -135,6 +135,20 @@ test('纯函数聚类：相关关键词/图片邻接/链接重合合并，不相
   assert.ok(lone.title.length > 0 && lone.summary.includes('共 1 条素材'));
   const img = cluster.clusterItems([mk('img1', '[图片消息]', { kind: 'image', at: base })])[0];
   assert.ok(img.title.startsWith('图片素材'));
+  // 纯图片不应带 [图片消息] 占位关键词，也不能作为桥把两个无关文本模块串起来
+  assert.equal(cluster.extractFeatures({ id: 'imgx', title: '[图片消息]', summary: '[图片消息]', detail: '', kind: 'image', urls: [], attachments: [] }).keywords.size, 0);
+  const bridge = cluster.clusterItems([
+    mk('t1', '健身app增肌食谱训练计划', { at: base }),
+    mk('imgb', '[图片消息]', { kind: 'image', at: base + 5 * 60000 }),
+    mk('t2', '完全无关的股市量化交易策略回测', { at: base + 10 * 60000 }),
+  ]);
+  const bof = id => bridge.find(g => g.items.some(i => i.id === id));
+  assert.notEqual(bof('t1'), bof('t2'), '图片不能桥接两个无关文本模块');
+  assert.ok(bof('imgb') === bof('t1') || bof('imgb') === bof('t2'));
+  // 单模块上限，防止链式合并吞掉收件箱
+  const many = Array.from({ length: 30 }, (_, i) => mk('m' + i, '同一个话题的合规体检工具讨论', { at: base + i * 60000 }));
+  const capped = cluster.clusterItems(many);
+  assert.ok(capped.length >= 2 && capped.every(g => g.items.length <= cluster.MAX_CLUSTER_SIZE));
 });
 
 test('增量聚类幂等 + 新消息并入已有 auto 模块 + 强制重聚类保护已处理/手动/有任务模块', async () => {

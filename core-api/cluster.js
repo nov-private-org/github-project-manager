@@ -11,12 +11,13 @@ const JACCARD_THRESHOLD = 0.34;         // 关键词 Jaccard 阈值
 const CROSS_WINDOW_MIN_SHARED = 3;      // 跨 72h 需至少 3 个共享关键词
 const CROSS_WINDOW_JACCARD = 0.5;       // 跨 72h Jaccard 阈值
 const MAX_MODULE_KEYWORDS = 8;
+const MAX_CLUSTER_SIZE = 24;      // 单模块成员上限，防止长对话链式合并吞掉整个收件箱
 
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'that', 'this', 'with', 'you', 'are', 'not', 'but', 'have', 'from', 'they', 'will', 'can', 'was', 'were', 'has', 'had', 'its', 'our', 'your', 'their', 'about', 'into', 'than', 'then', 'them', 'there', 'here', 'what', 'when', 'where', 'which', 'who', 'why', 'how', 'all', 'any', 'one', 'two', 'more', 'most', 'some', 'such', 'only', 'also', 'just', 'like', 'get', 'got', 'make', 'made', 'use', 'used', 'using', 'http', 'https', 'www', 'com', 'cn', 'html', 'htm', 'php', 'index', 'video', 'watch', 'status', 'post', 'true', 'false', 'null', 'undefined',
 ]);
 const STOP_BIGRAMS = new Set([
-  '这个', '那个', '就是', '我们', '他们', '你们', '一个', '什么', '可以', '因为', '所以', '但是', '然后', '如果', '没有', '自己', '觉得', '其实', '或者', '还是', '不是', '这种', '那种', '怎么', '可能', '已经', '现在', '时候', '东西', '事情', '一样', '知道', '一下', '一些', '这里', '那里', '这些', '那些', '只是', '比较', '非常', '真的', '而且', '不过', '虽然', '以及', '关于', '对于', '通过', '进行', '需要', '应该', '能够', '很多', '太多', '大家', '每个', '所有', '还有', '比如', '例如', '的话', '来说', '起来', '出来', '下来', '上来', '过去', '以后', '之前', '之后', '开始', '最后', '第一', '第二', '很多', '太多', '一点', '有点', '其实', '感觉', '认为', '看到', '听到', '说实', '实说', '就是说', '也就是', '是因为', '所以说', '但是', '可是', '于是', '接着', '同时', '另外', '此外', '因此', '从而', '并且', '而且', '或者', '还是', '不是', '而是', '只是', '只有', '只要', '除非', '即使', '哪怕', '虽然', '尽管', '无论', '不管', '如果', '假如', '要是', '万一', '一旦', '由于', '为了', '关于', '对于', '至于', '根据', '按照', '通过', '经过', '随着', '作为', '成为', '叫做', '所谓', '一般', '通常', '往往', '常常', '经常', '总是', '一直', '曾经', '刚刚', '马上', '立刻', '现在', '目前', '如今', '今天', '明天', '昨天', '今年', '去年', '明年', '东西', '地方', '时间', '问题', '情况', '方面', '方式', '方法', '部分', '内容', '东西', '人们', '别人', '自己', '大家', '我们', '你们', '他们', '她们', '它们',
+  '这个', '那个', '就是', '我们', '他们', '你们', '一个', '什么', '可以', '因为', '所以', '但是', '然后', '如果', '没有', '自己', '觉得', '其实', '或者', '还是', '不是', '这种', '那种', '怎么', '可能', '已经', '现在', '时候', '东西', '事情', '一样', '知道', '一下', '一些', '这里', '那里', '这些', '那些', '只是', '比较', '非常', '真的', '而且', '不过', '虽然', '以及', '关于', '对于', '通过', '进行', '需要', '应该', '能够', '很多', '太多', '大家', '每个', '所有', '还有', '比如', '例如', '的话', '来说', '起来', '出来', '下来', '上来', '过去', '以后', '之前', '之后', '开始', '最后', '第一', '第二', '一点', '有点', '感觉', '认为', '看到', '听到', '说实', '实说', '就是说', '也就是', '是因为', '所以说', '可是', '于是', '接着', '同时', '另外', '此外', '因此', '从而', '并且', '而是', '只有', '只要', '除非', '即使', '哪怕', '尽管', '无论', '不管', '假如', '要是', '万一', '一旦', '由于', '为了', '至于', '根据', '按照', '经过', '随着', '作为', '成为', '叫做', '所谓', '一般', '通常', '往往', '常常', '经常', '总是', '一直', '曾经', '刚刚', '马上', '立刻', '目前', '如今', '今天', '明天', '昨天', '今年', '去年', '明年', '地方', '时间', '问题', '情况', '方面', '方式', '方法', '部分', '内容', '人们', '别人', '她们', '它们', '这样', '都是', '为什么', '不知道', '我觉得', '可以', '图片', '消息', '文件',
 ]);
 
 function toMs(value) {
@@ -54,7 +55,8 @@ function tokenizeText(text) {
 
 function extractFeatures(item) {
   const text = [item.title, item.summary, item.detail].filter(Boolean).join('\n');
-  const keywords = tokenizeText(text);
+  const meaningfulText = text.replace(/\[(?:图片|文件|文字)消息\]/g, ' ').trim();
+  const keywords = tokenizeText(meaningfulText);
   let rawUrls = item.urls;
   if (typeof rawUrls === 'string') { try { rawUrls = JSON.parse(rawUrls); } catch { rawUrls = []; } }
   if (!Array.isArray(rawUrls)) rawUrls = [];
@@ -74,7 +76,6 @@ function extractFeatures(item) {
   if (!Array.isArray(attachments)) attachments = [];
   const kind = String(item.kind || 'text');
   const isImage = kind === 'image' || kind === 'file' || attachments.length > 0;
-  const meaningfulText = text.replace(/\[(?:图片|文件|文字)消息\]/g, '').trim();
   return {
     id: item.id, at: toMs(item.source_created_at || item.at), kind, isImage,
     hasText: meaningfulText.length > 0, urls, urlSet: new Set(urls), domains, pathTokens, keywords,
@@ -158,17 +159,22 @@ function mergeKeywords(...lists) {
   return out.slice(0, MAX_MODULE_KEYWORDS * 2);
 }
 
-/* 纯函数：把一批素材贪心聚成若干组（每条素材只进一个组） */
+/* 纯函数：把一批素材聚成若干组（每条素材只进一个组）。
+   两阶段：先按关键词/URL/时间窗口聚类文本素材；再把纯图片/文件素材挂到 15 分钟内最近文本簇，
+   避免图片作为桥把两个不相关话题链成一个巨型模块；单模块成员上限 MAX_CLUSTER_SIZE。 */
 function clusterItems(items) {
   const sorted = [...items].sort((a, b) => {
     const ta = toMs(a.source_created_at || a.at), tb = toMs(b.source_created_at || b.at);
     return ta - tb || String(a.id).localeCompare(String(b.id));
   });
-  const clusters = [];
+  const textClusters = [];
+  const imageOnly = [];
   for (const item of sorted) {
     const f = extractFeatures(item);
+    if (!f.hasText && f.isImage) { imageOnly.push(f); continue; }
     let best = null, bestScore = -1;
-    for (const c of clusters) {
+    for (const c of textClusters) {
+      if (c.items.length >= MAX_CLUSTER_SIZE) continue;
       let top = null;
       for (const cf of c.features) {
         const sim = similarity(f, cf);
@@ -177,9 +183,32 @@ function clusterItems(items) {
       if (top && top.score > bestScore) { best = c; bestScore = top.score; }
     }
     if (best) { best.items.push(item); best.features.push(f); }
-    else clusters.push({ items: [item], features: [f] });
+    else textClusters.push({ items: [item], features: [f] });
   }
-  return clusters.map(c => ({ items: c.items, features: c.features, ...makeModuleMeta(c.items, c.features) }));
+  const imageClusters = [];
+  for (const f of imageOnly) {
+    let best = null, bestDt = Infinity;
+    for (const c of textClusters) {
+      if (c.items.length >= MAX_CLUSTER_SIZE) continue;
+      for (const cf of c.features) {
+        if (!cf.hasText) continue;
+        const dt = Math.abs(cf.at - f.at);
+        if (dt <= IMAGE_ADJACENT_MINUTES * 60000 && dt < bestDt) { best = c; bestDt = dt; }
+      }
+    }
+    if (best) { best.items.push(f.raw); best.features.push(f); continue; }
+    let ic = null, icDt = Infinity;
+    for (const c of imageClusters) {
+      if (c.items.length >= MAX_CLUSTER_SIZE) continue;
+      for (const cf of c.features) {
+        const dt = Math.abs(cf.at - f.at);
+        if (dt <= IMAGE_ADJACENT_MINUTES * 60000 && dt < icDt) { ic = c; icDt = dt; }
+      }
+    }
+    if (ic) { ic.items.push(f.raw); ic.features.push(f); }
+    else imageClusters.push({ items: [f.raw], features: [f] });
+  }
+  return [...textClusters, ...imageClusters].map(c => ({ items: c.items, features: c.features, ...makeModuleMeta(c.items, c.features) }));
 }
 
 async function withTx(pool, fn) {
@@ -228,7 +257,7 @@ async function persistIncremental(pool, { maxItems = 200 } = {}) {
     for (const group of groups) {
       let best = null, bestScore = -1;
       for (const em of modMap.values()) {
-        if (!em.features.length) continue;
+        if (!em.features.length || em.items.length >= MAX_CLUSTER_SIZE) continue;
         let score = -1;
         for (const gf of group.features) for (const ef of em.features) {
           const sim = similarity(gf, ef);
@@ -302,7 +331,7 @@ async function reclusterAll(pool, { includeProcessed = false, includeManual = fa
 }
 
 module.exports = {
-  PRIMARY_WINDOW_HOURS, HARD_WINDOW_HOURS, IMAGE_ADJACENT_MINUTES, MIN_SHARED_KEYWORDS,
+  PRIMARY_WINDOW_HOURS, HARD_WINDOW_HOURS, IMAGE_ADJACENT_MINUTES, MIN_SHARED_KEYWORDS, MAX_CLUSTER_SIZE,
   JACCARD_THRESHOLD, CROSS_WINDOW_MIN_SHARED, CROSS_WINDOW_JACCARD,
   extractFeatures, similarity, clusterItems, makeModuleMeta, mergeKeywords,
   persistIncremental, reclusterAll,
