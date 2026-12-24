@@ -31,7 +31,11 @@
 .ih-modules .qb-mod-head { justify-content: space-between; }
 .qm-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 12px; align-items: start; }
 .qm-list { border: 1px solid #e5e7ec; border-radius: 10px; background: #fff; max-height: calc(100vh - 240px); min-height: 420px; overflow: auto; }
-.qm-list-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #f7f9fc; border-bottom: 1px solid #e5e7ec; }
+.qm-list-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #f7f9fc; border-bottom: 1px solid #e5e7ec; }
+.qm-bar-spacer { flex: 1; }
+.qm-row.is-batch { cursor: pointer; }
+.qm-row.is-batch:hover { background: #f7faff; }
+.qm-row.is-checked { background: #eef4ff; }
 .qm-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f2f5; background: #fff; padding: 10px 14px; cursor: pointer; color: inherit; font: inherit; border-left: 3px solid transparent; }
 .qm-row-check { margin-top: 3px; }
 .qm-row-body { flex: 1; min-width: 0; }

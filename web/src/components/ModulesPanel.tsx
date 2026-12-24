@@ -66,6 +66,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     return c && c.includes(' / ') ? c.split(' / ').slice(1).join(' / ') : '全部';
   });
   const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
+  const [batchMode, setBatchMode] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const autoRef = useRef<string | null>(openModuleId || null);
 
@@ -117,8 +118,8 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     void openModule(openModuleId);
   }, [openModuleId, openModule]);
 
-  // 切换筛选条件后清空勾选，避免批量操作作用到不可见的模块
-  useEffect(() => { setCheckedIds([]); }, [filter, directionFilter, categoryFilter]);
+  // 切换筛选条件后退出批量模式并清空勾选，避免操作到不可见的模块
+  useEffect(() => { setCheckedIds([]); setBatchMode(false); }, [filter, directionFilter, categoryFilter]);
 
   const copyText = async (text: string, label: string) => {
     try { await navigator.clipboard.writeText(text); message.success(`已复制${label}`); }
@@ -265,23 +266,46 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
         <div className="qm-list">
           {filter === 'active' && !!visible.length && (
             <div className="qm-list-bar">
-              <Checkbox checked={allChecked} indeterminate={someChecked}
-                onChange={e => toggleAll(e.target.checked)}>全选当前 {visible.length} 个</Checkbox>
-              {checkedIds.length > 0 && (
-                <Button size="small" danger loading={busy}
+              {batchMode ? (<>
+                <Checkbox checked={allChecked} indeterminate={someChecked}
+                  onChange={e => toggleAll(e.target.checked)}>全选</Checkbox>
+                <span className="qm-bar-spacer" />
+                <Button size="small" danger disabled={!checkedIds.length} loading={busy}
                   onClick={() => void dismissModules(checkedIds)}>
-                  批量不考虑（{checkedIds.length}）
+                  不考虑{checkedIds.length ? `（${checkedIds.length}）` : ''}
                 </Button>
+                <Button size="small" type="text"
+                  onClick={() => { setBatchMode(false); setCheckedIds([]); }}>完成</Button>
+              </>) : (
+                <>
+                  <span className="qm-bar-spacer" />
+                  <Button size="small" onClick={() => setBatchMode(true)}>批量操作</Button>
+                </>
               )}
             </div>
           )}
-          {visible.map(m => (
+          {visible.map(m => {
+            const checked = checkedIds.includes(m.id);
+            return (
             <div key={m.id} role="button" tabIndex={0}
-              className={'qm-row' + (selectedId === m.id ? ' is-selected' : '') + (m.status === 'dismissed' ? ' is-dismissed' : '')}
-              onClick={() => setSelectedId(m.id)}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(m.id); } }}>
-              {filter === 'active' && (
-                <Checkbox className="qm-row-check" checked={checkedIds.includes(m.id)}
+              className={'qm-row'
+                + (selectedId === m.id && !batchMode ? ' is-selected' : '')
+                + (m.status === 'dismissed' ? ' is-dismissed' : '')
+                + (batchMode ? ' is-batch' : '')
+                + (checked ? ' is-checked' : '')}
+              onClick={() => {
+                if (batchMode) toggleCheck(m.id, !checked);
+                else setSelectedId(m.id);
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (batchMode) toggleCheck(m.id, !checked);
+                  else setSelectedId(m.id);
+                }
+              }}>
+              {batchMode && (
+                <Checkbox className="qm-row-check" checked={checked}
                   onClick={e => e.stopPropagation()}
                   onChange={e => toggleCheck(m.id, e.target.checked)} />
               )}
@@ -291,7 +315,8 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
                 <div className="qm-row-sub">{m.direction || '待定'} · {m.category || '未分类'}{!!m.linked_quest_count ? ' · ' + m.linked_quest_count + ' 个任务' : ''}</div>
               </div>
             </div>
-          ))}
+            );
+          })}
           {!visible.length && <div className="qm-empty">没有符合条件的模块</div>}
         </div>
         <div className="qm-detail">
