@@ -2778,7 +2778,11 @@ async function relayTick(){
 const siteGate = require('./site-gate');
 let coreApiShared = null;
 function getCoreApi() {
-  if (!coreApiShared) coreApiShared = require('./core-api').getShared();
+  if (!coreApiShared) {
+    coreApiShared = require('./core-api').getShared();
+    // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
+    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose });
+  }
   return coreApiShared;
 }
 const server = http.createServer(async (req, res) => {

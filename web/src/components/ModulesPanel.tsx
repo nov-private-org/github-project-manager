@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, App, Button, Checkbox, Descriptions, Image, Input, Modal, Select, Space, Tag,
 } from 'antd';
-import { CopyOutlined, SyncOutlined } from '@ant-design/icons';
+import { CopyOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { buildModulePrompt } from './agentPrompt';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
 import { CATEGORIES } from './taxonomy';
@@ -68,6 +68,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
   const [batchMode, setBatchMode] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [aiBusy, setAiBusy] = useState(false);
   const autoRef = useRef<string | null>(openModuleId || null);
 
   const load = useCallback(async (silent = false) => {
@@ -224,6 +225,34 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     });
   };
 
+  const runAiOrganize = () => {
+    modal.confirm({
+      title: '用 AI 重新整理未处理灵感？',
+      content: 'AI 会按语义重新分组、起具体标题、写整合摘要并分类。只重建「未处理 + 自动分组 + 未关联任务」的模块；已处理、不考虑、手动分组和带任务的模块不动，原始消息不会删除。约需 30–120 秒。',
+      okText: '开始 AI 整理',
+      cancelText: '取消',
+      onOk: async () => {
+        setAiBusy(true);
+        const hide = message.loading('AI 正在阅读并整理全部未处理素材，请勿关闭页面…', 0);
+        try {
+          const r = await v2Req<{
+            items: number; modules_created: number; dissolved_modules: number;
+            repaired?: number; skipped_locked?: number; model?: string;
+          }>('/api/v2/modules/ai-organize', { method: 'POST', body: {} });
+          hide();
+          message.success(`AI 整理完成：${r.items} 条素材归为 ${r.modules_created} 个模块`
+            + (r.repaired ? `（${r.repaired} 条模型漏排已兜底）` : ''));
+          await load(true);
+          setModuleDetail(null);
+          setSelectedId(null);
+        } catch (e) {
+          hide();
+          message.error(e instanceof Error ? e.message : 'AI 整理失败');
+        } finally { setAiBusy(false); }
+      },
+    });
+  };
+
   const dismissedCount = modules.filter(m => m.status === 'dismissed').length;
   const dirs = Object.keys(taxonomy);
   const catOptions = (directionFilter === '全部' ? dirs.flatMap(d => taxonomy[d]) : taxonomy[directionFilter] || []);
@@ -257,8 +286,12 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
           <button aria-pressed={filter === 'dismissed'} onClick={() => setFilter('dismissed')}>不考虑 {dismissedCount}</button>
         </div>
         <Space>
-          <Button loading={busy} onClick={() => void runAutoClassify()}>自动分类</Button>
-          <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>重新分组</Button>
+          <Button type="primary" ghost icon={<ThunderboltOutlined />}
+            loading={aiBusy} onClick={runAiOrganize}>
+            {aiBusy ? 'AI 整理中…' : 'AI 智能整理'}
+          </Button>
+          <Button loading={busy} onClick={() => void runAutoClassify()}>关键词分类</Button>
+          <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>词面重新分组</Button>
           <Button onClick={() => void load()} loading={loading}>刷新</Button>
         </Space>
       </div>

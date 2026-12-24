@@ -3,6 +3,7 @@ const { createPool, migrate } = require('./db');
 const { createService, SCOPES } = require('./service');
 const { createInboxSync, DEFAULT_INBOX_DB } = require('./inbox-sync');
 const classify = require('./classify');
+const aiOrganize = require('./ai-organize');
 
 function sendJson(res, code, obj, headers = {}) {
   if (res.writableEnded) return;
@@ -32,6 +33,7 @@ function createCoreApi(options = {}) {
   const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
   const rateBuckets = new Map();
   let timer1 = null, timer2 = null, started = false;
+  let aiDeps = options.ai || {};
 
   async function ensureReady() { await migrate(pool); }
 
@@ -136,6 +138,15 @@ function createCoreApi(options = {}) {
         needOwner();
         return sendJson(res, 200, await service.reclusterModules(body, principal.name));
       }
+      if (p === '/api/v2/modules/ai-organize' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await aiOrganize.organize({
+          pool,
+          chatWithFallback: aiDeps.chatWithFallback,
+          parseJsonLoose: aiDeps.parseJsonLoose,
+          body, logger,
+        }));
+      }
       if (p === '/api/v2/modules/group' && method === 'POST') {
         needScope('quest:write');
         const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
@@ -237,6 +248,7 @@ function createCoreApi(options = {}) {
 
   return {
     pool, service, inbox, handle, start, stop, ensureReady,
+    setAI(deps = {}) { aiDeps = { ...aiDeps, ...deps }; },
     mergeInboxStatus: inbox.mergeInboxStatus, resolveAttachment: inbox.resolveAttachment,
     enrichInboxStatus: status => service.enrichInboxStatus(status),
     syncInbox: opts => inbox.syncOnce(opts), inboxDbPath: inbox.inboxDbPath,
