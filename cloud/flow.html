@@ -173,7 +173,7 @@ function renderStages(){
     +'<div class="sd">跨品类采样吐槽，回答「哪个品类挫败感最集中」。'+(gs?'已配置 <b>'+gs.categories.length+'</b> 个品类（'+gs.categories.join('、')+'）；'+(gs.hasReport?'已有聚合报告':'还没有聚合报告'):'general-scan 仓不在工作区')+'</div>'
     +'<div class="srow"><button class="sbtn" onclick="runJob(\'scan.aggregate\')" '+(gs?'':'disabled')+'>聚合跨品类报告</button>'
     +'<button class="sbtn" onclick="runJob(\'scan.collect\')" '+(gs?'':'disabled')+'>采集（慢，联网）</button></div>'
-    +'<div class="hint">报告产出在 <code>general-scan/report/cross-category.md</code>；跨品类方法论本身仍未验证，信号只能当线索</div></div>');
+    +'<div class="hint">报告产出在 <code>general-scan/report/cross-category.md</code>；跨品类方法论本身仍未验证，信号只能当线索</div><p class="hint"><a href="/pools#case-radar">创业案例雷达：公开来源发现、反查与核验 →</a></p></div>');
   /* 1 挖痛点 */
   const pr=tools.painRadar;
   cards.push('<div class="scard'+(here===1?' here':'')+'"><h3>🔥 挖痛点 '+avail(pr)+'</h3>'

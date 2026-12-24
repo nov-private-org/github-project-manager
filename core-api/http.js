@@ -3,6 +3,7 @@ const { createPool, migrate } = require('./db');
 const { createService, SCOPES } = require('./service');
 const { createInboxSync, DEFAULT_INBOX_DB } = require('./inbox-sync');
 const classify = require('./classify');
+const caseRadar = require('./case-radar');
 
 function sendJson(res, code, obj, headers = {}) {
   if (res.writableEnded) return;
@@ -92,6 +93,23 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/tokens/revoke' && method === 'POST') {
         needOwner();
         return sendJson(res, 200, { ok: true, token: await service.revokeToken(body.id) });
+      }
+
+      // Case discovery / verification: reuse existing scopes and never auto-create quests.
+      if (p === '/api/v2/research/plan' && method === 'GET') {
+        needScope('inspiration:read');
+        return sendJson(res, 200, caseRadar.plan(url.searchParams.get('topic') || undefined));
+      }
+      if (p === '/api/v2/research/cases') {
+        if (method === 'GET') {
+          needScope('inspiration:read');
+          return sendJson(res, 200, await caseRadar.listCases(pool, {limit: url.searchParams.get('limit'), offset: url.searchParams.get('offset')}));
+        }
+        if (method === 'POST') {
+          needScope('quest:write');
+          return sendJson(res, 200, await caseRadar.importCases(pool, body));
+        }
+        return sendJson(res, 405, { error: 'Method Not Allowed' });
       }
 
       // Inspirations
