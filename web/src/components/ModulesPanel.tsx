@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, App, Button, Checkbox, Descriptions, Drawer, Image, Input, Modal, Select, Space, Table, Tag,
+  Alert, App, Button, Checkbox, Descriptions, Drawer, Image, Input, Modal, Pagination, Select, Space, Tag,
 } from 'antd';
 import { CopyOutlined, SyncOutlined } from '@ant-design/icons';
 import { buildModulePrompt } from './agentPrompt';
@@ -58,6 +58,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     try {
       const mods = await v2Req<{ items: ModuleItem[] }>('/api/v2/modules?limit=100');
       setModules(mods.items || []);
+      setPage(p => Math.min(p, Math.max(1, Math.ceil((mods.items || []).length / 12))));
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
@@ -130,9 +131,9 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
 
   const runRecluster = () => {
     modal.confirm({
-      title: '重新自动聚类未处理素材？',
-      content: '只会重聚类自动生成且未处理的模块与游离消息，不覆盖已处理模块、已拆任务的模块和手动调整过的模块。',
-      okText: '开始聚类',
+      title: '重新按主题分组？',
+      content: '只重排未处理的模块与消息，已处理、已拆任务或手动改过的分组不动。',
+      okText: '重新分组',
       cancelText: '取消',
       onOk: async () => {
         setBusy(true);
@@ -148,33 +149,38 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     });
   };
 
-  const moduleCols = [
-    { title: '模块', render: (_: unknown, m: ModuleItem) => <div><a onClick={() => void openModule(m.id)}><b>{m.title}</b></a><div style={{ fontSize: 12, color: '#4e5969' }}>{m.summary}</div></div> },
-    { title: '状态', dataIndex: 'status', width: 90, render: (s: string) => <ModuleStatusTag status={s} /> },
-    { title: '成员', width: 190, render: (_: unknown, m: ModuleItem) => <div><b>{m.member_count}</b> 条<div style={{ fontSize: 12, color: '#4e5969' }}>文本 {m.text_count} · 图片 {m.image_count} · 链接 {m.link_count}</div></div> },
-    { title: '关联任务', width: 180, render: (_: unknown, m: ModuleItem) => m.linked_quest_count
-      ? <div><a onClick={() => void openModule(m.id)}>{m.linked_quest_count} 个任务</a><div style={{ fontSize: 12 }}>{Object.entries(m.quest_status_counts || {}).map(([st, n]) => <Tag key={st}>{STATUS_LABEL[st]?.text || st} {n}</Tag>)}</div></div>
-      : <span style={{ color: '#8c8c8c' }}>尚无任务</span> },
-    { title: '更新时间', dataIndex: 'updated_at', width: 160, render: (v: string) => new Date(v).toLocaleString('zh-CN', { hour12: false }) },
-    { title: '操作', width: 150, render: (_: unknown, m: ModuleItem) => (
-      <Space size={4}>
-        <Button size="small" type="link" onClick={() => void openModule(m.id)}>查看</Button>
-        <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => openModulePrompt(m)}>提示词</Button>
-      </Space>
-    ) },
-  ];
+  const [page, setPage] = useState(1);
+  const excerpt = (s: string) => s.includes('：') ? s.slice(s.indexOf('：') + 1) : s;
+  const pageModules = modules.slice((page - 1) * 12, page * 12);
 
   return (
     <div>
       {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
       <div className="qb-mod-head">
-        <span>系统自动把相关文本/图片/链接聚成灵感模块；Agent 按模块阅读并拆解为任务草稿，Owner 可在此合并、拆分、改名或调整状态。</span>
+        <span />
         <Space>
-          <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>重新自动聚类</Button>
+          <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>重新分组</Button>
           <Button onClick={() => void load()} loading={loading}>刷新</Button>
         </Space>
       </div>
-      <Table rowKey="id" size="small" dataSource={modules} columns={moduleCols} loading={loading} pagination={{ pageSize: 20 }} locale={{ emptyText: '暂无灵感模块' }} />
+      <div className="qm-grid">
+        {pageModules.map(m => (
+          <article key={m.id} className="qm-card" onClick={() => void openModule(m.id)}>
+            <div className="qm-top"><ModuleStatusTag status={m.status} /><span className="qm-count">{m.member_count} 条消息</span></div>
+            <h3>{m.title}</h3>
+            <div className="qm-excerpt">{excerpt(m.summary)}</div>
+            <div className="qm-meta">
+              <span>文字 {m.text_count} · 图片 {m.image_count} · 链接 {m.link_count}</span>
+              {!!m.linked_quest_count && <Tag color="blue">{m.linked_quest_count} 个任务</Tag>}
+            </div>
+            <div className="qm-actions" onClick={e => e.stopPropagation()}>
+              <Button size="small" type="link" onClick={() => void openModule(m.id)}>查看消息</Button>
+              <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => openModulePrompt(m)}>提示词</Button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {modules.length > 12 && <div className="qm-pager"><Pagination current={page} total={modules.length} pageSize={12} showSizeChanger={false} size="small" onChange={setPage} /></div>}
 
       <Drawer
         title={moduleDetail ? `灵感模块 · ${moduleDetail.module.title}` : '灵感模块'}
