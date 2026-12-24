@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { App, Alert, Button, Checkbox, Input, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { CopyOutlined, PlusOutlined } from '@ant-design/icons';
+import { App, Alert, Button, Card, Checkbox, Input, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
+import { CopyOutlined, PlusOutlined, FileTextOutlined } from '@ant-design/icons';
 import { v2Req } from '../v2';
+import { buildAgentPrompt } from './agentPrompt';
 
 type TokenRow = {
   id: string; name: string; scopes: string[]; expires_at?: string | null; last_used_at?: string | null;
@@ -30,7 +31,31 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
   const [scopes, setScopes] = useState<string[]>(PRESETS[0].scopes);
   const [days, setDays] = useState(30);
   const [createdToken, setCreatedToken] = useState('');
+  const [createdScopes, setCreatedScopes] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [histPrompt, setHistPrompt] = useState<{ name: string; text: string } | null>(null);
+
+  const baseUrl = location.origin.replace(/\/+$/, '');
+  const createdPrompt = createdToken ? buildAgentPrompt({ baseUrl, token: createdToken, scopes: createdScopes }) : '';
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      message.success(`已复制${label}`);
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        message.success(`已复制${label}`);
+      } catch { message.warning('浏览器拒绝自动复制，请在文本框中手动全选复制'); }
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,10 +83,11 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
     if (!scopes.length) { message.warning('请至少勾选一个 scope'); return; }
     setCreating(true);
     try {
-      const d = await v2Req<{ token: string }>('/api/v2/tokens', {
+      const d = await v2Req<{ token: string; token_record?: { scopes?: string[] } }>('/api/v2/tokens', {
         method: 'POST', body: { name: name.trim(), scopes, expiresDays: days },
       });
       setCreatedToken(d.token);
+      setCreatedScopes(d.token_record?.scopes || [...scopes]);
       setName('');
       await load();
     } catch (e) {
@@ -77,9 +103,11 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
     } catch (e) { message.error(e instanceof Error ? e.message : '吊销失败'); }
   };
 
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(createdToken); message.success('已复制完整 Token'); }
-    catch { message.warning('浏览器拒绝自动复制，请手动全选复制'); }
+  const showHistoricalPrompt = (r: TokenRow) => {
+    setHistPrompt({
+      name: r.name,
+      text: buildAgentPrompt({ baseUrl, token: '你的Token', scopes: r.scopes || [] }),
+    });
   };
 
   const columns = [
@@ -89,11 +117,16 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
     { title: '有效期至', dataIndex: 'expires_at', render: (v?: string) => v ? new Date(v).toLocaleDateString('zh-CN') : '永不过期' },
     { title: '状态', dataIndex: 'status', render: (s: string) => <Tag color={s === 'active' ? 'green' : s === 'revoked' ? 'red' : 'default'}>{s === 'active' ? '有效' : s === 'revoked' ? '已吊销' : '已过期'}</Tag> },
     {
-      title: '操作', render: (_: unknown, r: TokenRow) => r.status === 'active'
-        ? <Popconfirm title="吊销后使用该 Token 的 Agent 将立即无法访问？" okText="吊销" cancelText="取消" onConfirm={() => void revoke(r.id)}>
-            <Button size="small" danger type="link">吊销</Button>
-          </Popconfirm>
-        : null,
+      title: '操作', width: 160, render: (_: unknown, r: TokenRow) => (
+        <Space size={4}>
+          <Button size="small" type="link" icon={<FileTextOutlined />} onClick={() => showHistoricalPrompt(r)}>提示词</Button>
+          {r.status === 'active' && (
+            <Popconfirm title="吊销后使用该 Token 的 Agent 将立即无法访问？" okText="吊销" cancelText="取消" onConfirm={() => void revoke(r.id)}>
+              <Button size="small" danger type="link">吊销</Button>
+            </Popconfirm>
+          )}
+        </Space>
+      ),
     },
   ];
 
@@ -117,7 +150,10 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
         title="新建 Agent Token"
         open={createOpen}
         onCancel={() => { setCreateOpen(false); setCreatedToken(''); }}
-        footer={createdToken ? <Button type="primary" onClick={() => { setCreateOpen(false); setCreatedToken(''); }}>我已妥善保存</Button> : undefined}
+        width={createdToken ? 760 : 560}
+        footer={createdToken
+          ? <Button onClick={() => { setCreateOpen(false); setCreatedToken(''); }}>我已妥善保存，关闭</Button>
+          : undefined}
         okText="生成 Token"
         cancelText="取消"
         onOk={() => void create()}
@@ -126,10 +162,24 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
         {createdToken ? (
           <div>
             <Alert type="success" showIcon message="Token 已生成，请立即复制保存（关闭后不再显示明文）" style={{ marginBottom: 12 }} />
-            <Space.Compact style={{ width: '100%' }}>
+            <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
               <Input value={createdToken} readOnly onFocus={e => e.currentTarget.select()} style={{ fontFamily: 'monospace' }} />
-              <Button icon={<CopyOutlined />} onClick={() => void copy()}>一键复制</Button>
+              <Button icon={<CopyOutlined />} onClick={() => void copyText(createdToken, '完整 Token')}>一键复制 Token</Button>
             </Space.Compact>
+
+            <Card
+              size="small"
+              title="接入提示词（发给 Agent 直接用）"
+              extra={<Button type="primary" icon={<CopyOutlined />} onClick={() => void copyText(createdPrompt, '接入提示词')}>一键复制提示词</Button>}
+            >
+              <Input.TextArea
+                value={createdPrompt}
+                readOnly
+                onFocus={e => e.currentTarget.select()}
+                autoSize={false}
+                style={{ height: 200, overflowY: 'auto', fontFamily: 'monospace', fontSize: 12, lineHeight: 1.5 }}
+              />
+            </Card>
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 14 }}>
@@ -151,6 +201,31 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        title={histPrompt ? `接入提示词 · ${histPrompt.name}` : '接入提示词'}
+        open={!!histPrompt}
+        onCancel={() => setHistPrompt(null)}
+        width={760}
+        footer={[
+          <Button key="close" onClick={() => setHistPrompt(null)}>关闭</Button>,
+          <Button key="copy" type="primary" icon={<CopyOutlined />} onClick={() => histPrompt && void copyText(histPrompt.text, '接入提示词')}>一键复制提示词</Button>,
+        ]}
+      >
+        <Alert
+          type="info"
+          showIcon
+          message="为安全起见明文 Token 只在创建时可见；创建新 Token 可直接获得已填好 Token 的提示词"
+          style={{ marginBottom: 12 }}
+        />
+        <Input.TextArea
+          value={histPrompt?.text || ''}
+          readOnly
+          onFocus={e => e.currentTarget.select()}
+          autoSize={false}
+          style={{ height: 220, overflowY: 'auto', fontFamily: 'monospace', fontSize: 12, lineHeight: 1.5 }}
+        />
       </Modal>
     </>
   );

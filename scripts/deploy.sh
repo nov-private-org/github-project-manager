@@ -28,7 +28,7 @@ fi
 [ -f web/dist/index.html ] || { echo "缺少 web/dist/index.html" >&2; exit 1; }
 
 echo "== 2/5 部署前备份远端代码目录与关键配置（供一键回滚）"
-BACKUP_NAME="repo-board-pre-batch1-$(date +%Y%m%d-%H%M%S).tar.gz"
+BACKUP_NAME="${BACKUP_PREFIX:-repo-board-pre-batch1}-$(date +%Y%m%d-%H%M%S).tar.gz"
 $SSH "$REMOTE" "mkdir -p ~/backups && tar -czf ~/backups/${BACKUP_NAME} --exclude='repo-board/web/node_modules' --exclude='repo-board/core-api/node_modules' --exclude='repo-board/server.log' -C ~ repo-board && echo '$BACKUP_NAME' > ~/backups/latest-pre-batch1.txt"
 echo "远端回滚备份: ~/backups/${BACKUP_NAME}"
 
