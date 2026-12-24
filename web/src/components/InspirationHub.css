@@ -16,49 +16,28 @@
 }
 .ih-inbox .fi article:first-child { border-top: 1px solid #e5e7ec; }
 
-/* 灵感模块：把多条消息打包成一张卡片 */
-.ih-modules .qb-mod-head { justify-content: space-between; }
+/* 灵感模块：左侧列表 + 右侧内容区 */
 .qm-cats { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .qm-cats button { border: 1px solid #e5e7ec; background: #fff; color: #4e5969; border-radius: 18px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; }
 .qm-cats button[aria-pressed=true] { background: #eef4ff; border-color: #9db7e8; color: #245bdb; font-weight: 600; }
 .qm-cats small { margin-left: 4px; color: #8c8c8c; font-weight: 400; }
-.qm-cat-line { margin-top: -2px; }
 .qm-filter { display: inline-flex; gap: 4px; background: #f1f4f9; padding: 3px; border-radius: 8px; }
 .qm-filter button { border: 0; background: transparent; color: #4e5969; font-size: 12.5px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
 .qm-filter button[aria-pressed=true] { background: #fff; color: #245bdb; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-.qm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.qm-card {
-  background: #fff;
-  border: 1px solid #e5e7ec;
-  border-radius: 10px;
-  padding: 14px 16px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
-}
-.qm-card:hover { border-color: #3370ff; box-shadow: 0 2px 8px rgba(31, 35, 41, 0.06); }
-.qm-card.is-dismissed { opacity: .68; }
-.qm-card.is-dismissed:hover { opacity: 1; }
 .qm-reason { font-size: 12px; color: #985209; background: #fff8ec; border-radius: 6px; padding: 6px 9px; }
-.qm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.qm-count { font-size: 12px; color: #245bdb; background: #eef4ff; border-radius: 6px; padding: 2px 8px; font-weight: 600; }
-.qm-card h3 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.45; color: #1f2329; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.qm-excerpt {
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: #4e5969;
-  background: #f8f9fb;
-  border-left: 3px solid #d6e2fa;
-  border-radius: 0 6px 6px 0;
-  padding: 8px 10px;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.qm-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #8c8c8c; }
-.qm-actions { display: flex; justify-content: flex-end; gap: 4px; border-top: 1px dashed #eef0f3; padding-top: 6px; margin-top: auto; }
-.qm-pager { display: flex; justify-content: center; padding-top: 16px; }
-@media (prefers-reduced-motion: reduce) { .qm-card { transition: none; } }
+.ih-modules .qb-mod-head { justify-content: space-between; }
+.qm-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 12px; align-items: start; }
+.qm-list { border: 1px solid #e5e7ec; border-radius: 10px; background: #fff; max-height: calc(100vh - 240px); min-height: 420px; overflow: auto; }
+.qm-row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f2f5; background: #fff; padding: 10px 14px; cursor: pointer; color: inherit; font: inherit; border-left: 3px solid transparent; }
+.qm-row:hover { background: #f7faff; }
+.qm-row.is-selected { background: #eef4ff; border-left-color: #3370ff; }
+.qm-row.is-dismissed { opacity: .65; }
+.qm-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qm-row-count { font-size: 11.5px; color: #245bdb; background: #eef4ff; border-radius: 5px; padding: 1px 7px; }
+.qm-row-title { font-size: 13.5px; font-weight: 600; color: #1f2329; margin: 5px 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-row-sub { font-size: 11.5px; color: #8c8c8c; }
+.qm-detail { border: 1px solid #e5e7ec; border-radius: 10px; background: #fff; padding: 16px 20px; min-height: 420px; max-height: calc(100vh - 240px); overflow: auto; }
+.qm-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.qm-detail-head h2 { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.45; color: #1f2329; }
+.qm-empty { padding: 40px 16px; text-align: center; color: #8c8c8c; font-size: 13px; }
+@media (max-width: 900px) { .qm-split { grid-template-columns: 1fr; } .qm-list, .qm-detail { max-height: none; min-height: 0; } .qm-list { max-height: 320px; } }
