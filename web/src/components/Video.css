@@ -332,13 +332,13 @@ body:has(.vp){margin:0}
 .fi button.fi-now,.fi-tabs button{background:none;border:0;color:#566984;cursor:pointer;font:inherit;padding:8px 4px}
 .fi button.fi-now{padding:0 20px 14px;color:#195aca;overflow-wrap:anywhere;text-align:left}
 .fi-tabs button[aria-pressed=true]{color:#195aca;font-weight:600;box-shadow:inset 0 -2px}
-.fi-tabs a,.fi-info span{margin-left:auto;font-size:13px}
+.fi-tabs a,.fi-info>span[data-stage]{margin-left:auto;font-size:13px}
 .fi article,.fi-empty{padding:18px 20px;border-top:1px solid var(--line)}
 .fi article:first-child{border-top:0}
 .fi article.fi-active{background:#f1f6ff}
-.fi-info span{border-radius:6px;padding:3px 8px;background:#e8f7ef;color:#146546}
-.fi-info span:is([data-stage="待重试"],[data-stage="未取得作品"],[data-stage="视频未读取"]){background:#fff4e2;color:#985209}
-.fi-info span[data-stage="已记录"]{background:#edf4ff;color:#245cc0}
+.fi-info>span[data-stage]{border-radius:6px;padding:3px 8px;background:#e8f7ef;color:#146546}
+.fi-info>span[data-stage]:is([data-stage="待重试"],[data-stage="未取得作品"],[data-stage="视频未读取"]){background:#fff4e2;color:#985209}
+.fi-info>span[data-stage="已记录"]{background:#edf4ff;color:#245cc0}
 .fi article p{white-space:pre-wrap;line-height:1.7;margin:10px 0 0;overflow-wrap:anywhere}
 .fi-photos,.fi-url{margin-top:10px}
 .fi-photos img{object-fit:cover;object-position:top;border-radius:8px}
@@ -350,3 +350,8 @@ body:has(.vp){margin:0}
 .vd-tracks button[aria-pressed=true]{background:#eef3fd;border-color:#9db7e8;color:#22499c;font-weight:600}
 .vd-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .vd-tags span{font-size:12px;line-height:1;padding:4px 8px;border-radius:10px;background:#eef3fd;color:#2754a8;font-weight:500}
+
+.fi-filter{display:inline-flex;gap:4px;align-items:center}
+.fi-filter button{border-radius:6px!important;padding:4px 10px!important}
+.fi-filter button[aria-pressed=true]{background:#eef4ff!important;color:#195aca!important;box-shadow:none!important}
+.fi-info a{font-size:12px;color:#245cc0}

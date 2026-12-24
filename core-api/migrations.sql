@@ -101,3 +101,21 @@ CREATE TABLE IF NOT EXISTS quest_events (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS quest_events_quest_idx ON quest_events (quest_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS idea_modules (
+  id text PRIMARY KEY,
+  title text NOT NULL DEFAULT '',
+  summary text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'unprocessed' CHECK (status IN ('unprocessed','processed','archived')),
+  keywords text[] NOT NULL DEFAULT '{}',
+  clustered_by text NOT NULL DEFAULT 'auto',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idea_modules_status_updated_idx ON idea_modules (status, updated_at DESC, id DESC);
+
+ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS inspirations_module_idx ON inspirations (module_id);
+
+ALTER TABLE quests ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS quests_module_idx ON quests (module_id);

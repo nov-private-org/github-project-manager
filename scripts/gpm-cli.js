@@ -1,18 +1,25 @@
 #!/usr/bin/env node
 'use strict';
 /* 零依赖 GPM Agent CLI：读取环境变量 GPM_URL（默认 https://gpm.quads.ltd）与 GPM_TOKEN（Bearer Token）。
-   子命令：
-     inbox-list [--limit 50] [--cursor xxx] [--status unprocessed]
+   子命令（模块优先）：
+     stats
+     modules-list [--status unprocessed|processed|archived|all] [--limit 20] [--cursor xxx]
+     module-get <module_id>
+     module-group --file payload.json  （owner 会话或 quest:write Token：merge/split/move/rename/create）
+     recluster [--include-processed true] [--include-manual true]  （owner 会话专属，需设 GPM_COOKIE）
+     inbox-list [--limit 50] [--cursor xxx] [--status unprocessed] [--ungrouped 1]
      inbox-get <inspiration_id>
      triage --file payload.json        （或直接传入 JSON 字符串，或 --data '<json>'）
      quests-list [--type main|side] [--status available] [--claimable true] [--limit 50] [--offset 0]
      claim <quest_id> [--lease 3600]
      progress <quest_id> --token <claim_token> --note "进展说明"
      submit <quest_id> --token <claim_token> --summary "结果摘要" [--pr https://github.com/o/r/pull/1] [--url https://...]
+   说明：Agent 用 GPM_TOKEN；owner 管理类命令（recluster 等）可改用 GPM_COOKIE='__Host-board=...' 走网页会话（自动带 x-repo-board: 1）。
 */
 
 const BASE = (process.env.GPM_URL || 'https://gpm.quads.ltd').replace(/\/+$/, '');
 const TOKEN = process.env.GPM_TOKEN || '';
+const COOKIE = process.env.GPM_COOKIE || '';
 
 function parseFlags(args) {
   const flags = {};
@@ -29,8 +36,10 @@ function parseFlags(args) {
 }
 
 async function call(method, pathname, body) {
-  if (!TOKEN) { console.error('缺少环境变量 GPM_TOKEN'); process.exit(2); }
-  const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/json' };
+  if (!TOKEN && !COOKIE) { console.error('缺少环境变量 GPM_TOKEN（或 owner 会话 GPM_COOKIE）'); process.exit(2); }
+  const headers = COOKIE
+    ? { Cookie: COOKIE, 'x-repo-board': '1', Accept: 'application/json' }
+    : { Authorization: `Bearer ${TOKEN}`, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(BASE + pathname, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   const text = await res.text();
@@ -49,11 +58,43 @@ async function main() {
   const out = data => process.stdout.write(JSON.stringify(data, null, 2) + '\n');
 
   switch (cmd) {
+    case 'stats': {
+      return out(await call('GET', '/api/v2/stats'));
+    }
+    case 'modules-list': {
+      const q = new URLSearchParams();
+      if (flags.status) q.set('status', String(flags.status));
+      q.set('limit', String(flags.limit || 20));
+      if (flags.cursor) q.set('cursor', String(flags.cursor));
+      return out(await call('GET', `/api/v2/modules?${q}`));
+    }
+    case 'module-get': {
+      if (!pos[0]) throw new Error('用法: module-get <module_id>');
+      return out(await call('GET', `/api/v2/modules/${encodeURIComponent(pos[0])}`));
+    }
+    case 'module-group': {
+      const fs = require('node:fs');
+      let payload;
+      if (flags.file) payload = JSON.parse(fs.readFileSync(String(flags.file), 'utf8'));
+      else if (flags.data) payload = JSON.parse(String(flags.data));
+      else if (pos[0]) payload = JSON.parse(pos[0]);
+      else payload = JSON.parse(await new Promise((resolve, reject) => {
+        let s = ''; process.stdin.on('data', d => s += d); process.stdin.on('end', () => resolve(s)); process.stdin.on('error', reject);
+      }));
+      return out(await call('POST', '/api/v2/modules/group', payload));
+    }
+    case 'recluster': {
+      const body = {};
+      if (flags['include-processed']) body.include_processed = String(flags['include-processed']) === 'true';
+      if (flags['include-manual']) body.include_manual = String(flags['include-manual']) === 'true';
+      return out(await call('POST', '/api/v2/modules/recluster', body));
+    }
     case 'inbox-list': {
       const q = new URLSearchParams();
       q.set('limit', String(flags.limit || 50));
       if (flags.cursor) q.set('cursor', String(flags.cursor));
       if (flags.status) q.set('triage_status', String(flags.status));
+      if (flags.ungrouped) q.set('ungrouped', String(flags.ungrouped));
       return out(await call('GET', `/api/v2/inspirations/unprocessed?${q}`));
     }
     case 'inbox-get': {
@@ -97,7 +138,7 @@ async function main() {
       }));
     }
     default:
-      console.log('GPM CLI 子命令: inbox-list | inbox-get | triage | quests-list | claim | progress | submit');
+      console.log('GPM CLI 子命令: stats | modules-list | module-get | module-group | recluster | inbox-list | inbox-get | triage | quests-list | claim | progress | submit');
       if (!cmd) process.exit(0);
       process.exit(2);
   }

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { randomUUID } = require('node:crypto');
+const cluster = require('./cluster');
 
 const DEFAULT_INBOX_DB = '/home/ubuntu/.local/share/competitor-flow/inbox/inbox.sqlite3';
 const KIND_LABEL = { text: '文字', image: '图片', post: '富文本', file: '文件', video: '视频' };
@@ -148,7 +149,11 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     } finally {
       db.close();
     }
-    if (!rawRows.length) return { synced: 0, totalRows: rawRows.length };
+    if (!rawRows.length) {
+      let clustered = null;
+      try { clustered = await cluster.persistIncremental(pool, { maxItems: 200 }); } catch (e) { clustered = { error: String(e.message || e).slice(0, 160) }; }
+      return { synced: 0, totalRows: 0, clustered };
+    }
     const attIndex = listAttachmentIndex(inboxDir);
     const items = rawRows.map(r => mapQueueRow(r, attIndex, inboxDir));
     const client = await pool.connect();
@@ -180,7 +185,10 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     } finally {
       client.release();
     }
-    return { synced: items.length, maxCreated };
+    let clustered = null;
+    try { clustered = await cluster.persistIncremental(pool, { maxItems: 200 }); }
+    catch (e) { console.warn('[inbox-sync] 增量聚类失败（不影响收件同步）:', e.message); clustered = { error: String(e.message || e).slice(0, 160) }; }
+    return { synced: items.length, maxCreated, clustered };
   }
 
   function resolveAttachment(fileName) {

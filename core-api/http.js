@@ -109,12 +109,46 @@ function createCoreApi(options = {}) {
         const q = url.searchParams;
         return sendJson(res, 200, await service.listInspirations({
           limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
+          ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'),
         }));
       }
       const inspMatch = p.match(/^\/api\/v2\/inspirations\/([^/]+)$/);
       if (inspMatch && method === 'GET') {
         needScope('inspiration:read');
         return sendJson(res, 200, await service.getInspiration(decodeURIComponent(inspMatch[1])));
+      }
+
+      // Stats & modules (module-first agent flow)
+      if (p === '/api/v2/stats' && method === 'GET') {
+        if (principal.type === 'token' && !principal.scopes.includes('inspiration:read')) {
+          const e = new Error('缺少所需 scope: inspiration:read'); e.status = 403; throw e;
+        }
+        return sendJson(res, 200, await service.getStats());
+      }
+      if (p === '/api/v2/modules' && method === 'GET') {
+        const hasRead = principal.type === 'owner' || principal.scopes.includes('inspiration:read') || principal.scopes.includes('quest:read');
+        if (!hasRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read'); e.status = 403; throw e; }
+        const q = url.searchParams;
+        return sendJson(res, 200, await service.listModules({ status: q.get('status') || undefined, limit: q.get('limit'), cursor: q.get('cursor') }));
+      }
+      if (p === '/api/v2/modules/recluster' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await service.reclusterModules(body, principal.name));
+      }
+      if (p === '/api/v2/modules/group' && method === 'POST') {
+        needScope('quest:write');
+        const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
+        return sendJson(res, 200, await service.groupModules(body, actorLabel));
+      }
+      if (p === '/api/v2/modules/status' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await service.setModuleStatus(body, principal.name));
+      }
+      const moduleMatch = p.match(/^\/api\/v2\/modules\/([^/]+)$/);
+      if (moduleMatch && method === 'GET') {
+        const hasRead = principal.type === 'owner' || principal.scopes.includes('inspiration:read') || principal.scopes.includes('quest:read');
+        if (!hasRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read'); e.status = 403; throw e; }
+        return sendJson(res, 200, await service.getModuleDetail(decodeURIComponent(moduleMatch[1])));
       }
 
       // Triage & quests
@@ -140,7 +174,7 @@ function createCoreApi(options = {}) {
         return sendJson(res, 200, await service.listQuests({
           quest_type: q.get('quest_type'), status: q.get('status'), arc_id: q.get('arc_id'),
           claimable_only: q.get('claimable_only'), inspiration_id: q.get('inspiration_id'),
-          limit: q.get('limit'), offset: q.get('offset'),
+          module_id: q.get('module_id'), limit: q.get('limit'), offset: q.get('offset'),
         }));
       }
       if (p === '/api/v2/quests/claim' && method === 'POST') {
@@ -195,6 +229,7 @@ function createCoreApi(options = {}) {
   return {
     pool, service, inbox, handle, start, stop, ensureReady,
     mergeInboxStatus: inbox.mergeInboxStatus, resolveAttachment: inbox.resolveAttachment,
+    enrichInboxStatus: status => service.enrichInboxStatus(status),
     syncInbox: opts => inbox.syncOnce(opts), inboxDbPath: inbox.inboxDbPath,
   };
 }
