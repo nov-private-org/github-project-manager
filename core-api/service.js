@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { scanRisk, validateUrlList } = require('./risk');
 const { handlingState } = require('./state');
 const cluster = require('./cluster');
+const classify = require('./classify');
 
 const SCOPES = Object.freeze(['inspiration:read', 'quest:read', 'quest:write', 'quest:execute']);
 const TRIAGE_STATUSES = new Set(['unprocessed', 'draft_pending', 'in_progress', 'landed', 'collected', 'dismissed']);
@@ -109,6 +110,7 @@ function moduleRowView(m) {
     id: m.id, title: m.title, summary: m.summary, status: m.status, keywords: m.keywords || [],
     clustered_by: m.clustered_by, created_at: m.created_at, updated_at: m.updated_at,
     dismiss_reason: m.dismiss_reason || '',
+    direction: m.direction || '待定', category: m.category || '未分类',
     member_count: Number(m.member_count || 0), text_count: Number(m.text_count || 0),
     image_count: Number(m.image_count || 0), link_count: Number(m.link_count || 0),
     source_time_range: { from: m.source_from || null, to: m.source_to || null },
@@ -907,6 +909,9 @@ function createService(pool) {
         count(*) FILTER (WHERE status='archived')::int AS archived,
         count(*) FILTER (WHERE status='dismissed')::int AS dismissed
       FROM idea_modules`);
+    const catRes = await pool.query(`
+      SELECT direction, category, count(*)::int AS count FROM idea_modules
+      WHERE status <> 'dismissed' GROUP BY direction, category ORDER BY count DESC`);
     const qRes = await pool.query(`
       SELECT count(*)::int AS total,
         count(*) FILTER (WHERE status='pending_approval')::int AS pending_approval,
@@ -918,7 +923,7 @@ function createService(pool) {
         count(*) FILTER (WHERE status='cancelled')::int AS cancelled,
         count(*) FILTER (WHERE status='paused')::int AS paused
       FROM quests`);
-    return { raw: rawRes.rows[0], modules: modRes.rows[0], quests: qRes.rows[0] };
+    return { raw: rawRes.rows[0], modules: modRes.rows[0], quests: qRes.rows[0], categories: catRes.rows };
   }
 
   async function moduleDetailWith(executor, id) {
@@ -1059,10 +1064,11 @@ function createService(pool) {
         const newId = randomUUID();
         const title = body.title !== undefined ? str(body.title, 'title', { max: 120 }) : meta.title;
         const summary = body.summary !== undefined ? str(body.summary, 'summary', { max: 500 }) : meta.summary;
+        const c = classify.autoClassify(title + ' ' + summary + ' ' + (meta.keywords || []).join(' '));
         await client.query(
-          `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, created_at, updated_at)
-           VALUES ($1,$2,$3,'unprocessed',$4,$5,now(),now())`,
-          [newId, title, summary, meta.keywords, actor]
+          `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, direction, category, created_at, updated_at)
+           VALUES ($1,$2,$3,'unprocessed',$4,$5,$6,$7,now(),now())`,
+          [newId, title, summary, meta.keywords, actor, c.direction, c.category]
         );
         await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id = ANY($1)`, [inspIds, newId]);
         const sourceRemaining = await refreshModuleTx(client, sourceId, actor, undefined, undefined);
@@ -1109,10 +1115,11 @@ function createService(pool) {
       const newId = randomUUID();
       const title = body.title !== undefined ? str(body.title, 'title', { max: 120 }) : meta.title;
       const summary = body.summary !== undefined ? str(body.summary, 'summary', { max: 500 }) : meta.summary;
+      const c = classify.autoClassify(title + ' ' + summary + ' ' + (meta.keywords || []).join(' '));
       await client.query(
-        `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, created_at, updated_at)
-         VALUES ($1,$2,$3,'unprocessed',$4,$5,now(),now())`,
-        [newId, title, summary, meta.keywords, actor]
+        `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, direction, category, created_at, updated_at)
+         VALUES ($1,$2,$3,'unprocessed',$4,$5,$6,$7,now(),now())`,
+        [newId, title, summary, meta.keywords, actor, c.direction, c.category]
       );
       await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id = ANY($1)`, [inspIds, newId]);
       for (const oldId of oldIds) await refreshModuleTx(client, oldId, actor, undefined, undefined);
@@ -1147,6 +1154,43 @@ function createService(pool) {
       const details = [];
       for (const id of ids) details.push(await moduleDetailWith(client, id));
       return { ok: true, module: details[0].module, modules: details.map(d => d.module), detail: details[0] };
+    });
+  }
+
+  async function classifyModules(body = {}, actor = 'owner') {
+    const action = body.action === 'set' ? 'set' : 'auto';
+    return withTx(pool, async client => {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
+      if (action === 'set') {
+        const ids = Array.isArray(body.ids) ? idArray(body.ids, 'ids', 100) : (body.module_id ? [str(body.module_id, 'module_id', { max: 100 })] : null);
+        if (!ids) fail('需提供 module_id 或 ids');
+        const direction = str(body.direction, 'direction', { max: 40 });
+        const category = str(body.category, 'category', { max: 60 });
+        if (!classify.isValidCategory(direction, category)) fail('分类不在允许范围内');
+        const mods = (await client.query(`SELECT * FROM idea_modules WHERE id = ANY($1) FOR UPDATE`, [ids])).rows;
+        if (mods.length !== ids.length) fail('部分模块不存在', 404);
+        for (const m of mods) {
+          await client.query(`UPDATE idea_modules SET direction=$2, category=$3, updated_at=now() WHERE id=$1`, [m.id, direction, category]);
+          await insertEvent(client, null, actor, 'module_classify_manual', { module_id: m.id, from: `${m.direction}/${m.category}`, to: `${direction}/${category}` });
+        }
+        const details = [];
+        for (const id of ids) details.push(await moduleDetailWith(client, id));
+        return { ok: true, updated: ids.length, module: details[0].module, detail: details[0] };
+      }
+      const ids = Array.isArray(body.ids) ? idArray(body.ids, 'ids', 500) : null;
+      const mods = (await client.query(
+        `SELECT * FROM idea_modules WHERE ${ids ? 'id = ANY($1)' : "direction='待定' AND status<>'dismissed'"} FOR UPDATE`,
+        ids ? [ids] : []
+      )).rows;
+      let updated = 0, recognized = 0;
+      for (const m of mods) {
+        const c = classify.autoClassify([m.title, m.summary, (m.keywords || []).join(' ')].join(' '));
+        if (c.direction === m.direction && c.category === m.category) continue;
+        await client.query(`UPDATE idea_modules SET direction=$2, category=$3, updated_at=now() WHERE id=$1`, [m.id, c.direction, c.category]);
+        updated++;
+        if (c.direction !== '待定') recognized++;
+      }
+      return { ok: true, scanned: mods.length, updated, recognized };
     });
   }
 
@@ -1199,7 +1243,7 @@ function createService(pool) {
     createToken, listTokens, revokeToken, authenticateToken, touchLastUsed,
     listInspirations, getInspiration, triage, approve, listQuests, getQuestDetail,
     claim, progress, submit, review, manage, reapExpiredLeases, syncInspirationClosure,
-    getStats, listModules, getModuleDetail, groupModules, setModuleStatus, reclusterModules, enrichInboxStatus,
+    getStats, listModules, getModuleDetail, groupModules, setModuleStatus, classifyModules, reclusterModules, enrichInboxStatus,
   };
 }
 

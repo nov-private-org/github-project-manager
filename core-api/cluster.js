@@ -1,4 +1,5 @@
 'use strict';
+const classify = require('./classify');
 /* 灵感模块自动聚类：纯函数特征/相似度/贪心聚类 + Postgres 持久化（增量 & 强制重聚类）。
    轻量零外部依赖，中文用 2-gram、英文/数字 token、URL 域名/路径 token，适配 512M/1.5C 限制。 */
 const { randomUUID } = require('node:crypto');
@@ -277,10 +278,11 @@ async function persistIncremental(pool, { maxItems = 200 } = {}) {
         modulesReused++;
       } else {
         const id = randomUUID();
+        const c = classify.autoClassify(group.title + ' ' + group.summary + ' ' + (group.keywords || []).join(' '));
         await client.query(
-          `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, created_at, updated_at)
-           VALUES ($1,$2,$3,'unprocessed',$4,'auto',now(),now())`,
-          [id, group.title, group.summary, group.keywords]
+          `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, direction, category, created_at, updated_at)
+           VALUES ($1,$2,$3,'unprocessed',$4,'auto',$5,$6,now(),now())`,
+          [id, group.title, group.summary, group.keywords, c.direction, c.category]
         );
         for (const it of group.items) {
           await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id=$1`, [it.id, id]);
@@ -315,10 +317,11 @@ async function reclusterAll(pool, { includeProcessed = false, includeManual = fa
     const groups = clusterItems(freeRows);
     for (const group of groups) {
       const id = randomUUID();
+      const c = classify.autoClassify(group.title + ' ' + group.summary + ' ' + (group.keywords || []).join(' '));
       await client.query(
-        `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, created_at, updated_at)
-         VALUES ($1,$2,$3,'unprocessed',$4,'auto',now(),now())`,
-        [id, group.title, group.summary, group.keywords]
+        `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, direction, category, created_at, updated_at)
+         VALUES ($1,$2,$3,'unprocessed',$4,'auto',$5,$6,now(),now())`,
+        [id, group.title, group.summary, group.keywords, c.direction, c.category]
       );
       const ids = group.items.map(i => i.id);
       await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id = ANY($1)`, [ids, id]);

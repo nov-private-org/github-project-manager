@@ -3355,6 +3355,17 @@ const server = http.createServer(async (req, res) => {
         if (!history.length) return json(res, { error: '没有对话内容' }, 400);
         return json(res, await agentChat(history, { providerId: body.providerId, model: body.model }));
       }
+      if (p === '/api/search' && POST) {
+        const core = getCoreApi();
+        await core.ensureReady();
+        const owner = await currentLogin();
+        const search = require('./core-api/search').createSearch({
+          pool: core.pool, listRepos,
+          videoIndex: () => videoHistory.index(owner),
+          chatWithFallback, parseJsonLoose,
+        });
+        return json(res, await search.search(body));
+      }
       if (p === '/api/chat/action' && POST) {
         return json(res, await runAction(String(body.type || ''), String(body.repo || '')));
       }

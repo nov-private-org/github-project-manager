@@ -2,6 +2,7 @@
 const { createPool, migrate } = require('./db');
 const { createService, SCOPES } = require('./service');
 const { createInboxSync, DEFAULT_INBOX_DB } = require('./inbox-sync');
+const classify = require('./classify');
 
 function sendJson(res, code, obj, headers = {}) {
   if (res.writableEnded) return;
@@ -139,6 +140,14 @@ function createCoreApi(options = {}) {
         needScope('quest:write');
         const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
         return sendJson(res, 200, await service.groupModules(body, actorLabel));
+      }
+      if (p === '/api/v2/taxonomy' && method === 'GET') {
+        return sendJson(res, 200, { directions: classify.DIRECTIONS, categories: classify.CATEGORIES });
+      }
+      if (p === '/api/v2/modules/classify' && method === 'POST') {
+        needScope('quest:write');
+        const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
+        return sendJson(res, 200, await service.classifyModules(body, actorLabel));
       }
       if (p === '/api/v2/modules/status' && method === 'POST') {
         needOwner();

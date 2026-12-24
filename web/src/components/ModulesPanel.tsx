@@ -5,6 +5,7 @@ import {
 import { CopyOutlined, SyncOutlined } from '@ant-design/icons';
 import { buildModulePrompt } from './agentPrompt';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
+import { CATEGORIES } from './taxonomy';
 import './Quests.css';
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -52,6 +53,18 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   const [moveTarget, setMoveTarget] = useState<ModuleItem | null>(null);
   const [moveInto, setMoveInto] = useState<string | undefined>();
   const [modulePromptModal, setModulePromptModal] = useState<{ title: string; text: string } | null>(null);
+  const [classifyTarget, setClassifyTarget] = useState<ModuleItem | null>(null);
+  const [classifyDir, setClassifyDir] = useState('待定');
+  const [classifyCat, setClassifyCat] = useState('未分类');
+  const [taxonomy, setTaxonomy] = useState<Record<string, string[]>>(CATEGORIES);
+  const [directionFilter, setDirectionFilter] = useState(() => {
+    const c = new URLSearchParams(location.search).get('category');
+    return c && c.includes(' / ') ? c.split(' / ')[0] : '全部';
+  });
+  const [categoryFilter, setCategoryFilter] = useState(() => {
+    const c = new URLSearchParams(location.search).get('category');
+    return c && c.includes(' / ') ? c.split(' / ').slice(1).join(' / ') : '全部';
+  });
   const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
   const [dismissTarget, setDismissTarget] = useState<ModuleItem | null>(null);
   const [dismissReason, setDismissReason] = useState('');
@@ -67,6 +80,10 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
     } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    void v2Req<{ categories: Record<string, string[]> }>('/api/v2/taxonomy').then(r => { if (r.categories) setTaxonomy(r.categories); }).catch(() => {});
   }, []);
 
   const openModule = useCallback(async (id: string) => {
@@ -138,6 +155,35 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     setDismissReason(m.dismiss_reason || '');
   };
 
+  const openClassify = (m: ModuleItem) => {
+    setClassifyTarget(m);
+    setClassifyDir(m.direction && taxonomy[m.direction] ? m.direction : '待定');
+    setClassifyCat(m.category && taxonomy[m.direction || '待定']?.includes(m.category) ? m.category : '未分类');
+  };
+
+  const runAutoClassify = async () => {
+    setBusy(true);
+    try {
+      const r = await v2Req<{ scanned: number; updated: number; recognized: number }>('/api/v2/modules/classify', { method: 'POST', body: { action: 'auto' } });
+      message.success(`分类完成：扫描 ${r.scanned} 个，更新 ${r.updated} 个，识别出 ${r.recognized} 个`);
+      await load(true);
+    } catch (e) { message.error(e instanceof Error ? e.message : '自动分类失败'); }
+    finally { setBusy(false); }
+  };
+
+  const runSetClassify = async () => {
+    if (!classifyTarget) return;
+    setBusy(true);
+    try {
+      await v2Req('/api/v2/modules/classify', { method: 'POST', body: { action: 'set', module_id: classifyTarget.id, direction: classifyDir, category: classifyCat } });
+      message.success('分类已更新');
+      setClassifyTarget(null);
+      await load(true);
+      if (moduleDrawerOpen) await openModule(classifyTarget.id);
+    } catch (e) { message.error(e instanceof Error ? e.message : '分类保存失败'); }
+    finally { setBusy(false); }
+  };
+
   const runRecluster = () => {
     modal.confirm({
       title: '重新按主题分组？',
@@ -160,7 +206,13 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
 
   const [page, setPage] = useState(1);
   const dismissedCount = modules.filter(m => m.status === 'dismissed').length;
-  const visible = modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed');
+  const dirs = Object.keys(taxonomy);
+  const catOptions = (directionFilter === '全部' ? dirs.flatMap(d => taxonomy[d]) : taxonomy[directionFilter] || []);
+  const visible = modules.filter(m =>
+    (filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed')
+    && (directionFilter === '全部' || (m.direction || '待定') === directionFilter)
+    && (categoryFilter === '全部' || m.category === categoryFilter)
+  );
   const setVisiblePage = (p: number) => setPage(p);
   const pageModules = visible.slice((page - 1) * 12, page * 12);
   const excerpt = (s: string) => s.includes('：') ? s.slice(s.indexOf('：') + 1) : s;
@@ -168,12 +220,23 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   return (
     <div>
       {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
+      <div className="qm-cats">
+        {['全部', ...dirs].map(d => {
+          const n = d === '全部' ? modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed').length
+            : modules.filter(m => (filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed') && (m.direction || '待定') === d).length;
+          return <button key={d} aria-pressed={directionFilter === d} onClick={() => { setDirectionFilter(d); setCategoryFilter('全部'); setPage(1); }}>{d} <small>{n}</small></button>;
+        })}
+        <Select size="small" allowClear style={{ minWidth: 160 }} placeholder="全部分类" value={categoryFilter === '全部' ? undefined : categoryFilter}
+          onChange={v => { setCategoryFilter(v || '全部'); setPage(1); }}
+          options={catOptions.map(c => ({ value: c, label: c }))} />
+      </div>
       <div className="qb-mod-head">
         <div className="qm-filter">
           <button aria-pressed={filter === 'active'} onClick={() => { setFilter('active'); setPage(1); }}>有效 {modules.length - dismissedCount}</button>
           <button aria-pressed={filter === 'dismissed'} onClick={() => { setFilter('dismissed'); setPage(1); }}>不考虑 {dismissedCount}</button>
         </div>
         <Space>
+          <Button loading={busy} onClick={() => void runAutoClassify()}>自动分类</Button>
           <Button icon={<SyncOutlined />} loading={busy} onClick={runRecluster}>重新分组</Button>
           <Button onClick={() => void load()} loading={loading}>刷新</Button>
         </Space>
@@ -182,6 +245,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
         {pageModules.map(m => (
           <article key={m.id} className={'qm-card' + (m.status === 'dismissed' ? ' is-dismissed' : '')} onClick={() => void openModule(m.id)}>
             <div className="qm-top"><ModuleStatusTag status={m.status} /><span className="qm-count">{m.member_count} 条消息</span></div>
+            <div className="qm-cat-line"><Tag color="geekblue">{m.direction || '待定'} · {m.category || '未分类'}</Tag></div>
             <h3>{m.title}</h3>
             <div className="qm-excerpt">{excerpt(m.summary)}</div>
             {!!m.dismiss_reason && <div className="qm-reason">不考虑：{m.dismiss_reason}</div>}
@@ -190,6 +254,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
               {!!m.linked_quest_count && <Tag color="blue">{m.linked_quest_count} 个任务</Tag>}
             </div>
             <div className="qm-actions" onClick={e => e.stopPropagation()}>
+              <Button size="small" type="link" onClick={() => openClassify(m)}>分类</Button>
               {m.status === 'dismissed'
                 ? <Button size="small" type="link" loading={busy} onClick={() => void runModuleStatus(m.id, 'unprocessed')}>恢复</Button>
                 : <Button size="small" type="link" danger onClick={() => openDismiss(m)}>不考虑</Button>}
@@ -213,6 +278,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
             {moduleDetail.notice && <Alert type="info" showIcon message={moduleDetail.notice} style={{ marginBottom: 12 }} />}
             <div className="qb-mod-actions">
               <Space wrap>
+                <Button onClick={() => openClassify(moduleDetail.module)}>改分类（{moduleDetail.module.direction || '待定'} · {moduleDetail.module.category || '未分类'}）</Button>
                 <Button onClick={() => { setRenameTarget(moduleDetail.module); setRenameTitle(moduleDetail.module.title); setRenameSummary(moduleDetail.module.summary); }}>改名/改摘要</Button>
                 <Button onClick={() => { setMergeTarget(moduleDetail.module); setMergeInto(undefined); }}>合并到另一模块</Button>
                 <Button icon={<CopyOutlined />} type={moduleDetail.module.status === 'unprocessed' ? 'primary' : 'default'} onClick={() => openModulePrompt(moduleDetail.module)}>交给 Agent 的提示词</Button>
@@ -325,6 +391,16 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
         <p>共 {selectedMembers.length} 条成员。</p>
         <Select style={{ width: '100%' }} placeholder="选择目标模块" value={moveInto} onChange={setMoveInto}
           options={modules.filter(m => m.id !== moveTarget?.id).map(m => ({ value: m.id, label: `${m.title} (${m.member_count} 条)` }))} />
+      </Modal>
+
+      <Modal title={classifyTarget ? `分类 · ${classifyTarget.title}` : '分类'} open={!!classifyTarget} onCancel={() => setClassifyTarget(null)}
+        confirmLoading={busy} okText="保存" cancelText="取消" onOk={() => void runSetClassify()}>
+        <div style={{ display: 'grid', gap: 10 }}>
+          <Select placeholder="方向" value={classifyDir} onChange={v => { setClassifyDir(v); setClassifyCat(taxonomy[v]?.[0] || '未分类'); }}
+            options={Object.keys(taxonomy).map(d => ({ value: d, label: d }))} />
+          <Select placeholder="细分类型" value={classifyCat} onChange={setClassifyCat}
+            options={(taxonomy[classifyDir] || []).map(c => ({ value: c, label: c }))} />
+        </div>
       </Modal>
 
       <Modal title={dismissTarget ? `不考虑 · ${dismissTarget.title}` : '不考虑'} open={!!dismissTarget} onCancel={() => setDismissTarget(null)}

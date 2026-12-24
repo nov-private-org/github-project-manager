@@ -117,6 +117,9 @@ CREATE INDEX IF NOT EXISTS idea_modules_status_updated_idx ON idea_modules (stat
 ALTER TABLE idea_modules DROP CONSTRAINT IF EXISTS idea_modules_status_check;
 ALTER TABLE idea_modules ADD CONSTRAINT idea_modules_status_check CHECK (status IN ('unprocessed','processed','archived','dismissed'));
 ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS dismiss_reason text NOT NULL DEFAULT '';
+ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS direction text NOT NULL DEFAULT '待定';
+ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT '未分类';
+CREATE INDEX IF NOT EXISTS idea_modules_dir_cat_idx ON idea_modules (direction, category);
 
 ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS inspirations_module_idx ON inspirations (module_id);

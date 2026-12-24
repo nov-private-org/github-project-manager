@@ -18,6 +18,11 @@
 
 /* 灵感模块：把多条消息打包成一张卡片 */
 .ih-modules .qb-mod-head { justify-content: space-between; }
+.qm-cats { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.qm-cats button { border: 1px solid #e5e7ec; background: #fff; color: #4e5969; border-radius: 18px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; }
+.qm-cats button[aria-pressed=true] { background: #eef4ff; border-color: #9db7e8; color: #245bdb; font-weight: 600; }
+.qm-cats small { margin-left: 4px; color: #8c8c8c; font-weight: 400; }
+.qm-cat-line { margin-top: -2px; }
 .qm-filter { display: inline-flex; gap: 4px; background: #f1f4f9; padding: 3px; border-radius: 8px; }
 .qm-filter button { border: 0; background: transparent; color: #4e5969; font-size: 12.5px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
 .qm-filter button[aria-pressed=true] { background: #fff; color: #245bdb; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.06); }

@@ -93,6 +93,9 @@ curl -s -X POST -H "Authorization: Bearer $GPM_TOKEN" -H "Content-Type: applicat
   - `{"action":"create","inspiration_ids":["..."],"title":"可选","summary":"可选"}`
 - `POST /api/v2/modules/recluster`（**仅 owner 会话**）：强制重聚类未处理素材（默认不动已处理模块、含任务模块与手动调整过的模块；可传 `include_processed` / `include_manual`）。
 - `POST /api/v2/modules/status`（**仅 owner 会话**）：`{"module_id":"...","status":"unprocessed|processed|archived|dismissed","reason":"可选，仅 dismissed 时记录"}`（也支持 `ids[]`）；`dismissed` 表示不考虑该模块、不删除模块和成员。
+- `GET /api/v2/taxonomy`：分类体系（方向 `做产品/做自媒体/了解世界/待定` + 二级细分）。
+- `POST /api/v2/modules/classify`（owner 会话或 `quest:write` Token）：`{"action":"auto"}` 自动归类未分类模块，或 `{"action":"set","module_id":"...","direction":"做产品","category":"调解 APP"}` 手动改分类。
+- `POST /api/search`（网页会话，`{"q":"...","mode":"ai|keyword"}`）：AI 意图识别 + 跨「灵感模块/飞书灵感箱/视频归档/仓库」统一检索，返回推荐分类与分组结果。
 
 ## 5. 执行 Agent：查询任务 → 领取 → 续租 → 提交（scope `quest:read` / `quest:execute`）
 

@@ -92,6 +92,14 @@
 }
 .gh-ai-btn:hover { border-color: #b7c8ee; background: #f8faff; color: var(--rb-accent-hover); text-decoration: none; }
 .gh-ai-btn.is-active { border-color: #b9ccff; background: var(--rb-accent-soft); color: var(--rb-accent-hover); }
+.gh-search-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding-inline: 10px;
+  border-radius: 7px; border: 1px solid var(--rb-border); background: #f8f9fb; color: var(--rb-muted);
+  font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.gh-search-btn:hover { border-color: #b7c8ee; background: #f0f5ff; color: #245bdb; }
+.gh-search-btn kbd { font: inherit; font-size: 11px; color: #93a0b4; background: #fff; border: 1px solid var(--rb-border); border-radius: 4px; padding: 0 4px; }
+@media (max-width: 900px) { .gh-search-btn kbd, .gh-search-label { display: none; } }
 .gh-user {
   display: inline-flex;
   align-items: center;

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Dropdown, App } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
+import GlobalSearch from './GlobalSearch';
 import {
   AppstoreOutlined, BranchesOutlined, PlaySquareOutlined, ThunderboltOutlined,
-  EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, ProjectOutlined,
+  EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, ProjectOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
 import './global.css';
@@ -32,6 +33,15 @@ export default function GlobalHeader({
   const { modal } = App.useApp();
   const [poolAlerts, setPoolAlerts] = useState(0);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -105,6 +115,9 @@ export default function GlobalHeader({
         </nav>
 
         <div className="gh-right">
+          <button type="button" className="gh-search-btn" onClick={() => setSearchOpen(true)} aria-label="全局搜索">
+            <SearchOutlined aria-hidden="true" /><span className="gh-search-label">搜索</span><kbd>⌘K</kbd>
+          </button>
           {onToggleAi ? (
             <button type="button" className={'gh-ai-btn' + (aiOpen ? ' is-active' : '')} onClick={onToggleAi} aria-pressed={!!aiOpen} aria-label="AI 助手">
               <RobotOutlined aria-hidden="true" /><span className="gh-ai-label">AI 助手</span>
@@ -127,6 +140,7 @@ export default function GlobalHeader({
       </div>
     </header>
     <AgentTokensModal open={tokenModalOpen} onClose={() => setTokenModalOpen(false)} />
+    <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }
