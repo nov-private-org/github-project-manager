@@ -151,8 +151,15 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
   const runModuleStatus = async (moduleId: string, status: 'unprocessed' | 'processed' | 'archived' | 'dismissed', reason = '') => {
     setBusy(true);
     try {
-      await v2Req('/api/v2/modules/status', { method: 'POST', body: { module_id: moduleId, status, reason } });
-      message.success(status === 'dismissed' ? '已标为不考虑' : '模块状态已更新');
+      const r = await v2Req<{ members_dismissed?: number; members_restored?: number }>(
+        '/api/v2/modules/status', { method: 'POST', body: { module_id: moduleId, status, reason } });
+      message.success(
+        status === 'dismissed'
+          ? (r.members_dismissed ? `已标为不考虑，${r.members_dismissed} 条素材移入已处理` : '已标为不考虑')
+          : status === 'unprocessed'
+            ? (r.members_restored ? `已恢复，${r.members_restored} 条素材回到未处理` : '模块已恢复')
+            : '模块状态已更新'
+      );
       await load(true);
       if (selectedId) await openModule(selectedId);
     } catch (e) { message.error(e instanceof Error ? e.message : '模块状态更新失败'); }
@@ -163,8 +170,12 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     if (!ids.length || busy) return;
     setBusy(true);
     try {
-      await v2Req('/api/v2/modules/status', { method: 'POST', body: { ids, status: 'dismissed' } });
-      message.success(ids.length > 1 ? `已将 ${ids.length} 个模块标为不考虑` : '已标为不考虑');
+      const r = await v2Req<{ members_dismissed?: number }>(
+        '/api/v2/modules/status', { method: 'POST', body: { ids, status: 'dismissed' } });
+      message.success(
+        (ids.length > 1 ? `已将 ${ids.length} 个模块标为不考虑` : '已标为不考虑')
+        + (r.members_dismissed ? `，${r.members_dismissed} 条素材移入已处理` : '')
+      );
       setCheckedIds(cur => cur.filter(id => !ids.includes(id)));
       await load(true);
       if (selectedId && ids.includes(selectedId)) await openModule(selectedId);
