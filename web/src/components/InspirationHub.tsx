@@ -75,7 +75,7 @@ export default function InspirationHub() {
             activeKey={route.tab}
             onChange={switchTab}
             items={[
-              { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck request={videoRequest} hideCheckButton /></div> },
+              { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck hideCheckButton /></div> },
               { key: 'modules', label: '灵感模块', children: <div className="ih-modules"><ModulesPanel openModuleId={moduleId} /></div> },
             ]}
           />

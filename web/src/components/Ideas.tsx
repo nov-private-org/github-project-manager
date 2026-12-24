@@ -67,7 +67,7 @@ export function FlowStatus({request}:{request:Request}){
   const waiting=Math.max(0,data.pending??0)
   const busy=data.running||checking||data.starting||data.queued
   const title=data.running?'正在自动整理新素材':busy?'已触发自动整理，后台启动中':data.failed?'上次整理未跑完，已安排自动重试':waiting>0?'新素材已排队，后台自动整理':'新素材已自动整理'
-  const note=data.running?(data.step||'正在分析素材'):busy?'后台收件箱正在启动，无需手动操作':data.failed?'后台每 5 分钟自动重试；偶发失败会自动拆开逐条处理，不影响其它素材。':waiting>0?`还有 ${waiting} 条待整理（含到期重试），每 5 分钟自动执行，无需你操作`:`最近检查完成于 ${data.time?.replace('T',' ')||'—'}`
+  const note=data.running?(data.step||'正在分析素材'):busy?'后台收件箱正在启动，无需手动操作':data.failed?'后台每 5 分钟自动重试；偶发失败会自动拆开逐条处理，不影响其它素材。':waiting>0?'后台每 5 分钟自动执行，无需手动操作':`最近检查完成于 ${data.time?.replace('T',' ')||'—'}`
   const active=data.recent?.filter(r=>r.active||r.stage==='待重试'||r.stage==='已记录')||[]
   return <div className="ia-live ia-flow-status">
     <div className="ia-live-head">
