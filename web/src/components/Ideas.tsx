@@ -44,7 +44,7 @@ function Steps({idea:i}:{idea:Idea}){
     {j===2&&r?.queries?.map(q=><p key={q}>检索 · {q}</p>)}
   </div>)}<small>无回执的节点用量未知。历史记录只展示已验证状态。</small></div>
 }
-export default function Ideas({request,flow,open,hash}:{request:Request;flow:boolean;open:(url:string)=>void;hash:string}){
+export default function Ideas({request,flow,open,hash,path:pathProp,embedded}:{request:Request;flow:boolean;open:(url:string)=>void;hash:string;path?:string;embedded?:boolean}){
   const [data,set]=useState<State>(),[error,fail]=useState(false),[q,search]=useState(''),[filter,pick]=useState('全部'),[track,setTrack]=useState('全部'),[checking,setChecking]=useState(false)
   async function checkNow(){
     if(checking)return
@@ -62,7 +62,7 @@ export default function Ideas({request,flow,open,hash}:{request:Request;flow:boo
     void refresh()
     return ()=>{live=false;clearTimeout(timer)}
   },[flow,request])
-  const list=data?.ideas||[],path=flow?'#flow':'#ideas',tracks=data?.tracks||[]
+  const list=data?.ideas||[],path=pathProp||(flow?'#flow':'#ideas'),tracks=data?.tracks||[]
   const selected=list.find(i=>i.id===Number(hash.split('/')[1]))
   const shown=list.filter(i=>(filter==='全部'||i.outcomes.some(o=>o.route===filter)||!i.outcomes.length&&i.route===filter)
     &&(track==='全部'||!!i.tags?.includes(track))
@@ -71,7 +71,7 @@ export default function Ideas({request,flow,open,hash}:{request:Request;flow:boo
   function card(i:Idea){
     const r=i.research
     return <section className="ia-sheet" key={i.key}>
-      <div className="ia-row"><a href={path}>← 全部灵感</a><a href={(flow?'#ideas/':'#flow/')+i.id}>{flow?'查看归档':'查看工作流'} →</a></div>
+      <div className="ia-row"><a href={path}>← 全部灵感</a><a href={(flow?'#archive/':'#flow/')+i.id}>{flow?'查看归档':'查看工作流'} →</a></div>
       <h2>#{i.id}　{i.title}</h2>
       {!!i.tags?.length&&<div className="ia-tags">{i.tags.map(t=><span key={t} className="ia-tag">{t}</span>)}</div>}
       {flow&&<Steps idea={i}/>}
@@ -81,7 +81,7 @@ export default function Ideas({request,flow,open,hash}:{request:Request;flow:boo
       {r&&<div className="ia-out"><h3>{r.title}</h3><p>{r.summary}</p>{r.next&&<p>{r.next}</p>}<small>{r.meter}</small>
         <details><summary>调研记录与来源</summary><Text text={r.report}/></details></div>}
       {i.videos.map(v=><div className="ia-out" key={v.url}><b>{v.title||'关联视频'}</b>　<small>{v.method}</small>
-        {v.transfer&&<div><b>{v.transfer.stage}</b>　{v.transfer.videoId&&<a href={'#archive/note/'+encodeURIComponent(v.transfer.videoId)}>查看转写</a>}
+        {v.transfer&&<div><b>{v.transfer.stage}</b>　{v.transfer.videoId&&<a href={'/video#archive/note/'+encodeURIComponent(v.transfer.videoId)}>查看转写</a>}
           {v.transfer.result&&<><Text text={v.transfer.result}/><small>{v.transfer.usage}</small>
           {v.transfer.sources?.map((u,j)=><a key={j} href={u} target="_blank" rel="noreferrer"> 来源 {j+1}</a>)}</>}</div>}
         {v.summary&&<p>{v.summary}</p>}<div className="ia-row">{v.method!=='图文首图'&&<><Preview key={v.url} url={v.url} request={request}/><Button onClick={()=>open(v.url)}>去视频提取</Button></>}
@@ -89,7 +89,7 @@ export default function Ideas({request,flow,open,hash}:{request:Request;flow:boo
       <details open={!i.outcomes.length}><summary>原始蒸馏笔记</summary><Text text={i.detail}/></details>
     </section>
   }
-  return <div className="ia"><div className="ia-row"><h1>{flow?'灵感工作流':'灵感归档'}</h1><a href="#inbox">飞书收件箱 →</a></div>
+  return <div className="ia">{!embedded&&<div className="ia-row"><h1>{flow?'灵感工作流':'灵感归档'}</h1><a href="#inbox">飞书收件箱 →</a></div>}
     <p className="ia-caption">{list.length} 篇笔记　·　{data?.time?.replace('T',' ')||'读取中'} {data?.offline?' · Mac 离线，显示上次同步结果':''}</p>
     {error&&<p role="alert">同步暂时不可用，正在重试。</p>}
     {!data&&!error&&<Spin/>}

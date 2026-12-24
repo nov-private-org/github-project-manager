@@ -101,7 +101,7 @@ export default function Evening({all}:{all:()=>void}) {
           <h3>常用入口</h3>
           <div className="ev-quick-grid">
             <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
-            <a href="/video#ideas"><FileTextOutlined/><span>灵感归档</span></a>
+            <a href="/ideas"><FileTextOutlined/><span>灵感中心</span></a>
             <a href="/video"><PlaySquareOutlined/><span>视频提取</span></a>
             <a href="/pools"><ClusterOutlined/><span>任务池</span></a>
           </div>

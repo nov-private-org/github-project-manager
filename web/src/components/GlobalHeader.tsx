@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dropdown, App } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import {
-  AppstoreOutlined, BranchesOutlined, PlaySquareOutlined, FileTextOutlined, ThunderboltOutlined,
+  AppstoreOutlined, BranchesOutlined, PlaySquareOutlined, ThunderboltOutlined,
   EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, ProjectOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
@@ -14,8 +14,7 @@ const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof Appsto
   { key: 'home', label: '工作台', href: '/', icon: AppstoreOutlined },
   { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
   { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
-  { key: 'ideas', label: '灵感归档', href: '/video#ideas', icon: FileTextOutlined },
-  { key: 'flow', label: '灵感工作流', href: '/video#flow', icon: ThunderboltOutlined },
+  { key: 'ideas', label: '灵感中心', href: '/ideas', icon: ThunderboltOutlined },
   { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
   { key: 'pools', label: '自动调研池', href: '/pools', icon: ClusterOutlined },
   { key: 'quests', label: '任务看板', href: '/quests', icon: ProjectOutlined },

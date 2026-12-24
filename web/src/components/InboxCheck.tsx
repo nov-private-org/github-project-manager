@@ -97,7 +97,7 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
         {([['all','全部'],['unprocessed','未处理'],['processed','已处理']] as const).map(([key,label])=>
           <button key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}
       </span>
-      <a href="#archive/feishu/all">查看飞书视频归档 →</a></div>
+      <a href="/video#archive/feishu/all">查看飞书视频归档 →</a></div>
     <div className="fi-card"><Image.PreviewGroup>
       {rows.map((r,i)=>{
         const st=messageState(r)
@@ -105,7 +105,7 @@ export default function InboxCheck({request}:{request:<T>(action:string,params:o
         <div className="fi-info"><b>{tasks?'视频':r.kind}</b><time>{new Date(r.at).toLocaleString('zh-CN',{hour12:false})}</time>
           <span data-stage={r.stage}>{r.active?'处理中':r.stage}</span>
           <Tag color={st.color} style={{marginInlineStart:6}}>{st.label}</Tag>
-          {r.module_id&&<a href={'/quests?module='+encodeURIComponent(r.module_id)} style={{fontSize:12}} title={r.module_title||'查看所属模块'}>模块：{r.module_title?r.module_title.slice(0,18):r.module_id.slice(0,8)} →</a>}
+          {r.module_id&&<a href={'/ideas?module='+encodeURIComponent(r.module_id)} style={{fontSize:12}} title={r.module_title||'查看所属模块'}>模块：{r.module_title?r.module_title.slice(0,18):r.module_id.slice(0,8)} →</a>}
         </div>
         {!!r.text&&<p>{r.text}</p>}
         {!!r.retryAt&&!r.active&&<small>{r.retryAt>Date.now()?'最早 '+new Date(r.retryAt).toLocaleString('zh-CN',{hour12:false})+' 后重试':'已到重试时间，等待检查'}</small>}
