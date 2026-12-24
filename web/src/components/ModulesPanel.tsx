@@ -66,8 +66,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     return c && c.includes(' / ') ? c.split(' / ').slice(1).join(' / ') : '全部';
   });
   const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
-  const [dismissTarget, setDismissTarget] = useState<ModuleItem | null>(null);
-  const [dismissReason, setDismissReason] = useState('');
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const autoRef = useRef<string | null>(openModuleId || null);
 
   const load = useCallback(async (silent = false) => {
@@ -118,6 +117,9 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     void openModule(openModuleId);
   }, [openModuleId, openModule]);
 
+  // 切换筛选条件后清空勾选，避免批量操作作用到不可见的模块
+  useEffect(() => { setCheckedIds([]); }, [filter, directionFilter, categoryFilter]);
+
   const copyText = async (text: string, label: string) => {
     try { await navigator.clipboard.writeText(text); message.success(`已复制${label}`); }
     catch { message.warning('浏览器拒绝自动复制，请在文本框中手动全选复制'); }
@@ -155,10 +157,22 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     finally { setBusy(false); }
   };
 
-  const openDismiss = (m: ModuleItem) => {
-    setDismissTarget(m);
-    setDismissReason(m.dismiss_reason || '');
+  const dismissModules = async (ids: string[]) => {
+    if (!ids.length || busy) return;
+    setBusy(true);
+    try {
+      await v2Req('/api/v2/modules/status', { method: 'POST', body: { ids, status: 'dismissed' } });
+      message.success(ids.length > 1 ? `已将 ${ids.length} 个模块标为不考虑` : '已标为不考虑');
+      setCheckedIds(cur => cur.filter(id => !ids.includes(id)));
+      await load(true);
+      if (selectedId && ids.includes(selectedId)) await openModule(selectedId);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '操作失败');
+    } finally { setBusy(false); }
   };
+
+  const toggleCheck = (id: string, on: boolean) =>
+    setCheckedIds(cur => on ? [...new Set([...cur, id])] : cur.filter(x => x !== id));
 
   const openClassify = (m: ModuleItem) => {
     setClassifyTarget(m);
@@ -217,6 +231,11 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
     && (directionFilter === '全部' || (m.direction || '待定') === directionFilter)
     && (categoryFilter === '全部' || m.category === categoryFilter)
   );
+  const visibleIds = visible.map(m => m.id);
+  const allChecked = visibleIds.length > 0 && visibleIds.every(id => checkedIds.includes(id));
+  const someChecked = !allChecked && visibleIds.some(id => checkedIds.includes(id));
+  const toggleAll = (on: boolean) =>
+    setCheckedIds(cur => on ? [...new Set([...cur, ...visibleIds])] : cur.filter(id => !visibleIds.includes(id)));
 
   return (
     <div>
@@ -244,13 +263,34 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
       </div>
       <div className="qm-split">
         <div className="qm-list">
+          {filter === 'active' && !!visible.length && (
+            <div className="qm-list-bar">
+              <Checkbox checked={allChecked} indeterminate={someChecked}
+                onChange={e => toggleAll(e.target.checked)}>全选当前 {visible.length} 个</Checkbox>
+              {checkedIds.length > 0 && (
+                <Button size="small" danger loading={busy}
+                  onClick={() => void dismissModules(checkedIds)}>
+                  批量不考虑（{checkedIds.length}）
+                </Button>
+              )}
+            </div>
+          )}
           {visible.map(m => (
-            <button key={m.id} className={'qm-row' + (selectedId === m.id ? ' is-selected' : '') + (m.status === 'dismissed' ? ' is-dismissed' : '')}
-              onClick={() => setSelectedId(m.id)}>
-              <div className="qm-row-top"><ModuleStatusTag status={m.status} /><span className="qm-row-count">{m.member_count} 条</span></div>
-              <div className="qm-row-title">{m.title}</div>
-              <div className="qm-row-sub">{m.direction || '待定'} · {m.category || '未分类'}{!!m.linked_quest_count ? ' · ' + m.linked_quest_count + ' 个任务' : ''}</div>
-            </button>
+            <div key={m.id} role="button" tabIndex={0}
+              className={'qm-row' + (selectedId === m.id ? ' is-selected' : '') + (m.status === 'dismissed' ? ' is-dismissed' : '')}
+              onClick={() => setSelectedId(m.id)}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(m.id); } }}>
+              {filter === 'active' && (
+                <Checkbox className="qm-row-check" checked={checkedIds.includes(m.id)}
+                  onClick={e => e.stopPropagation()}
+                  onChange={e => toggleCheck(m.id, e.target.checked)} />
+              )}
+              <div className="qm-row-body">
+                <div className="qm-row-top"><ModuleStatusTag status={m.status} /><span className="qm-row-count">{m.member_count} 条</span></div>
+                <div className="qm-row-title">{m.title}</div>
+                <div className="qm-row-sub">{m.direction || '待定'} · {m.category || '未分类'}{!!m.linked_quest_count ? ' · ' + m.linked_quest_count + ' 个任务' : ''}</div>
+              </div>
+            </div>
           ))}
           {!visible.length && <div className="qm-empty">没有符合条件的模块</div>}
         </div>
@@ -278,7 +318,7 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
                 ))}
                 {moduleDetail.module.status === 'dismissed'
                   ? <Button size="small" disabled={busy} onClick={() => void runModuleStatus(moduleDetail.module.id, 'unprocessed')}>恢复</Button>
-                  : <Button size="small" danger disabled={busy} onClick={() => openDismiss(moduleDetail.module)}>不考虑</Button>}
+                  : <Button size="small" danger disabled={busy} onClick={() => void dismissModules([moduleDetail.module.id])}>不考虑</Button>}
               </Space>
             </div>
             {moduleDetail.module.status === 'dismissed' && !!moduleDetail.module.dismiss_reason && (
@@ -385,13 +425,6 @@ export default function ModulesPanel({ openModuleId }: { openModuleId?: string |
           <Select placeholder="细分类型" value={classifyCat} onChange={setClassifyCat}
             options={(taxonomy[classifyDir] || []).map(c => ({ value: c, label: c }))} />
         </div>
-      </Modal>
-
-      <Modal title={dismissTarget ? `不考虑 · ${dismissTarget.title}` : '不考虑'} open={!!dismissTarget} onCancel={() => setDismissTarget(null)}
-        confirmLoading={busy} okText="标为不考虑" cancelText="取消" okButtonProps={{ danger: true }}
-        onOk={() => dismissTarget && void runModuleStatus(dismissTarget.id, 'dismissed', dismissReason).then(() => setDismissTarget(null))}>
-        <p>不删除消息，只把这个模块标为不考虑，不再出现在有效列表里。</p>
-        <Input.TextArea rows={3} value={dismissReason} onChange={e => setDismissReason(e.target.value)} placeholder="原因（可选），例如：卖课走不通 / 市场已普及 / 与当前方向无关" maxLength={500} />
       </Modal>
 
       <Modal title={modulePromptModal?.title || '交给 Agent 的提示词'} open={!!modulePromptModal} onCancel={() => setModulePromptModal(null)} width={760}
