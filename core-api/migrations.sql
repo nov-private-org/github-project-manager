@@ -152,6 +152,7 @@ CREATE TABLE IF NOT EXISTS research_case_observations (
 CREATE INDEX IF NOT EXISTS research_case_observations_case_idx ON research_case_observations (case_id,seq DESC);
 
 -- Startup radar: immutable submission/evidence snapshot and one dedicated module.
+ALTER TABLE research_cases ADD COLUMN IF NOT EXISTS radar_private boolean NOT NULL DEFAULT false;
 ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS radar_case_id text;
 CREATE UNIQUE INDEX IF NOT EXISTS idea_modules_radar_case_idx ON idea_modules(radar_case_id) WHERE radar_case_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS radar_inbox (

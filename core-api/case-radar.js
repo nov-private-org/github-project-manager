@@ -201,10 +201,11 @@ function evidenceFingerprint(c){
 async function listCases(pool, query={}) {
   const limit=Number(query.limit??50),offset=Number(query.offset??0);
   if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000)fail('limit/offset 无效');
+  const privateClause=query.includePrivate===true?'':'WHERE NOT c.radar_private';
   const sql=`SELECT c.id, c.created_at, COALESCE(o.payload,c.payload) AS payload, o.created_at AS latest_observation_at,
     (SELECT count(*)::int+1 FROM research_case_observations WHERE case_id=c.id) AS observation_count
     FROM research_cases c LEFT JOIN LATERAL (SELECT payload,created_at FROM research_case_observations WHERE case_id=c.id ORDER BY seq DESC LIMIT 1) o ON true
-    ORDER BY c.created_at DESC,c.id DESC LIMIT $1 OFFSET $2`;
+    ${privateClause} ORDER BY c.created_at DESC,c.id DESC LIMIT $1 OFFSET $2`;
   const result=await pool.query(sql,[limit+1,offset]);
   return {items:result.rows.slice(0,limit).map(r=>({...recheck(r.payload),id:r.id,created_at:r.created_at,latest_observation_at:r.latest_observation_at||r.created_at,observation_count:r.observation_count})),next_offset:result.rows.length>limit?offset+limit:null};
 }
@@ -212,12 +213,12 @@ async function listObservations(pool,id,query={}){
   id=key(id,'case_id');
   const limit=Number(query.limit??50),offset=Number(query.offset??0);
   if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000)fail('limit/offset 无效');
-  const c=(await pool.query('SELECT payload,created_at FROM research_cases WHERE id=$1',[id])).rows[0];
+  const c=(await pool.query('SELECT payload,created_at FROM research_cases WHERE id=$1 AND ($2 OR NOT radar_private)',[id,query.includePrivate===true])).rows[0];
   if(!c)fail('案例不存在',404);
   const r=await pool.query('SELECT payload,created_at FROM research_case_observations WHERE case_id=$1 ORDER BY seq DESC LIMIT $2 OFFSET $3',[id,limit+1,offset]);
   return {original:{...recheck(c.payload),created_at:c.created_at},items:r.rows.slice(0,limit).map(x=>({...recheck(x.payload),created_at:x.created_at})),next_offset:r.rows.length>limit?offset+limit:null};
 }
-async function importCases(pool,body){
+async function importCases(pool,body,{allowPrivate=false}={}){
   const rows=Array.isArray(body)?body:Array.isArray(body?.cases)?body.cases:[body];
   if(rows.length<1||rows.length>20)fail('每次提交 1–20 条案例');
   const cases=rows.map(row=>parseCase(row));
@@ -229,8 +230,9 @@ async function importCases(pool,body){
       const origin=c.sources[0].url;
       const r=await client.query('INSERT INTO research_cases (id, origin_url, payload) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING RETURNING id',[c.id,origin,JSON.stringify(c)]);
       if(r.rowCount){results.push({id:c.id,status:'inserted'});continue}
-      const existing=(await client.query('SELECT id,payload FROM research_cases WHERE id=$1 OR origin_url=$2 ORDER BY id FOR UPDATE',[c.id,origin])).rows;
+      const existing=(await client.query('SELECT id,payload,radar_private FROM research_cases WHERE id=$1 OR origin_url=$2 ORDER BY id FOR UPDATE',[c.id,origin])).rows;
       if(existing.length!==1)fail('案例ID及原帖指向不同旧案例，停止合并',409);
+      if(existing[0].radar_private&&!allowPrivate)fail('案例来源不可访问或已占用',409);
       const base=existing[0],candidate={...c,id:base.id},hash=evidenceFingerprint(candidate);
       const latest=(await client.query('SELECT payload FROM research_case_observations WHERE case_id=$1 ORDER BY seq DESC LIMIT 1',[base.id])).rows[0]?.payload||base.payload;
       const identity=latest.market?.listing_proof||base.payload.market?.listing_proof;

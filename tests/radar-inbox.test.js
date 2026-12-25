@@ -46,6 +46,7 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
   const {PGlite}=require(process.env.GPM_RADAR_TEST_PGLITE);
   const {createCoreApi}=require('../core-api/http');
   const cluster=require('../core-api/cluster');
+  const {collectCandidates}=require('../core-api/ai-organize');
   const db=new PGlite();
   const query=async(s,p)=>{if(!p&&s.includes('CREATE TABLE IF NOT EXISTS api_tokens')){await db.exec(s);return {rows:[],rowCount:0}}const r=await db.query(s,p);return {...r,rowCount:r.affectedRows??r.rows.length}};
   const pool={query,connect:async()=>({query,release(){}})};
@@ -63,7 +64,7 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
   };
   const token=async(scopes)=>(await api('/api/v2/tokens',{owner:true,body:{name:'synthetic',scopes}})).json.token;
   try{
-    const old=await token(['quest:write','inspiration:read']),radar=await token(['radar:read','radar:write']),reader=await token(['radar:read']);
+    const old=await token(['quest:write','inspiration:read']),radar=await token(['radar:read','radar:write']),reader=await token(['radar:read']),otherRadar=await token(['radar:read','radar:write']);
     const post='/api/v2/radar/inbox',get=post+'/synthetic-radar',f=fixture();
     assert.equal((await api('/api/v2/tokens',{owner:true,body:{name:'mixed',scopes:['radar:write','quest:write']}})).status,400);
     assert.equal((await api(post,{body:f})).status,401);
@@ -83,9 +84,23 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
     const mid=r.json.module_id,detail=await api('/api/v2/modules/'+mid,{owner:true});
     assert.equal(detail.json.module.radar_case_id,f.case.id);
     assert.equal(detail.json.members.length,1);assert.match(detail.json.members[0].detail,/原始结构化证据/);
-    assert.equal(detail.json.quests.length,0);
+    assert.equal(detail.json.quests.length,0);assert.equal(detail.json.radar_gate.eligible,true);
+    // Legacy endpoints must not expose pending candidates, including through member ID and research side routes.
+    const member=detail.json.members[0].id;
+    assert.equal((await api('/api/v2/modules',{token:old})).json.items.length,1);
+    assert.equal((await api('/api/v2/modules?source=radar',{token:old})).json.items.length,0);
+    assert.equal((await api('/api/v2/modules/'+mid,{token:old})).status,404);
+    assert.equal((await api('/api/v2/inspirations/unprocessed?module_id='+mid,{token:old})).json.items.length,0);
+    assert.equal((await api('/api/v2/inspirations/'+member,{token:old})).status,404);
+    assert.equal((await api('/api/v2/research/cases',{token:old})).json.items.length,0);
+    assert.equal((await api('/api/v2/research/cases/'+f.case.id+'/observations',{token:old})).status,404);
+    assert.equal((await api('/api/v2/research/cases',{token:old,body:f.case})).status,409);
+    assert.equal((await api('/api/v2/modules/classify',{token:old,body:{action:'set',ids:[dailyBefore[0].id,mid],direction:'待定',category:'未分类'}})).status,403);
+    assert.equal((await api('/api/v2/modules/classify',{token:old,body:{action:'auto',ids:[dailyBefore[0].id,mid]}})).status,403);
+    assert.equal((await api('/api/v2/modules/group',{token:old,body:{action:'merge',module_ids:[mid,'nonexistent']}})).status,409);
     assert.equal((await api(get,{token:old})).status,403);
     assert.equal((await api(get,{token:reader})).status,404);
+    assert.equal((await api(post,{token:otherRadar,body:f})).status,409);
     assert.equal((await api(get,{token:radar})).json.payload.case.sources[0].url,f.case.sources[0].url);
     assert.equal((await api(get,{owner:true})).json.payload.case.sources[0].url,f.case.sources[0].url);
     const stats=(await api('/api/v2/stats',{owner:true})).json;assert.equal(stats.raw.total,1);assert.equal(stats.radar.total,1);
@@ -96,15 +111,49 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
     assert.equal((await api(post,{token:radar,body:sku})).status,409);
     assert.equal((await api('/api/v2/triage',{token:old,body:{module_id:mid,action:'dismiss'}})).status,403);
     assert.equal((await api('/api/v2/modules/group',{token:old,body:{action:'project_kind',module_id:mid,is_project:true}})).status,403);
+    assert.equal((await api('/api/v2/modules/group',{token:old,body:{action:'merge',module_ids:[dailyBefore[0].id,mid]}})).status,409);
+    assert.equal((await api('/api/v2/modules/group',{token:old,body:{action:'split',module_id:mid,inspiration_ids:[detail.json.members[0].id]}})).status,409);
+    assert.equal((await api('/api/v2/modules/group',{token:old,body:{action:'move',target_module_id:dailyBefore[0].id,inspiration_ids:[detail.json.members[0].id]}})).status,409);
+    const candidates=await collectCandidates(pool);assert.equal(candidates.rows.length,1);assert.equal(candidates.rows[0].id,'daily');assert.ok(!candidates.eligible.includes(mid));
     await api('/api/v2/modules/recluster',{owner:true,body:{include_manual:true,include_processed:true}});
     const radarOnly=(await api('/api/v2/modules?source=radar',{owner:true})).json.items;
     assert.equal(radarOnly.length,1);assert.equal(radarOnly[0].id,mid);
     const dailyAfter=(await api('/api/v2/modules?source=daily',{owner:true})).json.items;
     assert.equal(dailyAfter.length,1);assert.equal(dailyAfter[0].member_count,1);
+    // Owner sees stale market proof, but cannot promote it to a project.
+    const stale=structuredClone(f.case);stale.use='explain';stale.market.ai_risk='unknown';
+    assert.equal((await api('/api/v2/research/cases',{owner:true,body:stale})).status,200);
+    assert.equal((await api(get,{token:radar})).json.current_gate.eligible,false);
+    assert.equal((await api('/api/v2/modules/group',{owner:true,body:{action:'project_kind',module_id:mid,is_project:true}})).status,409);
     assert.equal((await api('/api/v2/modules/status',{owner:true,body:{module_id:mid,status:'dismissed'}})).status,200);
     const retry=await api(post,{token:radar,body:{case_id:f.case.id,idempotency_key:'retry:2'}});
     assert.equal(retry.status,200);assert.equal(retry.json.status,'dismissed');
     assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),0);
     assert.equal(Number((await query('SELECT count(*) FROM radar_inbox')).rows[0].count),1);
+    // Independent stored case as second positive. Same case ID on latest non-pilot is rejected.
+    const stored=fixture();stored.case.id='synthetic-existing';
+    stored.case.sources[0].url='https://www.douyin.com/video/456';
+    stored.case.sources[1].url='https://item.taobao.com/item.htm?id=67890';
+    stored.case.market.listing_proof=JSON.parse(JSON.stringify(stored.case.market.listing_proof).replaceAll('12345','67890'));
+    stored.case.claims=JSON.parse(JSON.stringify(stored.case.claims).replaceAll('12345','67890'));
+    const imported=await api('/api/v2/research/cases',{token:old,body:stored.case});assert.equal(imported.status,200);
+    const decline=structuredClone(stored.case);decline.use='explain';decline.market.ai_risk='unknown';
+    const changed=await api('/api/v2/research/cases',{token:old,body:decline});assert.equal(changed.status,200);
+    const body={case_id:stored.case.id,idempotency_key:'stored-case:1',blue_ocean:stored.blue_ocean};
+    assert.equal((await api(post,{token:radar,body})).status,400);
+    // Fresh independent case_id, without an overwritten case history.
+    const fresh=JSON.parse(JSON.stringify(stored.case).replaceAll('synthetic-existing','synthetic-fresh').replaceAll('67890','98765').replaceAll('video/456','video/789'));
+    assert.equal((await api('/api/v2/research/cases',{token:old,body:fresh})).status,200);
+    const added=await api(post,{token:radar,body:{...body,case_id:fresh.id,idempotency_key:'fresh:1'}});
+    assert.equal(added.status,200,JSON.stringify(added.json));assert.equal(added.json.submission_status,'inserted');
+    assert.equal((await api('/api/v2/modules/'+added.json.module_id,{token:old})).status,404);
+    assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),0);
+    assert.equal((await api('/api/v2/modules/group',{owner:true,body:{action:'project_kind',module_id:added.json.module_id,is_project:true}})).status,200);
+    assert.equal((await api('/api/v2/modules/status',{owner:true,body:{module_id:added.json.module_id,status:'processed'}})).status,200);
+    assert.equal((await api('/api/v2/modules/'+added.json.module_id,{token:old})).status,200);
+    const draft={module_id:added.json.module_id,action:'create_quests',quests:[{quest_type:'side',title:'合成任务',project:'合成项目',instruction:'合成测试',acceptance:'合成验收',deliverable_type:'doc',deliverable_desc:'合成输出'}]};
+    assert.equal((await api('/api/v2/triage',{token:old,body:draft})).status,200);
+    assert.equal(Number((await query("SELECT count(*) FROM quests WHERE status='pending_approval'")).rows[0].count),1);
+    assert.equal((await api('/api/v2/quests/approve',{token:old,body:{ids:[]}})).status,403);
   } finally {await new Promise(r=>server.close(r));await db.close()}
 });

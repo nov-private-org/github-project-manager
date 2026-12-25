@@ -282,7 +282,8 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
              tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments,
              context=CASE WHEN EXCLUDED.context <> '{}'::jsonb THEN (inspirations.context || EXCLUDED.context) ELSE inspirations.context END,
              needs_retry=EXCLUDED.needs_retry,
-             retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()`,
+             retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
+             WHERE inspirations.kind<>'radar'`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
            item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}),
            // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
@@ -338,12 +339,12 @@ async function syncRetryFlags(pool) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`UPDATE inspirations SET needs_retry=false WHERE needs_retry=true AND retry_source='peer'`);
+    await client.query(`UPDATE inspirations SET needs_retry=false WHERE kind<>'radar' AND needs_retry=true AND retry_source='peer'`);
     let n = 0;
     for (const prefix of retryTexts) {
       const r = await client.query(
         `UPDATE inspirations SET needs_retry=true, retry_source='peer', updated_at=now()
-         WHERE triage_status='unprocessed' AND summary LIKE $1 AND NOT needs_retry`,
+         WHERE kind<>'radar' AND triage_status='unprocessed' AND summary LIKE $1 AND NOT needs_retry`,
         [prefix.replace(/[%_\\]/g, '\\$&') + '%']
       );
       n += r.rowCount;

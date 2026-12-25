@@ -34,6 +34,22 @@ function blueOcean(raw,c,now=Date.now()){
     validation:{hours:validation.hours,action:str(validation.action,'validation.action'),pass:str(validation.pass,'validation.pass'),fail:str(validation.fail,'validation.fail')},
   };
 }
+function evidenceValue(c){
+  const market={...c.market};delete market.evaluated_at;
+  return stable({...c,market});
+}
+async function currentGate(pool,caseId){
+  const row=(await pool.query(`SELECT c.payload AS original,r.payload AS intake,
+    (SELECT payload FROM research_case_observations WHERE case_id=c.id ORDER BY seq DESC LIMIT 1) AS latest
+    FROM research_cases c JOIN radar_inbox r ON r.case_id=c.id WHERE c.id=$1 FOR UPDATE OF c`,[caseId])).rows[0];
+  if(!row)return {eligible:false,reason:'缺少入箱快照或研究记录'};
+  try {
+    const c=parseCase(row.latest||row.original);
+    if(c.use!=='pilot'||!c.market?.eligible)return {eligible:false,reason:'最新市场证据已不满足 pilot'};
+    if(evidenceValue(c)!==evidenceValue(row.intake.case))return {eligible:false,reason:'最新研究记录与待审快照不一致，需重新核读'};
+    return {eligible:true,reason:'证据结构仍满足门槛，仍需人工核实真实性'};
+  } catch(e) {return {eligible:false,reason:e.message||'最新证据无法重评'};}
+}
 function sameIdentity(a,b){return !!a&&!!b&&a.seller===b.seller&&a.listing_key===b.listing_key&&a.variant===b.variant}
 function payloadText(c,b){
   return [
@@ -51,15 +67,15 @@ async function readSubmission(pool,caseId,principal){
     FROM radar_inbox r JOIN idea_modules m ON m.id=r.module_id WHERE r.case_id=$1`,[id(caseId)])).rows[0];
   if(!r||!principal||(principal.type!=='owner'&&r.submitted_by!==principal.id))fail('创业雷达入箱记录不存在',404);
   const {submitted_by:_,...view}=r;
-  return {...view,review_required:r.status==='unprocessed',notice:'只校验结构；证据及商业判断待人工审核。'};
+  return {...view,current_gate:await currentGate(pool,caseId),review_required:r.status==='unprocessed',notice:'只校验结构；证据及商业判断待人工审核。'};
 }
 async function submit(pool,body,principal){
   if(!principal?.id)fail('需要明确提交者',403);
   body=object(body,'请求');fieldsOnly(body,['case_id','case','blue_ocean','idempotency_key']);
   if((body.case_id!=null)===(body.case!=null))fail('case_id 与 case 必须二选一');
   const requestKey=str(body.idempotency_key,'idempotency_key',150);
-  const supplied=body.case?parseCase(body.case):null;
-  const caseId=id(supplied?.id||body.case_id);
+  const submitted=body.case==null?null:object(body.case,'case');
+  const caseId=id(submitted?submitted.id:body.case_id);
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -72,6 +88,8 @@ async function submit(pool,body,principal){
     if(old.length){
       const r=old[0], prior=r.payload.case;
       if(principal.type!=='owner'&&r.submitted_by!==principal.id)fail('候选已由其他提交者提交，请保留既有审核状态',409);
+      // Validate retry against original evaluation day; replay never reopens a reviewed candidate.
+      const supplied=submitted?parseCase(submitted, Date.parse(prior.market.evaluated_at)):null;
       if(old.length!==1||r.case_id!==caseId||supplied&&(supplied.sources[0].url!==prior.sources[0].url||!sameIdentity(supplied.market?.listing_proof,prior.market?.listing_proof)))
         fail('入箱ID、请求键或来源身份冲突',409);
       if(body.blue_ocean&&stable(blueOcean(body.blue_ocean,prior))!==stable(r.payload.blue_ocean))fail('已入箱证据快照不可覆盖',409);
@@ -83,10 +101,10 @@ async function submit(pool,body,principal){
       const result=await readSubmission(client,caseId,principal);await client.query('COMMIT');
       return {ok:true,submission_status:'duplicate_no_overwrite',...result};
     }
-    if(!supplied&&!latest)fail('案例不存在',404);
-    const c=parseCase(supplied||latest);
+    if(!submitted&&!latest)fail('案例不存在',404);
+    const c=parseCase(submitted||latest);
     if(c.use!=='pilot'||!c.market?.eligible)fail('只有通过当前市场门槛的 pilot 可入待人工审核');
-    if(existing&&supplied){
+    if(existing&&submitted){
       // Do not overwrite or append through the limited intake scope.
       const canonical=parseCase(latest);
       if(stable(c)!==stable(canonical))fail('同 case_id 的研究记录证据不同，请先由授权研究流程核对',409);
@@ -96,7 +114,7 @@ async function submit(pool,body,principal){
     const conflicts=(await client.query('SELECT case_id FROM radar_inbox WHERE origin_url=$1 OR (seller=$2 AND listing_key=$3 AND variant=$4) FOR UPDATE',[origin,sku.seller,sku.listing_key,sku.variant])).rows;
     if(conflicts.length)fail('原帖或同卖家商品规格已入箱，请使用既有案例',409);
     if(!existing){
-      const r=await client.query('INSERT INTO research_cases (id,origin_url,payload) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING RETURNING id',[caseId,origin,JSON.stringify(c)]);
+      const r=await client.query('INSERT INTO research_cases (id,origin_url,payload,radar_private) VALUES ($1,$2,$3::jsonb,true) ON CONFLICT DO NOTHING RETURNING id',[caseId,origin,JSON.stringify(c)]);
       if(!r.rows.length)fail('研究记录 ID 或原帖冲突，停止入箱',409);
     }else if(existing.origin_url!==origin){fail('案例原帖改变，需先核查来源身份',409)}
     const moduleId=randomUUID(),inspId=randomUUID();
@@ -122,4 +140,4 @@ function plan(topic){
   const shape={case:base.shape,idempotency_key:'stable-case-key',blue_ocean:{audience:evidence,saturation:evidence,pain:evidence,competition:evidence,trend:evidence,cost:{team_size:1,budget_cny:0,plan:'实际成本及交付方式',evidence},validation:{hours:48,action:'可执行动作',pass:'明确通过阈值',fail:'失败则停止'}}};
   return {topic:base.topic,queries:base.queries,instructions,shape,prompt:[base.topic,...base.queries,...instructions,'以下仅结构示意，不可复制案例或证据：',JSON.stringify(shape,null,2)].join('\n')};
 }
-module.exports={blueOcean,submit,readSubmission,plan};
+module.exports={blueOcean,submit,readSubmission,plan,currentGate};

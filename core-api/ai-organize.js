@@ -463,13 +463,13 @@ async function applyGroups(pool, { candidateIds, eligible, groups }) {
     const eligibleSet = new Set(eligible.filter(id => stillEligible.includes(id)));
 
     const locked = (await client.query(
-      `SELECT id, module_id, triage_status FROM inspirations WHERE id = ANY($1::text[]) FOR UPDATE`,
+      `SELECT id, module_id, triage_status, kind FROM inspirations WHERE id = ANY($1::text[]) FOR UPDATE`,
       [candidateIds]
     )).rows;
     const usable = new Set();
     const skipped = [];
     for (const r of locked) {
-      const ok = r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id));
+      const ok = r.kind !== 'radar' && r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id));
       if (ok) usable.add(r.id); else skipped.push(r.id);
     }
 
@@ -774,6 +774,6 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
 }
 
 module.exports = {
-  organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights,
+  organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights, collectCandidates,
   MAX_ITEMS, MAX_TEXT_LEN,
 };

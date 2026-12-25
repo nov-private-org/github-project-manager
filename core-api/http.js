@@ -124,11 +124,11 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/research/cases') {
         if (method === 'GET') {
           needScope('inspiration:read');
-          return sendJson(res, 200, await caseRadar.listCases(pool, {limit: url.searchParams.get('limit'), offset: url.searchParams.get('offset')}));
+          return sendJson(res, 200, await caseRadar.listCases(pool, {limit: url.searchParams.get('limit'), offset: url.searchParams.get('offset'), includePrivate: principal.type==='owner'}));
         }
         if (method === 'POST') {
           needScope('quest:write');
-          return sendJson(res, 200, await caseRadar.importCases(pool, body));
+          return sendJson(res, 200, await caseRadar.importCases(pool, body, {allowPrivate: principal.type==='owner'}));
         }
         return sendJson(res, 405, { error: 'Method Not Allowed' });
       }
@@ -136,7 +136,7 @@ function createCoreApi(options = {}) {
       const researchHistory = p.match(/^\/api\/v2\/research\/cases\/([^/]+)\/observations$/);
       if (researchHistory && method === 'GET') {
         needScope('inspiration:read');
-        return sendJson(res, 200, await caseRadar.listObservations(pool, decodeURIComponent(researchHistory[1]), {limit:url.searchParams.get('limit'),offset:url.searchParams.get('offset')}));
+        return sendJson(res, 200, await caseRadar.listObservations(pool, decodeURIComponent(researchHistory[1]), {limit:url.searchParams.get('limit'),offset:url.searchParams.get('offset'),includePrivate:principal.type==='owner'}));
       }
 
       // Inspirations
@@ -155,13 +155,13 @@ function createCoreApi(options = {}) {
         const q = url.searchParams;
         return sendJson(res, 200, await service.listInspirations({
           limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
-          ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'),
+          ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'), isOwner: principal.type==='owner',
         }));
       }
       const inspMatch = p.match(/^\/api\/v2\/inspirations\/([^/]+)$/);
       if (inspMatch && method === 'GET') {
         needScope('inspiration:read');
-        return sendJson(res, 200, await service.getInspiration(decodeURIComponent(inspMatch[1])));
+        return sendJson(res, 200, await service.getInspiration(decodeURIComponent(inspMatch[1]), principal.type==='owner'));
       }
 
       // Stats & modules (module-first agent flow)
@@ -169,13 +169,13 @@ function createCoreApi(options = {}) {
         if (principal.type === 'token' && !principal.scopes.includes('inspiration:read')) {
           const e = new Error('缺少所需 scope: inspiration:read'); e.status = 403; throw e;
         }
-        return sendJson(res, 200, await service.getStats());
+        return sendJson(res, 200, await service.getStats({includeRadar:principal.type==='owner'}));
       }
       if (p === '/api/v2/modules' && method === 'GET') {
         const hasRead = principal.type === 'owner' || principal.scopes.includes('inspiration:read') || principal.scopes.includes('quest:read');
         if (!hasRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read'); e.status = 403; throw e; }
         const q = url.searchParams;
-        return sendJson(res, 200, await service.listModules({ status: q.get('status') || undefined, source: q.get('source') || undefined, limit: q.get('limit'), cursor: q.get('cursor') }));
+        return sendJson(res, 200, await service.listModules({ status: q.get('status') || undefined, source: q.get('source') || (principal.type==='owner'?'all':'daily'), limit: q.get('limit'), cursor: q.get('cursor'), isOwner:principal.type==='owner' }));
       }
       if (p === '/api/v2/modules/recluster' && method === 'POST') {
         needOwner();
@@ -201,7 +201,7 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/modules/classify' && method === 'POST') {
         needScope('quest:write');
         const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
-        return sendJson(res, 200, await service.classifyModules(body, actorLabel));
+        return sendJson(res, 200, await service.classifyModules(body, actorLabel, principal.type==='owner'));
       }
       if (p === '/api/v2/modules/status' && method === 'POST') {
         needOwner();
@@ -211,7 +211,7 @@ function createCoreApi(options = {}) {
       if (moduleMatch && method === 'GET') {
         const hasRead = principal.type === 'owner' || principal.scopes.includes('inspiration:read') || principal.scopes.includes('quest:read');
         if (!hasRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read'); e.status = 403; throw e; }
-        return sendJson(res, 200, await service.getModuleDetail(decodeURIComponent(moduleMatch[1])));
+        return sendJson(res, 200, await service.getModuleDetail(decodeURIComponent(moduleMatch[1]), principal.type==='owner'));
       }
 
       // Triage & quests

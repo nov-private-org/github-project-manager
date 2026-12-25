@@ -71,7 +71,7 @@ export interface ModuleMember {
 export interface ModuleDetail {
   module: ModuleItem;
   members: ModuleMember[];
-  quests: Quest[];
+  quests: Quest[]; radar_gate?: {eligible:boolean; reason:string};
   untrusted_fields?: string[];
   notice?: string;
 }
