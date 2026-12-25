@@ -247,9 +247,11 @@ const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
   : JSON.stringify(v ?? null);
 function unchanged(old, item, needsRetry) {
   if (!old) return false;
-  const mergedContext = { ...(old.context && typeof old.context === 'object' ? old.context : {}), ...(item.context || {}) };
-  return canon([old.title, old.summary, old.detail, old.urls, old.tags, old.kind, old.attachments, mergedContext, Boolean(old.needs_retry)])
-    === canon([item.title, item.summary, item.detail, item.urls, item.tags, item.kind, item.attachments, item.context || {}, needsRetry]);
+  const oldCtx = old.context && typeof old.context === 'object' ? old.context : {};
+  // UPSERT 用 inspirations.context || EXCLUDED.context，结果就是 oldCtx 与 newCtx 的合并
+  const mergedContext = { ...oldCtx, ...(item.context || {}) };
+  return canon([old.title, old.summary, old.detail, old.urls, old.tags, old.kind, old.attachments, oldCtx, Boolean(old.needs_retry)])
+    === canon([item.title, item.summary, item.detail, item.urls, item.tags, item.kind, item.attachments, mergedContext, needsRetry]);
 }
 
 function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB }) {
