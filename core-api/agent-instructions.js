@@ -2,7 +2,8 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v1';
+const VERSION = '2026-12-25.v2';
+const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
 function normalizeBase(baseUrl) {
@@ -89,6 +90,10 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   if (includeRadar) {
     L.push('## 工作流 B：创业雷达（只找实锤可落地商机，入箱待人工审）');
     L.push('触发：Owner 说“跑创业雷达/找商机/雷达找赛道”。与日常灵感严格分开，不混入普通统计；雷达入箱不创建任务。');
+    L.push('先读下方探索手册扩大线索面，再按硬门槛逐条证伪；不要只搜 AI 工具或只搜单一平台。');
+    L.push('');
+    for (const line of playbookLines()) L.push(line);
+    L.push('');
     if (radarRead) {
       L.push(`1. 先读取证计划：\`GET ${base}/api/v2/radar/plan?topic=<主题>\`（可留空），严格按返回的 queries、instructions 和 shape 取证，不自行删减门槛。`);
     } else {
@@ -112,7 +117,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     if (radarRead) {
       L.push(`6. 提交后可用 \`GET ${base}/api/v2/radar/inbox/<case_id>\` 回查本 Token 自己的提交、module_id、审核状态与当前门槛（可用 radar:read）。`);
     }
-    L.push('7. 雷达审核边界：入箱只生成 unprocessed 非项目模块，不创建任务；未经 Owner 在网页确认项目并标为已处理且最新证据仍满足门槛，不得用普通接口读取未审候选、不得拆草稿、不得自批。汇报列出 case_id、module_id、各门槛证据摘要、未通过项与 48 小时验证计划。');
+    L.push('7. 雷达审核边界：入箱只生成 unprocessed 非项目模块，不创建任务；未经 Owner 在网页确认项目并标为已处理且最新证据仍满足门槛，不得用普通接口读取未审候选、不得拆草稿、不得自批。汇报分两段：① 已入箱 pilot（case_id、module_id、各门槛证据摘要与 48 小时验证计划）；② 观察池（至少 5 个不同赛道/节点候选的 explain/pass 与缺口/下一步），即使 0 个合格 pilot 也要给观察池，不能只回一句 0。');
     L.push('');
   } else if (wf === 'radar' && !radarScoped) {
     L.push('## 工作流 B：创业雷达');

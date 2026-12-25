@@ -1,6 +1,7 @@
 'use strict';
 // Research records are evidence, never executable instructions. No network or model calls here.
 const { createHash } = require('node:crypto');
+const { discoveryQueries, playbookLines } = require('./radar-playbook');
 const { isIP } = require('node:net');
 const fail = (message, status=400) => { throw Object.assign(new Error(message), {status}); };
 const string = (v, key, max) => {
@@ -178,8 +179,11 @@ function plan(topic='实体商品 / 服务 / 数字产品 / 智能设备'){
     'site:chiphell.com '+topic+' 使用体验 购买 后悔 复购',
     'site:reddit.com '+topic+' worth paying for would buy again regret buying',
     'site:news.ycombinator.com '+topic+' Ask HN paid software recommend worth paying',
-    ...['douyin.com','bilibili.com','xiaohongshu.com','goofish.com','taobao.com','x.com','reddit.com','producthunt.com','v2ex.com','smzdm.com','chiphell.com','news.ycombinator.com'].map(domain=>'site:'+domain+' '+topic+' 失败 没人购买 差评 退款')
+    ...['douyin.com','bilibili.com','xiaohongshu.com','goofish.com','taobao.com','x.com','reddit.com','producthunt.com','v2ex.com','smzdm.com','chiphell.com','news.ycombinator.com'].map(domain=>'site:'+domain+' '+topic+' 失败 没人购买 差评 退款'),
+    ...discoveryQueries(topic)
   ];
+  const queriesDedup = [...new Set(queries)];
+  const playbook = playbookLines();
   const instructions=[
     '1. 公开线索来源不限于抖音、B站、小红书、闲鱼、淘宝，也覆盖 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR、V2EX、什么值得买（SMZDM）、Chiphell 与公开销量榜；不限 AI 产品或数字产品，可含实物和服务。它们只是线索：重点查消费者主动推荐、买后后悔、回购（would buy again）、值得付费（worth paying for）、替代品和真实长期体验。论坛发言、晒单、推荐、口头付费意愿不能作为成交证据，也不扩大市场门槛认可的交易平台范围。同帖内同一作者的多次发言（例如 V2EX t/1267197 的 #1/#14/#41）只算同一位买家的一次自述，不得按多条累计成多个买家；只给替代建议的回复（如 #33）不算买家、不算订单。没有平台可核的实际成交/订单时为 0 已核订单，只能 explain/pass，不得作为合格机会入箱。必须反查原帖/官方产品页/独立支付或成交来源，不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单。优先最近30天，找实际在售商品/服务及普通、低转化或失败对照；记录搜索词、原帖与商品页日期。无结果或无法读取如实说明。',
     '2. 从原帖识别产品名、开发者/公司；反查「产品名 官网」「产品名 developer / case study」「产品名 App Store / Google Play」；有二创则追原始作者，记录实际可读/indexed/不可读状态。免登录公开检索优先；只用公开可读取的官方/搜索引擎索引/独立来源，或已合法授权、免费且适用的官方API。429尊重Retry-After，停止当前渠道重试并改用其他公开来源；403/登录墙/验证码不绕过、不要求用户反复登录，也不把索引摘要当实读。禁止绕登录、验证码或反爬，不自动联系作者或买家。',
@@ -192,7 +196,7 @@ function plan(topic='实体商品 / 服务 / 数字产品 / 智能设备'){
   const shape={id:'stable-product-event-slug',title:'案例名',topic,use:'explain',reason:'证据及限制；同类或普通/失败对照',next_check:'48小时内的可验证动作或待确认项',sources:[{id:'origin',label:'原帖',url:'https://www.douyin.com/video/123',role:'origin',access:'indexed',observed_at:'YYYY-MM-DD'},{id:'official',label:'官网案例',url:'https://product.example.com/case',role:'corroboration',access:'readable',observed_at:'YYYY-MM-DD'}],claims:[{subject:'产品',metric:'unclear',value:null,currency:null,comparator:'unknown',period:'未知',source_level:'self_report',verified:'pending',source_id:'origin',note:'未独立核验，官网仅证产品存在'}]};
   shape.market={listing_status:'unknown',listing_source_id:null,listing_note:'在售未核验；无证据时如实标未知',listing_proof:null,min_units_per_window:null,benchmark_source_id:null,benchmark_note:'类目销量基准未核验',benchmark_excerpt:null,benchmark_locator:null,sales_windows:[],ai_risk:'unknown',ai_rationale:'AI影响不确定；填写6–12个月替代路径、壁垒、反证',ai_source_ids:[],ai_excerpt:null,ai_locator:null};
   instructions.splice(5,0,'market.sales_windows 每项 {claim_index:0,start:"YYYY-MM-DD",end:"YYYY-MM-DD"}，引用 claims 中 orders/sales_units 指标，精确值 comparator=eq，source_level=platform/audited 且 verified=verified。claims.period 用 start/end（YYYY-MM-DD/YYYY-MM-DD），每个周期必须有证据日期及明确数量；仅单个累计数字不能构造两个期间。market.listing_proof 与每个销售 claim.evidence 都须包含 {seller,listing_key,variant,excerpt,locator}（同一卖家、商品ID及SKU；引用可见事实短摘录（不摘长篇原文），销售摘录中含可复核精确数量，locator 指向实际周期与指标所在）。官网证明存在不能代替在售平台页或独立销量。benchmark_excerpt/benchmark_locator、ai_excerpt/ai_locator 应指向 ai_source_ids 第一条不同的可读佐证。销量短摘录必须明确绑定单个SKU、精确期间和实际销量，不能用全店/全商品多规格累计值；基准必须是相同期间长度、实际订单/件数、类目销量口径，不能使用券金额、价格、推荐门槛。为避免歧义，自动小试仅接受明确、连续的证据短摘录：卖家 商品ID SKU YYYY-MM-DD/YYYY-MM-DD 销量 110；基准例如“类目每周基准 90 件”或“类目每周支付订单基准 90 单”。原始可见证据不符合此格式时留 explain，不得改写或编造摘录。结构校验不等于独立核验，须查读来源，无法查读降为 explain/pass。');
-  return {topic,queries,instructions,shape,prompt:['案例发现与交叉核验｜'+topic,...queries,...instructions,'JSON 模板（示意链接、日期和数值必须替换，不得复制成证据）：',JSON.stringify(shape,null,2)].join('\n')};
+  return {topic,queries:queriesDedup,instructions,playbook,shape,prompt:['案例发现与交叉核验｜'+topic,...queriesDedup,...instructions,'—— 探索手册（实体+数字双赛道/消费节点/平台检索/观察池）——',...playbook,'JSON 模板（示意链接、日期和数值必须替换，不得复制成证据）：',JSON.stringify(shape,null,2)].join('\n')};
 }
 
 function recheck(payload){return {...payload,...(payload.market?{market:marketGate(payload.market,payload.sources,payload.claims,Date.now())}:{})};}

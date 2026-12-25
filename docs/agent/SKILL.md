@@ -174,3 +174,8 @@ node scripts/gpm-cli.js submit <quest_id> --token gpm_ct_xxx --summary "已完�
 - 可复核证据要求：market.listing_proof 和每个销量 claim.evidence 包含同一 seller、listing_key、variant、可见短摘录 excerpt、准确 locator；必须绑定实际平台在售链接，周期销量要能定位准确数量与期间，独立类目基准及风险也要短摘录与定位。仅产品介绍页、登录空壳或索引摘要无法证明真实销量。结构校验仅说明资料可复核，绝不表示系统独立验证实际交易。
 
 - 2026-12-25 发布前销量口径回归：单SKU的可见依据必须是明确连续的卖家、商品ID、SKU、起止日期、实际销量/成交订单及精确数字；全链接多SKU销量不算。相比类目基准必须有相同周期、指标、计量单位，优惠券金额、推荐阈值、累计销量或含糊表述不能形成小试。自动判定仅支持无歧义的短摘录格式，不能据此改写/制造来源；无法匹配的真实资料保留 explain 并供人工确认。结构门禁不保证真实性、市场代表性或未来销量。
+
+### 7.1 创业雷达探索手册
+
+`GET /api/v2/agent/instructions` 与 `GET /api/v2/radar/plan?topic=...` 已内置探索手册：实体商品/硬件/本地服务 + 数字软件/服务/内容工具双赛道；消费节点 618、双11、双12、春节、五一劳动节、端午节、中秋节、国庆节（农历节日按当年官方日历，提前 30–60 天扫，节后验证复购/退货/闲置）；平台覆盖淘宝/天猫/京东/拼多多/抖音电商、小红书/抖音/B站、闲鱼、1688、X/Twitter、Product Hunt、Indie Hackers、HN、Reddit、TrustMRR、V2EX、SMZDM、Chiphell 等。汇报分为已入箱 pilot 与观察池 explain/pass（至少 5 个候选，即使 0 个合格 pilot），观察池不提交、不降低硬门槛。
+

@@ -110,3 +110,20 @@ test('scope, metric, unit, period regression: false positives downgraded to expl
 test('新增推荐论坛不可替代实际平台成交证据',()=>{
  for(const url of ['https://www.v2ex.com/t/123','https://post.smzdm.com/p/123/','https://www.chiphell.com/thread-123-1-1.html','https://www.reddit.com/r/test/comments/123/example/','https://news.ycombinator.com/item?id=123']){const c=marketFixture();c.sources.find(s=>s.id==='shop').url=url;assert.throws(()=>parseCase(c,NOW),/不得标|pilot/)}
 });
+
+
+test('雷达探索手册：实体+数字双赛道、八大消费节点与观察池',()=>{
+  const p=plan('宠物用品');
+  for(const node of ['618','双11','双12','春节','五一劳动节','端午节','中秋节','国庆节'])assert.ok(p.queries.some(q=>q.includes(node)),node);
+  assert.ok(p.queries.some(q=>q.includes('site:jd.com')));
+  assert.ok(p.queries.some(q=>q.includes('site:1688.com')));
+  assert.ok(p.playbook && p.playbook.length>=20);
+  assert.ok(p.prompt.includes('实体商品 / 硬件 / 本地服务'));
+  assert.ok(p.prompt.includes('数字软件 / 服务 / 内容工具'));
+  assert.ok(p.prompt.includes('观察池'));
+  assert.ok(p.prompt.includes('X/Twitter'));
+  const {plan:radarPlan}=require('../core-api/radar-inbox');
+  const rp=radarPlan('宠物用品');
+  assert.ok(rp.prompt.includes('探索手册') && rp.prompt.includes('618') && rp.prompt.includes('观察池'));
+  assert.ok(rp.prompt.includes('才可提交雷达入箱'));
+});

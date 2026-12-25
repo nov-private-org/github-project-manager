@@ -7,6 +7,9 @@
 - GET /api/v2/radar/inbox/:case_id（radar:read）：仅提交该候选的同一 Token 或 Owner 可回读完整证据、模块ID、当前审核状态；跨 Token 重复候选返回冲突，不泄漏其他候选证据。每个座席保持自己的固定 Token，包含该座席实际需要的所有 scope。
 - 200：inserted 或 duplicate_no_overwrite（见 submission_status）；400：结构/门槛不符；403：权限不符；409：来源、案例 ID、SKU、请求键或已存在证据冲突；404：无此记录或无回读权限。禁止绕过登录、限流或验证码。
 
+
+- 探索手册（2026-12-25）：`GET /api/v2/radar/plan` 与 `GET /api/v2/agent/instructions` 现在同时返回「实体商品/硬件/本地服务 + 数字软件/服务/内容工具」双赛道指引、八大消费节点（618/双11/双12/春节/五一/端午/中秋/国庆，农历节日按当年官方日历提前 30–60 天扫）、平台检索模板与观察池分层。该手册只扩大发现面，不降低 pilot 硬门槛；无合格 pilot 也必须汇报至少 5 个观察池候选及证据缺口，不能只回 0。
+
 blue_ocean 字段：
 - audience：有效付费受众与范围
 - saturation：供给/饱和度和分母
