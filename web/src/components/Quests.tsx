@@ -43,7 +43,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function Quests({ embedded = false }: { embedded?: boolean }) {
+export default function Quests({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
   const { message, modal } = App.useApp();
   const [pending, setPending] = useState<Quest[]>([]);
   const [mainList, setMainList] = useState<Quest[]>([]);
@@ -68,11 +68,11 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     if (!silent) setLoading(true);
     try {
       const [p, m, s, ins, st] = await Promise.all([
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=200'),
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=main&limit=200'),
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=side&limit=200'),
-        v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100'),
-        v2Req<Stats>('/api/v2/stats'),
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=200', { cache: true }),
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=main&limit=200', { cache: true }),
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=side&limit=200', { cache: true }),
+        v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100', { cache: true }),
+        v2Req<Stats>('/api/v2/stats', { cache: true }),
       ]);
       setPending(p.quests || []);
       setMainList(m.quests || []);
@@ -87,7 +87,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
 
   async function openDetail(id: string) {
     try {
-      const d = await v2Req<QuestDetail>(`/api/v2/quests/${encodeURIComponent(id)}`);
+      const d = await v2Req<QuestDetail>(`/api/v2/quests/${encodeURIComponent(id)}`, { cache: true });
       setDetail(d);
       setDrawerOpen(true);
     } catch (e) { message.error(e instanceof Error ? e.message : '任务详情加载失败'); }
@@ -95,17 +95,17 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
 
   useEffect(() => {
     document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
-    void load().then(() => {
+    if (active) void load().then(() => {
       const qid = autoQuestRef.current;
       if (qid) { autoQuestRef.current = null; void openDetail(qid); }
     });
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void load(true);
-    }, 30000);
-    const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
+      if (active && document.visibilityState === 'visible') void load(true);
+    }, 60000);
+    const onVis = () => { if (active && document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load, embedded]);
+  }, [load, embedded, active]);
 
   const runApprove = async (ids: string[], decision: 'approve' | 'reject', reason = '') => {
     setBusy(true);
@@ -143,14 +143,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const showInspTasks = async (inspId: string) => {
     setInspFilter(inspId);
     try {
-      const d = await v2Req<{ quests: Quest[] }>(`/api/v2/quests?inspiration_id=${encodeURIComponent(inspId)}&limit=200`);
+      const d = await v2Req<{ quests: Quest[] }>(`/api/v2/quests?inspiration_id=${encodeURIComponent(inspId)}&limit=200`, { cache: true });
       setInspTasks(d.quests || []);
     } catch (e) { message.error(e instanceof Error ? e.message : '关联任务加载失败'); }
   };
 
   const showInspDetail = async (id: string) => {
     try {
-      const d = await v2Req<Record<string, unknown>>(`/api/v2/inspirations/${encodeURIComponent(id)}`);
+      const d = await v2Req<Record<string, unknown>>(`/api/v2/inspirations/${encodeURIComponent(id)}`, { cache: true });
       setInspDetail(d);
     } catch (e) { message.error(e instanceof Error ? e.message : '灵感详情加载失败'); }
   };

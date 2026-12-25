@@ -52,12 +52,16 @@
   background: #f1f3f7; border-radius: 10px; padding: 1px 7px; flex-shrink: 0;
 }
 .rw-stage.is-active .rw-stage-count { background: #fff; color: #245bdb; font-weight: 600; }
-.rw-rail-foot { margin-top: auto; padding: 0 4px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.rw-rail-foot { margin-top: auto; padding: 0 4px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.rw-rail-foot > .ant-btn:first-child { align-self: flex-start; }
+.rw-next { font-size: 12px; }
 .rw-rail-hint { font-size: 11px; line-height: 1.5; color: #8c8c8c; cursor: help; }
 .rw-rail-hint .anticon { margin-left: 3px; font-size: 10px; }
 
 .rw-body { min-width: 0; display: flex; flex-direction: column; }
-.rw-body > * { flex: 1; min-width: 0; }
+.rw-body > .rw-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.rw-pane.is-hidden { display: none !important; }
+.rw-pane > * { flex: 1; min-width: 0; }
 .rw-body .qb { min-height: 100%; padding: 16px 20px 40px; }
 .rw-body .tp { max-width: none; padding: 16px 20px 40px; }
 .rw-body .tp-topline h1 { font-size: 20px; }

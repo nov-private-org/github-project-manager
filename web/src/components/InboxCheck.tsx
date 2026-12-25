@@ -25,7 +25,7 @@ function statusOf(i: InspirationItem) {
   return STATUS_LABEL[key] || { label: i.triage_status || '未处理', color: 'default' };
 }
 
-export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: boolean }) {
+export default function InboxCheck({ hideCheckButton, active = true }: { hideCheckButton?: boolean; active?: boolean }) {
   const [items, setItems] = useState<InspirationItem[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
   const [limit, setLimit] = useState(60);
@@ -41,6 +41,7 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
         for (let p = 0; p < 10; p++) {
           const r: { items: InspirationItem[]; next_cursor: string | null } = await v2Req(
             '/api/v2/inspirations/unprocessed?triage_status=all&limit=100' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+            { cache: true },
           );
           all.push(...(r.items || []));
           cursor = r.next_cursor;
@@ -52,10 +53,12 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
       } catch { /* 保留上次结果 */ }
       finally { if (alive) setLoading(false); }
     }
-    void load();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 60000);
+    if (active) void load();
+    const timer = setInterval(() => {
+      if (active && document.visibilityState === 'visible') void load();
+    }, 60000);
     return () => { alive = false; clearInterval(timer); };
-  }, []);
+  }, [active]);
 
   const counts = {
     all: items.length,

@@ -9,7 +9,7 @@ import InboxCheck from './InboxCheck';
 import ModulesPanel from './ModulesPanel';
 import TaskPools from './TaskPools';
 import Quests from './Quests';
-import { v2Req, type Stats } from '../v2';
+import { v2Req, prefetchV2, type Stats } from '../v2';
 import './InspirationHub.css';
 import './RadarWorkspace.css';
 
@@ -17,6 +17,7 @@ import './RadarWorkspace.css';
  * 一条工作流，一个入口：收灵感 → 聚类判断 → 雷达调研 → 拆任务执行。
  * 原先分散在 /ideas、/pools、/quests 三处；它们现在都是本工作区的阶段，
  * 旧路径全部保留为别名，外部深链与书签不失效。
+ * 四个阶段常驻挂载、只切换显示：切节点零重载、零重新拉接口，轮询仅在当前阶段运行。
  */
 type Stage = 'inbox' | 'modules' | 'radar' | 'quests';
 
@@ -66,7 +67,7 @@ export default function RadarWorkspace() {
 
   const loadStats = useCallback(async () => {
     try {
-      const s = await v2Req<Stats>('/api/v2/stats');
+      const s = await v2Req<Stats>('/api/v2/stats', { cache: true });
       setStats(prev => JSON.stringify(prev) === JSON.stringify(s) ? prev : s);
     } catch { /* 保留上次数字 */ }
   }, []);
@@ -81,13 +82,47 @@ export default function RadarWorkspace() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [loadStats]);
 
+  // 空闲后按顺序预热其余阶段数据，避免点过去才发请求；串行 + 间隔，不制造并发风暴
+  useEffect(() => {
+    const paths = [
+      '/api/v2/taxonomy',
+      '/api/v2/modules?limit=100&source=all',
+      '/api/v2/quests?status=pending_approval&limit=200',
+      '/api/v2/quests?quest_type=main&limit=200',
+      '/api/v2/quests?quest_type=side&limit=200',
+      '/api/v2/research/cases?limit=50&offset=0',
+    ];
+    let i = 0, stepTimer: number | undefined, stopped = false;
+    const startTimer = window.setTimeout(function step() {
+      if (stopped) return;
+      if (i < paths.length) {
+        void prefetchV2(paths[i++]).finally(() => { stepTimer = window.setTimeout(step, 100); });
+        return;
+      }
+      // 收件箱按游标翻页，把所有分页一并预热，首次点进去不等待串行请求
+      let cursor: string | null = null, pages = 0;
+      const nextPage = () => {
+        if (stopped || pages >= 10) return;
+        const p = '/api/v2/inspirations/unprocessed?triage_status=all&limit=100' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+        void v2Req<{ items: unknown[]; next_cursor: string | null }>(p, { cache: true }).then(r => {
+          cursor = r.next_cursor; pages++;
+          if (cursor) stepTimer = window.setTimeout(nextPage, 80);
+        }).catch(() => {});
+      };
+      nextPage();
+    }, 300);
+    return () => { stopped = true; window.clearTimeout(startTimer); if (stepTimer) window.clearTimeout(stepTimer); };
+  }, []);
+
   const switchStage = (next: Stage) => {
     if (next === stage) return;
     // 深链带的 ?module= / ?quest= 只在首次进入时生效，手动切阶段时清掉
     history.pushState(null, '', '/radar#' + next);
     setStage(next);
-    void loadStats();
   };
+
+  const idx = STAGES.findIndex(s => s.key === stage);
+  const next = STAGES[(idx + 1) % STAGES.length];
 
   const checkNow = async () => {
     if (checking) return;
@@ -131,16 +166,28 @@ export default function RadarWorkspace() {
           <div className="rw-rail-foot">
             <Button size="small" type="primary" ghost loading={checking} icon={<SyncOutlined />}
               onClick={() => void checkNow()}>立即检查</Button>
+            <Button className="rw-next" type="primary" size="small" block
+              onClick={() => switchStage(next.key)}>
+              下一步：{next.label} <ArrowRightOutlined />
+            </Button>
             <Tooltip title="工作流说明：原始素材经聚类判断后，用创业雷达核实真实成交，再拆成可执行任务">
-              <span className="rw-rail-hint">证据不足时不入箱、不拆任务<ArrowRightOutlined /></span>
+              <span className="rw-rail-hint">证据不足时不入箱、不拆任务</span>
             </Tooltip>
           </div>
         </aside>
         <div className="rw-body">
-          {stage === 'inbox' && <InboxCheck hideCheckButton />}
-          {stage === 'modules' && <ModulesPanel openModuleId={new URLSearchParams(location.search).get('module')} />}
-          {stage === 'radar' && <TaskPools embedded />}
-          {stage === 'quests' && <Quests embedded />}
+          <div className={'rw-pane' + (stage === 'inbox' ? '' : ' is-hidden')}>
+            <InboxCheck hideCheckButton active={stage === 'inbox'} />
+          </div>
+          <div className={'rw-pane' + (stage === 'modules' ? '' : ' is-hidden')}>
+            <ModulesPanel openModuleId={new URLSearchParams(location.search).get('module')} active={stage === 'modules'} />
+          </div>
+          <div className={'rw-pane' + (stage === 'radar' ? '' : ' is-hidden')}>
+            <TaskPools embedded active={stage === 'radar'} />
+          </div>
+          <div className={'rw-pane' + (stage === 'quests' ? '' : ' is-hidden')}>
+            <Quests embedded active={stage === 'quests'} />
+          </div>
         </div>
       </main>
     </>

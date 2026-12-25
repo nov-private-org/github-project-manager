@@ -1,5 +1,13 @@
 /* /api/v2 浏览器会话请求：统一携带 x-repo-board 防伪头（服务端同时校验站点 Cookie 会话） */
-export async function v2Req<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+type ReqOpts = { method?: string; body?: unknown; cache?: boolean };
+
+// 轻量 stale-while-revalidate 缓存：工作流各阶段常驻后，切回节点直接秒出，不重复打接口
+const CACHE_TTL = 30000;
+const cache = new Map<string, { data: unknown; at: number }>();
+const inflight = new Map<string, Promise<unknown>>();
+export function clearV2Cache() { cache.clear(); }
+
+async function rawReq<T>(path: string, opts: ReqOpts = {}): Promise<T> {
   const r = await fetch(path, {
     method: opts.method || 'GET',
     headers: { 'x-repo-board': '1', ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
@@ -12,6 +20,35 @@ export async function v2Req<T = unknown>(path: string, opts: { method?: string; 
     throw new Error(String(data.error || `HTTP ${r.status}`));
   }
   return data as T;
+}
+
+export async function v2Req<T = unknown>(path: string, opts: ReqOpts = {}): Promise<T> {
+  const isGet = !opts.method || opts.method.toUpperCase() === 'GET';
+  if (!isGet) clearV2Cache(); // 任何写操作后失效，避免脏数据
+  if (!opts.cache || !isGet) return rawReq<T>(path, opts);
+
+  const key = path;
+  const hit = cache.get(key);
+  const fresh = hit && Date.now() - hit.at < CACHE_TTL;
+  if (fresh) {
+    // 后台静默刷新，不阻塞当前渲染
+    if (!inflight.has(key)) {
+      const p = rawReq(path, opts).then(d => { cache.set(key, { data: d, at: Date.now() }); return d; })
+        .catch(() => null).finally(() => inflight.delete(key));
+      inflight.set(key, p);
+    }
+    return hit.data as T;
+  }
+  if (inflight.has(key)) return inflight.get(key) as Promise<T>;
+  const p = rawReq<T>(path, opts).then(d => { cache.set(key, { data: d, at: Date.now() }); return d; })
+    .catch(e => { if (hit) return hit.data as T; throw e; })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+export async function prefetchV2(path: string): Promise<void> {
+  try { await v2Req(path, { cache: true }); } catch { /* 预热失败不影响使用 */ }
 }
 
 export interface Quest {
