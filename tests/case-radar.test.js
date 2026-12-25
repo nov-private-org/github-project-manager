@@ -22,7 +22,8 @@ test('公开搜索路线含原始平台、官网反查、普通失败对照与�
   const p=plan('宠物SaaS');
   assert.ok(p.queries.length>=10);
   for(const domain of ['douyin.com','bilibili.com','xiaohongshu.com','goofish.com','taobao.com'])assert.ok(p.queries.some(q=>q.includes(domain)));
-  for(const source of ['v2ex.com','smzdm.com','chiphell.com','x.com','producthunt.com','indiehackers.com','reddit.com','news.ycombinator.com','IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','TrustMRR','公开销量榜'])assert.ok(p.queries.some(q=>q.includes(source)),source);
+  for(const source of ['v2ex.com','smzdm.com','chiphell.com','x.com','producthunt.com','indiehackers.com','reddit.com','news.ycombinator.com','IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','公开销量榜'])assert.ok(p.queries.some(q=>q.includes(source)),source);
+  assert.ok(!p.queries.some(q=>q.includes('TrustMRR')));
   assert.ok(p.prompt.includes('不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单'));
   assert.ok(p.prompt.includes('不自动联系作者或买家'));
   assert.ok(p.prompt.includes('论坛发言、晒单、推荐、口头付费意愿不能作为成交证据'));

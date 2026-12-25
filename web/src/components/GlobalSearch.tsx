@@ -17,8 +17,8 @@ type Resp = {
 };
 
 const SOURCES = [
-  { key: 'modules', label: '灵感模块', Icon: AppstoreOutlined, href: (h: Hit) => `/ideas?module=${encodeURIComponent(h.id)}` },
-  { key: 'inspirations', label: '飞书灵感箱', Icon: InboxOutlined, href: (h: Hit) => h.module_id ? `/ideas?module=${encodeURIComponent(h.module_id)}` : '/ideas#inbox' },
+  { key: 'modules', label: '灵感模块', Icon: AppstoreOutlined, href: (h: Hit) => `/radar?module=${encodeURIComponent(h.id)}` },
+  { key: 'inspirations', label: '飞书灵感箱', Icon: InboxOutlined, href: (h: Hit) => h.module_id ? `/radar?module=${encodeURIComponent(h.module_id)}` : '/radar#inbox' },
   { key: 'videos', label: '视频归档', Icon: PlaySquareOutlined, href: (h: Hit) => `/video#archive/note/${encodeURIComponent(h.id)}` },
   { key: 'repos', label: '仓库', Icon: BranchesOutlined, href: () => '/?view=table' },
 ] as const;
@@ -91,7 +91,7 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
               <div className="gs-chips gs-cats">
                 推荐分类：
                 {data.categories.map(c => (
-                  <button key={c.label} onClick={() => { go('/ideas?category=' + encodeURIComponent(c.label) + '#modules'); onClose(); }}>
+                  <button key={c.label} onClick={() => { go('/radar?category=' + encodeURIComponent(c.label) + '#modules'); onClose(); }}>
                     {c.label} <small>{c.count}</small>
                   </button>
                 ))}

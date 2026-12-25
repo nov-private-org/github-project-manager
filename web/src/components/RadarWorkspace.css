@@ -1,0 +1,33 @@
+/* 极简：顶栏下一行 Tab，内容只渲染当前 Tab */
+.rw-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 20px 0;
+  background: #f5f6f8;
+  border-bottom: 1px solid #e5e7ec;
+}
+.rw-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #4e5969;
+  font: 600 13px/1.4 inherit;
+  padding: 8px 14px 10px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.rw-tab:hover { color: #1f2329; }
+.rw-tab.is-active { color: #245bdb; border-bottom-color: #3370ff; }
+.rw-count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #f1f3f7; color: #6b778c; font-size: 11px; font-variant-numeric: tabular-nums; }
+.rw-tab.is-active .rw-count { background: #eef4ff; color: #245bdb; }
+.rw-main { height: calc(100dvh - 104px); overflow: hidden; }
+body:has(.rw-main) { overflow: hidden; }
+.rw-main .qb { height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rw-main .qb::-webkit-scrollbar { display: none; }
+.rw-main .tp { max-width: none; }
+@media (max-width: 720px) {
+  .rw-tabs { padding: 6px 10px 0; overflow-x: auto; scrollbar-width: none; }
+  .rw-tabs::-webkit-scrollbar { display: none; }
+  .rw-tab { padding: 7px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .rw-tab { transition: none; } }

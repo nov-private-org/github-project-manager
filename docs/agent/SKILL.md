@@ -173,7 +173,7 @@ node scripts/gpm-cli.js submit <quest_id> --token gpm_ct_xxx --summary "已完�
 ## 7. 创业案例发现与交叉核验（可独立于灵感任务池）
 从自动调研池「创业案例雷达」进入，也可通过蓝海工作流的找赛道入口打开。
 
-- GET /api/v2/research/plan?topic=视频转写 （inspiration:read）：返回覆盖抖音、B站、小红书、闲鱼、淘宝，以及 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR 与公开销量榜的公开搜索词、执行约束与案例 JSON 模板。这些站点只是线索，须反查原帖/官方产品与独立支付来源，不能拿热度、累计销量、MRR、宣传收入代替连续实际订单。由有公开检索能力的 Agent 实际检索，服务端不爬取、不调用模型；只走合法公开读取，429 尊重 Retry-After，不绕登录墙/验证码，不自动联系。
+- GET /api/v2/research/plan?topic=视频转写 （inspiration:read）：返回覆盖抖音、B站、小红书、闲鱼、淘宝，以及 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker 与公开销量榜的公开搜索词、执行约束与案例 JSON 模板。这些站点只是线索，须反查原帖/官方产品与独立支付来源，不能拿热度、累计销量、MRR、宣传收入代替连续实际订单。由有公开检索能力的 Agent 实际检索，服务端不爬取、不调用模型；只走合法公开读取，429 尊重 Retry-After，不绕登录墙/验证码，不自动联系。
 - GET /api/v2/research/cases?limit=100&offset=0 （inspiration:read）：先查历史；继续读取 next_offset，直到为空。按产品/事件稳定 slug 和 canonical 原帖去重。
 - POST /api/v2/research/cases （quest:write）：提交单个对象、数组或 { "cases": [...] }，每次 1–20 条。复用现有授权，Bearer 不带 Cookie；例见 plan.shape。返回 inserted、observations、duplicates；同一 ID 或 canonical 原帖的不同证据追加历史观察版本，精确重放不覆盖/不重复。所有案例存入私有 GPM 数据库。
 - 原帖 → 产品/开发者官网、商店、独立证据 → 普通/失败对照。官网只能佐证产品存在，不等于收入证明。自报、二创或搜索索引一律 pending；明确币种、周期、金额指标和未知项。仅可读的平台数据或审计材料可标 verified，实际仍由人工查证。

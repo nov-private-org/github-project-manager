@@ -242,6 +242,18 @@ function mergeInboxStatus(baseStatus, inboxDb) {
   }
 }
 
+const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
+  : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}'
+  : JSON.stringify(v ?? null);
+function unchanged(old, item, needsRetry) {
+  if (!old) return false;
+  const oldCtx = old.context && typeof old.context === 'object' ? old.context : {};
+  // UPSERT 用 inspirations.context || EXCLUDED.context，结果就是 oldCtx 与 newCtx 的合并
+  const mergedContext = { ...oldCtx, ...(item.context || {}) };
+  return canon([old.title, old.summary, old.detail, old.urls, old.tags, old.kind, old.attachments, oldCtx, Boolean(old.needs_retry)])
+    === canon([item.title, item.summary, item.detail, item.urls, item.tags, item.kind, item.attachments, mergedContext, needsRetry]);
+}
+
 function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB }) {
   async function syncOnce({ limit = MAX_SYNC_ROWS } = {}) {
     // 下限 500：即使后台状态轮询只传 limit=60/200，也至少对账全量最近 500 条，防止老素材永远补不进来
@@ -268,15 +280,26 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     const items = rawRows.map(r => mapQueueRow(r, attIndex, inboxDir, enrichIndex));
     const client = await pool.connect();
     let maxCreated = lastCreated;
+    let written = 0;
     try {
       await client.query('BEGIN');
+      // 本机与云端都会对同一库做全量对账；事务级咨询锁让批量同步串行执行，避免锁堆积拖垮库与迁移
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
+      // 先读现有指纹，只写真正变化的行：稳定状态下 0 次 UPSERT，事务毫秒级结束，不再阻塞页面查询
+      const existingRes = await client.query(
+        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry FROM inspirations WHERE kind<>'radar'`
+      );
+      const existing = new Map(existingRes.rows.map(r => [r.external_key, r]));
       for (let idx = 0; idx < items.length; idx++) {
         const item = items[idx];
         const raw = rawRows[idx] || {};
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
+        // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
+        const needsRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
+        if (unchanged(existing.get(item.externalKey), item, needsRetry)) continue;
         await client.query(
-          `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry)
-           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,now(),'unprocessed',$10::jsonb,$11::jsonb,$12)
+          `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry, retry_source)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,now(),'unprocessed',$10::jsonb,$11::jsonb,$12,CASE WHEN $12 THEN 'queue' ELSE '' END)
            ON CONFLICT (external_key) DO UPDATE SET
              title=EXCLUDED.title, summary=EXCLUDED.summary, detail=EXCLUDED.detail, urls=EXCLUDED.urls,
              tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments,
@@ -285,10 +308,9 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
              retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
              WHERE inspirations.kind<>'radar'`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
-           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}),
-           // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
-           Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0))]
+           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}), needsRetry]
         );
+        written++;
       }
       await client.query(
         `INSERT INTO inspiration_sync_state (name, last_created, last_external_key, updated_at)
@@ -308,7 +330,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     catch (e) { console.warn('[inbox-sync] 增量聚类失败（不影响收件同步）:', e.message); clustered = { error: String(e.message || e).slice(0, 160) }; }
     let retrySynced = 0;
     try { retrySynced = await syncRetryFlags(pool); } catch (e) { console.warn('[inbox-sync] 重试标记同步失败:', e.message); }
-    return { synced: items.length, maxCreated, clustered, retrySynced };
+    return { synced: items.length, written, maxCreated, clustered, retrySynced };
   }
 
   function resolveAttachment(fileName) {
@@ -339,6 +361,7 @@ async function syncRetryFlags(pool) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
     await client.query(`UPDATE inspirations SET needs_retry=false WHERE kind<>'radar' AND needs_retry=true AND retry_source='peer'`);
     let n = 0;
     for (const prefix of retryTexts) {

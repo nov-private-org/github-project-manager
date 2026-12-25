@@ -46,15 +46,14 @@ try:
             pg.on('pageerror',lambda e:errors.append(str(e)))
             pg.on('console',lambda m:errors.append(m.text) if m.type=='error' and '429' not in m.text and '404' not in m.text else None)
             path='/m' if mobile else '/ideas'
-            row_selector='.mob-card' if mobile else '.qm-row'
+            row_selector='.mob-card' if mobile else '.ip-row'
             rows=pg.locator(row_selector)
             def source(name):
                 if mobile:
                     pg.get_by_role('button',name='打开菜单').click()
                     pg.locator('.mob-menu-item').filter(has_text=name).click()
                 else:
-                    pg.get_by_label('灵感来源').click()
-                    pg.get_by_text(name,exact=True).last.click()
+                    pg.get_by_label('灵感来源').select_option(label=name)
             radar_label='创业雷达待审' if mobile else '创业雷达'
             daily_label='灵感模块' if mobile else '日常灵感'
             pg.goto(base+path,wait_until='domcontentloaded')
@@ -96,9 +95,9 @@ try:
             expect(rows).to_have_count(101,timeout=20000)
             expect(rows.filter(has_text=oldest['title'])).to_have_count(1)
             rows.filter(has_text=oldest['title']).click()
-            root=pg.get_by_role('dialog') if mobile else pg.locator('.qm-col-source')
+            root=pg.get_by_role('dialog') if mobile else pg.locator('.ip-detail')
             expect(root.get_by_role('heading',name=oldest['title'],exact=True)).to_be_visible(timeout=20000)
-            expect(pg.get_by_role('button',name='项目·走蓝海')).to_be_disabled()
+            expect(pg.get_by_role('button',name='项目·走蓝海' if mobile else '人工确认项目')).to_be_disabled()
             if not mobile: expect(rows.filter(has_text=oldest['title'])).to_have_attribute('aria-current','true')
             pg.wait_for_timeout(450)
             if mobile: assert pg.evaluate('document.documentElement.scrollWidth <= innerWidth+3')
@@ -137,7 +136,7 @@ try:
             pg.wait_for_timeout(150)
             assert len(held_detail)==1
             rows.filter(has_text=item_b['title']).click()
-            root=pg.get_by_role('dialog') if mobile else pg.locator('.qm-col-source')
+            root=pg.get_by_role('dialog') if mobile else pg.locator('.ip-detail')
             expect(root.get_by_role('heading',name=item_b['title'],exact=True)).to_be_visible(timeout=20000)
             held_detail[0].continue_()
             pg.wait_for_timeout(400)
@@ -151,20 +150,20 @@ try:
             held_detail[1].continue_()
             pg.wait_for_timeout(400)
             if mobile: expect(pg.get_by_role('dialog')).to_have_count(0)
-            else: expect(pg.locator('.qm-col-source h2')).to_have_text('合成日常分页模块')
+            else: expect(pg.locator('.ip-detail h2')).to_have_text('合成日常分页模块')
             pg.unroute(detail_a,delay_detail)
             # Direct link to the old radar item, not initially in first page; exact selection and source.
             pg.goto(base+path+'?'+urlencode({'module':oldest['id']}),wait_until='domcontentloaded')
-            root=pg.get_by_role('dialog') if mobile else pg.locator('.qm-col-source')
+            root=pg.get_by_role('dialog') if mobile else pg.locator('.ip-detail')
             expect(root.get_by_role('heading',name=oldest['title'],exact=True)).to_be_visible(timeout=20000)
-            expect(pg.get_by_role('button',name='项目·走蓝海')).to_be_disabled()
+            expect(pg.get_by_role('button',name='项目·走蓝海' if mobile else '人工确认项目')).to_be_disabled()
             if mobile:
                 expect(pg.locator('.mob-head-title')).to_have_text('创业雷达待审')
                 pg.get_by_role('button',name='关闭详情',exact=True).click()
                 expect(rows.filter(has_text=oldest['title'])).to_be_visible()
             else:
                 expect(rows.filter(has_text=oldest['title'])).to_have_attribute('aria-current','true')
-                expect(pg.get_by_label('灵感来源').locator('xpath=..')).to_contain_text('创业雷达')
+                expect(pg.get_by_label('灵感来源')).to_have_value('radar')
             # With A still in the URL, a failed ordinary click on B must retry B, not URL A.
             detail_b=base+'/api/v2/modules/'+item_b['id']
             failed_b=[]
@@ -177,12 +176,12 @@ try:
             rows.filter(has_text=item_b['title']).click()
             expect(pg.get_by_text('测试详情限流 B',exact=True).first).to_be_visible(timeout=20000)
             pg.get_by_role('button',name='重试详情',exact=True).click()
-            root=pg.get_by_role('dialog') if mobile else pg.locator('.qm-col-source')
+            root=pg.get_by_role('dialog') if mobile else pg.locator('.ip-detail')
             expect(root.get_by_role('heading',name=item_b['title'],exact=True)).to_be_visible(timeout=20000)
             assert root.get_by_role('heading',name=oldest['title'],exact=True).count()==0
             pg.unroute(detail_b,fail_b)
             pg.goto(base+path+'?module=paging-daily',wait_until='domcontentloaded')
-            root=pg.get_by_role('dialog') if mobile else pg.locator('.qm-col-source')
+            root=pg.get_by_role('dialog') if mobile else pg.locator('.ip-detail')
             expect(root.get_by_role('heading',name='合成日常分页模块',exact=True)).to_be_visible(timeout=20000)
             assert root.get_by_text('待验证 L1',exact=False).count()==0
             if mobile:
@@ -190,14 +189,33 @@ try:
                 assert pg.evaluate('document.documentElement.scrollWidth <= innerWidth+3')
             else:
                 expect(rows.filter(has_text='合成日常分页模块')).to_have_attribute('aria-current','true')
-                expect(pg.get_by_label('灵感来源').locator('xpath=..')).to_contain_text('日常灵感')
+                expect(pg.get_by_label('灵感来源')).to_have_value('daily')
             pg.wait_for_timeout(450)
             pg.screenshot(path=str(shots/('mobile-daily-deeplink.png' if mobile else 'desktop-daily-deeplink.png')))
             # Nonexistent target cannot silently show unrelated details.
             pg.goto(base+path+'?module=missing-pagination-id',wait_until='domcontentloaded')
             expect(pg.get_by_text('模块不存在',exact=True).first).to_be_visible(timeout=20000)
             if mobile: expect(pg.get_by_role('dialog')).to_have_count(0)
-            else: expect(pg.locator('.qm-col-source h2')).to_have_count(0)
+            else: expect(pg.locator('.ip-detail h2')).to_have_count(0)
+            if not mobile:
+                pg.goto(base+'/radar?module='+oldest['id'],wait_until='domcontentloaded')
+                expect(pg.locator('.ip-detail h2')).to_have_text(oldest['title'],timeout=20000)
+                assert 'module='+oldest['id'] in pg.url and pg.url.endswith('#radar'), pg.url
+                pg.goto(base+'/radar',wait_until='domcontentloaded')
+                expect(pg.get_by_role('tab',name=re.compile('任务看板'))).to_have_attribute('aria-selected','true',timeout=20000)
+                pg.get_by_role('tab',name=re.compile('收件箱')).click()
+                expect(pg.locator('.ri-scope')).to_contain_text('共 3 条',timeout=20000)
+                pg.get_by_role('button',name=re.compile('待重试')).first.click()
+                pg.locator('.ri-row',has_text='合成本地待重试').click()
+                expect(pg.locator('.ri-why')).to_contain_text('本地处理队列标记待重试')
+                expect(pg.locator('.ri-why')).to_contain_text('具体错误尚未返回')
+                with pg.expect_request(lambda r:r.url.endswith('/api/video') and r.method=='POST') as sent:
+                    pg.get_by_role('button',name='让内置岗位立即重试').click()
+                assert sent.value.post_data_json=={'action':'inboxCheck'}
+                pg.locator('.ri-row',has_text='合成Mac待重试').click()
+                expect(pg.locator('.ri-why')).to_contain_text('Mac 同步快照标记待重试')
+                pg.get_by_role('tab',name=re.compile('创业雷达')).click()
+                expect(pg.get_by_label('灵感来源')).to_be_visible()
             print('PASS',viewport,'101 modules, old page, 429 retains, duplicates removed, refresh retains, stale list/detail isolated, A→B late response, B retry exact, radar/daily/missing deep link',flush=True)
             ctx.close()
         b.close()

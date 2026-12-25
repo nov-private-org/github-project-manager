@@ -26,6 +26,7 @@ const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; char
     // Isolated, deterministic ordinary inbox fixture; radar fixtures use the real API.
     await query("INSERT INTO idea_modules(id,title,summary,is_project,updated_at) VALUES('paging-daily','合成日常分页模块','日常来源',false,'2020-01-01T00:00:00Z')");
     await query("INSERT INTO inspirations(id,external_key,title,detail,module_id) VALUES('paging-daily-item','paging-daily-item','合成日常素材','仅测试','paging-daily')");
+    await query("INSERT INTO inspirations(id,external_key,title,summary,detail,needs_retry,retry_source) VALUES('retry-queue-fixture','retry-queue-fixture','合成本地待重试','合成本地待重试','仅测试',true,'queue'),('retry-peer-fixture','retry-peer-fixture','合成Mac待重试','合成Mac待重试','仅测试',true,'peer')");
   }
   const json = (res, code, obj) => { res.writeHead(code, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}); res.end(JSON.stringify(obj)); };
   const server = http.createServer(async (req, res) => {

@@ -443,7 +443,7 @@ test('隔离回归：雷达入箱并发幂等/冲突/越权/伪造/人工审核�
   const plan = await tokenApi(radar, '/api/v2/radar/plan?topic=' + encodeURIComponent('宠物SaaS'));
   assert.equal(plan.status, 200);
   assert.ok(plan.json.queries.some(q => q.includes('producthunt.com')));
-  assert.ok(plan.json.prompt.includes('TrustMRR'));
+  assert.ok(!plan.json.prompt.includes('TrustMRR'));
   assert.ok(plan.json.prompt.includes('2–3人工作室'));
   assert.ok(plan.json.prompt.includes('48小时试单'));
 

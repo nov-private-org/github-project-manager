@@ -39,10 +39,10 @@ export interface QuestDetail {
 }
 
 export interface InspirationItem {
-  id: string; title: string; summary: string; tags: string[]; urls: string[];
+  id: string; title: string; summary: string; detail?: string; tags: string[]; urls: string[];
   kind: string; source_created_at: string; triage_status: string; quest_count: number;
   module_id?: string | null; module_title?: string | null; handling_state?: string;
-  attachment_urls?: string[]; needs_retry?: boolean;
+  attachment_urls?: string[]; needs_retry?: boolean; retry_source?: string;
 }
 
 export interface Stats {
@@ -50,6 +50,7 @@ export interface Stats {
   modules: { unprocessed: number; processed: number; archived: number; dismissed: number; total: number };
   categories?: { direction: string; category: string; count: number }[];
   quests: { pending_approval: number; available: number; claimed: number; submitted: number; completed: number; rejected: number; cancelled: number; paused: number; total: number };
+  radar?: { total: number; unprocessed: number; processed: number; archived: number; dismissed: number };
 }
 
 export interface ModuleItem {

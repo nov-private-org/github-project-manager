@@ -49,3 +49,18 @@ test('只读/单权限按实际授权裁剪；workflow 参数可单独取手册'
   assert.ok(writeOnly.instructions.includes('没有 inspiration:read'));
   assert.ok(!writeOnly.instructions.includes('GET https://gpm.quads.ltd/api/v2/stats'));
 });
+
+test('v6保留新岗位/自动重试而不自动建雷达草稿；待验证入箱要求当前plan明确支持', () => {
+  const r = buildAgentInstructions({ scopes: MIXED });
+  assert.equal(r.version, '2026-12-25.v6');
+  assert.match(r.instructions, /收件阅读员.*自动重试/);
+  assert.match(r.instructions, /入箱禁止自动建任务/);
+  assert.match(r.instructions, /supports_observation=true/);
+  assert.match(r.instructions, /Owner 核读原始证据/);
+  assert.doesNotMatch(r.instructions, /自动转成可执行|TrustMRR/);
+  const { plan } = require('../core-api/radar-inbox');
+  const p = plan('测试');
+  assert.equal(p.supports_observation, true);
+  assert.ok(p.shape.observation);
+  assert.doesNotMatch(p.prompt,/TrustMRR/);
+});

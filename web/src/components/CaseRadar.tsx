@@ -43,7 +43,7 @@ export default function CaseRadar() {
   };
   return <section id="case-radar">
     <h2>创业案例雷达 <Tag color="blue">公开来源 · 不自动扣额度</Tag></h2>
-    <Typography.Paragraph>抖音、B站、小红书、闲鱼、淘宝，以及 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR 与公开销量榜 → 反查原帖/官方产品与独立支付来源，核实近期在售、两期真实销量与类目基准 → AI替代风险 → 48 小时验证。热度、累计销量、MRR、宣传收入不能代替连续实际订单；不限数字产品、实物或服务。</Typography.Paragraph>
+    <Typography.Paragraph>抖音、B站、小红书、闲鱼、淘宝，以及 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker 与公开销量榜 → 反查原帖/官方产品与独立支付来源，核实近期在售、两期真实销量与类目基准 → AI替代风险 → 48 小时验证。热度、累计销量、MRR、宣传收入不能代替连续实际订单；不限数字产品、实物或服务。</Typography.Paragraph>
     <Space.Compact style={{width:'100%',maxWidth:650}}>
       <Input value={topic} maxLength={160} aria-label="调研赛道" onChange={e=>{setTopic(e.target.value);setPlan(undefined)}} placeholder="赛道，例如宠物 SaaS / 视频转写"/>
       <Button type="primary" loading={busy} disabled={!topic.trim()} onClick={()=>void run(makePlan)}>生成调研任务</Button>

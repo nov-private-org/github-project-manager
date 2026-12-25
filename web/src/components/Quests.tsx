@@ -43,7 +43,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function Quests() {
+export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const { message, modal } = App.useApp();
   const [pending, setPending] = useState<Quest[]>([]);
   const [mainList, setMainList] = useState<Quest[]>([]);
@@ -94,18 +94,18 @@ export default function Quests() {
   }
 
   useEffect(() => {
-    document.title = '任务看板 · GitHub Project Manager';
+    document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
     void load().then(() => {
       const qid = autoQuestRef.current;
       if (qid) { autoQuestRef.current = null; void openDetail(qid); }
     });
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
-    }, 30000);
+    }, 60000);
     const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load]);
+  }, [load, embedded]);
 
   const runApprove = async (ids: string[], decision: 'approve' | 'reject', reason = '') => {
     setBusy(true);
@@ -215,7 +215,7 @@ export default function Quests() {
     { title: '分拣状态', dataIndex: 'triage_status', width: 100, render: (s: string) => <Tag>{TRIAGE_LABEL[s] || s}</Tag> },
     { title: '处理状态', dataIndex: 'handling_state', width: 100, render: (s: string) => <Tag>{HANDLING_LABEL[s] || s}</Tag> },
     { title: '所属模块', width: 170, render: (_: unknown, r: InspirationItem) => r.module_id
-      ? <a href={'/ideas?module=' + encodeURIComponent(r.module_id)}>{r.module_title || r.module_id.slice(0, 8)}</a>
+      ? <a href={'/radar?module=' + encodeURIComponent(r.module_id)}>{r.module_title || r.module_id.slice(0, 8)}</a>
       : <span style={{ color: '#8c8c8c' }}>游离</span> },
     { title: '关联任务', dataIndex: 'quest_count', width: 90, render: (n: number, r: InspirationItem) => <a onClick={() => void showInspTasks(r.id)}>{n} 个任务</a> },
     { title: '来源时间', dataIndex: 'source_created_at', width: 180, render: (v: string) => new Date(v).toLocaleString('zh-CN', { hour12: false }) },
@@ -254,7 +254,7 @@ export default function Quests() {
 
   return (
     <>
-      <GlobalHeader current="quests" />
+      {!embedded && <GlobalHeader current="radar" />}
       <main className="qb">
         <div className="qb-head">
           <div>
@@ -407,7 +407,7 @@ export default function Quests() {
               <>
                 <h4 style={{ marginTop: 24 }}>关联灵感模块</h4>
                 <div className="qb-mod-bg">
-                  <div><b>{detail.module.title}</b> <ModuleStatusTag status={detail.module.status} /> <a href={'/ideas?module=' + encodeURIComponent(detail.module.id)} style={{ marginLeft: 4 }}>打开模块</a></div>
+                  <div><b>{detail.module.title}</b> <ModuleStatusTag status={detail.module.status} /> <a href={'/radar?module=' + encodeURIComponent(detail.module.id)} style={{ marginLeft: 4 }}>打开模块</a></div>
                   <p style={{ margin: '4px 0', color: '#4e5969', fontSize: 12 }}>{detail.module.summary}</p>
                   {!!detail.module_members?.length && (
                     <div className="qb-mod-members">

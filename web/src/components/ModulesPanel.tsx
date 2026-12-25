@@ -38,7 +38,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null }) {
+export default function ModulesPanel({ openModuleId, toolbarSlot, hideSourceFilter = false }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null; hideSourceFilter?: boolean }) {
   const { message, modal } = App.useApp();
   const [busy, setBusy] = useState(false);
   const [detailError, setDetailError] = useState('');
@@ -121,7 +121,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
-    }, 30000);
+    }, 60000);
     const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
@@ -318,8 +318,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   const toolbar = (
     <div className="qm-toolbar">
       <div className="qm-filters">
-        <Select size="small" aria-label="灵感来源" value={sourceFilter} onChange={switchSource}
-          options={[{value:'all',label:'全部来源'},{value:'daily',label:'日常灵感'},{value:'radar',label:'创业雷达'}]} />
+        {!hideSourceFilter && <Select size="small" aria-label="灵感来源" value={sourceFilter} onChange={switchSource}
+          options={[{value:'all',label:'全部来源'},{value:'daily',label:'日常灵感'},{value:'radar',label:'创业雷达'}]} />}
         <div className="qm-cats">
           {['全部', ...dirs].map(d => {
             const n = d === '全部' ? modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed').length

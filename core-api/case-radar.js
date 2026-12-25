@@ -169,7 +169,7 @@ function plan(topic='实体商品 / 服务 / 数字产品 / 智能设备'){
   const leadSources=[
     'site:douyin.com','site:bilibili.com/video','site:xiaohongshu.com','site:goofish.com','site:taobao.com',
     'site:x.com OR site:twitter.com','site:producthunt.com','site:indiehackers.com','site:reddit.com','site:news.ycombinator.com',
-    'IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','TrustMRR','公开销量榜 public sales leaderboard'
+    'IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','公开销量榜 public sales leaderboard'
   ];
   const queries=[
     ...leadSources.map(src=>src.startsWith('site:')?src+' '+topic+' 在售 销量 订单 收入':src+' '+topic+' 在售 销量 订单 收入'),
@@ -185,7 +185,7 @@ function plan(topic='实体商品 / 服务 / 数字产品 / 智能设备'){
   const queriesDedup = [...new Set(queries)];
   const playbook = playbookLines();
   const instructions=[
-    '1. 公开线索来源不限于抖音、B站、小红书、闲鱼、淘宝，也覆盖 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR、V2EX、什么值得买（SMZDM）、Chiphell 与公开销量榜；不限 AI 产品或数字产品，可含实物和服务。它们只是线索：重点查消费者主动推荐、买后后悔、回购（would buy again）、值得付费（worth paying for）、替代品和真实长期体验。论坛发言、晒单、推荐、口头付费意愿不能作为成交证据，也不扩大市场门槛认可的交易平台范围。同帖内同一作者的多次发言（例如 V2EX t/1267197 的 #1/#14/#41）只算同一位买家的一次自述，不得按多条累计成多个买家；只给替代建议的回复（如 #33）不算买家、不算订单。没有平台可核的实际成交/订单时为 0 已核订单，只能 explain/pass，不得作为合格机会入箱。必须反查原帖/官方产品页/独立支付或成交来源，不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单。优先最近30天，找实际在售商品/服务及普通、低转化或失败对照；记录搜索词、原帖与商品页日期。无结果或无法读取如实说明。',
+    '1. 公开线索来源不限于抖音、B站、小红书、闲鱼、淘宝，也覆盖 X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、V2EX、什么值得买（SMZDM）、Chiphell 与公开销量榜；不限 AI 产品或数字产品，可含实物和服务。它们只是线索：重点查消费者主动推荐、买后后悔、回购（would buy again）、值得付费（worth paying for）、替代品和真实长期体验。论坛发言、晒单、推荐、口头付费意愿不能作为成交证据，也不扩大市场门槛认可的交易平台范围。同帖内同一作者的多次发言（例如 V2EX t/1267197 的 #1/#14/#41）只算同一位买家的一次自述，不得按多条累计成多个买家；只给替代建议的回复（如 #33）不算买家、不算订单。没有平台可核的实际成交/订单时为 0 已核订单，只能 explain/pass，不得作为合格机会入箱。必须反查原帖/官方产品页/独立支付或成交来源，不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单。优先最近30天，找实际在售商品/服务及普通、低转化或失败对照；记录搜索词、原帖与商品页日期。无结果或无法读取如实说明。',
     '2. 从原帖识别产品名、开发者/公司；反查「产品名 官网」「产品名 developer / case study」「产品名 App Store / Google Play」；有二创则追原始作者，记录实际可读/indexed/不可读状态。免登录公开检索优先；只用公开可读取的官方/搜索引擎索引/独立来源，或已合法授权、免费且适用的官方API。429尊重Retry-After，停止当前渠道重试并改用其他公开来源；403/登录墙/验证码不绕过、不要求用户反复登录，也不把索引摘要当实读。禁止绕登录、验证码或反爬，不自动联系作者或买家。',
     '3. 官网/商店只证明产品、开发者或公开定价存在，不证明实际收入。逐项标明来源、观测日、金额币种、统计周期与指标；DAU、销售额、GMV、ARR、MRR、利润严格分列。自报、媒体转述、仅索引一律 pending；无金额 value=null/currency=null/comparator=unknown。',
     '4. 查近期商品/服务在售（可读商品页，30天内观察；不下单），比较同类实际销量。必须至少两个连续、等长、≥7天且90天内的销售期，最近一期结束不超过30天，使用平台可读/审计的同产品订单或销量精确值；不能用累计已售、点赞、收藏、标价×订单、自报或一次爆单代替。按有来源的类目基准填写每期最低销量；各期均达基准且最低/最高≥70%（默认稳定阈值）才算高且稳。',

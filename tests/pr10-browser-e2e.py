@@ -147,26 +147,25 @@ def main():
 
             # PC 灵感模块人工审核
             page.goto(base + '/ideas#modules', wait_until='domcontentloaded')
-            page.get_by_text('灵感模块').first.wait_for(timeout=20000)
-            page.get_by_label('灵感来源').click()
-            page.get_by_text('创业雷达', exact=True).last.click()
-            row = page.locator('.qm-row', has_text='合成雷达候选 ui-radar-a').first
+            page.get_by_label('灵感来源').select_option(label='创业雷达',timeout=20000)
+            row = page.locator('.ip-row', has_text='合成雷达候选 ui-radar-a').first
             row.wait_for(timeout=15000)
             row.click()
             page.get_by_text('创业雷达 · 人工审核').wait_for(timeout=10000)
-            detail_text = page.locator('.qm-col-side').inner_text() + page.locator('.qm-col-source').inner_text()
+            detail_text = page.locator('.ip-detail').inner_text()
             check('PC radar review shows non-project, 0 tasks, structure warning',
-                  '非项目' in page.locator('.qm-col-source').inner_text() and '关联任务（0）' in detail_text and '通过结构门禁' in page.locator('.qm-col-source').inner_text())
+                  '非项目' in page.locator('.ip-detail').inner_text() and '关联任务（0）' in detail_text and '通过结构门禁' in page.locator('.ip-detail').inner_text())
             page.screenshot(path=str(SHOTS / 'pc-02-radar-review.png'))
-            page.get_by_role('button', name='项目·走蓝海').click()
-            page.wait_for_timeout(600)
-            page.get_by_role('button', name='已处理', exact=True).click()
-            page.get_by_role('button', name=re.compile(r'确\s*认')).last.click()
+            page.get_by_role('button', name='人工确认项目').click()
             page.wait_for_timeout(800)
             st, md = req(base, '/api/v2/modules/' + mid_a, 'GET', owner)
             mod = md.get('module', {})
             check('PC owner confirm project + processed persisted', st == 200 and mod.get('is_project') is True and mod.get('status') == 'processed' and len(md.get('quests', [])) == 0, str(mod.get('status')) + '/' + str(mod.get('is_project')))
             page.screenshot(path=str(SHOTS / 'pc-03-radar-processed.png'))
+            page.get_by_role('button',name='做 → 转成待审任务').click()
+            page.wait_for_timeout(800)
+            st, md = req(base, '/api/v2/modules/' + mid_a, 'GET', owner)
+            check('PC explicit reviewed pilot creates one pending approval only', st==200 and len(md.get('quests',[]))==1 and md['quests'][0]['status']=='pending_approval')
 
             browser.close()
 

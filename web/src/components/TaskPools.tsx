@@ -14,7 +14,7 @@ type Board={alerts:{id:string;message:string}[];pools:Record<string,{name:string
   plan:null|{kinds:string[];routes:string[]};link:string}
 const boot='请将 nov-private-org/competitor-flow 主分支 docs/dot-research.md 中的任务池规则加入你已有的空闲检查。读取 codex/dot-pool 分支的 pool.json，有空闲时只派给六代理中的一个，不新增收费或并发。先确认能持久接入并完成首单，无法持续执行时明确说明。'
 function change(items:string[],id:string){return items.includes(id)?items.filter(x=>x!==id):[...items,id]}
-export default function TaskPools(){
+export default function TaskPools({ embedded = false }: { embedded?: boolean }) {
   const [board,setBoard]=useState<Board>()
   const [kinds,setKinds]=useState<string[]>([])
   const [routes,setRoutes]=useState<string[]>([])
@@ -35,17 +35,20 @@ export default function TaskPools(){
     }catch(e){setError(e instanceof Error?e.message:'加载失败')}
     finally{setLoading('')}
   },[])
-  useEffect(()=>{document.title='任务池 · GitHub Project Manager';void refresh('list')},[refresh])
+  useEffect(()=>{document.title=embedded?'创业雷达 · GitHub Project Manager':'任务池 · GitHub Project Manager';void refresh('list')},[refresh,embedded])
   useEffect(()=>{
     if(!board||loading)return
-    const timer=setTimeout(()=>void refresh('list'),board.busy?4000:60000)
+    const timer=setTimeout(()=>{
+      if(document.visibilityState==='visible')void refresh('list')
+    },board.busy?4000:120000)
     return ()=>clearTimeout(timer)
   },[board,loading,refresh])
   const label=(id:string)=>board?.channels.find(c=>c.id===id)?.name||id
   const names=(ids:string[])=>ids.map(id=>board?.pools[id]?.name||label(id)).join('、')
   const disabled=!routes.length||!kinds.length||!!loading||board?.busy||routes.some(r=>!board?.channels.some(c=>c.enabled&&c.id===r))
-  return <><GlobalHeader current="pools"/><main className="tp">
-    <div className="tp-topline"><h1>任务池</h1><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></div><p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
+  return <>{!embedded&&<GlobalHeader current="radar"/>}<main className="tp">
+    {!embedded&&<div className="tp-topline"><h1>任务池</h1><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></div>}
+    <p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
     <CaseRadar/>
     {board?.busy&&<Alert type="info" message="正在处理任务，完成后将自动更新"/>}
     {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>refresh('list')}>刷新</Button>}/>}

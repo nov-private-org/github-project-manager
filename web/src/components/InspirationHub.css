@@ -1,7 +1,7 @@
 /* 标题与状态大卡已移除；外层白卡片去掉，工具栏收进 Tab 行空白区 */
-.qb.ih-main { padding: 8px 16px 12px; min-height: calc(100dvh - 56px); }
+.qb.ih-main { padding: 8px 16px 12px; min-height: calc(100dvh - 100px); }
 .ih-main.ih-modules-mode {
-  height: calc(100dvh - 56px);
+  height: calc(100dvh - 100px);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -47,6 +47,8 @@
   padding: 12px 16px;
 }
 .ih-inbox .fi article:first-child { border-top: 1px solid #e5e7ec; }
+.fi-more { display: block; width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #e5e7ec; border-radius: 8px; background: #fff; color: #245bdb; font-size: 13px; cursor: pointer; }
+.fi-more:hover { background: #f7faff; }
 
 /* 工具栏：单行挂在 Tab 行中间空白区，不折行不占额外垂直高度 */
 .qm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-width: 0; flex: 1; }
@@ -122,7 +124,7 @@
   .qm-cat-select { display: none; }
 }
 @media (max-width: 1024px) {
-  .ih-main.ih-modules-mode { height: auto; min-height: calc(100dvh - 56px); overflow: visible; }
+  .ih-main.ih-modules-mode { height: auto; min-height: calc(100dvh - 100px); overflow: visible; }
   .ih-main.ih-modules-mode .ant-tabs-body, .ih-main.ih-modules-mode .ant-tabs-body > .ant-tabs-content { height: auto; }
   .qm-root, .qm-split { height: auto; }
   .qm-split { grid-template-columns: 220px minmax(0, 1fr); }
