@@ -43,7 +43,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function Quests({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
+export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const { message, modal } = App.useApp();
   const [pending, setPending] = useState<Quest[]>([]);
   const [mainList, setMainList] = useState<Quest[]>([]);
@@ -68,11 +68,11 @@ export default function Quests({ embedded = false, active = true }: { embedded?:
     if (!silent) setLoading(true);
     try {
       const [p, m, s, ins, st] = await Promise.all([
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=200', { cache: true }),
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=main&limit=200', { cache: true }),
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=side&limit=200', { cache: true }),
-        v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100', { cache: true }),
-        v2Req<Stats>('/api/v2/stats', { cache: true }),
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=200'),
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=main&limit=200'),
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=side&limit=200'),
+        v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100'),
+        v2Req<Stats>('/api/v2/stats'),
       ]);
       setPending(p.quests || []);
       setMainList(m.quests || []);
@@ -87,7 +87,7 @@ export default function Quests({ embedded = false, active = true }: { embedded?:
 
   async function openDetail(id: string) {
     try {
-      const d = await v2Req<QuestDetail>(`/api/v2/quests/${encodeURIComponent(id)}`, { cache: true });
+      const d = await v2Req<QuestDetail>(`/api/v2/quests/${encodeURIComponent(id)}`);
       setDetail(d);
       setDrawerOpen(true);
     } catch (e) { message.error(e instanceof Error ? e.message : '任务详情加载失败'); }
@@ -95,17 +95,17 @@ export default function Quests({ embedded = false, active = true }: { embedded?:
 
   useEffect(() => {
     document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
-    if (active) void load().then(() => {
+    void load().then(() => {
       const qid = autoQuestRef.current;
       if (qid) { autoQuestRef.current = null; void openDetail(qid); }
     });
     const timer = window.setInterval(() => {
-      if (active && document.visibilityState === 'visible') void load(true);
+      if (document.visibilityState === 'visible') void load(true);
     }, 60000);
-    const onVis = () => { if (active && document.visibilityState === 'visible') void load(true); };
+    const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load, embedded, active]);
+  }, [load, embedded]);
 
   const runApprove = async (ids: string[], decision: 'approve' | 'reject', reason = '') => {
     setBusy(true);
@@ -143,14 +143,14 @@ export default function Quests({ embedded = false, active = true }: { embedded?:
   const showInspTasks = async (inspId: string) => {
     setInspFilter(inspId);
     try {
-      const d = await v2Req<{ quests: Quest[] }>(`/api/v2/quests?inspiration_id=${encodeURIComponent(inspId)}&limit=200`, { cache: true });
+      const d = await v2Req<{ quests: Quest[] }>(`/api/v2/quests?inspiration_id=${encodeURIComponent(inspId)}&limit=200`);
       setInspTasks(d.quests || []);
     } catch (e) { message.error(e instanceof Error ? e.message : '关联任务加载失败'); }
   };
 
   const showInspDetail = async (id: string) => {
     try {
-      const d = await v2Req<Record<string, unknown>>(`/api/v2/inspirations/${encodeURIComponent(id)}`, { cache: true });
+      const d = await v2Req<Record<string, unknown>>(`/api/v2/inspirations/${encodeURIComponent(id)}`);
       setInspDetail(d);
     } catch (e) { message.error(e instanceof Error ? e.message : '灵感详情加载失败'); }
   };
@@ -215,7 +215,7 @@ export default function Quests({ embedded = false, active = true }: { embedded?:
     { title: '分拣状态', dataIndex: 'triage_status', width: 100, render: (s: string) => <Tag>{TRIAGE_LABEL[s] || s}</Tag> },
     { title: '处理状态', dataIndex: 'handling_state', width: 100, render: (s: string) => <Tag>{HANDLING_LABEL[s] || s}</Tag> },
     { title: '所属模块', width: 170, render: (_: unknown, r: InspirationItem) => r.module_id
-      ? <a href={'/ideas?module=' + encodeURIComponent(r.module_id)}>{r.module_title || r.module_id.slice(0, 8)}</a>
+      ? <a href={'/radar?module=' + encodeURIComponent(r.module_id)}>{r.module_title || r.module_id.slice(0, 8)}</a>
       : <span style={{ color: '#8c8c8c' }}>游离</span> },
     { title: '关联任务', dataIndex: 'quest_count', width: 90, render: (n: number, r: InspirationItem) => <a onClick={() => void showInspTasks(r.id)}>{n} 个任务</a> },
     { title: '来源时间', dataIndex: 'source_created_at', width: 180, render: (v: string) => new Date(v).toLocaleString('zh-CN', { hour12: false }) },
@@ -407,7 +407,7 @@ export default function Quests({ embedded = false, active = true }: { embedded?:
               <>
                 <h4 style={{ marginTop: 24 }}>关联灵感模块</h4>
                 <div className="qb-mod-bg">
-                  <div><b>{detail.module.title}</b> <ModuleStatusTag status={detail.module.status} /> <a href={'/ideas?module=' + encodeURIComponent(detail.module.id)} style={{ marginLeft: 4 }}>打开模块</a></div>
+                  <div><b>{detail.module.title}</b> <ModuleStatusTag status={detail.module.status} /> <a href={'/radar?module=' + encodeURIComponent(detail.module.id)} style={{ marginLeft: 4 }}>打开模块</a></div>
                   <p style={{ margin: '4px 0', color: '#4e5969', fontSize: 12 }}>{detail.module.summary}</p>
                   {!!detail.module_members?.length && (
                     <div className="qb-mod-members">

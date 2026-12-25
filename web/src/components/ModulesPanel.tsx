@@ -37,7 +37,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function ModulesPanel({ openModuleId, toolbarSlot, active = true }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null; active?: boolean }) {
+export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null }) {
   const { message, modal } = App.useApp();
   const [modules, setModules] = useState<ModuleItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -76,7 +76,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot, active = true 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const mods = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${sourceFilter}`, { cache: true });
+      const mods = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${sourceFilter}`);
       const items = mods.items || [];
       const sig = JSON.stringify(items.map(m => [m.id, m.status, m.updated_at, m.member_count, m.direction, m.category, m.is_project, m.dismiss_reason]));
       setModules(prev => JSON.stringify(prev.map(m => [m.id, m.status, m.updated_at, m.member_count, m.direction, m.category, m.is_project, m.dismiss_reason])) === sig ? prev : items);
@@ -88,12 +88,12 @@ export default function ModulesPanel({ openModuleId, toolbarSlot, active = true 
   }, [sourceFilter]);
 
   useEffect(() => {
-    void v2Req<{ categories: Record<string, string[]> }>('/api/v2/taxonomy', { cache: true }).then(r => { if (r.categories) setTaxonomy(r.categories); }).catch(() => {});
+    void v2Req<{ categories: Record<string, string[]> }>('/api/v2/taxonomy').then(r => { if (r.categories) setTaxonomy(r.categories); }).catch(() => {});
   }, []);
 
   const openModule = useCallback(async (id: string) => {
     try {
-      const d = await v2Req<ModuleDetail>(`/api/v2/modules/${encodeURIComponent(id)}`, { cache: true });
+      const d = await v2Req<ModuleDetail>(`/api/v2/modules/${encodeURIComponent(id)}`);
       setModuleDetail(d);
       setSelectedMembers([]);
     } catch (e) { message.error(e instanceof Error ? e.message : '模块详情加载失败'); }
@@ -105,17 +105,17 @@ export default function ModulesPanel({ openModuleId, toolbarSlot, active = true 
   }, [selectedId, moduleDetail?.module.id, openModule]);
 
   useEffect(() => {
-    if (active) void load().then(() => {
+    void load().then(() => {
       const mid = autoRef.current;
       if (mid) { autoRef.current = null; void openModule(mid); }
     });
     const timer = window.setInterval(() => {
-      if (active && document.visibilityState === 'visible') void load(true);
+      if (document.visibilityState === 'visible') void load(true);
     }, 60000);
-    const onVis = () => { if (active && document.visibilityState === 'visible') void load(true); };
+    const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load, openModule, active]);
+  }, [load, openModule]);
 
   useEffect(() => {
     if (!openModuleId) return;

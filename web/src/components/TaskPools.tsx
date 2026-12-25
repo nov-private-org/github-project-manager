@@ -14,7 +14,7 @@ type Board={alerts:{id:string;message:string}[];pools:Record<string,{name:string
   plan:null|{kinds:string[];routes:string[]};link:string}
 const boot='请将 nov-private-org/competitor-flow 主分支 docs/dot-research.md 中的任务池规则加入你已有的空闲检查。读取 codex/dot-pool 分支的 pool.json，有空闲时只派给六代理中的一个，不新增收费或并发。先确认能持久接入并完成首单，无法持续执行时明确说明。'
 function change(items:string[],id:string){return items.includes(id)?items.filter(x=>x!==id):[...items,id]}
-export default function TaskPools({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
+export default function TaskPools({ embedded = false }: { embedded?: boolean }) {
   const [board,setBoard]=useState<Board>()
   const [kinds,setKinds]=useState<string[]>([])
   const [routes,setRoutes]=useState<string[]>([])
@@ -35,14 +35,14 @@ export default function TaskPools({ embedded = false, active = true }: { embedde
     }catch(e){setError(e instanceof Error?e.message:'加载失败')}
     finally{setLoading('')}
   },[])
-  useEffect(()=>{document.title=embedded?'创业雷达 · GitHub Project Manager':'任务池 · GitHub Project Manager';if(active&&!board)void refresh('list')},[refresh,embedded,active,board])
+  useEffect(()=>{document.title=embedded?'创业雷达 · GitHub Project Manager':'任务池 · GitHub Project Manager';void refresh('list')},[refresh,embedded])
   useEffect(()=>{
-    if(!board||loading||!active)return
+    if(!board||loading)return
     const timer=setTimeout(()=>{
       if(document.visibilityState==='visible')void refresh('list')
     },board.busy?4000:120000)
     return ()=>clearTimeout(timer)
-  },[board,loading,refresh,active])
+  },[board,loading,refresh])
   const label=(id:string)=>board?.channels.find(c=>c.id===id)?.name||id
   const names=(ids:string[])=>ids.map(id=>board?.pools[id]?.name||label(id)).join('、')
   const disabled=!routes.length||!kinds.length||!!loading||board?.busy||routes.some(r=>!board?.channels.some(c=>c.enabled&&c.id===r))

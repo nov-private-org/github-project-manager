@@ -17,7 +17,7 @@ type Resp = {
 };
 
 const SOURCES = [
-  { key: 'modules', label: '灵感模块', Icon: AppstoreOutlined, href: (h: Hit) => `/ideas?module=${encodeURIComponent(h.id)}` },
+  { key: 'modules', label: '灵感模块', Icon: AppstoreOutlined, href: (h: Hit) => `/radar?module=${encodeURIComponent(h.id)}` },
   { key: 'inspirations', label: '飞书灵感箱', Icon: InboxOutlined, href: (h: Hit) => h.module_id ? `/radar?module=${encodeURIComponent(h.module_id)}` : '/radar#inbox' },
   { key: 'videos', label: '视频归档', Icon: PlaySquareOutlined, href: (h: Hit) => `/video#archive/note/${encodeURIComponent(h.id)}` },
   { key: 'repos', label: '仓库', Icon: BranchesOutlined, href: () => '/?view=table' },

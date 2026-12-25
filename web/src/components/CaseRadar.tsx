@@ -30,7 +30,7 @@ export default function CaseRadar() {
   const [busy,setBusy]=useState(false);
   const [history,setHistory]=useState<{original:ResearchCase;items:ResearchCase[];next_offset:number|null}|null>(null);
   const load = async (offset=0) => {
-    const result=await v2Req<Listing>('/api/v2/research/cases?limit=50&offset='+offset,{cache:true});
+    const result=await v2Req<Listing>('/api/v2/research/cases?limit=50&offset='+offset);
     setRows(old=>offset?[...old,...result.items.filter(c=>!old.some(x=>x.id===c.id))]:result.items);setNext(result.next_offset);
   };
   const makePlan=async()=>{const p=await v2Req<Plan>('/api/v2/research/plan?topic='+encodeURIComponent(topic.trim()));setPlan(p)};

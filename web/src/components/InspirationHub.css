@@ -1,7 +1,7 @@
 /* 标题与状态大卡已移除；外层白卡片去掉，工具栏收进 Tab 行空白区 */
-.qb.ih-main { padding: 8px 16px 12px; min-height: calc(100dvh - 56px); }
+.qb.ih-main { padding: 8px 16px 12px; min-height: calc(100dvh - 100px); }
 .ih-main.ih-modules-mode {
-  height: calc(100dvh - 56px);
+  height: calc(100dvh - 100px);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -124,7 +124,7 @@
   .qm-cat-select { display: none; }
 }
 @media (max-width: 1024px) {
-  .ih-main.ih-modules-mode { height: auto; min-height: calc(100dvh - 56px); overflow: visible; }
+  .ih-main.ih-modules-mode { height: auto; min-height: calc(100dvh - 100px); overflow: visible; }
   .ih-main.ih-modules-mode .ant-tabs-body, .ih-main.ih-modules-mode .ant-tabs-body > .ant-tabs-content { height: auto; }
   .qm-root, .qm-split { height: auto; }
   .qm-split { grid-template-columns: 220px minmax(0, 1fr); }
