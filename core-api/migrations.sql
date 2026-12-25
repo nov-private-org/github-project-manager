@@ -125,6 +125,8 @@ ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS needs_retry boolean NOT NULL D
 ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS retry_source text NOT NULL DEFAULT '';
 
 ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
+ALTER TABLE inspirations ADD COLUMN IF NOT EXISTS context jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS is_project boolean NOT NULL DEFAULT true;
 CREATE INDEX IF NOT EXISTS inspirations_module_idx ON inspirations (module_id);
 
 ALTER TABLE quests ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;

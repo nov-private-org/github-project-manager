@@ -163,7 +163,7 @@ function createCoreApi(options = {}) {
         return sendJson(res, 200, await service.reclusterModules(body, principal.name));
       }
       if (p === '/api/v2/modules/ai-organize' && method === 'POST') {
-        needOwner();
+        needScope('quest:write');
         return sendJson(res, 200, await aiOrganize.organize({
           pool,
           chatWithFallback: aiDeps.chatWithFallback,

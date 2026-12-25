@@ -55,7 +55,7 @@ export interface Stats {
 export interface ModuleItem {
   id: string; title: string; summary: string; status: string; keywords: string[]; clustered_by: string;
   created_at: string; updated_at: string; dismiss_reason?: string;
-  direction?: string; category?: string; member_count: number; text_count: number; image_count: number; link_count: number;
+  direction?: string; category?: string; is_project?: boolean; member_count: number; text_count: number; image_count: number; link_count: number;
   source_time_range: { from?: string | null; to?: string | null };
   linked_quest_count?: number; quest_status_counts?: Record<string, number>; quest_progress?: { total: number; completed: number };
 }
@@ -64,6 +64,8 @@ export interface ModuleMember {
   id: string; external_key?: string; kind: string; title: string; summary: string; detail: string;
   urls: string[]; tags: string[]; attachments: string[]; attachment_urls: string[];
   source_created_at: string; triage_status: string; handling_state: string; outcomes?: unknown[];
+  image_insight?: string; video_summaries?: { url: string; title: string; summary: string }[];
+  digest_title?: string; digest_lesson?: string;
 }
 
 export interface ModuleDetail {

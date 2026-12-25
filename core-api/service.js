@@ -111,6 +111,7 @@ function moduleRowView(m) {
     clustered_by: m.clustered_by, created_at: m.created_at, updated_at: m.updated_at,
     dismiss_reason: m.dismiss_reason || '',
     direction: m.direction || '待定', category: m.category || '未分类',
+    is_project: m.is_project !== false,
     member_count: Number(m.member_count || 0), text_count: Number(m.text_count || 0),
     image_count: Number(m.image_count || 0), link_count: Number(m.link_count || 0),
     source_time_range: { from: m.source_from || null, to: m.source_to || null },
@@ -933,16 +934,23 @@ function createService(pool) {
     if (!r.rows[0]) return null;
     const modRow = r.rows[0];
     const members = (await executor.query(
-      `SELECT id, external_key, title, summary, detail, urls, tags, kind, attachments, source_created_at, triage_status, outcomes, module_id, created_at, updated_at
+      `SELECT id, external_key, title, summary, detail, urls, tags, kind, attachments, context, source_created_at, triage_status, outcomes, module_id, created_at, updated_at
        FROM inspirations WHERE module_id=$1 ORDER BY source_created_at ASC, id ASC LIMIT 500`,
       [id]
-    )).rows.map(row => ({
-      id: row.id, external_key: row.external_key, kind: row.kind, title: row.title, summary: row.summary,
-      detail: row.detail, urls: row.urls || [], tags: row.tags || [], attachments: row.attachments || [],
-      attachment_urls: (row.attachments || []).map(f => '/inbox-attachment/' + encodeURIComponent(f)),
-      source_created_at: row.source_created_at, triage_status: row.triage_status,
-      handling_state: handlingState(row.triage_status, row.module_id), outcomes: row.outcomes || [],
-    }));
+    )).rows.map(row => {
+      const ctx = row.context && typeof row.context === 'object' ? row.context : {};
+      const vids = Array.isArray(ctx.videos) ? ctx.videos : [];
+      return {
+        id: row.id, external_key: row.external_key, kind: row.kind, title: row.title, summary: row.summary,
+        detail: row.detail, urls: row.urls || [], tags: row.tags || [], attachments: row.attachments || [],
+        attachment_urls: (row.attachments || []).map(f => '/inbox-attachment/' + encodeURIComponent(f)),
+        image_insight: ctx.image_insight || '',
+        video_summaries: vids.map(v => ({ url: v.url || '', title: v.title || '', summary: String(v.summary || '').slice(0, 400) })),
+        digest_title: ctx.digest_title || '', digest_lesson: ctx.digest_lesson || '',
+        source_created_at: row.source_created_at, triage_status: row.triage_status,
+        handling_state: handlingState(row.triage_status, row.module_id), outcomes: row.outcomes || [],
+      };
+    });
     const questRows = (await executor.query(
       `SELECT DISTINCT q.id FROM quests q WHERE q.module_id=$1 OR EXISTS (
          SELECT 1 FROM quest_inspirations qi JOIN inspirations i ON i.id=qi.inspiration_id
@@ -1023,7 +1031,7 @@ function createService(pool) {
 
   async function groupModules(body = {}, actorLabel = 'owner') {
     const action = body.action;
-    if (!['merge', 'split', 'move', 'rename', 'create'].includes(action)) fail('action 必须是 merge/split/move/rename/create');
+    if (!['merge', 'split', 'move', 'rename', 'create', 'project_kind'].includes(action)) fail('action 必须是 merge/split/move/rename/create/project_kind');
     const actor = String(actorLabel || 'owner').slice(0, 80);
     return withTx(pool, async client => {
       await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
@@ -1093,6 +1101,16 @@ function createService(pool) {
         await insertEvent(client, null, actor, 'module_move', { inspiration_ids: inspIds, target_module_id: targetId, from_module_ids: oldIds });
         const detail = await moduleDetailWith(client, targetId);
         return { ok: true, action, module: detail.module, detail, moved: inspIds.length };
+      }
+      if (action === 'project_kind') {
+        const moduleId = str(body.module_id, 'module_id', { max: 100 });
+        if (typeof body.is_project !== 'boolean') fail('is_project 必须是布尔值');
+        const mod = (await client.query(`SELECT * FROM idea_modules WHERE id=$1 FOR UPDATE`, [moduleId])).rows[0];
+        if (!mod) fail('模块不存在', 404);
+        await client.query(`UPDATE idea_modules SET is_project=$2, updated_at=now() WHERE id=$1`, [moduleId, body.is_project]);
+        await insertEvent(client, null, actor, 'module_project_kind', { module_id: moduleId, is_project: body.is_project });
+        const detail = await moduleDetailWith(client, moduleId);
+        return { ok: true, action, is_project: body.is_project, module: detail.module, detail };
       }
       if (action === 'rename') {
         const moduleId = str(body.module_id, 'module_id', { max: 100 });

@@ -6,7 +6,8 @@ const { randomUUID } = require('node:crypto');
 const cluster = require('./cluster');
 
 const DEFAULT_INBOX_DB = '/home/ubuntu/.local/share/competitor-flow/inbox/inbox.sqlite3';
-const KIND_LABEL = { text: '文字', image: '图片', post: '富文本', file: '文件', video: '视频' };
+const KIND_LABEL = { text: '文字', image: '图片', post: '富文本', file: '文件', video: '视频', video_followup: '视频链接', image_followup: '补充图片' };
+const MAX_SYNC_ROWS = 2000; // 每次全量对账最近 2000 条（远大于当前 ~400 条），彻底避免游标窗口漏历史
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function toMs(created) {
@@ -37,7 +38,110 @@ function listAttachmentIndex(inboxDir) {
   return map;
 }
 
-function mapQueueRow(row, attIndex, inboxDir) {
+function clipClean(s, n) {
+  return String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+}
+
+function extractEvidenceSection(markdown) {
+  const s = String(markdown || '').trim();
+  if (!s) return '';
+  const i = s.indexOf('素材证据');
+  if (i < 0) return clipClean(s, 600);
+  const rest = s.slice(i + 4);
+  const m = rest.match(/\n\s*(?:待验证问题|下一步|我的想法)/);
+  return clipClean(m ? rest.slice(0, m.index) : rest, 700);
+}
+
+/* 从上游 sqlite 读取 GPM 原同步忽略的三类高价值上下文：
+   1) media 表：已抓取的视频标题、字幕全文与 STAR 摘要；
+   2) digests 表：上游 Worker 对截图逐张识别 + 观点蒸馏的结果；
+   3) 回复关系 reply 与邻近短句上下文（解释“我都看腻了”这类短句在说什么）。 */
+function buildEnrichIndex(db) {
+  const digests = new Map();
+  try {
+    for (const r of db.prepare('SELECT id, title, lesson, markdown FROM digests').all()) digests.set(r.id, r);
+  } catch { /* 无 digests 表（如云端纯采集库）时跳过 */ }
+
+  const media = new Map();
+  try {
+    for (const r of db.prepare('SELECT url, detail FROM media').all()) {
+      try { media.set(r.url, JSON.parse(r.detail || '{}')); } catch {}
+    }
+  } catch { /* 无 media 表 */ }
+
+  const allQ = [];
+  try {
+    for (const r of db.prepare('SELECT id, created, payload, digest FROM queue ORDER BY created ASC, id ASC').all()) {
+      let p = {}; try { p = JSON.parse(r.payload || '{}'); } catch {}
+      const ms = Number(r.created) > 1e11 ? Number(r.created) : Number(r.created) * 1000;
+      allQ.push({ id: String(r.id), created: ms, payload: p, digest: r.digest });
+    }
+  } catch {}
+  const byId = new Map(allQ.map(x => [x.id, x]));
+  const withText = allQ.filter(x => String(x.payload.text || '').trim().length >= 8 || x.digest);
+  return { digests, media, byId, withText };
+}
+
+function buildItemContext(row, p, enrichIndex) {
+  if (!enrichIndex) return {};
+  const ctx = {};
+  const text = clipClean(p.text, 1200);
+
+  if (row.digest != null && enrichIndex.digests.has(Number(row.digest))) {
+    const d = enrichIndex.digests.get(Number(row.digest));
+    ctx.digest_id = Number(d.id);
+    ctx.digest_title = clipClean(d.title, 160);
+    ctx.digest_lesson = clipClean(d.lesson, 260);
+    ctx.digest_evidence = extractEvidenceSection(d.markdown);
+  }
+
+  // 被回复/补充的原消息：短句与 video_followup 尤其依赖它判断意图
+  const replyId = typeof p.reply === 'string' ? p.reply.trim() : '';
+  if (replyId && enrichIndex.byId.has(replyId)) {
+    const par = enrichIndex.byId.get(replyId);
+    const parText = clipClean(par.payload.text, 240);
+    const parTitle = par.digest && enrichIndex.digests.get(Number(par.digest))?.title || '';
+    const hint = parText || (parTitle ? `所属讨论：${parTitle}` : '');
+    if (hint) ctx.reply_text = hint;
+  }
+
+  // 极短感叹且无明确回复时，给紧邻上下文帮助模型消歧
+  if (text.length > 0 && text.length < 30 && !ctx.reply_text && enrichIndex.withText.length) {
+    const ms = Number(row.created) > 1e11 ? Number(row.created) : Number(row.created) * 1000;
+    let best = null, bestDiff = 30 * 60 * 1000;
+    for (const w of enrichIndex.withText) {
+      if (w.id === String(row.id)) continue;
+      const diff = Math.abs(w.created - ms);
+      if (diff < bestDiff) { bestDiff = diff; best = w; }
+    }
+    if (best) {
+      const bt = clipClean(best.payload.text, 120);
+      const btTitle = best.digest && enrichIndex.digests.get(Number(best.digest))?.title || '';
+      ctx.nearby_hint = clipClean(bt || (btTitle ? `主题：${btTitle}` : ''), 140);
+    }
+  }
+
+  // 视频链接挂上已转写摘要（URL 精确匹配 media 表）
+  if (Array.isArray(p.links) && p.links.length) {
+    const vids = [];
+    for (const u of p.links.slice(0, 20)) {
+      const m = enrichIndex.media.get(u);
+      if (m && (m.summary || m.text || m.title)) {
+        vids.push({
+          url: u,
+          title: clipClean(m.title, 140),
+          summary: clipClean(m.summary || m.text, 700),
+          method: clipClean(m.method, 40),
+        });
+      }
+    }
+    if (vids.length) ctx.videos = vids;
+  }
+
+  return ctx;
+}
+
+function mapQueueRow(row, attIndex, inboxDir, enrichIndex = null) {
   let p = {};
   try { p = JSON.parse(row.payload || '{}'); } catch {}
   const text = typeof p.text === 'string' ? p.text.trim() : '';
@@ -51,11 +155,14 @@ function mapQueueRow(row, attIndex, inboxDir) {
     if (attIndex.has(prefix)) attachments.push(attIndex.get(prefix));
   }
   const atMs = toMs(row.created);
+  const context = buildItemContext(row, p, enrichIndex);
+  const firstVid = Array.isArray(context.videos) ? context.videos[0] : null;
   const firstLine = text.split('\n').map(s => s.trim()).find(Boolean) || '';
-  const fallbackTitle = type === 'image' ? '[图片消息]' : type === 'file' ? '[文件消息]' : links[0] || `[${label}]`;
+  const fallbackTitle = firstVid?.title || (type === 'image' ? '[图片消息]' : type === 'file' ? '[文件消息]' : links[0] || `[${label}]`);
   const title = (firstLine || fallbackTitle).slice(0, 80);
-  const summary = (text || links.join(' ') || fallbackTitle).slice(0, 500);
-  const detail = (text || links.join('\n')).slice(0, 30000);
+  const vidSummary = firstVid ? `${firstVid.title || '视频'} · ${firstVid.summary || ''}` : '';
+  const summary = (text || vidSummary || links.join(' ') || fallbackTitle).slice(0, 500);
+  const detail = (text || vidSummary || links.join('\n')).slice(0, 30000);
   const tags = ['飞书收件', label];
   return {
     externalKey: String(row.id),
@@ -69,6 +176,7 @@ function mapQueueRow(row, attIndex, inboxDir) {
     sourceCreatedMs: atMs,
     sourceCreatedAt: new Date(atMs).toISOString(),
     attachments: [...new Set(attachments)],
+    context,
     stage: row.digest != null ? '已蒸馏' : '已记录',
     version: row.version || '',
     reply: typeof p.reply === 'string' ? p.reply : '',
@@ -135,17 +243,19 @@ function mergeInboxStatus(baseStatus, inboxDb) {
 }
 
 function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB }) {
-  async function syncOnce({ limit = 200 } = {}) {
-    const batchLimit = Math.max(1, Math.min(200, Number(limit) || 200));
+  async function syncOnce({ limit = MAX_SYNC_ROWS } = {}) {
+    // 下限 500：即使后台状态轮询只传 limit=60/200，也至少对账全量最近 500 条，防止老素材永远补不进来
+    const batchLimit = Math.max(500, Math.min(MAX_SYNC_ROWS, Number(limit) || MAX_SYNC_ROWS));
     if (!fs.existsSync(inboxDbPath)) return { skipped: true, reason: 'inbox sqlite not found', synced: 0 };
     const cur = await pool.query(`SELECT last_created FROM inspiration_sync_state WHERE name='feishu_queue'`);
     const lastCreated = cur.rows[0] ? Number(cur.rows[0].last_created) : 0;
-    const since = Math.max(0, lastCreated - 300000);
     const inboxDir = path.dirname(inboxDbPath);
-    let rawRows;
+    let rawRows, enrichIndex = null;
     const db = openReadOnlySqlite(inboxDbPath);
     try {
-      rawRows = db.prepare('SELECT id, created, version, payload, digest, retry_at, attempts FROM queue WHERE created >= ? ORDER BY created ASC, id ASC LIMIT ?').all(since, batchLimit);
+      // 全量对账最近 N 条并按 external_key 幂等 upsert：修掉旧游标只往后看导致历史/后处理行永久漏掉的问题
+      rawRows = db.prepare('SELECT id, created, version, payload, digest, retry_at, attempts FROM queue ORDER BY created DESC, id DESC LIMIT ?').all(batchLimit).reverse();
+      enrichIndex = buildEnrichIndex(db);
     } finally {
       db.close();
     }
@@ -155,7 +265,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
       return { synced: 0, totalRows: 0, clustered };
     }
     const attIndex = listAttachmentIndex(inboxDir);
-    const items = rawRows.map(r => mapQueueRow(r, attIndex, inboxDir));
+    const items = rawRows.map(r => mapQueueRow(r, attIndex, inboxDir, enrichIndex));
     const client = await pool.connect();
     let maxCreated = lastCreated;
     try {
@@ -165,14 +275,18 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
         const raw = rawRows[idx] || {};
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
         await client.query(
-          `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, needs_retry)
-           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,now(),'unprocessed',$10::jsonb,$11)
+          `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,now(),'unprocessed',$10::jsonb,$11::jsonb,$12)
            ON CONFLICT (external_key) DO UPDATE SET
              title=EXCLUDED.title, summary=EXCLUDED.summary, detail=EXCLUDED.detail, urls=EXCLUDED.urls,
-             tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments, needs_retry=EXCLUDED.needs_retry,
+             tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments,
+             context=CASE WHEN EXCLUDED.context <> '{}'::jsonb THEN (inspirations.context || EXCLUDED.context) ELSE inspirations.context END,
+             needs_retry=EXCLUDED.needs_retry,
              retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
-           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), Boolean(raw.retry_at > 0 || raw.attempts > 0)]
+           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}),
+           // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
+           Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0))]
         );
       }
       await client.query(

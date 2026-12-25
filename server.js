@@ -1258,13 +1258,25 @@ function noProviderReason() {
   return why.join('；') || '请在右侧「模型」里配置';
 }
 
+function buildHttpMessages(messages, opts = {}) {
+  if (!Array.isArray(opts.visionImages) || !opts.visionImages.length) return messages;
+  const out = messages.map(m => ({ ...m }));
+  let li = -1;
+  out.forEach((m, i) => { if (m.role === 'user') li = i; });
+  if (li >= 0) {
+    const txt = typeof out[li].content === 'string' ? out[li].content : String(out[li].content || '');
+    out[li] = { role: 'user', content: [{ type: 'text', text: txt }, ...opts.visionImages.map(v => ({ type: 'image_url', image_url: { url: v.dataUrl } }))] };
+  }
+  return out;
+}
+
 async function chatOnce(provider, model, messages, opts = {}) {
   if (provider.cli) return cliChat(provider.cli, model, messages, opts);
   const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
     method: 'POST', redirect:'error',
     signal: AbortSignal.timeout(opts.timeout || 180000),
     headers: { Authorization: 'Bearer ' + provider.apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, ...(opts.reasoningEffort ? {reasoning_effort:opts.reasoningEffort} : {}), ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), ...(opts.modelscope?{enable_thinking:false}:{}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
+    body: JSON.stringify({ model, messages: buildHttpMessages(messages, opts), ...(opts.reasoningEffort ? {reasoning_effort:opts.reasoningEffort} : {}), ...(opts.noThinking ? {thinking:{type:'disabled'}} : {}), ...(opts.modelscope?{enable_thinking:false}:{}), max_tokens: opts.maxTokens || 2048, temperature: opts.temperature == null ? 0.3 : opts.temperature }),
   });
   const text = await res.text();
   let d = null;
@@ -1286,7 +1298,8 @@ function pickProviders(preferredId) {
   return pref ? [pref, ...all.filter(p => p !== pref)] : all;
 }
 async function chatWithFallback(messages, opts = {}) {
-  const chain = pickProviders(opts.providerId);
+  const fullChain = pickProviders(opts.providerId);
+  const chain = opts.strictProvider && opts.providerId ? fullChain.slice(0, 1) : fullChain;
   if (!chain.length) throw bad('没有可调用的模型 → ' + noProviderReason());
   if (opts.providerId && !chain.some(p => p.id === opts.providerId)) throw bad('指定的供应商不可调用 → ' + noProviderReason());
   const errors = [];
@@ -2339,13 +2352,16 @@ async function communitySkills(force) {
 /* ===== 本地 CLI 推理后端：pi / doubao / claude，订阅制白嫖，本地优先 =====
    CLI 被抽象成与 HTTP 供应商同形的 pseudo-provider（cli 字段标记），
    自动混入 pickProviders 链首位；chatOnce 按 cli 字段分派到 spawn 实现。 */
-function cliComposePrompt(messages) {
+function cliComposePrompt(messages, opts = {}) {
   const sys = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
   const convo = messages.filter(m => m.role !== 'system')
     .map(m => (m.role === 'user' ? '用户' : '助手') + '：' + m.content).join('\n\n');
-  return (sys ? sys + '\n\n---\n\n' : '') + convo + '\n\n（直接输出最终回答，不要解释过程，不要使用任何工具）';
+  const tail = opts.allowImageRead
+    ? '（只允许使用只读文件工具查看上面明确列出的本地图片文件，严禁创建、修改或删除任何文件，不要执行无关命令；读完图片后直接输出要求的 JSON，不要解释过程）'
+    : '（直接输出最终回答，不要解释过程，不要使用任何工具）';
+  return (sys ? sys + '\n\n---\n\n' : '') + convo + '\n\n' + tail;
 }
-function cliArgs(cli, model, prompt) {
+function cliArgs(cli, model, prompt, opts = {}) {
   if (cli === 'pi') {
     const a = ['-p', '--no-tools', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-context-files', '--no-prompt-templates'];
     if (model && model !== 'default') a.push('--model', model);
@@ -2355,6 +2371,7 @@ function cliArgs(cli, model, prompt) {
   if (cli === 'doubao') {
     const a = ['-p', prompt];
     if (model && model !== 'default') a.push('--model', model);
+    if (opts.imageWorkDir && String(opts.imageWorkDir).startsWith('/')) a.push('-C', String(opts.imageWorkDir));
     return a;
   }
   if (cli === 'claude') {
@@ -2367,7 +2384,7 @@ function cliArgs(cli, model, prompt) {
 function cliChat(cli, model, messages, opts = {}) {
   return new Promise((resolve, reject) => {
     const prompt = cliComposePrompt(messages);
-    const args = cliArgs(cli, model, prompt);
+    const args = cliArgs(cli, model, prompt, opts);
     if (!args) return reject(new Error('未知 CLI：' + cli));
     const bin = cliBin[cli];
     if (!bin) return reject(new Error('CLI 未安装：' + cli));

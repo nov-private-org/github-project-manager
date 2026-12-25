@@ -12,6 +12,7 @@ export interface ModulePromptInput {
   moduleId: string;
   moduleTitle?: string;
   token: string;
+  isProject?: boolean;
 }
 
 export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): string {
@@ -50,7 +51,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
     lines.push('   分页：把响应里的 next_cursor 作为下一次的 cursor 参数（&cursor=...）；status 可换 processed / archived / all。响应包含 counts 统计与每个模块的 member_count、text_count、image_count、link_count、linked_quest_count。');
     lines.push(`2) 读取模块详情与全部成员素材：`);
     lines.push(`   curl -s -H "${auth}" "${base}/api/v2/modules/<module_id>"`);
-    lines.push('   返回 module + members（每条含 kind/title/summary/detail/urls/attachment_urls/source_created_at/triage_status）+ 已关联任务 quests；将 <module_id> 替换为列表中真实的 id。');
+    lines.push('   返回 module（含 direction/category/is_project：is_project=false 为非项目，默认不走蓝海工作流）+ members（每条含 kind/title/summary/detail/urls/attachment_urls/image_insight=已识别图片内容/video_summaries=已转写视频标题与摘要/digest_title/digest_lesson）+ 已关联任务 quests；优先阅读 image_insight 与 video_summaries 理解图片与视频意图，不要只看裸链接。');
     lines.push('3) 兼容接口（旧单条灵感，不推荐作为主流程）：');
     lines.push(`   curl -s -H "${auth}" "${base}/api/v2/inspirations/unprocessed?limit=20"`);
     lines.push(`   curl -s -H "${auth}" "${base}/api/v2/inspirations/<inspiration_id>"`);
@@ -70,6 +71,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
     lines.push('  · 验收默认规则：主线 main 默认 require_human_review=true（需 owner 人工验收），支线 side 默认 false（提交即完成）。');
     lines.push('  · 所有新建草稿一律为 pending_approval（草稿待审），必须等 owner 在网页「任务看板」批准入池变为 available 后才能被领取，你绝不能自行批准。');
     lines.push('  · 兼容旧单条入口：可用 {"inspiration_id":"...","action":"..."} 代替 module_id，但默认请按模块处理避免重复拆解。');
+    lines.push(`如需让模型重新按意图整理未处理模块（先读图与视频摘要、自动排除单条碎片组），可调用：POST ${base}/api/v2/modules/ai-organize（body 可为 {}，耗时约 1-3 分钟，可能受模型网关配额限制）。`);
     lines.push('请求示例（按模块提交草稿）：');
     lines.push(`curl -s -X POST -H "${auth}" -H "Content-Type: application/json" "${base}/api/v2/triage" -d '{"module_id":"<模块ID>","action":"create_quests","idempotency_key":"triage-module-001","quests":[{"ref":"q1","quest_type":"main","title":"示例标题","project":"项目名","instruction":"具体动作","deliverable_type":"report","deliverable_desc":"交付说明","acceptance":"验收标准"}]}'`);
   }
@@ -122,7 +124,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
 }
 
 /* 针对单个未处理模块的任务拆解提示词：Owner 可直接复制发给拆解 Agent */
-export function buildModulePrompt({ baseUrl, moduleId, moduleTitle, token }: ModulePromptInput): string {
+export function buildModulePrompt({ baseUrl, moduleId, moduleTitle, token, isProject }: ModulePromptInput): string {
   const base = (baseUrl || '').replace(/\/+$/, '');
   const auth = `Authorization: Bearer ${token}`;
   const title = (moduleTitle || '').trim() || '未命名模块';
@@ -141,7 +143,10 @@ export function buildModulePrompt({ baseUrl, moduleId, moduleTitle, token }: Mod
   lines.push('【执行步骤】');
   lines.push(`1) 读取模块详情与全部成员素材：`);
   lines.push(`   curl -s -H "${auth}" "${base}/api/v2/modules/${moduleId}"`);
-  lines.push('   阅读 members 里的文本、链接（urls）与图片引用（attachment_urls），结合已有 quests 避免重复拆解。');
+  lines.push('   阅读 members 里的文本（detail）、图片识别结果（image_insight，原图见 attachment_urls）与视频转写摘要（video_summaries，链接见 urls），结合已有 quests 避免重复拆解；若成员含 digest_lesson，那是同一讨论线索的已验证要点，一并参考。');
+  if (isProject === false) {
+    lines.push('   注意：该模块当前被标记为非项目（is_project=false），默认不走蓝海商业验证工作流，不要硬拆成产品开发任务；除非 owner 明确要求，优先建议 collect_only 或给出轻量执行建议。');
+  }
   lines.push(`2) 提交分拣或任务草稿：POST ${base}/api/v2/triage，入口固定使用 module_id="${moduleId}"，三选一 action：`);
   lines.push('   - 有价值需执行：action=create_quests，提交 quests 草稿数组，每条必须填齐四要素：project、instruction、deliverable_type + deliverable_desc、acceptance，以及 title、quest_type（main 主线 / side 支线）；可选 arc_title、prereq_refs、priority、require_human_review。主线默认需 owner 人工验收，支线默认提交即完成。');
   lines.push('   - 只需收藏：action=collect_only；纯噪音：action=dismiss。');

@@ -128,8 +128,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     catch { message.warning('浏览器拒绝自动复制，请在文本框中手动全选复制'); }
   };
 
-  const openModulePrompt = (m: { id: string; title: string }) => {
-    const text = buildModulePrompt({ baseUrl: location.origin.replace(/\/+$/, ''), moduleId: m.id, moduleTitle: m.title, token: '你的Token' });
+  const openModulePrompt = (m: { id: string; title: string; is_project?: boolean }) => {
+    const text = buildModulePrompt({ baseUrl: location.origin.replace(/\/+$/, ''), moduleId: m.id, moduleTitle: m.title, token: '你的Token', isProject: m.is_project });
     setModulePromptModal({ title: `交给 Agent 的提示词 · ${m.title}`, text });
   };
 
@@ -183,6 +183,18 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     } catch (e) {
       message.error(e instanceof Error ? e.message : '操作失败');
     } finally { setBusy(false); }
+  };
+
+  const runProjectKind = async (moduleId: string, isProject: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await v2Req('/api/v2/modules/group', { method: 'POST', body: { action: 'project_kind', module_id: moduleId, is_project: isProject } });
+      message.success(isProject ? '已设为项目（走蓝海工作流）' : '已设为非项目（不走蓝海工作流）');
+      await load(true);
+      await openModule(moduleId);
+    } catch (e) { message.error(e instanceof Error ? e.message : '修改失败'); }
+    finally { setBusy(false); }
   };
 
   const toggleCheck = (id: string, on: boolean) =>
@@ -240,7 +252,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   const runAiOrganize = () => {
     modal.confirm({
       title: '用 AI 重新整理未处理灵感？',
-      content: 'AI 会按语义重新分组、起具体标题、写整合摘要并分类。只重建「未处理 + 自动分组 + 未关联任务」的模块；已处理、不考虑、手动分组和带任务的模块不动，原始消息不会删除。约需 30–120 秒。',
+      content: 'AI 会先逐张识别图片、结合已转写视频摘要和原文做意图归并（不生成单条模块），并默认判定项目/非项目。只重建「未处理 + 自动/AI分组 + 未关联任务」的模块，原始消息不删除。约需 1–3 分钟。',
       okText: '开始 AI 整理',
       cancelText: '取消',
       onOk: async () => {
@@ -250,10 +262,12 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
           const r = await v2Req<{
             items: number; modules_created: number; dissolved_modules: number;
             repaired?: number; skipped_locked?: number; model?: string;
+            is_project_modules?: number; is_non_project_modules?: number;
+            vision?: { newly_understood_items?: number };
           }>('/api/v2/modules/ai-organize', { method: 'POST', body: {} });
           hide();
-          message.success(`AI 整理完成：${r.items} 条素材归为 ${r.modules_created} 个模块`
-            + (r.repaired ? `（${r.repaired} 条模型漏排已兜底）` : ''));
+          message.success(`AI 整理完成：${r.items} 条素材归为 ${r.modules_created} 个模块（无单条组；项目 ${r.is_project_modules ?? '-'} · 非项目 ${r.is_non_project_modules ?? '-'}）`
+            + (r.vision?.newly_understood_items ? `，新识别图片素材 ${r.vision.newly_understood_items} 条` : ''));
           await load(true);
           setModuleDetail(null);
           setSelectedId(null);
@@ -386,6 +400,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                   <h2>{moduleDetail.module.title}</h2>
                   <div className="qm-col-meta">
                     <ModuleStatusTag status={moduleDetail.module.status} />
+                    <Tag color={moduleDetail.module.is_project === false ? 'default' : 'blue'}>{moduleDetail.module.is_project === false ? '非项目' : '项目'}</Tag>
                     <span>原始素材 {moduleDetail.members.length} 条{selectedMembers.length ? ` · 已选 ${selectedMembers.length}` : ''}</span>
                     {!!moduleDetail.notice && (
                       <Tooltip title={moduleDetail.notice}><InfoCircleOutlined className="qm-notice-icon" aria-label="素材安全提示" /></Tooltip>
@@ -410,7 +425,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                     <div className="qb-mod-member-head">
                       <Checkbox checked={selectedMembers.includes(m.id)}
                         onChange={e => setSelectedMembers(cur => e.target.checked ? [...new Set([...cur, m.id])] : cur.filter(x => x !== m.id))} />
-                      <Tag>{m.kind === 'image' || m.kind === 'file' ? '图片/文件' : m.kind === 'post' ? '富文本' : '文本'}</Tag>
+                      <Tag>{m.kind === 'image' || m.kind === 'file' || m.kind === 'image_followup' ? '图片/文件' : m.kind === 'video' || m.kind === 'video_followup' ? '视频链接' : m.kind === 'post' ? '富文本' : '文本'}</Tag>
                       <b>{m.title}</b>
                       <span className="qb-mod-time">{new Date(m.source_created_at).toLocaleString('zh-CN', { hour12: false })}</span>
                       <Tag color={m.triage_status === 'unprocessed' ? 'blue' : m.triage_status === 'landed' ? 'green' : m.triage_status === 'draft_pending' ? 'orange' : 'default'}>{TRIAGE_LABEL[m.triage_status] || m.triage_status}</Tag>
@@ -423,7 +438,16 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                         </Image.PreviewGroup>
                       </div>
                     )}
+                    {!!m.image_insight && (
+                      <div className="qm-insight-box"><b>图片识别</b>{m.image_insight}</div>
+                    )}
                     {!!m.urls?.length && <div>{m.urls.map(u => <div key={u}><a href={u} target="_blank" rel="noreferrer">{u} ↗</a></div>)}</div>}
+                    {!!m.video_summaries?.length && m.video_summaries.map((v, idx) => (
+                      <div key={idx} className="qm-video-note">
+                        <b>视频摘要{v.title ? ` · ${v.title}` : ''}</b>
+                        <p>{v.summary}</p>
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>
@@ -456,6 +480,14 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                   {moduleDetail.module.status === 'dismissed'
                     ? <Button size="small" disabled={busy} onClick={() => void runModuleStatus(moduleDetail.module.id, 'unprocessed')}>恢复</Button>
                     : <Button size="small" danger disabled={busy} onClick={() => void dismissModules([moduleDetail.module.id])}>不考虑</Button>}
+                </div>
+                <div className="qm-status-row" style={{ marginTop: 8 }}>
+                  <span className="qm-side-label">类型</span>
+                  <Button size="small" type={moduleDetail.module.is_project !== false ? 'primary' : 'default'}
+                    ghost={moduleDetail.module.is_project !== false} disabled={busy}
+                    onClick={() => void runProjectKind(moduleDetail.module.id, true)}>项目·走蓝海</Button>
+                  <Button size="small" type={moduleDetail.module.is_project === false ? 'primary' : 'default'} disabled={busy}
+                    onClick={() => void runProjectKind(moduleDetail.module.id, false)}>非项目</Button>
                 </div>
               </section>
 

@@ -84,7 +84,7 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
             return (
               <article key={i.id}>
                 <div className="fi-info">
-                  <b>{i.kind === 'image' || i.kind === 'file' ? '图片' : i.kind === 'post' ? '富文本' : '文字'}</b>
+                  <b>{i.kind === 'image' || i.kind === 'file' || i.kind === 'image_followup' ? '图片' : i.kind === 'video' || i.kind === 'video_followup' ? '视频' : i.kind === 'post' ? '富文本' : '文字'}</b>
                   <time>{new Date(i.source_created_at).toLocaleString('zh-CN', { hour12: false })}</time>
                   <Tag color={st.color}>{st.label}</Tag>
                   {i.module_id && <a href={'/ideas?module=' + encodeURIComponent(i.module_id)} style={{ fontSize: 12 }} title={i.module_title || '查看所属模块'}>模块：{i.module_title ? i.module_title.slice(0, 18) : i.module_id.slice(0, 8)} →</a>}
