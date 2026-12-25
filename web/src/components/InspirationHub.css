@@ -133,5 +133,15 @@
   .ih-main { padding: 0 10px 10px; }
   .qm-split { grid-template-columns: 1fr; }
   .qm-list { max-height: 280px; }
-  .ih-tabs .ant-tabs-extra-content { margin-left: 6px; }
+  /* 移动端 H5：Tab 行与工具栏分两行，避免 AntD「更多」按钮和吸顶头部拦截工具栏点击 */
+  .ih-tabs > .ant-tabs-nav { flex-wrap: wrap; row-gap: 6px; align-items: center; }
+  .ih-tabs .ant-tabs-nav-wrap { flex: 0 1 auto; }
+  .ih-tabs .ant-tabs-nav-operations { display: none; }
+  .ih-tabs .ant-tabs-extra-content { flex: 1 0 100%; margin-left: 0; order: 3; }
+  .ih-tab-extra { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+  .qm-toolbar { flex-wrap: wrap; gap: 6px; }
+  .qm-filters { flex: 1 1 100%; gap: 6px; }
+  .qm-actions { margin-left: 0; }
+  .qm-cats { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .qm-cats::-webkit-scrollbar { display: none; }
 }

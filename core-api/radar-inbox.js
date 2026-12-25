@@ -134,7 +134,7 @@ async function submit(pool,body,principal){
 function plan(topic){
   const base=casePlan(topic);
   const instructions=base.instructions.filter(line=>!line.startsWith('6.')&&!line.startsWith('7.'));
-  instructions.push('6. 按稳定原帖、商品SKU、案例ID去重。只有真实、已核读、通过全部市场门槛的 pilot 才可入箱；explain/pass 停止，不提交。'),
+  instructions.push('6. 按稳定原帖、商品SKU、案例ID去重。只有真实、已核读、通过全部市场门槛的 pilot 才可入箱；explain/pass 停止，不提交。每条机会必须写清单人或2–3人工作室/小作坊的能力边界、获客方式、启动预算、交付方式、AI替代风险、48小时试单动作与止损条件（对应 cost.team_size/cost.plan/cost.budget_cny/trend/validation.action/pass/fail）；来源线索覆盖抖音、B站、小红书、闲鱼、淘宝、X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR 与公开销量榜，但必须反查原帖/官方产品与独立支付来源，不能拿热度、累计销量、MRR、宣传收入代替连续实际订单。'),
     instructions.push('7. 使用 POST /api/v2/radar/inbox 提交 case 或已有 case_id（二选一）、idempotency_key、blue_ocean。GET /api/v2/radar/inbox/:case_id 回查自己的提交；不走旧研究接口、不建任务、不审批。');
   const evidence={claim:'证据事实及推断，注明边界',source_ids:['本案例可读来源ID'],locator:'原文出处'};
   const shape={case:base.shape,idempotency_key:'stable-case-key',blue_ocean:{audience:evidence,saturation:evidence,pain:evidence,competition:evidence,trend:evidence,cost:{team_size:1,budget_cny:0,plan:'实际成本及交付方式',evidence},validation:{hours:48,action:'可执行动作',pass:'明确通过阈值',fail:'失败则停止'}}};

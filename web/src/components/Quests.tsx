@@ -297,6 +297,7 @@ export default function Quests() {
           </div>
           <Table
             rowKey="id" size="small" dataSource={pending} columns={pendingCols} loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10, hideOnSinglePage: true }}
             rowSelection={{ selectedRowKeys: selected, onChange: keys => setSelected(keys.map(String)) }}
             locale={{ emptyText: '暂无待审批草稿' }}
@@ -326,7 +327,7 @@ export default function Quests() {
                 </div>
               ),
             },
-            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={sideCols} pagination={{ pageSize: 20 }} /> },
+            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={sideCols} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} /> },
             {
               key: 'inspirations', label: '按灵感查看',
               children: (
@@ -342,8 +343,8 @@ export default function Quests() {
                     />
                     {inspFilter && <Button type="link" onClick={() => void showInspDetail(inspFilter)}>查看灵感原文</Button>}
                   </div>
-                  <Table rowKey="id" size="small" dataSource={inspirations} columns={inspCols} pagination={{ pageSize: 10 }} />
-                  {inspTasks && <div style={{ marginTop: 20 }}><h3>关联任务（{inspTasks.length}）</h3><Table rowKey="id" size="small" dataSource={inspTasks} columns={sideCols} pagination={false} /></div>}
+                  <Table rowKey="id" size="small" dataSource={inspirations} columns={inspCols} scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
+                  {inspTasks && <div style={{ marginTop: 20 }}><h3>关联任务（{inspTasks.length}）</h3><Table rowKey="id" size="small" dataSource={inspTasks} columns={sideCols} scroll={{ x: 'max-content' }} pagination={false} /></div>}
                 </div>
               ),
             },
@@ -479,7 +480,7 @@ export default function Quests() {
             <h4 style={{ marginTop: 16 }}>Outcomes（交付汇总 {((inspDetail.outcomes || []) as unknown[]).length}）</h4>
             <pre className="qb-pre">{JSON.stringify(inspDetail.outcomes || [], null, 2)}</pre>
             <h4>关联任务 ({detailQuests.length})</h4>
-            <Table rowKey="id" size="small" dataSource={detailQuests} columns={sideCols} pagination={false} />
+            <Table rowKey="id" size="small" dataSource={detailQuests} columns={sideCols} scroll={{ x: 'max-content' }} pagination={false} />
           </Spin>
         )}
       </Modal>

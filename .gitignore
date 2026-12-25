@@ -7,3 +7,6 @@ build-release/
 server.log
 .commandcode/
 cloud/.wrangler/
+
+core-api/node_modules
+web/node_modules

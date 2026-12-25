@@ -20,8 +20,12 @@ function fixture(id='sample-product-launch', url='https://www.douyin.com/video/1
 }
 test('公开搜索路线含原始平台、官网反查、普通失败对照与无付费纪律',()=>{
   const p=plan('宠物SaaS');
-  assert.equal(p.queries.length,10);
+  assert.ok(p.queries.length>=10);
   for(const domain of ['douyin.com','bilibili.com','xiaohongshu.com','goofish.com','taobao.com'])assert.ok(p.queries.some(q=>q.includes(domain)));
+  for(const source of ['x.com','producthunt.com','indiehackers.com','reddit.com','news.ycombinator.com','IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','TrustMRR','公开销量榜'])assert.ok(p.queries.some(q=>q.includes(source)),source);
+  assert.ok(p.prompt.includes('不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单'));
+  assert.ok(p.prompt.includes('不自动联系作者或买家'));
+  assert.ok(p.prompt.includes('2–3人工作室'));
   assert.ok(p.queries.some(q=>q.includes('site:douyin.com')&&q.includes('失败')));
   assert.ok(p.queries.some(q=>q.includes('site:bilibili.com/video')&&q.includes('宠物SaaS')));
   for(const phrase of ['反查','官网/商店只证明','pending','48小时','不自动建任务','禁止绕登录'])assert.ok(p.prompt.includes(phrase),phrase);

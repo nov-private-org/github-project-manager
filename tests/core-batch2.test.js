@@ -403,7 +403,16 @@ test('模块重组 API：merge/split/move/rename/create、状态设置、权限�
   const stUn = await api('/api/v2/modules/status', { owner: true, body: { module_id: S, status: 'unprocessed' } });
   assert.equal(stUn.status, 200);
   assert.equal(stUn.json.module.status, 'unprocessed');
-  assert.equal((await pool.query(`SELECT triage_status FROM inspirations WHERE id='g3'`)).rows[0].triage_status, 'unprocessed', '回到未处理时未关联任务的 collected/dismissed 成员重置');
+  assert.equal((await pool.query(`SELECT triage_status FROM inspirations WHERE id='g3'`)).rows[0].triage_status, 'collected', '回到未处理不重置用户单独收藏的 collected 成员');
+
+  // dismissed 模块恢复时，只还原被联动标记为 dismissed 的未关联任务成员
+  await insertInsp({ id: 'g6', title: '待恢复素材' });
+  const dMod = await api('/api/v2/modules/group', { owner: true, body: { action: 'create', inspiration_ids: ['g6'], title: '模块D' } });
+  const D = dMod.json.module.id;
+  await api('/api/v2/modules/status', { owner: true, body: { module_id: D, status: 'dismissed' } });
+  assert.equal((await pool.query(`SELECT triage_status FROM inspirations WHERE id='g6'`)).rows[0].triage_status, 'dismissed');
+  await api('/api/v2/modules/status', { owner: true, body: { module_id: D, status: 'unprocessed' } });
+  assert.equal((await pool.query(`SELECT triage_status FROM inspirations WHERE id='g6'`)).rows[0].triage_status, 'unprocessed', '恢复模块时还原被联动丢弃的 dismissed 成员');
 
   // 手工模块 + recluster 接口：默认不覆盖 owner 手动模块
   await insertInsp({ id: 'free1', title: '游离素材甲' });

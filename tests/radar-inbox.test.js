@@ -157,3 +157,91 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
     assert.equal((await api('/api/v2/quests/approve',{token:old,body:{ids:[]}})).status,403);
   } finally {await new Promise(r=>server.close(r));await db.close()}
 });
+
+function shiftDates(v, days) {
+  const shift = d => new Date(Date.parse(d) + days * 86400000).toISOString().slice(0, 10);
+  if (typeof v === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return shift(v);
+    if (/^\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}$/.test(v)) return v.split('/').map(shift).join('/');
+    return v;
+  }
+  if (Array.isArray(v)) return v.map(x => shiftDates(x, days));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shiftDates(x, days)]));
+  return v;
+}
+
+test('隔离真实SQL/HTTP：伪造eligible/过期阻断/AI整理隔离', {skip: !process.env.GPM_RADAR_TEST_PGLITE}, async()=>{
+  const {PGlite}=require(process.env.GPM_RADAR_TEST_PGLITE);
+  const {createCoreApi}=require('../core-api/http');
+  const aiOrganize=require('../core-api/ai-organize');
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const db=new PGlite();
+  const query=async(s,p)=>{if(!p&&s.includes('CREATE TABLE IF NOT EXISTS api_tokens')){await db.exec(s);return {rows:[],rowCount:0}}const r=await db.query(s,p);return {...r,rowCount:r.affectedRows??r.rows.length}};
+  const pool={query,connect:async()=>({query,release(){}})};
+  const core=createCoreApi({pool,enableTimers:false,inboxDbPath:'/tmp/nonexistent-synthetic-radar2.sqlite',logger:{warn:console.error}});
+  await core.ensureReady();
+  const server=http.createServer((req,res)=>core.handle(req,res,new URL(req.url,'http://localhost'),{ownerSession:req.headers['x-test-owner']==='1'}));
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const base='http://127.0.0.1:'+server.address().port;
+  const api=async(path,{owner=false,token,body}={})=>{
+    const headers=owner?{'x-test-owner':'1','x-repo-board':'1'}:{};
+    if(token)headers.authorization='Bearer '+token;
+    if(body!==undefined)headers['content-type']='application/json';
+    const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
+    return {status:r.status,json:await r.json()};
+  };
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'gpm-radar-extra-'));
+  const oldHome=process.env.HOME;
+  try{
+    const radar=(await api('/api/v2/tokens',{owner:true,body:{name:'synthetic-radar-2',scopes:['radar:read','radar:write']}})).json.token;
+    const post='/api/v2/radar/inbox';
+    // 1) Forged eligible/checks: client claims eligible but has no comparable sales windows -> rejected by server recomputation.
+    const forged=fixture();
+    forged.case.id='synthetic-forged'; forged.case.sources[0].url='https://www.douyin.com/video/777';
+    forged.case.sources[1].url='https://item.taobao.com/item.htm?id=77777';
+    forged.case.market.listing_proof={...forged.case.market.listing_proof,listing_key:'77777'};
+    forged.case.market.sales_windows=[];
+    forged.case.claims=[];
+    forged.case.market.eligible=true;
+    forged.case.market.checks={recent_on_sale:true,comparable_sales:true,high_sales:true,stable_sales:true,low_ai_risk:true};
+    assert.equal((await api(post,{token:radar,body:forged})).status,400);
+    // 2) Valid submit, then the latest stored observation becomes old/expired -> gate blocks review/project/draft.
+    const ok=fixture(); ok.case.id='synthetic-expiring'; ok.case.sources[0].url='https://www.douyin.com/video/888';
+    ok.case.sources[1].url='https://item.taobao.com/item.htm?id=88888';
+    ok.case.market.listing_proof=JSON.parse(JSON.stringify(ok.case.market.listing_proof).replaceAll('12345','88888'));
+    ok.case.claims=JSON.parse(JSON.stringify(ok.case.claims).replaceAll('12345','88888'));
+    ok.idempotency_key='synthetic-expiring:1';
+    const submitted=await api(post,{token:radar,body:ok});
+    assert.equal(submitted.status,200,JSON.stringify(submitted.json));
+    assert.equal((await api('/api/v2/modules/group',{owner:true,body:{action:'project_kind',module_id:submitted.json.module_id,is_project:true}})).status,200);
+    const expired=shiftDates(ok.case,-60);
+    await query('UPDATE research_cases SET payload=$2::jsonb WHERE id=$1',[ok.case.id,JSON.stringify(expired)]);
+    const gate=await api('/api/v2/radar/inbox/'+ok.case.id,{token:radar});
+    assert.equal(gate.status,200); assert.equal(gate.json.current_gate.eligible,false);
+    const detail=await api('/api/v2/modules/'+submitted.json.module_id,{owner:true});
+    assert.equal(detail.json.radar_gate.eligible,false);
+    assert.equal((await api('/api/v2/modules/group',{owner:true,body:{action:'project_kind',module_id:submitted.json.module_id,is_project:true}})).status,409);
+    assert.equal((await api('/api/v2/modules/status',{owner:true,body:{module_id:submitted.json.module_id,status:'processed'}})).status,409);
+    // 3) Normal AI organize must leave radar candidate/module untouched and only regroup daily items.
+    await query("INSERT INTO inspirations(id,external_key,title,summary,detail,tags,kind,source_created_at) VALUES('d1','d1','日常灵感甲','甲','甲',ARRAY['飞书收件'],'text',now()),('d2','d2','日常灵感乙','乙','乙',ARRAY['飞书收件'],'text',now())");
+    process.env.HOME=root;
+    const aiRes=await aiOrganize.organize({
+      pool,
+      chatWithFallback:async()=>({text:JSON.stringify({groups:[{title:'日常合成组',summary:'两条日常素材归为一组',direction:'做产品',category:'未分类',is_project:true,keywords:['日常'],indexes:[0,1]}]}),provider:'fake',model:'fake'}),
+      parseJsonLoose:JSON.parse, body:{}, logger:{warn(){},log(){}},
+    });
+    assert.equal(aiRes.ok,true);
+    assert.equal(aiRes.modules_created,1);
+    const radarMod=(await query('SELECT id,status,radar_case_id,clustered_by FROM idea_modules WHERE id=$1',[submitted.json.module_id])).rows[0];
+    assert.equal(radarMod.radar_case_id,ok.case.id); assert.equal(radarMod.status,'unprocessed'); assert.equal(radarMod.clustered_by,'radar');
+    const radarInsp=(await query('SELECT module_id,kind,triage_status FROM inspirations WHERE external_key=$1',['startup-radar:'+ok.case.id])).rows[0];
+    assert.equal(radarInsp.module_id,submitted.json.module_id); assert.equal(radarInsp.kind,'radar'); assert.equal(radarInsp.triage_status,'unprocessed');
+    const dailyModules=(await query("SELECT module_id,count(*)::int AS n FROM inspirations WHERE id IN ('d1','d2') GROUP BY module_id")).rows;
+    assert.equal(dailyModules.length,1); assert.equal(Number(dailyModules[0].n),2); assert.notEqual(dailyModules[0].module_id,submitted.json.module_id);
+    assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),0);
+  } finally {
+    if(oldHome===undefined)delete process.env.HOME; else process.env.HOME=oldHome;
+    fs.rmSync(root,{recursive:true,force:true});
+    await new Promise(r=>server.close(r)); await db.close();
+  }
+});
