@@ -503,7 +503,7 @@ function createService(pool) {
         if (item.action === 'collect_only' || item.action === 'dismiss') {
           const target = item.action === 'collect_only' ? 'collected' : 'dismissed';
           const changed = await client.query(
-            `UPDATE inspirations SET triage_status=$2, updated_at=now() WHERE id = ANY($1) AND triage_status <> $2 RETURNING id`,
+            `UPDATE inspirations SET triage_status=$2, needs_retry=false, updated_at=now() WHERE id = ANY($1) AND triage_status <> $2 RETURNING id`,
             [targetIds, target]
           );
           if (changed.rows.length) {
@@ -623,7 +623,7 @@ function createService(pool) {
             }
           }
           if (anyNew) {
-            await client.query(`UPDATE inspirations SET triage_status='draft_pending', updated_at=now() WHERE id = ANY($1)`, [targetIds]);
+            await client.query(`UPDATE inspirations SET triage_status='draft_pending', needs_retry=false, updated_at=now() WHERE id = ANY($1)`, [targetIds]);
             await insertEvent(client, allIds[0], actor, item.moduleId ? 'module_triage_quests' : 'triage_create_quests', {
               module_id: moduleId || null, inspiration_id: item.inspirationId || null,
               item_idempotency_key: item.itemKey, quest_ids: allIds, member_count: targetIds.length, replay: false,
@@ -631,7 +631,7 @@ function createService(pool) {
           } else if (!item.moduleId && targetIds.length === 1) {
             const cur = await client.query(`SELECT triage_status FROM inspirations WHERE id=$1`, [targetIds[0]]);
             if (cur.rows[0]?.triage_status === 'unprocessed') {
-              await client.query(`UPDATE inspirations SET triage_status='draft_pending', updated_at=now() WHERE id=$1`, [targetIds[0]]);
+              await client.query(`UPDATE inspirations SET triage_status='draft_pending', needs_retry=false, updated_at=now() WHERE id=$1`, [targetIds[0]]);
             }
           }
         }
@@ -919,7 +919,10 @@ function createService(pool) {
         count(*) FILTER (WHERE triage_status='collected')::int AS collected,
         count(*) FILTER (WHERE triage_status='dismissed')::int AS dismissed,
         count(*) FILTER (WHERE triage_status IN ('draft_pending','in_progress'))::int AS in_tasks,
-        count(*) FILTER (WHERE triage_status='landed')::int AS landed
+        count(*) FILTER (WHERE triage_status='landed')::int AS landed,
+        count(*) FILTER (WHERE triage_status='unprocessed' AND NOT needs_retry)::int AS pending,
+        count(*) FILTER (WHERE triage_status='unprocessed' AND needs_retry)::int AS retry,
+        count(*) FILTER (WHERE triage_status <> 'unprocessed')::int AS processed
       FROM inspirations WHERE kind<>'radar'`);
     const modRes = await pool.query(`
       SELECT count(*)::int AS total,

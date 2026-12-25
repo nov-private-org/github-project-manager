@@ -1061,5 +1061,5 @@ module.exports = {
   organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights, collectCandidates,
   buildDistillInput, submitExternalGroups,
   runPromptChain, parseCardsLoose, normalizeCard, callStructured, cardsToMaterial,
-  MAX_ITEMS, MAX_TEXT_LEN,
+  MAX_ITEMS, MAX_TEXT_LEN, ELIGIBLE_MODULE_SQL, clip,
 };

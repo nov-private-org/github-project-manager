@@ -6,6 +6,7 @@ const classify = require('./classify');
 const caseRadar = require('./case-radar');
 const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
+const streamOrganize = require('./stream-organize');
 const agentInstructions = require('./agent-instructions');
 const { authorize } = require('./access');
 
@@ -36,7 +37,7 @@ function createCoreApi(options = {}) {
   const service = createService(pool);
   const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
   const rateBuckets = new Map();
-  let timer1 = null, timer2 = null, started = false;
+  let timer1 = null, timer2 = null, timer3 = null, started = false;
   let aiDeps = options.ai || {};
 
   async function ensureReady() { await migrate(pool); }
@@ -209,6 +210,19 @@ function createCoreApi(options = {}) {
           body, logger,
         }));
       }
+      /* 时间连续想法流 → AI 意图识别 → 灵感模块 → 任务沉淀；默认后台异步执行 */
+      if (p === '/api/v2/modules/stream-organize' && method === 'GET') {
+        needScope('quest:read');
+        return sendJson(res, 200, streamOrganize.status());
+      }
+      if (p === '/api/v2/modules/stream-organize' && method === 'POST') {
+        needScope('quest:write');
+        const deps = { pool, service, chatWithFallback: aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
+        if (body.async === false) return sendJson(res, 200, await streamOrganize.run(deps));
+        if (streamOrganize.status().running) return sendJson(res, 200, { ok: true, running: true, skipped: 'already-running' });
+        void streamOrganize.run(deps).catch(e => logger.warn('[stream-organize] 后台运行失败:', e.message));
+        return sendJson(res, 200, { ok: true, running: true });
+      }
       if (p === '/api/v2/modules/distill' && method === 'GET') {
         const canRead = principal.type === 'owner' || ['inspiration:read', 'quest:read', 'quest:write'].some(s => principal.scopes.includes(s));
         if (!canRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read 或 quest:write'); e.status = 403; throw e; }
@@ -309,19 +323,27 @@ function createCoreApi(options = {}) {
       timer2 = setInterval(runReap, 60000); timer2.unref();
       const boot = setTimeout(() => { void runSync(); void runReap(); }, 1500);
       boot.unref();
+      // 自动整理：按时间连续想法流做意图识别并沉淀任务，Owner 只看任务看板
+      if (process.env.GPM_STREAM_AUTO !== '0') {
+        const interval = Math.max(60000, Number(process.env.GPM_STREAM_AUTO_INTERVAL_MS) || 600000);
+        const runAuto = () => streamOrganize.autoTick({ pool, service, aiDeps, logger });
+        timer3 = setInterval(runAuto, interval); timer3.unref();
+        const kick = setTimeout(runAuto, 20000); kick.unref();
+      }
     }
   }
 
   async function stop() {
     if (timer1) clearInterval(timer1);
     if (timer2) clearInterval(timer2);
-    timer1 = timer2 = null;
+    if (timer3) clearInterval(timer3);
+    timer1 = timer2 = timer3 = null;
     started = false;
     if (ownPool) await pool.end().catch(() => {});
   }
 
   return {
-    pool, service, inbox, handle, start, stop, ensureReady,
+    pool, service, inbox, streamOrganize, handle, start, stop, ensureReady,
     setAI(deps = {}) { aiDeps = { ...aiDeps, ...deps }; },
     mergeInboxStatus: inbox.mergeInboxStatus, resolveAttachment: inbox.resolveAttachment,
     enrichInboxStatus: status => service.enrichInboxStatus(status),

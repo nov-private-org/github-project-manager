@@ -46,7 +46,7 @@ export interface InspirationItem {
 }
 
 export interface Stats {
-  raw: { unprocessed: number; grouped: number; collected: number; dismissed: number; in_tasks: number; landed: number; total: number };
+  raw: { unprocessed: number; grouped: number; collected: number; dismissed: number; in_tasks: number; landed: number; total: number; pending: number; retry: number; processed: number };
   modules: { unprocessed: number; processed: number; archived: number; dismissed: number; total: number };
   categories?: { direction: string; category: string; count: number }[];
   quests: { pending_approval: number; available: number; claimed: number; submitted: number; completed: number; rejected: number; cancelled: number; paused: number; total: number };

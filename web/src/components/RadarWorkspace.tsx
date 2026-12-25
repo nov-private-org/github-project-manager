@@ -47,7 +47,7 @@ export default function RadarWorkspace() {
   };
   const count = (t: Tab): number | null => {
     if (!stats) return null;
-    if (t === 'inbox') return stats.raw.unprocessed + stats.raw.grouped;
+    if (t === 'inbox') return stats.raw.pending + stats.raw.retry;
     if (t === 'radar') return stats.modules.total - stats.modules.dismissed;
     return stats.quests.pending_approval + stats.quests.available + stats.quests.claimed + stats.quests.submitted;
   };
