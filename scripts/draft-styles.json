@@ -71,12 +71,12 @@
         "alternate": "【录屏15秒】{result}。\n\n【口播一句】{limit}，但{idea}。"
       },
       {
-        "id": "yapie",
-        "name": "Yapie程序员哥·进展汇报",
-        "evidence": "17.5万粉，一人公司0到3000万营收系列",
-        "style": "兄弟式口吻，营收/进展数字直接砸（「新项目又成功了」「昨天卖了2万多」）。短句轰炸，不装不端。卖惨和报喜都具体。脚本以「跟兄弟们汇报」式叙事推进。",
-        "template": "【正面口播】{joke}\n\n【切到插件】给大家看一下我做的视频转文字工具。{one}，{two}。\n\n【鼠标特写】注意这里，{three}。{result}。\n\n【回到镜头】这就是我留这个功能的原因。{ask}",
-        "alternate": "【实拍屏幕】{result}。\n\n【口播】我给自己的转写插件留了这么个小功能。做的过程中，有个地方得跟你们说清楚：{limit}。\n\n【重放关键动作】看我的鼠标，{two}，再{three}。\n\n【镜头转向自己】{ask}"
+        "id": "tim-minimal",
+        "name": "Tim骨架·极简屏录版",
+        "evidence": "学 Tim 的钩子/证据/节奏，不学大制作成本",
+        "style": "借影视飓风 Tim 的叙事骨架但零制作门槛：前3秒抛反差结论→一个核心问题→一镜到底屏录给证据→一句真实洞察收尾。不堆设备不堆特效，总30-45秒。",
+        "template": "【前3秒钩子】{result}，但你别急着夸。\n\n【抛问题】{pain}\n\n【一镜到底屏录】{one}，{two}，{three}。\n\n【真实洞察】{idea}，不过{limit}。{ask}",
+        "alternate": "【前3秒钩子】{joke}\n\n【抛问题】{pain}\n\n【一镜到底屏录】{two}，{three}。\n\n【真实洞察】{result}。{ask}"
       }
     ],
     "xianyu": [
@@ -123,12 +123,12 @@
         "alternate": "【一镜到底30秒】{result}。\n\n【字幕1】{joke}\n【字幕2】{one}，{two}\n【字幕3】{limit}\n\n{ask}"
       },
       {
-        "id": "bili-oneimg",
-        "name": "一张图讲清",
-        "evidence": "图文形态，适合不露脸不录屏",
-        "style": "一张截图配三段短评，讲清「能干嘛、怎么弄、有什么限制」。",
-        "template": "{title}\n\n一张图：{result}\n\n能干嘛：{one}，{two}\n\n怎么弄：{three}\n\n边界：{limit}。{ask}",
-        "alternate": "{idea}\n\n一张图：{result}\n\n适合谁：{who}\n\n边界：{limit}。{ask}"
+        "id": "bili-tim",
+        "name": "Tim骨架·极简专栏/屏录",
+        "evidence": "借 Tim 叙事骨架，纯文字或一镜到底都可发",
+        "style": "用 Tim 的「悬念钩子→拆解问题→过程证据→一句升华」结构写，但允许纯文字专栏或一镜到底屏录，不写复杂分镜。",
+        "template": "{title}？先别急着下结论。\n\n【钩子】{joke}\n\n【问题】{pain}\n\n【过程证据】{one}；{two}；{three}。结果是：{result}。\n\n【洞察】{idea}，唯一的前提是{limit}。{ask}",
+        "alternate": "{pain}\n\n{idea}。拆开看三步：{one}；{two}；{three}。\n\n结果：{result}。但说句实话，{limit}。{ask}"
       }
     ]
   }
