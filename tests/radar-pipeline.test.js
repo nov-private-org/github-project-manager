@@ -143,3 +143,18 @@ test('流水线桥接：隔离 PGlite HTTP 提交产生一候选一模块零任�
   assert.equal(detail.radar_gate.eligible, true);
   assert.equal(detail.quests.length, 0);
 });
+
+test('流水线桥接：待验证 explain 保留明确缺口；无缺口、L3和pass仍拒绝',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'gpm-radar-observation-pipeline-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const f=fixture(), dirs=makeStages(root,f);
+  f.case.use='explain';f.case.market.ai_risk='unknown';
+  const args={topic:'合成待验证',generalScanDir:dirs.gs,painRadarProjectDir:dirs.pr,competitorFlowCaseDir:dirs.cf,...f,outDir:path.join(root,'out')};
+  assert.throws(()=>prepareCandidate(args),/observation/);
+  assert.throws(()=>prepareCandidate({...args,observation:{evidence_level:'L3',gaps:['缺口']}}),/L0/);
+  assert.throws(()=>prepareCandidate({...args,case:{...f.case,use:'pass'},observation:{evidence_level:'L1',gaps:['缺口']}}),/pass/);
+  const observation={evidence_level:'L2',gaps:['AI风险未核']};
+  const r=prepareCandidate({...args,observation});
+  assert.equal(r.candidate.use,'explain');assert.equal(r.candidate.market.eligible,false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(r.files.submission,'utf8')).observation,observation);
+});

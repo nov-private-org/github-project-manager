@@ -22,6 +22,11 @@ const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; char
   const pool = {query, connect: async () => ({query, release() {}})};
   const core = createCoreApi({pool, enableTimers: false, inboxDbPath: '/tmp/nonexistent-pr10-e2e.sqlite', logger: {warn: console.error}});
   await core.ensureReady();
+  if (process.env.GPM_MODULE_PAGING_FIXTURE === '1') {
+    // Isolated, deterministic ordinary inbox fixture; radar fixtures use the real API.
+    await query("INSERT INTO idea_modules(id,title,summary,is_project,updated_at) VALUES('paging-daily','合成日常分页模块','日常来源',false,'2020-01-01T00:00:00Z')");
+    await query("INSERT INTO inspirations(id,external_key,title,detail,module_id) VALUES('paging-daily-item','paging-daily-item','合成日常素材','仅测试','paging-daily')");
+  }
   const json = (res, code, obj) => { res.writeHead(code, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}); res.end(JSON.stringify(obj)); };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');

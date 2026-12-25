@@ -71,7 +71,7 @@ export interface ModuleMember {
 export interface ModuleDetail {
   module: ModuleItem;
   members: ModuleMember[];
-  quests: Quest[]; radar_gate?: {eligible:boolean; reason:string};
+  quests: Quest[]; radar_gate?: {eligible:boolean; reason:string; mode?:'observation'; evidence_level?:'L0'|'L1'|'L2'; gaps?:string[]; next_check?:string};
   untrusted_fields?: string[];
   notice?: string;
 }

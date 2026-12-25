@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {parseCase, normalizedUrl} = require('./case-radar');
-const {blueOcean} = require('./radar-inbox');
+const {blueOcean, observationInput} = require('./radar-inbox');
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
@@ -169,12 +169,12 @@ function collectStageArtifacts({generalScanDir, painRadarProjectDir, competitorF
   return {stages, urls: canonicalUrlSet(allUrls), stageUrls, rawUrlCount: allUrls.size};
 }
 
-function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competitorFlowCaseDir, case: rawCase, blue_ocean, idempotency_key, outDir}) {
+function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competitorFlowCaseDir, case: rawCase, blue_ocean, observation, idempotency_key, outDir}) {
   if (typeof topic !== 'string' || !topic.trim()) fail('topic 必填');
   const collected = collectStageArtifacts({generalScanDir, painRadarProjectDir, competitorFlowCaseDir});
   if (!rawCase || typeof rawCase !== 'object') fail('缺少 case 候选 JSON');
   const candidate = parseCase(rawCase);
-  if (candidate.use !== 'pilot' || !candidate.market?.eligible) fail('只有通过当前市场门槛的 pilot 候选才可进入待人工审核');
+  const obs = observationInput(candidate, observation);
   const missing = [];
   for (const src of candidate.sources) {
     if (!collected.urls.has(src.url)) missing.push(src.url);
@@ -187,6 +187,8 @@ function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competito
     stages: collected.stages,
     evidence_url_count: collected.urls.size,
     candidate_id: candidate.id,
+    use: candidate.use,
+    ...(obs?{evidence_level:obs.evidence_level}:{}),
     blue_ocean_fields: Object.keys(bo),
     notice: '结构校验与来源留档不等于真实性、销量稳定性或盈利证明；仍需人工核读原始来源。',
   };
@@ -203,7 +205,7 @@ function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competito
     const candidatePath = write('candidate.json', candidate);
     const bluePath = write('blue_ocean.json', bo);
     const submissionPath = write('submission.json', {
-      candidate, blue_ocean: bo,
+      candidate, blue_ocean: bo, ...(obs?{observation:obs}:{}),
       ...(idempotency_key ? {idempotency_key: String(idempotency_key)} : {}),
     });
     const summary = [
@@ -225,10 +227,10 @@ function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competito
     const summaryPath = write('stage-summary.md', summary);
     files = {manifest: manifestPath, candidate: candidatePath, blue_ocean: bluePath, submission: submissionPath, summary: summaryPath};
   }
-  return {manifest, candidate, blue_ocean: bo, files};
+  return {manifest, candidate, blue_ocean: bo, ...(obs?{observation:obs}:{}), files};
 }
 
-async function submitCandidate({apiBase, token, candidate, blue_ocean, idempotency_key}) {
+async function submitCandidate({apiBase, token, candidate, blue_ocean, observation, idempotency_key}) {
   const base = String(apiBase || '').replace(/\/+$/, '');
   if (!/^https?:\/\//.test(base)) fail('apiBase 必须是 http(s) 地址');
   if (typeof token !== 'string' || !/^gpm_live_[A-Za-z0-9_-]{20,80}$/.test(token)) fail('缺少有效含 radar:write 权限的 Token（请通过环境变量传入，勿写进命令或仓库）', 403);
@@ -236,7 +238,7 @@ async function submitCandidate({apiBase, token, candidate, blue_ocean, idempoten
   const res = await fetch(base + '/api/v2/radar/inbox', {
     method: 'POST',
     headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-    body: JSON.stringify({case: candidate, blue_ocean, idempotency_key: idempotency_key.trim()}),
+    body: JSON.stringify({case: candidate, blue_ocean, ...(observation?{observation}:{}), idempotency_key: idempotency_key.trim()}),
   });
   const text = await res.text();
   let json = null;
