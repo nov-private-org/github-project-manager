@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v3';
+const VERSION = '2026-12-25.v4';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -49,7 +49,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('- 数量口径：当前 Token 没有 inspiration:read，不能调用 /api/v2/stats；只按已授权接口的明确回执汇报，禁止猜总数；没有新素材就如实报 0，禁止造测试数据、禁止向生产灌样例。');
   }
   if (distillScoped && radarScoped) {
-    L.push('- 工作流选择：混合 Token 同时有普通与雷达权限时，按 Owner 本次点名执行：“蒸馏飞书/整理灵感”=只跑工作流 A；“跑创业雷达/找商机”=只跑工作流 B；“两个都跑/全跑”=先完整跑 A 再完整跑 B，最后合并汇报；未点名不擅自执行另一条。');
+    L.push('- 工作流选择：混合 Token 同时有普通与雷达权限时，按 Owner 本次点名执行：“蒸馏飞书/整理灵感”=只跑工作流 A；“跑创业雷达/找商机”=只跑工作流 B；“两个都跑/全跑”=若运行环境支持并行则同时执行 A 与 B，否则先完整跑 A 再完整跑 B，最后合并汇报；未点名不擅自执行另一条。');
   }
   L.push('');
 
@@ -62,11 +62,16 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
       L.push('1. 当前 Token 没有 inspiration:read，不能调用 /api/v2/stats；不要猜数字。');
     }
     if (questWrite) {
-      L.push(`2. 需要蒸馏时调用 \`POST ${base}/api/v2/modules/ai-organize\`，体 \`{"syncFirst":true}\`（或新收件已由服务每分钟同步时用 \`{}\`）；耗时约 1–3 分钟，**只发一次，不并发、不循环重试**。服务端已内置 Prompt v2 链（A 素材解读卡 → B 意图分组与模块沉淀 → C 质检修订，异常自动回退旧版），你**不要另传 prompt 字段、也不要自己在外部另写一套总结替换服务端结果**。`);
-      L.push('   - 返回 `items:0`：表示当前没有可整理素材，如实报告 0 并结束，不要造数据。');
-      L.push('   - 记录返回的 items / modules_created / items_assigned / dissolved_modules / repaired / merged_singletons / singleton_modules / pipeline（v2 或 v1-fallback）/ provider / model；若 `pipeline=v1-fallback` 要特别标出，但继续做人工质检。');
+      L.push(`2. 飞书原生蒸馏由你用自己的模型在外部完成，**禁止调用服务端内置 \`POST ${base}/api/v2/modules/ai-organize\`**（它串行多阶段调用模型网关，容易超过 4 分钟客户端超时；该接口只留给网页端手动兜底）。`);
+      L.push(`   - 先 \`GET ${base}/api/v2/modules/distill\`：返回 snapshot_id、count、taxonomy、transcript、items（每条的 index/id/原文/图片识别/视频摘要/回复关系/上下文）、existing_modules。count=0 就如实报告 0 并结束；snapshot_id 提交时原样带回。`);
+      L.push('   - 完整执行 Prompt v2 三阶段（用你自己的模型，只输出 JSON，不编造原文没有的数字/案例）：');
+      L.push('     A 素材解读卡：逐条输出 index、speech_act（idea/question/evidence/elaboration/reaction/logistics）、core（≤60字）、target_user、problem、solution、entities、secondary、quote（必须是原文逐字片段≤40字）、noise（仅纯情绪感叹/寒暄/纯事务为 true）、confidence（0~1）；每条都要有卡，不合并、不新增、不遗漏。');
+      L.push('     B 意图分组：按“同一人群/场景 + 同一问题或机会”的底层意图归组，不按字面词。同一主线的想法、补充、截图/链接证据、疑问、自我反驳、紧跟的短感叹必须同组；只是都带 AI/赚钱/副业但目标人群、痛点或变现方式不同的生意必须分开。素材≥2 时禁止单条组（建议每组 3~10 条，一般≤12 条）；每个 index 必须恰好出现一次。每组产出 title（10~22 字，人群/场景+问题或机会）、summary（2~4 句：共同底层意图+各素材补充角度+is_project 时给克制切入点）、direction/category（必须取 GET 返回 taxonomy 的精确值）、is_project（可落地的产品/工具/服务/交易模式=true；纯内容选题/观察/学习/吐槽=false）、keywords（3~6 个精准词）、rationale（为何同组/为何不与最接近的另一组并）、evidence_quotes（≥1 条成员原文逐字片段，带 index）、confidence（0~1）。');
+      L.push('     C 质检修订：逐项查覆盖（每个 index 恰好一次）、单条（≥2 条素材不许单条组）、内聚、边界（是否两份其实同一件事/是否大杂烩含不同生意）、噪音、证据（quote 逐字、summary 无原文没有的数字/结论/案例）、字段（title/summary/taxonomy/keywords/is_project）、置信度；只做必要修订，给出最终 groups。');
+      L.push(`   - 提交落库：\`POST ${base}/api/v2/modules/distill\`，体 \`{"snapshot_id":"...","groups":[{"title":"","summary":"","direction":"","category":"","is_project":true,"keywords":[],"indexes":[0,1],"rationale":"","evidence_quotes":[{"index":0,"quote":""}],"confidence":0.85}],"model":"你实际使用的模型名"}\`。只发一次，不并发、不循环重试；服务端只校验并落库，不再调用模型。`);
+      L.push('   - 记录返回的 items / modules_created / items_assigned / dissolved_modules / repaired / merged_singletons / singleton_modules / pipeline（external-v2）/ provider（external-agent）/ model。只有 modules_created 或 items_assigned > 0 才算写入成功；若 409 STALE_SNAPSHOT/NO_CHANGE 或请求超时，先回读 stats + modules 对比，统计与 3 组模块详情均与上轮完全一致时必须报告失败/未写入，不能算成功；如需重试最多重新 GET→蒸馏→提交一次。');
     } else {
-      L.push('2. 当前 Token 没有 quest:write，不能触发 AI 蒸馏或提交分拣；只能读取和汇报，提醒 Owner 需要授予 quest:write 才能自动沉淀。');
+      L.push('2. 当前 Token 没有 quest:write，不能提交外部蒸馏结果或分拣；只能读取和汇报，提醒 Owner 需要授予 quest:write 才能自动沉淀。');
     }
     if (moduleRead) {
       L.push(`3. 蒸馏后验收质量：\`GET ${base}/api/v2/stats\` + \`GET ${base}/api/v2/modules?status=unprocessed&limit=20\`（有 next_cursor 就翻页），抽查 1–3 个 \`GET ${base}/api/v2/modules/<module_id>\`：`);
@@ -74,12 +79,12 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
       L.push('   - 看有没有单条模块、纯水贴/情绪闲聊是否合理归组、同一主题的截图/链接/补充是否跟正文同组、同词不同生意是否被硬合、图片 image_insight 与视频 video_summaries 是否被理解；');
       L.push('   - 发现质量问题只如实报告并给修正建议，**不删除原始素材/模块、不擅自全量重跑**；确需小修时先向 Owner 汇报并得到同意，再用 `POST ' + base + '/api/v2/modules/group`（merge/split/move/rename）做个别修正。');
     } else {
-      L.push('3. 当前 Token 没有模块读取权限，无法核对蒸馏质量；只汇报 AI 整理接口的真实回执。');
+      L.push('3. 当前 Token 没有模块读取权限，无法核对蒸馏质量；只汇报蒸馏接口的真实回执。');
     }
     if (questWrite) {
       L.push(`4. 只有 Owner 明确要求继续分拣/拆任务时，才读取未处理模块并按模块提交 \`POST ${base}/api/v2/triage\`：三选一 action=create_quests（草稿数组 quests，填齐 project、instruction、deliverable_type、deliverable_desc、acceptance、title、quest_type）、collect_only、dismiss；带唯一 idempotency_key。草稿必须等 Owner 批准，你不得自行处理全部模块。`);
     }
-    L.push('5. 向 Owner 汇报模板：本次是否触发 AI 整理；整理前后三口径数字；新建/调整模块数与 pipeline/模型；3 个模块标题+摘要样例；单条/噪音/漏图/边界问题与建议；下一步（等你决定是否分拣或微调）。');
+    L.push('5. 向 Owner 汇报模板：本次外部蒸馏是否成功写入（modules_created/items_assigned > 0，且回读统计/模块与整理前不同；完全一致则明确报未成功）；整理前后三口径数字；新建/调整模块数与 pipeline/模型；3 个模块标题+摘要样例；单条/噪音/漏图/边界问题与建议；下一步（等你决定是否分拣或微调）。');
     L.push('');
   } else if (wf === 'distill' || (distillScoped && wf === 'all')) {
     L.push('## 工作流 A：飞书原生收件箱 → 灵感模块');
@@ -127,10 +132,10 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
 
   if (includeDistill && includeRadar) {
     L.push('## 一次跑两个工作流（Owner 说“两个都跑/全跑”时）');
-    L.push('执行顺序固定：');
-    L.push('1. 先完整执行工作流 A（读统计 → 需要时调用 ai-organize 服务端 Prompt v2 → 按第 3 步做质量抽查），记录整理前后三口径与质量报告；不要在 A 阶段动雷达候选，也不要因顺手而提前做 B。');
-    L.push('2. 再完整执行工作流 B（读 radar/plan → 公开检索取证 → 只把满足全部门槛的 pilot 提交 radar/inbox → 回查回执），记录 case_id/module_id 与未通过项。');
-    L.push('3. 最后输出一份合并汇报：A 的蒸馏数量/模块样例/质量问题；B 的合格候选数/case_id/module_id/证据边界；所有待 Owner 人工审核或批准项；任一步失败如实说明，不伪造成功、不越权自批；某个工作流没有新数据/合格项就如实报 0，不造数据。');
+    L.push('两条工作流互不共享写锁：A 通过外部蒸馏接口提交，B 通过雷达入箱提交。若你的运行环境支持并发，就同时开两个子任务并行执行 A 与 B；不支持并发时再按 A→B 顺序执行。不要因为 A 的蒸馏较慢或失败就阻塞 B，反之亦然。');
+    L.push('1. 工作流 A：读统计 → GET /api/v2/modules/distill 获取输入 → 自己用模型完成 Prompt v2 三阶段 → POST /api/v2/modules/distill 提交 → 回读统计与模块对比（完全一致=失败，不能算成功）→ 抽查 1–3 个模块详情。');
+    L.push('2. 工作流 B：读 radar/plan → 按探索手册公开检索取证 → 只把满足全部门槛的 pilot 提交 radar/inbox → 回查回执，记录 case_id/module_id 与未通过项。');
+    L.push('3. 最后输出一份合并汇报：A 的蒸馏是否写入/数量/模块样例/质量问题；B 的合格候选数/case_id/module_id/证据边界；所有待 Owner 人工审核或批准项；任一步失败如实说明，不伪造成功、不越权自批；某个工作流没有新数据/合格项就如实报 0，不造数据。');
     L.push('4. 两个工作流互不替代：A 得到的灵感模块不能自动当雷达候选，B 的未审雷达模块不能混入普通灵感拆解。');
     L.push('');
   }

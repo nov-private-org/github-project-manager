@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const classify = require('./classify');
 const cluster = require('./cluster');
 const { DEFAULT_INBOX_DB } = require('./inbox-sync');
@@ -843,6 +843,115 @@ async function runPromptChain(rows, { chatWithFallback, parseJsonLoose, logger =
   return {json: {groups}, provider, model, chunks, promptChars, pipeline: 'v2'};
 }
 
+const DISTILL_SNAPSHOTS = new Map();
+const DISTILL_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
+function idsDigest(ids) {
+  return createHash('sha256').update(ids.join('|')).digest('hex').slice(0, 16);
+}
+function pruneSnapshots() {
+  const now = Date.now();
+  for (const [k, v] of DISTILL_SNAPSHOTS) if (now - v.at > DISTILL_SNAPSHOT_TTL_MS) DISTILL_SNAPSHOTS.delete(k);
+  while (DISTILL_SNAPSHOTS.size > 20) DISTILL_SNAPSHOTS.delete(DISTILL_SNAPSHOTS.keys().next().value);
+}
+
+/* 外部 Agent 自行蒸馏（使用它自己的模型）：GET 获取输入快照，POST 提交分组结果，GPM 只做校验与落库。
+   这样避免服务端模型网关串行多阶段调用超过外部 Agent 的 4 分钟请求超时。 */
+async function buildDistillInput({ pool }) {
+  const { eligible, rows } = await collectCandidates(pool);
+  const snapshot_id = idsDigest(rows.map(r => r.id));
+  let modules = [];
+  if (eligible.length) {
+    modules = (await pool.query(
+      `SELECT id, title, summary, direction, category, keywords, status
+       FROM idea_modules WHERE id = ANY($1::text[]) ORDER BY id`,
+      [eligible]
+    )).rows;
+  }
+  if (rows.length) {
+    pruneSnapshots();
+    DISTILL_SNAPSHOTS.set(snapshot_id, { at: Date.now(), rows, eligible });
+  }
+  return {
+    ok: true,
+    snapshot_id,
+    count: rows.length,
+    max_items: MAX_ITEMS,
+    taxonomy: { directions: classify.DIRECTIONS, categories: classify.CATEGORIES },
+    existing_modules: modules,
+    transcript: buildTranscript(rows),
+    items: rows.map((r, i) => ({
+      index: i,
+      id: r.id,
+      source_created_at: r.source_created_at,
+      kind: r.kind,
+      text: clip(r.detail || r.summary || r.title || '', MAX_TEXT_LEN),
+      urls: asArr(r.urls).filter(u => typeof u === 'string' && u.startsWith('http')),
+      context: asObj(r.context),
+    })),
+  };
+}
+
+async function submitExternalGroups({ pool, body = {}, logger = console }) {
+  if (!body || !Array.isArray(body.groups) || !body.groups.length) {
+    const e = new Error('groups 必须是非空数组'); e.status = 400; throw e;
+  }
+  const sid = body.snapshot_id ? String(body.snapshot_id) : '';
+  if (!sid) { const e = new Error('缺少 snapshot_id，请先 GET /api/v2/modules/distill 获取输入快照'); e.status = 400; throw e; }
+  let snap = DISTILL_SNAPSHOTS.get(sid);
+  if (!snap) {
+    const cur = await collectCandidates(pool);
+    const curSid = idsDigest(cur.rows.map(r => r.id));
+    if (curSid === sid) snap = { at: Date.now(), rows: cur.rows, eligible: cur.eligible };
+  }
+  if (!snap) {
+    const e = new Error('输入快照已过期或不存在，请重新 GET /api/v2/modules/distill 后再提交'); e.status = 409; e.appCode = 'STALE_SNAPSHOT'; throw e;
+  }
+  const { rows, eligible } = snap;
+  if (!rows.length) { const e = new Error('该快照没有可整理素材'); e.status = 409; e.appCode = 'EMPTY_SNAPSHOT'; throw e; }
+
+  const { groups, repaired, mergedSingletons } = planGroups({ groups: body.groups }, rows);
+
+  let backup = '';
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const modRows = eligible.length
+      ? (await pool.query(`SELECT * FROM idea_modules WHERE id = ANY($1)`, [eligible])).rows
+      : [];
+    backup = backupPath();
+    fs.writeFileSync(backup, JSON.stringify({
+      at: new Date().toISOString(),
+      note: '外部 Agent 提交蒸馏前的模块与素材归属；assignments.old_module_id 可用于手工回滚。',
+      modules: modRows,
+      assignments: rows.map(r => ({ inspiration_id: r.id, old_module_id: r.module_id })),
+    }, null, 2), { mode: 0o600 });
+  } catch (e) {
+    logger.warn?.('[ai-organize] 外部提交备份失败:', e.message);
+  }
+
+  const result = await applyGroups(pool, { candidateIds: rows.map(r => r.id), eligible, groups });
+  if (!result.created) {
+    const e = new Error('没有写入任何模块（素材可能已被处理/变更或不在可整理范围），请重新 GET 输入后再判断'); e.status = 409; e.appCode = 'NO_CHANGE'; throw e;
+  }
+  return {
+    ok: true,
+    items: rows.length,
+    modules_created: result.created,
+    items_assigned: result.assigned,
+    dissolved_modules: result.dissolved,
+    skipped_locked: result.skipped,
+    repaired,
+    merged_singletons: mergedSingletons,
+    singleton_modules: 0,
+    snapshot_id: sid,
+    prompt_chars: 0,
+    chunks: 0,
+    provider: 'external-agent',
+    model: String(body.model || '').slice(0, 100) || null,
+    pipeline: 'external-v2',
+    backup: backup || null,
+  };
+}
+
 async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, logger = console }) {
   if (typeof chatWithFallback !== 'function') {
     const e = new Error('模型网关不可用：请先在服务端配置免费模型');
@@ -950,6 +1059,7 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
 
 module.exports = {
   organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights, collectCandidates,
+  buildDistillInput, submitExternalGroups,
   runPromptChain, parseCardsLoose, normalizeCard, callStructured, cardsToMaterial,
   MAX_ITEMS, MAX_TEXT_LEN,
 };

@@ -209,6 +209,15 @@ function createCoreApi(options = {}) {
           body, logger,
         }));
       }
+      if (p === '/api/v2/modules/distill' && method === 'GET') {
+        const canRead = principal.type === 'owner' || ['inspiration:read', 'quest:read', 'quest:write'].some(s => principal.scopes.includes(s));
+        if (!canRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read 或 quest:write'); e.status = 403; throw e; }
+        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool }));
+      }
+      if (p === '/api/v2/modules/distill' && method === 'POST') {
+        needScope('quest:write');
+        return sendJson(res, 200, await aiOrganize.submitExternalGroups({ pool, body, logger }));
+      }
       if (p === '/api/v2/modules/group' && method === 'POST') {
         needScope('quest:write');
         const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
@@ -283,7 +292,9 @@ function createCoreApi(options = {}) {
       const code = e && Number.isInteger(e.status) ? e.status : (e && e.code === '23505' ? 409 : 500);
       if (code >= 500) logger.warn('[core-api] 请求异常:', e && e.stack ? e.stack.split('\n')[0] : e);
       const msg = code >= 500 ? '服务器内部错误，请查看服务日志' : (e.message || '请求失败');
-      return sendJson(res, code, { error: String(msg) });
+      const payload = { error: String(msg) };
+      if (e && e.appCode) payload.code = String(e.appCode);
+      return sendJson(res, code, payload);
     }
   }
 

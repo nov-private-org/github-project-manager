@@ -45,7 +45,8 @@ test('背景手册端点：Token 鉴权、按 scopes 裁剪、无明文 Token', 
     assert.equal(m.status, 200);
     assert.equal(m.json.ok, true);
     assert.deepEqual(m.json.scopes, ['inspiration:read', 'quest:read', 'quest:write', 'radar:read', 'radar:write']);
-    assert.ok(m.json.instructions.includes('/api/v2/modules/ai-organize'));
+    assert.ok(m.json.instructions.includes('/api/v2/modules/distill'));
+    assert.ok(m.json.instructions.includes('禁止调用服务端内置'));
     assert.ok(m.json.instructions.includes('/api/v2/radar/inbox'));
     assert.ok(!m.json.instructions.includes(mixed), '不得回显明文 Token');
 

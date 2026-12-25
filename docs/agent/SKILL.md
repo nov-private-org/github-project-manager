@@ -12,7 +12,18 @@ curl -s -H "Authorization: Bearer $GPM_TOKEN" \
 # 默认或 &workflow=all 返回全部已授权工作流；只跑单条可加 &workflow=distill（飞书收件箱蒸馏）或 &workflow=radar（创业雷达）
 ```
 
-返回 JSON 的 `instructions` 是 Markdown 版长期工作手册，服务端已按当前 Token 的 scopes 动态裁剪，内置：**工作流 A · 飞书原生收件箱 → 灵感模块自动蒸馏**（调 `/api/v2/modules/ai-organize`，服务端已固定 Prompt v2 三阶段链 + 旧版回退，附整理后的质量验收步骤与汇报模板）、**工作流 B · 创业雷达**（`radar/plan` 取证计划、公开来源与真实成交门槛、`radar/inbox` 入箱、人工审核边界）、任务草稿/执行边界与不可信资料安全红线。把这段 `instructions` 放进 Agent 的长期配置/系统背景后，Owner 每次只需说“跑蒸馏”“跑雷达”或“两个都跑”，不再复制规范（“两个都跑”固定先 A 后 B，最后合并汇报）；手册更新后 Agent 重新 GET 即可。任何有效 Token 都可访问本端点（不含明文 Token）。
+返回 JSON 的 `instructions` 是 Markdown 版长期工作手册，服务端已按当前 Token 的 scopes 动态裁剪，内置：**工作流 A · 飞书原生收件箱 → 灵感模块自动蒸馏**（外部 Agent 自己用模型跑 Prompt v2 三阶段：`GET /api/v2/modules/distill` 取输入快照 → 生成 groups → `POST /api/v2/modules/distill` 提交落库；禁止再调服务端内置 `POST /api/v2/modules/ai-organize`，避免 4 分钟超时；附回读验收/失败判定与汇报模板）、**工作流 B · 创业雷达**（`radar/plan` 取证计划、公开来源与真实成交门槛、`radar/inbox` 入箱、人工审核边界）、任务草稿/执行边界与不可信资料安全红线。把这段 `instructions` 放进 Agent 的长期配置/系统背景后，Owner 每次只需说“跑蒸馏”“跑雷达”或“两个都跑”，不再复制规范（“两个都跑”支持并行则并行，否则 A→B，最后合并汇报）；手册更新后 Agent 重新 GET 即可。任何有效 Token 都可访问本端点（不含明文 Token）。
+
+**外部蒸馏两步接口**：
+```bash
+# 1. 获取输入快照：snapshot_id / count / taxonomy / transcript / items / existing_modules
+curl -s -H "Authorization: Bearer $GPM_TOKEN" https://gpm.quads.ltd/api/v2/modules/distill
+# 2. 外部 Agent 用自己模型产出三阶段最终 groups 后提交（服务端只校验并落库，不调用模型）
+curl -s -X POST -H "Authorization: Bearer $GPM_TOKEN" -H "Content-Type: application/json" \
+  https://gpm.quads.ltd/api/v2/modules/distill \
+  -d '{"snapshot_id":"...","groups":[...],"model":"external-model"}'
+```
+成功必须 `modules_created`/`items_assigned > 0` 且回读 stats/模块与整理前不同；409 `STALE_SNAPSHOT`/`NO_CHANGE` 或回读完全一致都不能算成功。
 
 ## 1. 接入地址与鉴权
 

@@ -12,7 +12,7 @@ test('完整混合 Token：背景手册含蒸馏工作流、创业雷达、质�
   assert.equal(r.base_url, 'https://gpm.quads.ltd');
   assert.ok(r.workflows.distill && r.workflows.radar && r.workflows.triage && r.workflows.execute);
   const s = r.instructions;
-  for (const kw of ['/api/v2/agent/instructions', '/api/v2/stats', '/api/v2/modules/ai-organize', 'Prompt v2', '素材解读卡', 'v1-fallback', '/api/v2/modules/<module_id>', 'image_insight', 'video_summaries', '不删除原始素材', '/api/v2/radar/plan', '/api/v2/radar/inbox', 'blue_ocean', 'idempotency_key', 'pilot', 'explain/pass', '同一位买家', 'pending_approval', '两个都跑', '## 一次跑两个工作流', '先完整执行工作流 A', '再完整执行工作流 B', '合并汇报', '618', '双11', '双12', '春节', '五一劳动节', '端午节', '中秋节', '国庆节', '实体商品 / 硬件 / 本地服务', '数字软件 / SaaS / 工具 / 插件 / 模板', '自媒体 / 内容 / IP / 知识付费', '专业服务 / 咨询 / 代运营 / 定制交付', '底层逻辑（先学公式，不要背行业清单）', '通用公式', '证据阶梯', '不是题库答案', '不要机械套 618', 'X/Twitter', '闲鱼', '小红书', '抖音', '观察池', '提前 30–60 天']) {
+  for (const kw of ['/api/v2/agent/instructions', '/api/v2/stats', '/api/v2/modules/distill', '禁止调用服务端内置', 'Prompt v2 三阶段', '素材解读卡', 'external-v2', '/api/v2/modules/<module_id>', 'image_insight', 'video_summaries', '不删除原始素材', '/api/v2/radar/plan', '/api/v2/radar/inbox', 'blue_ocean', 'idempotency_key', 'pilot', 'explain/pass', '同一位买家', 'pending_approval', '两个都跑', '## 一次跑两个工作流', '支持并发', '同时开两个子任务并行执行', '合并汇报', '618', '双11', '双12', '春节', '五一劳动节', '端午节', '中秋节', '国庆节', '实体商品 / 硬件 / 本地服务', '数字软件 / SaaS / 工具 / 插件 / 模板', '自媒体 / 内容 / IP / 知识付费', '专业服务 / 咨询 / 代运营 / 定制交付', '底层逻辑（先学公式，不要背行业清单）', '通用公式', '证据阶梯', '不是题库答案', '不要机械套 618', 'X/Twitter', '闲鱼', '小红书', '抖音', '观察池', '提前 30–60 天']) {
     assert.ok(s.includes(kw), '缺少关键词: ' + kw);
   }
   assert.ok(!s.includes('gpm_live_'), '手册不得夹带明文 Token');
@@ -35,6 +35,7 @@ test('只读/单权限按实际授权裁剪；workflow 参数可单独取手册'
   const ro = buildAgentInstructions({ scopes: ['inspiration:read'], tokenName: '只读' });
   assert.ok(ro.instructions.includes('/api/v2/stats'));
   assert.ok(ro.instructions.includes('没有 quest:write'));
+  assert.ok(!ro.instructions.includes('POST https://gpm.quads.ltd/api/v2/modules/distill'));
   assert.ok(!ro.instructions.includes('POST https://gpm.quads.ltd/api/v2/modules/ai-organize'));
   assert.ok(!ro.instructions.includes('/api/v2/radar'));
 
@@ -43,7 +44,8 @@ test('只读/单权限按实际授权裁剪；workflow 参数可单独取手册'
   assert.ok(!onlyRadar.instructions.includes('POST https://gpm.quads.ltd/api/v2/radar/inbox'));
 
   const writeOnly = buildAgentInstructions({ scopes: ['quest:write'], workflow: 'distill' });
-  assert.ok(writeOnly.instructions.includes('POST https://gpm.quads.ltd/api/v2/modules/ai-organize'));
+  assert.ok(writeOnly.instructions.includes('POST https://gpm.quads.ltd/api/v2/modules/distill'));
+  assert.ok(writeOnly.instructions.includes('GET https://gpm.quads.ltd/api/v2/modules/distill'));
   assert.ok(writeOnly.instructions.includes('没有 inspiration:read'));
   assert.ok(!writeOnly.instructions.includes('GET https://gpm.quads.ltd/api/v2/stats'));
 });

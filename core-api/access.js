@@ -29,6 +29,8 @@ const ROUTES = Object.freeze([
   {id: 'modules.list', methods: ['GET'], path: '/api/v2/modules', anyOf: ['inspiration:read', 'quest:read']},
   {id: 'modules.recluster', methods: ['POST'], path: '/api/v2/modules/recluster', ownerOnly: true},
   {id: 'modules.ai-organize', methods: ['POST'], path: '/api/v2/modules/ai-organize', anyOf: ['quest:write']},
+  {id: 'modules.distill.input', methods: ['GET'], path: '/api/v2/modules/distill', anyOf: ['inspiration:read', 'quest:read', 'quest:write']},
+  {id: 'modules.distill.submit', methods: ['POST'], path: '/api/v2/modules/distill', anyOf: ['quest:write']},
   {id: 'modules.group', methods: ['POST'], path: '/api/v2/modules/group', anyOf: ['quest:write']},
   {id: 'modules.classify', methods: ['POST'], path: '/api/v2/modules/classify', anyOf: ['quest:write']},
   {id: 'modules.status', methods: ['POST'], path: '/api/v2/modules/status', ownerOnly: true},
