@@ -129,3 +129,22 @@ CREATE INDEX IF NOT EXISTS inspirations_module_idx ON inspirations (module_id);
 
 ALTER TABLE quests ADD COLUMN IF NOT EXISTS module_id text REFERENCES idea_modules(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS quests_module_idx ON quests (module_id);
+
+-- Public research evidence collected by an Agent, separate from source inbox and task approval.
+CREATE TABLE IF NOT EXISTS research_cases (
+  id text PRIMARY KEY,
+  origin_url text NOT NULL UNIQUE,
+  payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS research_cases_created_idx ON research_cases (created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS research_case_observations (
+  seq BIGSERIAL PRIMARY KEY,
+  case_id text NOT NULL REFERENCES research_cases(id) ON DELETE CASCADE,
+  evidence_hash text NOT NULL,
+  payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(case_id,evidence_hash)
+);
+CREATE INDEX IF NOT EXISTS research_case_observations_case_idx ON research_case_observations (case_id,seq DESC);

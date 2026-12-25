@@ -2,6 +2,7 @@ import {useCallback,useEffect,useState} from 'react'
 import {Alert,Button,Checkbox,Drawer,Empty,Popconfirm,Tag} from 'antd'
 import {SyncOutlined,SendOutlined} from '@ant-design/icons'
 import GlobalHeader from './GlobalHeader'
+import CaseRadar from './CaseRadar'
 import './TaskPools.css'
 
 type Job={id:string;title:string;kind:string;route:string;status:string;created:string;question:string
@@ -45,6 +46,7 @@ export default function TaskPools(){
   const disabled=!routes.length||!kinds.length||!!loading||board?.busy||routes.some(r=>!board?.channels.some(c=>c.enabled&&c.id===r))
   return <><GlobalHeader current="pools"/><main className="tp">
     <div className="tp-topline"><h1>任务池</h1><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></div><p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
+    <CaseRadar/>
     {board?.busy&&<Alert type="info" message="正在处理任务，完成后将自动更新"/>}
     {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>refresh('list')}>刷新</Button>}/>}
     {notice&&<Alert type="success" message={notice}/>}

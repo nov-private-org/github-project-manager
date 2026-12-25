@@ -457,3 +457,38 @@ test('收件同步后自动增量聚类 + inboxStatus 富化模块归属/处理�
   assert.equal(r2.clustered.modules_created, 0);
   assert.equal(r2.clustered.items_assigned, 0);
 });
+
+test('research case workflow: owner/Bearer scopes, archive, dedupe, list and no quest creation', async () => {
+  const payload = {
+    id:'research-fixture-'+crypto.randomBytes(5).toString('hex'),title:'合成案例',topic:'垂类工具',use:'explain',
+    reason:'原帖自报、官网证明产品存在，经营数字待核验；比较普通样本。',next_check:'48小时内验证意愿',
+    sources:[
+      {id:'post',label:'原帖',url:'https://www.douyin.com/video/'+Date.now()+'?utm_source=test',role:'origin',access:'indexed',observed_at:'2026-12-24'},
+      {id:'official',label:'开发商官网',url:'https://product.example.com/case',role:'corroboration',access:'readable',observed_at:'2026-12-24'}
+    ],
+    claims:[{subject:'样本',metric:'sales',value:15,currency:'USD',comparator:'eq',period:'30天',source_level:'self_report',verified:'pending',source_id:'post',note:'销售额不是利润'}]
+  };
+  const read = (await api('/api/v2/tokens',{owner:true,body:{name:'case-read',scopes:['inspiration:read']}})).json.token;
+  const write = (await api('/api/v2/tokens',{owner:true,body:{name:'case-write',scopes:['quest:write']}})).json.token;
+  const unauthorized=await api('/api/v2/research/plan');assert.equal(unauthorized.status,401);
+  assert.equal((await api('/api/v2/research/plan',{token:read})).status,200);
+  assert.equal((await api('/api/v2/research/cases',{token:read,body:payload})).status,403);
+  assert.equal((await api('/api/v2/research/cases',{token:write})).status,403);
+  const invalid=structuredClone(payload);invalid.claims[0].verified='verified';
+  assert.equal((await api('/api/v2/research/cases',{token:write,body:{cases:[payload,invalid]}})).status,400);
+  const start=await api('/api/v2/research/cases',{token:read});assert.ok(!start.json.items.some(x=>x.id===payload.id));
+  const created=await api('/api/v2/research/cases',{token:write,body:payload});assert.equal(created.status,200);assert.equal(created.json.inserted,1);
+  const replay=await api('/api/v2/research/cases',{token:write,body:{...payload,id:payload.id+'-other',title:'重复来源'}});
+  assert.equal(replay.json.duplicates,1);
+  const list=await api('/api/v2/research/cases',{owner:true});const c=list.json.items.find(x=>x.id===payload.id);
+  assert.equal(c.title,payload.title);assert.equal(c.claims[0].verified,'pending');
+  assert.equal(c.sources[0].url.includes('utm_'),false);
+  const revised=structuredClone(payload);revised.claims[0].value=16;revised.claims[0].note='新一期观察';
+  const observation=await api('/api/v2/research/cases',{token:write,body:revised});assert.equal(observation.json.observations,1);
+  const repeat=await api('/api/v2/research/cases',{token:write,body:revised});assert.equal(repeat.json.duplicates,1);
+  const after=await api('/api/v2/research/cases',{owner:true});const latest=after.json.items.find(x=>x.id===payload.id);
+  assert.equal(latest.observation_count,2);assert.equal(latest.claims[0].value,16);
+  const history=await api('/api/v2/research/cases/'+payload.id+'/observations',{token:read});
+  assert.equal(history.json.original.claims[0].value,15);assert.equal(history.json.items[0].claims[0].value,16);
+  assert.equal(Number((await pool.query('SELECT count(*) FROM quests')).rows[0].count),0);
+});
