@@ -278,8 +278,9 @@ function attach(dir, connUrl) {
     try { url = JSON.parse(orig.readFileSync.call(fs, path.join(confDir, 'db-conn.json'), 'utf8')).url; } catch {}
   }
   if (!url) throw new Error('缺少云端数据库连接串 DATABASE_URL / db-conn.json');
-  psql('SELECT 1;');
-  loadAllSync();
+  // 云端库瞬时抖动（部署重启/隧道重建）不应让整个看板启动即退；后台每 10s 会补齐缓存
+  try { psql('SELECT 1;'); loadAllSync(); }
+  catch (e) { console.warn('[dbstore] 首次直连失败，后台重试:', e.message.slice(0, 160)); }
   patch();
   lastSync = new Date(Date.now() - 5000).toISOString();
   syncMagpie();
