@@ -616,33 +616,7 @@ async function groupInChunks(rows, chatWithFallback, parseJsonLoose, logger) {
     });
   }
 
-  // 合并阶段只给 T 编号与精简主题卡，不把 36 位 UUID 喂给模型（既省一半 token，也杜绝抄错 UUID）
-  const list = partials.map((p, i) =>
-    `T${i}｜${p.title}｜${p.direction || '待定'}/${p.category || '未分类'}${p.is_project === null ? '' : p.is_project ? '｜项目' : '｜非项目'}`
-    + `｜${clip(p.summary, 110)}｜${clip(p.sample, 60)}｜${(p.keywords || []).slice(0, 4).join('、')}`
-  ).join('\n');
-
-  const mergePrompt = [
-    '你是灵感总编。下面是从同一批飞书素材中分批识别出的候选主题（T 编号），其中指向同一件事、同一痛点、同一产品设想或同一观察主线的主题必须合并成最终模块。',
-    '要求：同一意图的 T 主题合并，不同生意/不同人群不要硬凑；不要把大量无关主题塞进一个超大杂烩组。',
-    '所有 T 编号必须恰好出现在某一个输出分组的 topics 数组里，绝不重复、不遗漏。',
-    '只输出极简 JSON（不要写摘要/分类/关键词，系统会从分批结果自动聚合）：',
-    '{"groups":[{"topics":["T0","T3"],"title":"合并后的简短主题名"}]}',
-    '',
-    '候选主题清单：',
-    list,
-  ].join('\n');
-
-  let mergeOut = null;
-  console.log?.('[ai-organize] 全局主题合并，候选主题:', partials.length, 'promptChars:', mergePrompt.length);
-  try {
-    mergeOut = await callGroupModel(mergePrompt, chatWithFallback, parseJsonLoose, { maxTokens: 2500 });
-  } catch (e) {
-    logger.warn?.('[ai-organize] 全局主题合并失败，退化为分批主题直出:', String(e.message || e).slice(0, 160));
-  }
-  const finalGroups = mergeOut ? mergeOut.json.groups : partials.map((p, i) => ({ ...p, topics: [`T${i}`] }));
-  const idToIndex = new Map(rows.map((r, i) => [String(r.id), i]));
-  const topicToPartials = new Map(partials.map((p, i) => [`T${i}`, p]));
+  // 全局合并用确定性代码完成：避免模型枚举上百 T 编号时偶发只输出极少主题导致大杂烩
   const majority = (items, key) => {
     const count = new Map();
     for (const p of items) { const v = p[key]; if (v) count.set(v, (count.get(v) || 0) + 1); }
@@ -650,16 +624,36 @@ async function groupInChunks(rows, chatWithFallback, parseJsonLoose, logger) {
     for (const [v, n] of count) if (n > bestN) { best = v; bestN = n; }
     return best;
   };
+  const parent = partials.map((_, i) => i);
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb); };
+  const grams = partials.map(p => cjkBigrams(`${p.title} ${(p.keywords || []).join(' ')}`));
+  const NOISE_CATS = new Set(['待定', '情绪与噪音', '纯收藏', '未分类']);
+  for (let i = 0; i < partials.length; i++) {
+    for (let j = i + 1; j < partials.length; j++) {
+      const a = partials[i], b = partials[j];
+      if ((a.direction || '待定') !== (b.direction || '待定')) continue;
+      if (NOISE_CATS.has(a.category) && NOISE_CATS.has(b.category)) { union(i, j); continue; }
+      if (a.category !== b.category) continue;
+      let inter = 0;
+      for (const g of grams[i]) if (grams[j].has(g)) inter++;
+      const denom = Math.min(grams[i].size, grams[j].size) || 1;
+      const sim = inter / denom;
+      if (sim >= 0.22 || (inter >= 3 && sim >= 0.15)) union(i, j);
+    }
+  }
+  const buckets = new Map();
+  for (let i = 0; i < partials.length; i++) {
+    const root = find(i);
+    if (!buckets.has(root)) buckets.set(root, []);
+    buckets.get(root).push(partials[i]);
+  }
+  const idToIndex = new Map(rows.map((r, i) => [String(r.id), i]));
   const jsonForPlan = {
-    groups: finalGroups.map(g => {
-      const ts = (Array.isArray(g.topics) ? g.topics : []).map(t => String(t).trim());
-      const parts = [...new Set(ts.map(t => topicToPartials.get(t)).filter(Boolean))];
-      if (!parts.length) return null;
+    groups: [...buckets.values()].map(parts => {
       const ids = [...new Set(parts.flatMap(p => p.itemIds))];
       const summaries = [...new Set(parts.map(p => clip(p.summary, 170)).filter(Boolean))].slice(0, 3);
-      const title = clip(g.title, 60) || parts[0].title;
-      const dirs = parts.map(p => p.direction).filter(Boolean);
-      const cats = parts.map(p => p.category).filter(Boolean);
+      const title = parts[0].title;
       let direction = majority(parts, 'direction');
       let category = majority(parts, 'category');
       if (!direction || !category) {
@@ -678,9 +672,10 @@ async function groupInChunks(rows, chatWithFallback, parseJsonLoose, logger) {
         title, summary: summaries.join(' '), direction, category, is_project: isProject, keywords,
         indexes: [...new Set(ids.map(id => idToIndex.get(String(id))).filter(i => Number.isInteger(i)))],
       };
-    }).filter(g => g && g.indexes.length),
+    }).filter(g => g.indexes.length),
   };
-  return { jsonForPlan, provider: mergeOut?.provider || chunkModel[0], model: mergeOut?.model || '', chunks: chunks.length };
+  console.log?.('[ai-organize] 确定性全局合并:', partials.length, '候选主题 →', jsonForPlan.groups.length, '个最终模块');
+  return { jsonForPlan, provider: chunkModel[0], model: 'deterministic-merge', chunks: chunks.length };
 }
 
 async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, logger = console }) {
