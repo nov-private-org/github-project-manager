@@ -7,6 +7,7 @@ import { CopyOutlined, InfoCircleOutlined, MoreOutlined, ReloadOutlined, Thunder
 import { buildModulePrompt } from './agentPrompt';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
 import { CATEGORIES } from './taxonomy';
+import { includeLocatedModule, useModulePages, type ModuleSource } from './useModulePages';
 import './Quests.css';
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -39,12 +40,10 @@ function ModuleStatusTag({ status }: { status: string }) {
 
 export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null }) {
   const { message, modal } = App.useApp();
-  const [modules, setModules] = useState<ModuleItem[]>([]);
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [detailError, setDetailError] = useState('');
   const [moduleDetail, setModuleDetail] = useState<ModuleDetail | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openModuleId || null);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [renameTarget, setRenameTarget] = useState<ModuleItem | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
@@ -66,59 +65,71 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     const c = new URLSearchParams(location.search).get('category');
     return c && c.includes(' / ') ? c.split(' / ').slice(1).join(' / ') : '全部';
   });
-  const [sourceFilter, setSourceFilter] = useState<'all'|'daily'|'radar'>('all');
+  const [sourceFilter, setSourceFilter] = useState<ModuleSource>('all');
   const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
   const [batchMode, setBatchMode] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
-  const autoRef = useRef<string | null>(openModuleId || null);
-
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const mods = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${sourceFilter}`);
-      const items = mods.items || [];
-      setModules(items);
-      setSelectedId(prev => prev && items.some(m => m.id === prev) ? prev : (items[0]?.id || null));
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '加载失败');
-    } finally { setLoading(false); }
-  }, [sourceFilter]);
+  const detailRequest = useRef(0);
+  const { items, hasMore, loading, error, load, loadMore } = useModulePages(sourceFilter);
+  const modules = includeLocatedModule(items, moduleDetail?.module || null, sourceFilter);
 
   useEffect(() => {
     void v2Req<{ categories: Record<string, string[]> }>('/api/v2/taxonomy').then(r => { if (r.categories) setTaxonomy(r.categories); }).catch(() => {});
   }, []);
 
-  const openModule = useCallback(async (id: string) => {
+  const openModule = useCallback(async (id: string, fromLink = false) => {
+    const epoch = ++detailRequest.current;
+    setSelectedId(id);
+    setDetailError('');
+    setModuleDetail(prev => prev?.module.id === id ? prev : null);
+    setSelectedMembers([]);
     try {
       const d = await v2Req<ModuleDetail>(`/api/v2/modules/${encodeURIComponent(id)}`);
+      if (detailRequest.current !== epoch) return;
+      if (d.module.id !== id) throw new Error('模块详情与请求不一致');
+      if (fromLink) {
+        setSourceFilter(d.module.radar_case_id ? 'radar' : 'daily');
+        setDirectionFilter('全部');
+        setCategoryFilter('全部');
+        setFilter(d.module.status === 'dismissed' ? 'dismissed' : 'active');
+      }
       setModuleDetail(d);
-      setSelectedMembers([]);
-    } catch (e) { message.error(e instanceof Error ? e.message : '模块详情加载失败'); }
+    } catch (e) {
+      if (detailRequest.current === epoch) {
+        setModuleDetail(null);
+        setDetailError(e instanceof Error ? e.message : '模块详情加载失败');
+        message.error(e instanceof Error ? e.message : '模块详情加载失败');
+      }
+    }
   }, [message]);
 
-  useEffect(() => {
-    if (selectedId && moduleDetail?.module.id !== selectedId) void openModule(selectedId);
-    if (!selectedId) setModuleDetail(null);
-  }, [selectedId, moduleDetail?.module.id, openModule]);
+  const refresh = async () => {
+    const epoch = detailRequest.current;
+    await load();
+    if (selectedId && detailRequest.current === epoch) await openModule(selectedId);
+  };
+
+  const switchSource = (source: ModuleSource) => {
+    ++detailRequest.current;
+    setModuleDetail(null);
+    setSelectedId(null);
+    setDetailError('');
+    setSourceFilter(source);
+  };
 
   useEffect(() => {
-    void load().then(() => {
-      const mid = autoRef.current;
-      if (mid) { autoRef.current = null; void openModule(mid); }
-    });
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
     }, 30000);
     const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load, openModule]);
+  }, [load]);
 
   useEffect(() => {
-    if (!openModuleId) return;
-    void openModule(openModuleId);
+    if (openModuleId) void openModule(openModuleId, true);
+    return () => { ++detailRequest.current; };
   }, [openModuleId, openModule]);
 
   // 切换筛选条件后退出批量模式并清空勾选，避免操作到不可见的模块
@@ -135,6 +146,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   };
 
   const runModuleGroup = async (body: Record<string, unknown>, okMsg: string) => {
+    const epoch = detailRequest.current;
     setBusy(true);
     try {
       const r = await v2Req<{ module?: { id: string }; detail?: ModuleDetail }>('/api/v2/modules/group', { method: 'POST', body });
@@ -142,7 +154,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
       setRenameTarget(null);
       setMergeTarget(null);
       setMoveTarget(null);
-      await load(true);
+      await load();
+      if (detailRequest.current !== epoch) return;
       const nextId = r.module?.id;
       if (nextId) await openModule(nextId);
       else if (selectedId) await openModule(selectedId);
@@ -151,6 +164,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   };
 
   const runModuleStatus = async (moduleId: string, status: 'unprocessed' | 'processed' | 'archived' | 'dismissed', reason = '') => {
+    const epoch = detailRequest.current;
     setBusy(true);
     try {
       const r = await v2Req<{ members_dismissed?: number; members_restored?: number }>(
@@ -162,14 +176,15 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
             ? (r.members_restored ? `已恢复，${r.members_restored} 条素材回到未处理` : '模块已恢复')
             : '模块状态已更新'
       );
-      await load(true);
-      if (selectedId) await openModule(selectedId);
+      await load();
+      if (selectedId && detailRequest.current === epoch) await openModule(selectedId);
     } catch (e) { message.error(e instanceof Error ? e.message : '模块状态更新失败'); }
     finally { setBusy(false); }
   };
 
   const dismissModules = async (ids: string[]) => {
     if (!ids.length || busy) return;
+    const epoch = detailRequest.current;
     setBusy(true);
     try {
       const r = await v2Req<{ members_dismissed?: number }>(
@@ -179,8 +194,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
         + (r.members_dismissed ? `，${r.members_dismissed} 条素材移入已处理` : '')
       );
       setCheckedIds(cur => cur.filter(id => !ids.includes(id)));
-      await load(true);
-      if (selectedId && ids.includes(selectedId)) await openModule(selectedId);
+      await load();
+      if (selectedId && ids.includes(selectedId) && detailRequest.current === epoch) await openModule(selectedId);
     } catch (e) {
       message.error(e instanceof Error ? e.message : '操作失败');
     } finally { setBusy(false); }
@@ -188,12 +203,13 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
 
   const runProjectKind = async (moduleId: string, isProject: boolean) => {
     if (busy) return;
+    const epoch = detailRequest.current;
     setBusy(true);
     try {
       await v2Req('/api/v2/modules/group', { method: 'POST', body: { action: 'project_kind', module_id: moduleId, is_project: isProject } });
       message.success(isProject ? '已设为项目（走蓝海工作流）' : '已设为非项目（不走蓝海工作流）');
-      await load(true);
-      await openModule(moduleId);
+      await load();
+      if (detailRequest.current === epoch) await openModule(moduleId);
     } catch (e) { message.error(e instanceof Error ? e.message : '修改失败'); }
     finally { setBusy(false); }
   };
@@ -212,20 +228,21 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     try {
       const r = await v2Req<{ scanned: number; updated: number; recognized: number }>('/api/v2/modules/classify', { method: 'POST', body: { action: 'auto' } });
       message.success(`分类完成：扫描 ${r.scanned} 个，更新 ${r.updated} 个，识别出 ${r.recognized} 个`);
-      await load(true);
+      await load();
     } catch (e) { message.error(e instanceof Error ? e.message : '自动分类失败'); }
     finally { setBusy(false); }
   };
 
   const runSetClassify = async () => {
     if (!classifyTarget) return;
+    const epoch = detailRequest.current;
     setBusy(true);
     try {
       await v2Req('/api/v2/modules/classify', { method: 'POST', body: { action: 'set', module_id: classifyTarget.id, direction: classifyDir, category: classifyCat } });
       message.success('分类已更新');
       setClassifyTarget(null);
-      await load(true);
-      if (selectedId) await openModule(classifyTarget.id);
+      await load();
+      if (selectedId && detailRequest.current === epoch) await openModule(classifyTarget.id);
     } catch (e) { message.error(e instanceof Error ? e.message : '分类保存失败'); }
     finally { setBusy(false); }
   };
@@ -241,7 +258,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
         try {
           const r = await v2Req<{ modules_created: number; items_assigned: number; items_total: number }>('/api/v2/modules/recluster', { method: 'POST', body: {} });
           message.success(`聚类完成：新建 ${r.modules_created} 个模块，分配 ${r.items_assigned} 条素材`);
-          await load(true);
+          await load();
+          ++detailRequest.current;
           setModuleDetail(null);
           setSelectedId(null);
         } catch (e) { message.error(e instanceof Error ? e.message : '重新聚类失败'); }
@@ -269,7 +287,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
           hide();
           message.success(`AI 整理完成：${r.items} 条素材归为 ${r.modules_created} 个模块（无单条组；项目 ${r.is_project_modules ?? '-'} · 非项目 ${r.is_non_project_modules ?? '-'}）`
             + (r.vision?.newly_understood_items ? `，新识别图片素材 ${r.vision.newly_understood_items} 条` : ''));
-          await load(true);
+          await load();
+          ++detailRequest.current;
           setModuleDetail(null);
           setSelectedId(null);
         } catch (e) {
@@ -288,6 +307,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     && (directionFilter === '全部' || (m.direction || '待定') === directionFilter)
     && (categoryFilter === '全部' || m.category === categoryFilter)
   );
+  const firstVisible = visible[0]?.id;
+  useEffect(() => { if (!selectedId && firstVisible && !detailError) void openModule(firstVisible); }, [selectedId, firstVisible, detailError, openModule]);
   const visibleIds = visible.map(m => m.id);
   const allChecked = visibleIds.length > 0 && visibleIds.every(id => checkedIds.includes(id));
   const someChecked = !allChecked && visibleIds.some(id => checkedIds.includes(id));
@@ -297,7 +318,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   const toolbar = (
     <div className="qm-toolbar">
       <div className="qm-filters">
-        <Select size="small" aria-label="灵感来源" value={sourceFilter} onChange={setSourceFilter}
+        <Select size="small" aria-label="灵感来源" value={sourceFilter} onChange={switchSource}
           options={[{value:'all',label:'全部来源'},{value:'daily',label:'日常灵感'},{value:'radar',label:'创业雷达'}]} />
         <div className="qm-cats">
           {['全部', ...dirs].map(d => {
@@ -328,7 +349,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
           <Button size="small" icon={<MoreOutlined />} loading={busy}>更多</Button>
         </Dropdown>
         <Tooltip title="刷新">
-          <Button size="small" type="text" icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />
+          <Button size="small" type="text" icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void refresh()} />
         </Tooltip>
       </div>
     </div>
@@ -336,6 +357,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
 
   return (
     <div className="qm-root">
+      {detailError && <Alert type="error" showIcon message={detailError} action={selectedId && <Button size="small" onClick={() => void openModule(selectedId, !moduleDetail && selectedId === openModuleId)}>重试详情</Button>} style={{ marginBottom: 8, flexShrink: 0 }} />}
       {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 8, flexShrink: 0 }} />}
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
       <div className="qm-split">
@@ -364,6 +386,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
             const checked = checkedIds.includes(m.id);
             return (
             <div key={m.id} role="button" tabIndex={0}
+              aria-current={selectedId === m.id && !batchMode ? 'true' : undefined}
               className={'qm-row'
                 + (selectedId === m.id && !batchMode ? ' is-selected' : '')
                 + (m.status === 'dismissed' ? ' is-dismissed' : '')
@@ -371,13 +394,13 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                 + (checked ? ' is-checked' : '')}
               onClick={() => {
                 if (batchMode) toggleCheck(m.id, !checked);
-                else setSelectedId(m.id);
+                else void openModule(m.id);
               }}
               onKeyDown={e => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   if (batchMode) toggleCheck(m.id, !checked);
-                  else setSelectedId(m.id);
+                  else void openModule(m.id);
                 }
               }}>
               {batchMode && (
@@ -393,7 +416,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
             </div>
             );
           })}
-          {!visible.length && <div className="qm-empty">没有符合条件的模块</div>}
+          {!visible.length && <div className="qm-empty">{loading ? '正在加载模块…' : '没有符合条件的已加载模块'}</div>}
+          {hasMore && <div style={{padding:12,textAlign:'center'}}><Button size="small" loading={loading} onClick={() => void loadMore()}>加载更多模块</Button><div className="qm-row-sub">已加载 {items.length} 条，筛选计数仅含已加载模块</div></div>}
         </div>
           {moduleDetail ? (<>
             {/* 中栏：组成该模块的原始素材（收件箱记录） */}

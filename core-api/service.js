@@ -93,8 +93,9 @@ const QUEST_SELECT = `
   FROM quests q LEFT JOIN quest_arcs a ON a.id = q.arc_id
 `;
 
+const MODULE_CURSOR_AT = `to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const MODULE_SELECT = `
-  SELECT m.*,
+  SELECT m.*, ${MODULE_CURSOR_AT} AS cursor_updated_at,
     (SELECT count(*)::int FROM inspirations i WHERE i.module_id=m.id) AS member_count,
     (SELECT count(*)::int FROM inspirations i WHERE i.module_id=m.id AND (i.kind IN ('image','file') OR jsonb_array_length(i.attachments)>0)) AS image_count,
     (SELECT count(*)::int FROM inspirations i WHERE i.module_id=m.id AND jsonb_array_length(i.urls)>0) AS link_count,
@@ -1014,6 +1015,17 @@ function createService(pool) {
       } catch { fail('cursor 不合法'); }
     }
     if (afterAt) {
+      // Older cursors had only JS Date's milliseconds. Recover the original boundary
+      // when that row still exists in this same authorized/filter scope and millisecond.
+      if (/\.\d{3}Z$/.test(afterAt)) {
+        const n = params.length;
+        const boundary = await pool.query(
+          `SELECT ${MODULE_CURSOR_AT} AS cursor_updated_at FROM idea_modules m
+           WHERE ${[...where, `m.id=$${n + 1}`, `date_trunc('milliseconds', m.updated_at)=$${n + 2}::timestamptz`].join(' AND ')}`,
+          [...params, afterId, afterAt]
+        );
+        afterAt = boundary.rows[0]?.cursor_updated_at || afterAt;
+      }
       params.push(afterAt, afterId);
       where.push(`(m.updated_at < $${params.length - 1}::timestamptz OR (m.updated_at = $${params.length - 1}::timestamptz AND m.id < $${params.length}))`);
     }
@@ -1028,7 +1040,7 @@ function createService(pool) {
     await attachQuestStats(pool, rows);
     const last = rows[rows.length - 1];
     const nextCursor = hasMore && last
-      ? Buffer.from(JSON.stringify({ at: new Date(last.updated_at).toISOString(), id: last.id })).toString('base64url')
+      ? Buffer.from(JSON.stringify({ at: last.cursor_updated_at, id: last.id })).toString('base64url')
       : null;
     return { items: rows.map(moduleRowView), next_cursor: nextCursor, counts: await getStats({includeRadar:isOwner}) };
   }

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Drawer, Empty, Spin, Tag } from 'antd';
 import {
   CloseOutlined, ExperimentOutlined, MenuOutlined, ProjectOutlined,
   RadarChartOutlined, ReloadOutlined, RightOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem, type Quest } from '../v2';
+import { includeLocatedModule, useModulePages } from './useModulePages';
 import './MobileApp.css';
 
 type SectionKey = 'radar' | 'quests' | 'ideas' | 'cases';
@@ -26,7 +27,15 @@ export default function MobileApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [modules, setModules] = useState<ModuleItem[]>([]);
+  const [located, setLocated] = useState<ModuleItem | null>(null);
+  const [linkPending, setLinkPending] = useState(() => !!new URLSearchParams(location.search).get('module'));
+  const [detailError, setDetailError] = useState('');
+  const [failedDetail, setFailedDetail] = useState<{id:string; fromLink:boolean} | null>(null);
+  const detailRequest = useRef(0);
+  const deepLinkId = new URLSearchParams(location.search).get('module');
+  const moduleSource = linkPending ? null : section === 'radar' ? 'radar' : section === 'ideas' ? 'daily' : null;
+  const modulePages = useModulePages(moduleSource);
+  const modules = includeLocatedModule(modulePages.items, located, moduleSource);
   const [quests, setQuests] = useState<Quest[]>([]);
   const [cases, setCases] = useState<CaseRow[]>([]);
   const [detail, setDetail] = useState<ModuleDetail | null>(null);
@@ -35,29 +44,62 @@ export default function MobileApp() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async (silent = false) => {
+    if (section === 'radar' || section === 'ideas') { await modulePages.load(silent); return; }
     if (!silent) setLoading(true);
     setError('');
     try {
-      if (section === 'radar' || section === 'ideas') {
-        const source = section === 'radar' ? 'radar' : 'daily';
-        const r = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${source}`);
-        setModules(r.items || []);
-      } else if (section === 'quests') {
+      if (section === 'quests') {
         const r = await v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=100');
         setQuests(r.quests || []);
-      } else {
+      } else if (section === 'cases') {
         const r = await v2Req<{ items: CaseRow[] }>('/api/v2/research/cases?limit=50&offset=0');
         setCases(r.items || []);
       }
     } catch (e) { setError(e instanceof Error ? e.message : '加载失败'); }
     finally { setLoading(false); }
-  }, [section]);
+  }, [section, modulePages.load]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (section === 'quests' || section === 'cases') void load(); }, [section, load]);
 
-  const openModule = async (id: string) => {
-    try { setDetail(await v2Req<ModuleDetail>(`/api/v2/modules/${encodeURIComponent(id)}`)); }
-    catch (e) { message.error(e instanceof Error ? e.message : '详情加载失败'); }
+  const openModule = useCallback(async (id: string, fromLink = false) => {
+    const epoch = ++detailRequest.current;
+    setDetailError('');
+    setFailedDetail(null);
+    setDetail(prev => prev?.module.id === id ? prev : null);
+    try {
+      const d = await v2Req<ModuleDetail>(`/api/v2/modules/${encodeURIComponent(id)}`);
+      if (detailRequest.current !== epoch) return;
+      if (d.module.id !== id) throw new Error('模块详情与请求不一致');
+      if (fromLink) {
+        setSection(d.module.radar_case_id ? 'radar' : 'ideas');
+        setLocated(d.module);
+      } else setLocated(prev => prev?.id === id ? d.module : prev);
+      setDetail(d);
+    } catch (e) {
+      if (detailRequest.current === epoch) {
+        setDetail(null);
+        setFailedDetail({id, fromLink});
+        setDetailError(e instanceof Error ? e.message : '详情加载失败');
+        message.error(e instanceof Error ? e.message : '详情加载失败');
+      }
+    } finally {
+      if (fromLink && detailRequest.current === epoch) setLinkPending(false);
+    }
+  }, [message]);
+  useEffect(() => {
+    if (deepLinkId) void openModule(deepLinkId, true);
+    return () => { ++detailRequest.current; };
+  }, [deepLinkId, openModule]);
+  const closeDetail = () => { ++detailRequest.current; setDetail(null); };
+  const switchSection = (next: SectionKey) => {
+    closeDetail();
+    setLocated(null);
+    setLinkPending(false);
+    setDetailError('');
+    setFailedDetail(null);
+    setError('');
+    setSection(next);
+    setMenuOpen(false);
   };
   const openQuest = async (q: Quest) => {
     try {
@@ -66,17 +108,18 @@ export default function MobileApp() {
     } catch { setQuestDetail(q); }
   };
   const refreshDetail = async (id: string) => {
-    setDetail(await v2Req<ModuleDetail>(`/api/v2/modules/${encodeURIComponent(id)}`));
-    await load(true);
+    await openModule(id);
+    await load();
   };
   const moduleAction = async (kind: 'project' | 'processed' | 'unprocessed' | 'dismissed') => {
     if (!detail || busy) return;
+    const epoch = detailRequest.current;
     setBusy(true);
     try {
       if (kind === 'project') await v2Req('/api/v2/modules/group', { method: 'POST', body: { action: 'project_kind', module_id: detail.module.id, is_project: true } });
       else await v2Req('/api/v2/modules/status', { method: 'POST', body: { module_id: detail.module.id, status: kind, ...(kind === 'dismissed' ? { reason: '手机端人工不考虑' } : {}) } });
       message.success(kind === 'project' ? '已设为项目（走蓝海）' : '模块状态已更新');
-      await refreshDetail(detail.module.id);
+      if (detailRequest.current === epoch) await refreshDetail(detail.module.id);
     } catch (e) { message.error(e instanceof Error ? e.message : '操作失败'); }
     finally { setBusy(false); }
   };
@@ -92,6 +135,9 @@ export default function MobileApp() {
     finally { setBusy(false); }
   };
 
+  const showingModules = section === 'radar' || section === 'ideas';
+  const listLoading = showingModules ? modulePages.loading || linkPending : loading;
+  const listError = showingModules ? modulePages.error : error;
   const current = SECTIONS.find(s => s.key === section)!;
   const statusTag = (s: string) => { const m = MODULE_STATUS[s] || { text: s, color: 'default' }; return <Tag color={m.color}>{m.text}</Tag>; };
 
@@ -106,12 +152,13 @@ export default function MobileApp() {
       <main className="mob-main">
         <div className="mob-toolbar">
           <div><h1>{current.label}</h1><p>{current.desc}</p></div>
-          <Button icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />
+          <Button icon={<ReloadOutlined spin={listLoading} />} aria-label="刷新" onClick={() => void load()} />
         </div>
-        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 10 }} />}
+        {detailError && <Alert type="error" showIcon message={detailError} action={failedDetail && <Button size="small" onClick={() => { if (failedDetail.fromLink) setLinkPending(true); void openModule(failedDetail.id, failedDetail.fromLink); }}>重试详情</Button>} style={{ marginBottom: 10 }} />}
+        {listError && <Alert type="error" showIcon message={listError} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 10 }} />}
 
         {(section === 'radar' || section === 'ideas') && (
-          loading && !modules.length ? <div className="mob-center"><Spin /></div> :
+          listLoading && !modules.length ? <div className="mob-center"><Spin /></div> :
           !modules.length ? <Empty description={section === 'radar' ? '暂无待人工审的创业雷达候选' : '暂无灵感模块'} /> :
           <div className="mob-list">
             {modules.map(m => (
@@ -124,6 +171,8 @@ export default function MobileApp() {
             ))}
           </div>
         )}
+
+        {showingModules && modulePages.hasMore && <Button block style={{ marginTop: 12 }} loading={modulePages.loading} onClick={() => void modulePages.loadMore()}>加载更多模块（已加载 {modulePages.items.length} 条）</Button>}
 
         {section === 'quests' && (
           loading && !quests.length ? <div className="mob-center"><Spin /></div> :
@@ -162,7 +211,7 @@ export default function MobileApp() {
       <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} placement="right" width="min(86vw, 340px)" title="菜单" styles={{ body: { padding: 12 } }}>
         <div className="mob-menu">
           {SECTIONS.map(s => (
-            <button key={s.key} type="button" className={'mob-menu-item' + (s.key === section ? ' is-active' : '')} onClick={() => { setSection(s.key); setMenuOpen(false); }}>
+            <button key={s.key} type="button" className={'mob-menu-item' + (s.key === section ? ' is-active' : '')} onClick={() => switchSection(s.key)}>
               <span className="mob-menu-icon">{s.icon}</span>
               <span><b>{s.label}</b><small>{s.desc}</small></span>
             </button>
@@ -176,7 +225,7 @@ export default function MobileApp() {
         </div>
       </Drawer>
 
-      <Drawer open={!!detail} onClose={() => setDetail(null)} placement="right" width="100%" title={detail?.module.radar_case_id ? '创业雷达 · 人工审核' : '模块详情'} extra={<Button type="text" icon={<CloseOutlined />} onClick={() => setDetail(null)} aria-label="关闭详情" />}>
+      <Drawer open={!!detail} onClose={closeDetail} placement="right" width="100%" title={detail?.module.radar_case_id ? '创业雷达 · 人工审核' : '模块详情'} extra={<Button type="text" icon={<CloseOutlined />} onClick={closeDetail} aria-label="关闭详情" />}>
         {detail && (
           <div className="mob-detail">
             <div className="mob-card-top">{statusTag(detail.module.status)}{detail.module.radar_case_id && <Tag color="purple">创业雷达</Tag>}<Tag>{detail.module.is_project === false ? '非项目' : '项目'}</Tag></div>
