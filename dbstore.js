@@ -227,7 +227,10 @@ function patch() {
     if (!inDir(p)) return orig.existsSync.call(fs, p);
     const key = toKey(p);
     if (skip(key)) return orig.existsSync.call(fs, p);
-    return getRaw(key) !== null;
+    if (getRaw(key) !== null) return true;
+    const prefix = key + '/';
+    for (const k of listKeys()) if (k.startsWith(prefix)) return true;
+    return orig.existsSync.call(fs, p);
   };
   fs.statSync = function (p, ...rest) {
     if (!inDir(p)) return orig.statSync.call(fs, p, ...rest);
