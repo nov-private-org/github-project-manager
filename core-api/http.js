@@ -89,7 +89,7 @@ function createCoreApi(options = {}) {
       // Dedicated radar scopes never grant general inbox/task access.
       if (p === '/api/v2/radar/plan' && method === 'GET') {
         needScope('radar:read');
-        return sendJson(res, 200, radarInbox.plan(url.searchParams.get('topic') || undefined));
+        return sendJson(res, 200, radarInbox.plan(url.searchParams.get('topic') || undefined, {canWrite:principal.type==='owner'||principal.scopes.includes('radar:write')}));
       }
       if (p === '/api/v2/radar/inbox' && method === 'POST') {
         needScope('radar:write');
@@ -100,9 +100,7 @@ function createCoreApi(options = {}) {
         needScope('radar:read');
         return sendJson(res, 200, await radarInbox.readSubmission(pool, decodeURIComponent(radarMatch[1]), principal));
       }
-      if (principal.type === 'token' && principal.scopes.some(s => s.startsWith('radar:'))) {
-        return sendJson(res, 403, {error:'创业雷达 Token 仅限专用入箱与回查接口'});
-      }
+      // No global exclusion: every route independently checks its required scope.
 
       // Token management (owner session only)
       if (p === '/api/v2/tokens') {
@@ -196,6 +194,7 @@ function createCoreApi(options = {}) {
         return sendJson(res, 200, await service.groupModules(body, actorLabel, principal.type === 'owner'));
       }
       if (p === '/api/v2/taxonomy' && method === 'GET') {
+        if(principal.type==='token'&&!principal.scopes.some(s=>SCOPES.includes(s)&&!s.startsWith('radar:'))) return sendJson(res,403,{error:'需要普通灵感或任务权限'});
         return sendJson(res, 200, { directions: classify.DIRECTIONS, categories: classify.CATEGORIES });
       }
       if (p === '/api/v2/modules/classify' && method === 'POST') {

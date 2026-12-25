@@ -286,7 +286,7 @@ function createService(pool) {
     if (!Array.isArray(scopes) || !scopes.length || scopes.some(s => !SCOPES.includes(s))) {
       fail(`scopes 必须是非空数组，取值限于 ${SCOPES.join(', ')}`);
     }
-    if (scopes.some(s=>s.startsWith('radar:')) && scopes.some(s=>!s.startsWith('radar:'))) fail('创业雷达 Token 不可混用其他权限');
+    // Scope grants compose independently; signed token contains only explicitly selected grants.
     let expiresAt = null;
     if (expiresDays !== undefined && expiresDays !== null && expiresDays !== 0) {
       const days = Number(expiresDays);

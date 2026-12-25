@@ -231,7 +231,7 @@ function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competito
 async function submitCandidate({apiBase, token, candidate, blue_ocean, idempotency_key}) {
   const base = String(apiBase || '').replace(/\/+$/, '');
   if (!/^https?:\/\//.test(base)) fail('apiBase 必须是 http(s) 地址');
-  if (typeof token !== 'string' || !/^gpm_live_[A-Za-z0-9_-]{20,80}$/.test(token)) fail('缺少有效雷达专用 Token（请通过环境变量传入，勿写进命令或仓库）', 403);
+  if (typeof token !== 'string' || !/^gpm_live_[A-Za-z0-9_-]{20,80}$/.test(token)) fail('缺少有效含 radar:write 权限的 Token（请通过环境变量传入，勿写进命令或仓库）', 403);
   if (typeof idempotency_key !== 'string' || !idempotency_key.trim()) fail('idempotency_key 必填');
   const res = await fetch(base + '/api/v2/radar/inbox', {
     method: 'POST',

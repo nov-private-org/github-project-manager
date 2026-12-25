@@ -37,6 +37,6 @@
 ## 4. 上线前待确认项（未执行）
 
 - 未合并 PR #7、未 push 到 main、未部署、未签发真实 radar Token、未修改生产数据。
-- 合并/部署后需由 Owner 在 Token 管理手工签发专用 `radar:read` + `radar:write` Token（每 Agent 一份，可独立回查/吊销；不得与普通 scope 混发）。
+- 合并/部署后需由 Owner 在 Token 管理手工签发专用 `radar:read` + `radar:write` Token（每 Agent 一份，可独立回查/吊销；历史验证时为专用 Token，新版允许同一 Token 按 Owner 选择与普通 scopes 组合，权限不自动扩大）。
 - 入口与路由：电脑端 `/ideas#modules`（来源筛选「创业雷达」人工审核）、`/pools#case-radar`（案例档）；手机独立入口 `/m`（右上角菜单切换栏目）；专用接口 `GET /api/v2/radar/plan?topic=...`、`POST /api/v2/radar/inbox`、`GET /api/v2/radar/inbox/:case_id`。
 - 回滚：代码回滚到部署前 commit / 备份包；数据迁移仅新增 `radar_private`、`radar_case_id`、`radar_inbox` 表与索引，不删除既有数据；测试全程使用隔离数据库与临时 HOME。

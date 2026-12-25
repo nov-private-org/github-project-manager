@@ -20,7 +20,8 @@ const ALL_SCOPES = [
 const PRESETS = [
   { key: 'triage', label: '拆解 Agent', scopes: ['inspiration:read', 'quest:read', 'quest:write'] },
   { key: 'exec', label: '执行 Agent', scopes: ['quest:read', 'quest:execute'] },
-  { key: 'radar', label: '创业雷达 Agent（隔离权限）', scopes: ['radar:read','radar:write'] },
+  { key: 'radar', label: '创业雷达 Agent（仅雷达）', scopes: ['radar:read','radar:write'] },
+  { key: 'mixed', label: '拆解 + 创业雷达（同一 Token）', scopes: ['inspiration:read','quest:read','quest:write','radar:read','radar:write'] },
   { key: 'custom', label: '自定义 scopes', scopes: [] },
 ];
 
@@ -165,6 +166,7 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
         {createdToken ? (
           <div>
             <Alert type="success" showIcon message="Token 已生成，请立即复制保存（关闭后不再显示明文）" style={{ marginBottom: 12 }} />
+            <div style={{ marginBottom: 12 }}><b>本 Token 实际授权：</b><Space size={[4,4]} wrap>{createdScopes.map(s => <Tag key={s}>{s}</Tag>)}</Space></div>
             <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
               <Input value={createdToken} readOnly onFocus={e => e.currentTarget.select()} style={{ fontFamily: 'monospace' }} />
               <Button icon={<CopyOutlined />} onClick={() => void copyText(createdToken, '完整 Token')}>一键复制 Token</Button>
@@ -195,8 +197,9 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
               <Select value={preset} onChange={onPreset} options={PRESETS.map(p => ({ value: p.key, label: p.label }))} style={{ width: '100%' }} />
             </div>
             <div>
-              <div style={{ marginBottom: 6 }}>Scopes</div>
-              <Checkbox.Group value={scopes} onChange={v => setScopes(v as string[])} options={ALL_SCOPES} style={{ display: 'grid', gap: 6 }} />
+              <div style={{ marginBottom: 6 }}>权限（已选 {scopes.length} 项）</div>
+              <Alert type="info" message="只需一个 Token：可同时勾选日常和雷达权限；只授予勾选项，候选仍需人工审核。旧 Token 不会自动扩权。" style={{marginBottom:8}} />
+              <Checkbox.Group value={scopes} onChange={v => { setScopes(v as string[]); setPreset('custom'); }} options={ALL_SCOPES} style={{ display: 'grid', gap: 6 }} />
             </div>
             <div>
               <div style={{ marginBottom: 6 }}>有效期</div>

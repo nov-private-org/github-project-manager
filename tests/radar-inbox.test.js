@@ -66,7 +66,22 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
   try{
     const old=await token(['quest:write','inspiration:read']),radar=await token(['radar:read','radar:write']),reader=await token(['radar:read']),otherRadar=await token(['radar:read','radar:write']);
     const post='/api/v2/radar/inbox',get=post+'/synthetic-radar',f=fixture();
-    assert.equal((await api('/api/v2/tokens',{owner:true,body:{name:'mixed',scopes:['radar:write','quest:write']}})).status,400);
+    const allScopes=['inspiration:read','quest:read','quest:write','quest:execute','radar:read','radar:write'];
+    const issued=await api('/api/v2/tokens',{owner:true,body:{name:'mixed',scopes:[...allScopes,'radar:write']}});
+    assert.equal(issued.status,200);assert.deepEqual(issued.json.token_record.scopes,allScopes);
+    const mixed=issued.json.token, writeMixed=await token(['radar:write','inspiration:read']), readExec=await token(['radar:read','quest:execute']);
+    assert.equal((await api('/api/v2/tokens',{owner:true,body:{name:'bad',scopes:['radar:read','owner']}})).status,400);
+    assert.equal((await api('/api/v2/tokens',{token:mixed,body:{name:'fake owner',scopes:allScopes}})).status,403);
+    assert.equal((await api('/api/v2/taxonomy',{token:radar})).status,403);
+    assert.equal((await api('/api/v2/taxonomy',{token:old})).status,200);
+    assert.equal((await api('/api/v2/taxonomy',{token:mixed})).status,200);
+    assert.equal((await api('/api/v2/stats',{token:writeMixed})).status,200);
+    assert.equal((await api('/api/v2/radar/plan',{token:writeMixed})).status,403);
+    const readonlyPlan=await api('/api/v2/radar/plan',{token:readExec});
+    assert.equal(readonlyPlan.status,200);assert.ok(!readonlyPlan.json.prompt.includes('POST /api/v2/radar/inbox'));
+    assert.equal((await api(post,{token:readExec,body:f})).status,403);
+    assert.equal((await api('/api/v2/quests',{token:readExec})).status,403);
+    assert.equal((await api('/api/v2/triage',{token:writeMixed,body:{module_id:'bad',action:'dismiss'}})).status,403);
     assert.equal((await api(post,{body:f})).status,401);
     assert.equal((await api(post,{token:old,body:f})).status,403);
     assert.equal((await api(post,{token:reader,body:f})).status,403);
@@ -144,17 +159,40 @@ test('隔离真实SQL/HTTP：旧Token拒绝、pilot入箱、重复/冲突、保�
     // Fresh independent case_id, without an overwritten case history.
     const fresh=JSON.parse(JSON.stringify(stored.case).replaceAll('synthetic-existing','synthetic-fresh').replaceAll('67890','98765').replaceAll('video/456','video/789'));
     assert.equal((await api('/api/v2/research/cases',{token:old,body:fresh})).status,200);
-    const added=await api(post,{token:radar,body:{...body,case_id:fresh.id,idempotency_key:'fresh:1'}});
+    const added=await api(post,{token:mixed,body:{...body,case_id:fresh.id,idempotency_key:'fresh:1'}});
     assert.equal(added.status,200,JSON.stringify(added.json));assert.equal(added.json.submission_status,'inserted');
+    assert.equal((await api(post+'/'+fresh.id,{token:mixed})).status,200);
+    assert.equal((await api(post+'/'+fresh.id,{token:radar})).status,404);
+    assert.equal((await api('/api/v2/modules/'+added.json.module_id,{token:mixed})).status,404);
+    assert.equal((await api('/api/v2/modules?source=radar',{token:mixed})).json.items.length,0);
+    assert.equal((await api('/api/v2/modules',{token:mixed})).json.items.length,1);
+    const mixedStats=(await api('/api/v2/stats',{token:mixed})).json;
+    assert.equal(mixedStats.raw.total,1);assert.equal(mixedStats.modules.total,1);assert.ok(!mixedStats.radar);
+    assert.equal((await api('/api/v2/modules/group',{token:mixed,body:{action:'project_kind',module_id:added.json.module_id,is_project:true,owner:true}})).status,403);
+    assert.equal((await api('/api/v2/modules/status',{token:mixed,body:{module_id:added.json.module_id,status:'processed'}})).status,403);
+    assert.equal((await api('/api/v2/triage',{token:mixed,body:{module_id:added.json.module_id,action:'dismiss'}})).status,403);
+    assert.equal((await api('/api/v2/modules/classify',{token:mixed,body:{action:'auto',ids:[added.json.module_id]}})).status,403);
     assert.equal((await api('/api/v2/modules/'+added.json.module_id,{token:old})).status,404);
     assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),0);
     assert.equal((await api('/api/v2/modules/group',{owner:true,body:{action:'project_kind',module_id:added.json.module_id,is_project:true}})).status,200);
     assert.equal((await api('/api/v2/modules/status',{owner:true,body:{module_id:added.json.module_id,status:'processed'}})).status,200);
     assert.equal((await api('/api/v2/modules/'+added.json.module_id,{token:old})).status,200);
     const draft={module_id:added.json.module_id,action:'create_quests',quests:[{quest_type:'side',title:'合成任务',project:'合成项目',instruction:'合成测试',acceptance:'合成验收',deliverable_type:'doc',deliverable_desc:'合成输出'}]};
-    assert.equal((await api('/api/v2/triage',{token:old,body:draft})).status,200);
+    assert.equal((await api('/api/v2/triage',{token:mixed,body:draft})).status,200);
     assert.equal(Number((await query("SELECT count(*) FROM quests WHERE status='pending_approval'")).rows[0].count),1);
-    assert.equal((await api('/api/v2/quests/approve',{token:old,body:{ids:[]}})).status,403);
+    assert.equal((await api('/api/v2/quests/approve',{token:mixed,body:{ids:[]}})).status,403);
+    const q=(await query('SELECT id FROM quests')).rows[0];
+    assert.equal((await api('/api/v2/quests/claim',{token:mixed,body:{quest_id:q.id}})).status,409);
+    const newWrite=JSON.parse(JSON.stringify(fresh).replaceAll('synthetic-fresh','synthetic-writeonly').replaceAll('98765','56789').replaceAll('video/789','video/78901'));
+    assert.equal((await api('/api/v2/research/cases',{token:old,body:newWrite})).status,200);
+    const receipt=await api(post,{token:writeMixed,body:{...body,case_id:newWrite.id,idempotency_key:'writeonly:1'}});
+    assert.equal(receipt.status,200);assert.ok(!receipt.json.payload&&!receipt.json.current_gate);
+    const replay=await api(post,{token:writeMixed,body:{case_id:newWrite.id,idempotency_key:'writeonly:2'}});
+    assert.equal(replay.status,200);assert.equal(replay.json.submission_status,'duplicate_no_overwrite');assert.ok(!replay.json.payload);
+    assert.equal((await api(post+'/'+newWrite.id,{token:writeMixed})).status,403);
+    assert.equal((await api('/api/v2/modules/'+receipt.json.module_id,{token:writeMixed})).status,404);
+    assert.equal((await api('/api/v2/research/cases',{token:writeMixed})).status,200);
+    assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),1);
   } finally {await new Promise(r=>server.close(r));await db.close()}
 });
 

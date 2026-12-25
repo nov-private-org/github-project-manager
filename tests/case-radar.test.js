@@ -22,9 +22,11 @@ test('公开搜索路线含原始平台、官网反查、普通失败对照与�
   const p=plan('宠物SaaS');
   assert.ok(p.queries.length>=10);
   for(const domain of ['douyin.com','bilibili.com','xiaohongshu.com','goofish.com','taobao.com'])assert.ok(p.queries.some(q=>q.includes(domain)));
-  for(const source of ['x.com','producthunt.com','indiehackers.com','reddit.com','news.ycombinator.com','IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','TrustMRR','公开销量榜'])assert.ok(p.queries.some(q=>q.includes(source)),source);
+  for(const source of ['v2ex.com','smzdm.com','chiphell.com','x.com','producthunt.com','indiehackers.com','reddit.com','news.ycombinator.com','IdeaBrowser','1dea.io','StartupIdeasDB','BigIdeasDB','Trend Seeker','TrustMRR','公开销量榜'])assert.ok(p.queries.some(q=>q.includes(source)),source);
   assert.ok(p.prompt.includes('不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单'));
   assert.ok(p.prompt.includes('不自动联系作者或买家'));
+  assert.ok(p.prompt.includes('论坛发言、晒单、推荐、口头付费意愿不能作为成交证据'));
+  for(const word of ['后悔','回购','值得付费','worth paying for','would buy again','regret buying'])assert.ok(p.queries.some(q=>q.includes(word)),word);
   assert.ok(p.prompt.includes('2–3人工作室'));
   assert.ok(p.queries.some(q=>q.includes('site:douyin.com')&&q.includes('失败')));
   assert.ok(p.queries.some(q=>q.includes('site:bilibili.com/video')&&q.includes('宠物SaaS')));
@@ -103,4 +105,8 @@ test('scope, metric, unit, period regression: false positives downgraded to expl
   ];
   for(const mutate of bad){const c=marketFixture();mutate(c);assert.throws(()=>parseCase(c,NOW),/pilot/);c.use='explain';assert.equal(parseCase(c,NOW).market.eligible,false);}
   const positive=marketFixture();assert.equal(parseCase(positive,NOW).market.eligible,true);
+});
+
+test('新增推荐论坛不可替代实际平台成交证据',()=>{
+ for(const url of ['https://www.v2ex.com/t/123','https://post.smzdm.com/p/123/','https://www.chiphell.com/thread-123-1-1.html','https://www.reddit.com/r/test/comments/123/example/','https://news.ycombinator.com/item?id=123']){const c=marketFixture();c.sources.find(s=>s.id==='shop').url=url;assert.throws(()=>parseCase(c,NOW),/不得标|pilot/)}
 });

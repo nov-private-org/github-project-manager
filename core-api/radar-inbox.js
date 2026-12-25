@@ -69,6 +69,12 @@ async function readSubmission(pool,caseId,principal){
   const {submitted_by:_,...view}=r;
   return {...view,current_gate:await currentGate(pool,caseId),review_required:r.status==='unprocessed',notice:'只校验结构；证据及商业判断待人工审核。'};
 }
+function submissionResponse(submission_status,result,principal){
+  // Write-only callers need a receipt, not a hidden case payload obtained via case_id.
+  if(principal.type==='owner'||principal.scopes?.includes('radar:read')) return {ok:true,submission_status,...result};
+  const {case_id,module_id,status,review_required}=result;
+  return {ok:true,submission_status,case_id,module_id,status,review_required};
+}
 async function submit(pool,body,principal){
   if(!principal?.id)fail('需要明确提交者',403);
   body=object(body,'请求');fieldsOnly(body,['case_id','case','blue_ocean','idempotency_key']);
@@ -99,7 +105,7 @@ async function submit(pool,body,principal){
         if(stable(stableMarket(supplied))!==stable(stableMarket(prior)))fail('已入箱证据快照不可覆盖',409);
       }
       const result=await readSubmission(client,caseId,principal);await client.query('COMMIT');
-      return {ok:true,submission_status:'duplicate_no_overwrite',...result};
+      return submissionResponse('duplicate_no_overwrite',result,principal);
     }
     if(!submitted&&!latest)fail('案例不存在',404);
     const c=parseCase(submitted||latest);
@@ -128,14 +134,14 @@ async function submit(pool,body,principal){
     await client.query(`INSERT INTO radar_inbox(case_id,idempotency_key,submitted_by,module_id,inspiration_id,origin_url,seller,listing_key,variant,payload)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,[caseId,requestKey,principal.id,moduleId,inspId,origin,sku.seller,sku.listing_key,sku.variant,JSON.stringify({case:c,blue_ocean:b})]);
     const result=await readSubmission(client,caseId,principal);await client.query('COMMIT');
-    return {ok:true,submission_status:'inserted',...result};
+    return submissionResponse('inserted',result,principal);
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e}finally{client.release()}
 }
-function plan(topic){
+function plan(topic,{canWrite=true}={}){
   const base=casePlan(topic);
   const instructions=base.instructions.filter(line=>!line.startsWith('6.')&&!line.startsWith('7.'));
-  instructions.push('6. 按稳定原帖、商品SKU、案例ID去重。只有真实、已核读、通过全部市场门槛的 pilot 才可入箱；explain/pass 停止，不提交。每条机会必须写清单人或2–3人工作室/小作坊的能力边界、获客方式、启动预算、交付方式、AI替代风险、48小时试单动作与止损条件（对应 cost.team_size/cost.plan/cost.budget_cny/trend/validation.action/pass/fail）；来源线索覆盖抖音、B站、小红书、闲鱼、淘宝、X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR 与公开销量榜，但必须反查原帖/官方产品与独立支付来源，不能拿热度、累计销量、MRR、宣传收入代替连续实际订单。'),
-    instructions.push('7. 使用 POST /api/v2/radar/inbox 提交 case 或已有 case_id（二选一）、idempotency_key、blue_ocean。GET /api/v2/radar/inbox/:case_id 回查自己的提交；不走旧研究接口、不建任务、不审批。');
+  instructions.push('6. 按稳定原帖、商品SKU、案例ID去重。只有真实、已核读、通过全部市场门槛的 pilot 才可入箱；explain/pass 停止，不提交。每条机会必须写清单人或2–3人工作室/小作坊的能力边界、获客方式、启动预算、交付方式、AI替代风险、48小时试单动作与止损条件（对应 cost.team_size/cost.plan/cost.budget_cny/trend/validation.action/pass/fail）；来源线索覆盖抖音、B站、小红书、闲鱼、淘宝、X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR、V2EX、什么值得买 SMZDM、Chiphell 与公开销量榜（推荐、后悔、回购、值得付费仅作发现线索），但必须反查原帖/官方产品与独立支付来源，不能拿热度、累计销量、MRR、宣传收入代替连续实际订单。'),
+    instructions.push(canWrite?'7. 使用 POST /api/v2/radar/inbox 提交 case 或已有 case_id（二选一）、idempotency_key、blue_ocean。GET /api/v2/radar/inbox/:case_id 回查自己的提交；不走旧研究接口、不建任务、不审批。':'7. 当前仅有雷达读取权限：GET /api/v2/radar/inbox/:case_id 回查本 Token 的候选；不提交、不建任务、不审批。');
   const evidence={claim:'证据事实及推断，注明边界',source_ids:['本案例可读来源ID'],locator:'原文出处'};
   const shape={case:base.shape,idempotency_key:'stable-case-key',blue_ocean:{audience:evidence,saturation:evidence,pain:evidence,competition:evidence,trend:evidence,cost:{team_size:1,budget_cny:0,plan:'实际成本及交付方式',evidence},validation:{hours:48,action:'可执行动作',pass:'明确通过阈值',fail:'失败则停止'}}};
   return {topic:base.topic,queries:base.queries,instructions,shape,prompt:[base.topic,...base.queries,...instructions,'以下仅结构示意，不可复制案例或证据：',JSON.stringify(shape,null,2)].join('\n')};

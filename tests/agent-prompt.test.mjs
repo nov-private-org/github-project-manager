@@ -68,3 +68,14 @@ test('单模块专属拆解提示词：带模块 ID、模块详情/分拣接口�
   assert.ok(real.includes(`Authorization: Bearer ${TOKEN}`) && !real.includes('你的Token'));
   assert.ok(!p.includes('limit=3') && !real.includes('limit=3'));
 });
+
+test('混合 scopes 同一个 Token；每个部分组合仅引导实际授权接口', () => {
+ const make=scopes=>buildAgentPrompt({baseUrl:'https://gpm.quads.ltd',token:TOKEN,scopes});
+ const mixed=make(['inspiration:read','quest:read','quest:write','quest:execute','radar:read','radar:write']);
+ for(const route of ['/api/v2/stats','/api/v2/triage','/api/v2/quests/claim','/api/v2/radar/plan','/api/v2/radar/inbox/<case_id>','POST https://gpm.quads.ltd/api/v2/radar/inbox'])assert.ok(mixed.includes(route),route);
+ assert.ok(mixed.includes('未经 Owner')&&mixed.includes('任务仍须另行人工批准'));
+ const r=make(['radar:read']);assert.ok(r.includes('/api/v2/radar/plan'));assert.ok(!r.includes('POST https://gpm.quads.ltd/api/v2/radar/inbox'));assert.ok(!r.includes('/api/v2/stats')&&!r.includes('/api/v2/triage'));
+ const w=make(['radar:write','inspiration:read']);assert.ok(w.includes('POST https://gpm.quads.ltd/api/v2/radar/inbox'));assert.ok(w.includes('/api/v2/stats'));assert.ok(!w.includes('/api/v2/radar/plan')&&!w.includes('/api/v2/radar/inbox/<case_id>')&&!w.includes('/api/v2/triage'));
+ const e=make(['radar:read','quest:execute']);assert.ok(e.includes('/api/v2/quests/claim')&&e.includes('/api/v2/radar/plan'));assert.ok(!e.includes('/api/v2/quests?claimable_only')&&!e.includes('/api/v2/quests/<任务ID>')&&!e.includes('/api/v2/triage'));
+ const q=make(['quest:write']);assert.ok(q.includes('/api/v2/triage'));assert.ok(!q.includes('/api/v2/modules?')&&!q.includes('/api/v2/modules/<module_id>')&&!q.includes('再拉取未处理模块')&&!q.includes('/api/v2/radar/'));
+});

@@ -3,7 +3,7 @@
 /* 蓝海创业雷达流水线桥接 CLI（零依赖）
    prepare：读取 general-scan / pain-radar / competitor-flow 的阶段产物与原始来源，
             校验候选来源确实出现在阶段产物中，输出 manifest / candidate / blue_ocean / stage-summary。
-   submit：用专用雷达 Token（只从环境变量读取）POST /api/v2/radar/inbox；不打印 Token，不建任务。 */
+   submit：用含 radar:write 权限的 Token（只从环境变量读取）POST /api/v2/radar/inbox；不打印 Token，不建任务。 */
 const fs = require('node:fs');
 const path = require('node:path');
 const {prepareCandidate, submitCandidate} = require('../core-api/radar-pipeline');
