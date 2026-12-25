@@ -270,6 +270,8 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     let maxCreated = lastCreated;
     try {
       await client.query('BEGIN');
+      // 本机与云端都会对同一库做全量对账；事务级咨询锁让批量同步串行执行，避免锁堆积拖垮库与迁移
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
       for (let idx = 0; idx < items.length; idx++) {
         const item = items[idx];
         const raw = rawRows[idx] || {};
@@ -339,6 +341,7 @@ async function syncRetryFlags(pool) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
     await client.query(`UPDATE inspirations SET needs_retry=false WHERE kind<>'radar' AND needs_retry=true AND retry_source='peer'`);
     let n = 0;
     for (const prefix of retryTexts) {
