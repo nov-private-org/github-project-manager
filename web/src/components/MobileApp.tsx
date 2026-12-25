@@ -182,7 +182,7 @@ export default function MobileApp() {
             <div className="mob-card-top">{statusTag(detail.module.status)}{detail.module.radar_case_id && <Tag color="purple">创业雷达</Tag>}<Tag>{detail.module.is_project === false ? '非项目' : '项目'}</Tag></div>
             <h2>{detail.module.title}</h2>
             {detail.module.radar_case_id && (
-              <Alert type="warning" showIcon message={detail.radar_gate?.mode === 'observation' ? '待验证 '+(detail.radar_gate.evidence_level || '')+'（提交者判断，非实锤）：'+ detail.radar_gate.reason : !detail.radar_gate ? "门禁信息未加载，禁止确认项目或拆任务。" : detail.radar_gate.eligible === false ? '证据失效／变更：' + detail.radar_gate.reason + '。禁止拆任务，保留历史待核查。' : '通过结构门禁，未核实真实性与盈利。人工核读原证据后确认项目并设为已处理。'} description={detail.radar_gate?.mode === 'observation' ? <><div>证据缺口：{detail.radar_gate.gaps?.join('；')}</div><div>下一步：{detail.radar_gate.next_check}</div></> : undefined} style={{ marginBottom: 10 }} />
+              <Alert type="warning" showIcon message={detail.radar_gate?.mode === 'observation' ? '待验证 '+(detail.radar_gate.evidence_level || '')+'（提交者判断，非实锤）：'+ detail.radar_gate.reason : detail.radar_gate?.eligible !== true && detail.radar_gate?.eligible !== false ? "门禁信息未加载，禁止确认项目或拆任务。" : detail.radar_gate?.eligible === false ? '证据失效／变更：' + detail.radar_gate.reason + '。禁止拆任务，保留历史待核查。' : '通过结构门禁，未核实真实性与盈利。人工核读原证据后确认项目并设为已处理。'} description={detail.radar_gate?.mode === 'observation' ? <><div>证据缺口：{detail.radar_gate.gaps?.join('；')}</div><div>下一步：{detail.radar_gate.next_check}</div></> : undefined} style={{ marginBottom: 10 }} />
             )}
             {detail.module.radar_case_id && (
               <div className="mob-detail-actions">
