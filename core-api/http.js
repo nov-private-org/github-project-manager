@@ -7,6 +7,7 @@ const caseRadar = require('./case-radar');
 const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
 const streamOrganize = require('./stream-organize');
+const priority = require('./priority');
 const agentInstructions = require('./agent-instructions');
 const { authorize } = require('./access');
 
@@ -39,8 +40,11 @@ function createCoreApi(options = {}) {
   const rateBuckets = new Map();
   let timer1 = null, timer2 = null, timer3 = null, started = false;
   let aiDeps = options.ai || {};
+  let priorityRunning = false;
+  let priorityStatusState = { running: false, done: 0, total: 0 };
 
   async function ensureReady() { await migrate(pool); }
+  const priorityStatus = () => ({ ...priorityStatusState });
 
   function checkRate(tokenId) {
     const now = Date.now();
@@ -261,6 +265,38 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/triage' && method === 'POST') {
         needScope('quest:write');
         return sendJson(res, 200, await service.triage(body, principal.name, principal.type === 'owner'));
+      }
+      if (p === '/api/v2/quests/create' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, { ok: true, quest: await service.createManualQuest(body, principal.name) });
+      }
+      if (p === '/api/v2/quests/priority' && method === 'GET') {
+        needOwner();
+        return sendJson(res, 200, priorityStatus());
+      }
+      if (p === '/api/v2/quests/priority' && method === 'POST') {
+        needOwner();
+        const ids = Array.isArray(body.ids) ? body.ids.slice(0, 20).map(String) : [];
+        if (!priorityRunning) {
+          priorityRunning = true;
+          priorityStatusState = { running: true, done: 0, total: ids.length };
+          void (async () => {
+            try {
+              let list = ids.length
+                ? (await pool.query(`SELECT id, title, project, instruction, acceptance FROM quests WHERE id = ANY($1::text[])`, [ids])).rows
+                : (await pool.query(`SELECT id, title, project, instruction, acceptance FROM quests WHERE status='pending_approval' ORDER BY created_at DESC LIMIT 30`)).rows;
+              for (const q of list) {
+                await priority.evaluate({ pool, quest: q, chatWithFallback: aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, logger });
+                priorityStatusState.done++;
+              }
+              priorityStatusState = { running: false, done: priorityStatusState.done, total: list.length, at: new Date().toISOString() };
+            } catch (e) {
+              priorityStatusState = { running: false, error: String(e.message || e).slice(0, 200), at: new Date().toISOString() };
+              logger.warn('[priority] 调研失败:', e.message);
+            } finally { priorityRunning = false; }
+          })();
+        }
+        return sendJson(res, 200, { ok: true, running: true });
       }
       if (p === '/api/v2/quests/approve' && method === 'POST') {
         needOwner();

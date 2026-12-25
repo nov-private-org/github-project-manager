@@ -77,6 +77,7 @@ function questRowView(r) {
     quest_type: r.quest_type, arc_id: r.arc_id, arc_title: r.arc_title || null, module_id: r.module_id || null,
     project: r.project, deliverable_type: r.deliverable_type, deliverable_desc: r.deliverable_desc,
     priority: r.priority, status: r.status, require_human_review: r.require_human_review,
+    priority_eval: r.priority_eval && typeof r.priority_eval === 'object' ? r.priority_eval : {},
     claimed_by: r.claimed_by, lease_expires_at: r.lease_expires_at,
     result_summary: r.result_summary, result_urls: r.result_urls || [], pr_urls: r.pr_urls || [],
     risk_flags: r.risk_flags || [], idempotency_key: r.idempotency_key, parent_quest_id: r.parent_quest_id,
@@ -1328,9 +1329,36 @@ function createService(pool) {
     return status;
   }
 
+  /* Owner 手动新建主线任务：四要素齐全，直接入池（available），不经过草稿审批 */
+  async function createManualQuest(body = {}, actor = 'owner') {
+    const d = normalizeDraft({ ...body, quest_type: 'main' }, 0);
+    const id = randomUUID();
+    let arcId = null;
+    return withTx(pool, async client => {
+      if (d.arcTitle) {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['arc:' + d.arcTitle]);
+        const ar = await client.query(`SELECT id FROM quest_arcs WHERE title=$1 ORDER BY created_at LIMIT 1`, [d.arcTitle]);
+        if (ar.rows[0]) arcId = ar.rows[0].id;
+        else {
+          arcId = randomUUID();
+          await client.query(`INSERT INTO quest_arcs (id, title, status, sort_order) VALUES ($1,$2,'active',0)`, [arcId, d.arcTitle]);
+        }
+      }
+      await client.query(
+        `INSERT INTO quests (id, title, instruction, acceptance, quest_type, arc_id, project, deliverable_type, deliverable_desc,
+           priority, status, require_human_review, risk_flags, priority_eval)
+         VALUES ($1,$2,$3,$4,'main',$5,$6,$7,$8,$9,'available',true,$10,$11)`,
+        [id, d.title, d.instruction, d.acceptance, arcId, d.project, d.deliverableType, d.deliverableDesc,
+         d.priority, d.riskFlags, JSON.stringify(body.priority_eval || {})]
+      );
+      await insertEvent(client, id, actor, 'manual_quest_created', { project: d.project, priority: d.priority });
+      return (await fetchQuestsByIds(client, [id]))[0];
+    });
+  }
+
   return {
     createToken, listTokens, revokeToken, authenticateToken, touchLastUsed,
-    listInspirations, getInspiration, triage, approve, listQuests, getQuestDetail,
+    listInspirations, getInspiration, triage, approve, listQuests, getQuestDetail, createManualQuest,
     claim, progress, submit, review, manage, reapExpiredLeases, syncInspirationClosure,
     getStats, listModules, getModuleDetail, groupModules, setModuleStatus, classifyModules, reclusterModules, enrichInboxStatus,
   };

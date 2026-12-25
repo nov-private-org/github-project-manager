@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, App, Button, Card, Descriptions, Drawer, Empty, Modal, Progress, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Input,
+  Alert, App, Button, Card, Descriptions, Drawer, Empty, Input, InputNumber, Modal, Progress, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Tooltip,
 } from 'antd';
-import { LockOutlined, ReloadOutlined } from '@ant-design/icons';
+import { LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
-import { v2Req, type InspirationItem, type Quest, type QuestDetail, type Stats } from '../v2';
+import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
 import './Quests.css';
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -60,20 +60,24 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [inspDetail, setInspDetail] = useState<Record<string, unknown> | null>(null);
   const [actionModal, setActionModal] = useState<{ kind: 'approve_reject' | 'review'; ids: string[]; decision: 'approve' | 'reject' } | null>(null);
   const [actionNote, setActionNote] = useState('');
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manual, setManual] = useState({ title: '', project: '创业雷达', instruction: '', deliverable_type: 'doc', deliverable_desc: '', acceptance: '', priority: 1 });
+  const [researchBusy, setResearchBusy] = useState(false);
+  const [researchTip, setResearchTip] = useState('');
   const autoQuestRef = useRef<string | null>(new URLSearchParams(location.search).get('quest'));
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [q, ins, st] = await Promise.all([
+      const [q, ins] = await Promise.all([
         v2Req<{ quests: Quest[] }>('/api/v2/quests?limit=200'),
         v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100'),
-        v2Req<Stats>('/api/v2/stats'),
       ]);
-      setQuests(q.quests || []);
+      const sorted = [...(q.quests || [])].sort((a, b) =>
+        (Number(b.priority_eval?.score) || 0) - (Number(a.priority_eval?.score) || 0) || a.priority - b.priority
+      );
+      setQuests(sorted);
       setInspirations(ins.items || []);
-      setStats(st);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
@@ -135,6 +139,37 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     } catch (e) { message.error(e instanceof Error ? e.message : '操作失败'); }
   };
 
+  const submitManual = async () => {
+    setBusy(true);
+    try {
+      await v2Req('/api/v2/quests/create', { method: 'POST', body: manual });
+      setManualOpen(false);
+      setApproval('approved');
+      message.success('主线任务已入池');
+      await load(true);
+    } catch (e) { message.error(e instanceof Error ? e.message : '创建失败'); }
+    finally { setBusy(false); }
+  };
+
+  const runPriorityResearch = async () => {
+    if (researchBusy) return;
+    setResearchBusy(true); setResearchTip('正在按天花板 / 耗时 / 平台竞争密度调研排序…');
+    try {
+      await v2Req('/api/v2/quests/priority', { method: 'POST', body: { ids: pending.map(q => q.id) } });
+      const timer = window.setInterval(async () => {
+        try {
+          const s = await v2Req<{ running: boolean; done: number; total: number; error?: string }>('/api/v2/quests/priority');
+          if (!s.running) {
+            window.clearInterval(timer);
+            setResearchBusy(false);
+            setResearchTip(s.error ? `调研中断：${s.error}` : `已完成 ${s.done}/${s.total} 条，按优先级重排`);
+            await load(true);
+          } else setResearchTip(`调研中 ${s.done}/${s.total}…`);
+        } catch { window.clearInterval(timer); setResearchBusy(false); setResearchTip('调研状态读取失败'); }
+      }, 2500);
+    } catch (e) { setResearchBusy(false); setResearchTip(e instanceof Error ? e.message : '调研启动失败'); }
+  };
+
   const showInspTasks = async (inspId: string) => {
     setInspFilter(inspId);
     try {
@@ -166,8 +201,23 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     return [...map.values()];
   }, [mainList]);
 
+  const priorityCell = (q: Quest) => {
+    const e: PriorityEval = q.priority_eval || {};
+    if (!e.score) return <Tag color="default">待调研</Tag>;
+    const tip = [e.rationale, ...(e.evidence || []).slice(0, 2)].filter(Boolean).join('\n');
+    return (
+      <Tooltip title={tip || '按收入天花板 / 耗时 / 竞争适合度计算'}>
+        <span style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+          <b style={{ color: e.score >= 70 ? '#cf1322' : e.score >= 50 ? '#d46b08' : '#4e5969' }}>P{e.score}</b>
+          <span style={{ color: '#4e5969' }}> · ¥{e.ceiling_monthly || '?'}/月 · {e.effort_days || '?'}天 · {e.competition || '待验证'}</span>
+        </span>
+      </Tooltip>
+    );
+  };
+
   const questCols = [
     { title: '任务标题', dataIndex: 'title', render: (v: string, r: Quest) => <a onClick={() => void openDetail(r.id)}><b>{v}</b></a> },
+    { title: '优先级', width: 210, render: (_: unknown, r: Quest) => priorityCell(r) },
     { title: '类型', dataIndex: 'quest_type', width: 72, render: (v: string) => <Tag color={v === 'main' ? 'blue' : 'default'}>{v === 'main' ? '主线' : '支线'}</Tag> },
     { title: '项目 / 篇章', width: 150, render: (_: unknown, r: Quest) => <div><div>{r.project}</div><small style={{ color: '#4e5969' }}>{r.arc_title || '未分篇章'}</small></div> },
     { title: '状态', dataIndex: 'status', width: 100, render: (s: string, r: Quest) => (
@@ -223,7 +273,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
       <Card key={q.id} size="small" className={'qb-card' + (locked ? ' is-locked' : '')} onClick={() => void openDetail(q.id)}
         title={<span className="qb-card-title">{q.title}</span>}
         extra={<StatusTag status={q.status} />}>
-        <div className="qb-meta"><Tag>{q.project}</Tag><span>交付：{q.deliverable_type}</span>{q.require_human_review && <Tag color="purple">人工验收</Tag>}</div>
+        <div className="qb-meta">{priorityCell(q)}<Tag>{q.project}</Tag><span>交付：{q.deliverable_type}</span>{q.require_human_review && <Tag color="purple">人工验收</Tag>}</div>
         <p className="qb-desc">{q.deliverable_desc}</p>
         <div className="qb-flags">
           {locked && <Tag><LockOutlined /> {q.locked_reason}</Tag>}
@@ -252,46 +302,12 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
 
   const detailInsp = (inspDetail?.inspiration || null) as Record<string, unknown> | null;
   const detailQuests = (inspDetail?.quests || []) as Quest[];
-  const rawSt = stats?.raw, modSt = stats?.modules, qSt = stats?.quests;
-  const rawUnprocessed = (rawSt?.unprocessed || 0) + (rawSt?.grouped || 0);
-  const rawHandled = (rawSt?.collected || 0) + (rawSt?.dismissed || 0) + (rawSt?.in_tasks || 0) + (rawSt?.landed || 0);
-  const taskActive = (qSt?.available || 0) + (qSt?.claimed || 0) + (qSt?.submitted || 0) + (qSt?.paused || 0);
 
   return (
     <>
       {!embedded && <GlobalHeader current="radar" />}
       <main className="qb">
-        <div className="qb-head">
-          <div>
-            <h1>任务看板</h1>
-            <p>飞书灵感拆解为带四要素的主线/支线任务：草稿经你审批后入池，外部 Agent 凭 Token 领取、续租与提交交付。</p>
-          </div>
-          <Space>
-            <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>刷新</Button>
-          </Space>
-        </div>
-        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 16 }} />}
-
-        {stats && (
-          <section className="qb-kpis" aria-label="原始消息/模块/任务三口径统计">
-            <div className="qb-kpi">
-              <small>原始消息</small>
-              <div className="qb-kpi-main">未处理 {rawUnprocessed} / 已处理 {rawHandled}</div>
-              <div className="qb-kpi-sub">游离 {rawSt?.unprocessed || 0} · 已归模块 {rawSt?.grouped || 0} · 已收藏 {rawSt?.collected || 0} · 已丢弃 {rawSt?.dismissed || 0} · 已转任务 {rawSt?.in_tasks || 0} · 已落地 {rawSt?.landed || 0}</div>
-            </div>
-            <div className="qb-kpi">
-              <small>模块</small>
-              <div className="qb-kpi-main">未处理 {modSt?.unprocessed || 0} / 已处理 {modSt?.processed || 0}</div>
-              <div className="qb-kpi-sub">已归档 {modSt?.archived || 0} · 不考虑 {modSt?.dismissed || 0} · 共 {modSt?.total || 0} 个模块</div>
-            </div>
-            <div className="qb-kpi">
-              <small>任务</small>
-              <div className="qb-kpi-main">待审批 {qSt?.pending_approval || 0} / 进行中 {taskActive} / 已完成 {qSt?.completed || 0}</div>
-              <div className="qb-kpi-sub">可领 {qSt?.available || 0} · 执行中 {qSt?.claimed || 0} · 待验收 {qSt?.submitted || 0} · 已驳回 {qSt?.rejected || 0} · 已取消 {qSt?.cancelled || 0}</div>
-            </div>
-          </section>
-        )}
-
+        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
         <section className="qb-board">
           <div className="qb-approval-bar">
             <Radio.Group
@@ -305,13 +321,19 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                 { label: `已审批 (${approved.length})`, value: 'approved' },
               ]}
             />
-            {approval === 'pending' && (
-              <Space>
-                <Button type="primary" disabled={!selected.length} loading={busy} onClick={() => void runApprove(selected, 'approve')}>批准入池{selected.length ? ` (${selected.length})` : ''}</Button>
-                <Button danger disabled={!selected.length} onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: selected, decision: 'reject' }); }}>批量驳回</Button>
-              </Space>
-            )}
+            <Space wrap>
+              {approval === 'pending' && (
+                <>
+                  <Button type="primary" disabled={!selected.length} loading={busy} onClick={() => void runApprove(selected, 'approve')}>批准入池{selected.length ? ` (${selected.length})` : ''}</Button>
+                  <Button danger disabled={!selected.length} onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: selected, decision: 'reject' }); }}>批量驳回</Button>
+                  <Button loading={researchBusy} onClick={() => void runPriorityResearch()}>按优先级调研排序</Button>
+                </>
+              )}
+              <Button icon={<PlusOutlined />} type="dashed" onClick={() => setManualOpen(true)}>新建主线</Button>
+              <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading} aria-label="刷新" />
+            </Space>
           </div>
+          {researchTip && <div className="qb-research-tip">{researchTip}</div>}
           <Tabs activeKey={tab} onChange={setTab} items={[
             {
               key: 'main', label: `主线 (${mainList.length})`,
@@ -490,6 +512,30 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
             <Table rowKey="id" size="small" dataSource={detailQuests} columns={questCols} scroll={{ x: 'max-content' }} pagination={false} />
           </Spin>
         )}
+      </Modal>
+
+      <Modal
+        title="新建主线任务" open={manualOpen} onCancel={() => setManualOpen(false)}
+        onOk={() => void submitManual()} confirmLoading={busy} okText="创建并入池" cancelText="取消" width={640}
+      >
+        <div className="qb-form">
+          <Button size="small" type="link" style={{ alignSelf: 'flex-start', padding: 0 }} onClick={() => setManual({
+            title: '健身 APP：周末一天用 Swift 做出可跑原型并试上架 App Store',
+            project: 'pure-sport',
+            instruction: '周末花一天写 Swift 原型：训练记录 + 动作库 + 本地持久化，跑通真机；按 Apple 开发者流程检查能否直接上架，列出阻塞项与替代路径。',
+            deliverable_type: 'pr',
+            deliverable_desc: '一个能在 iPhone 上跑起来的 Swift 原型 + 上架阻塞清单',
+            acceptance: '周日晚前真机可运行并截图；给出 App Store 上架所需账号/协议/隐私清单/审核周期的具体阻塞项；不允许只停留在计划。',
+            priority: 1,
+          })}>填入「健身 APP 周末 Swift」</Button>
+          <label>标题<Input value={manual.title} onChange={e => setManual({ ...manual, title: e.target.value })} placeholder="要做什么" /></label>
+          <label>项目<Input value={manual.project} onChange={e => setManual({ ...manual, project: e.target.value })} placeholder="pure-sport / 创业雷达" /></label>
+          <label>执行指令<Input.TextArea rows={3} value={manual.instruction} onChange={e => setManual({ ...manual, instruction: e.target.value })} /></label>
+          <label>交付物类型<Input value={manual.deliverable_type} onChange={e => setManual({ ...manual, deliverable_type: e.target.value })} placeholder="report / doc / pr / script" /></label>
+          <label>交付物描述<Input value={manual.deliverable_desc} onChange={e => setManual({ ...manual, deliverable_desc: e.target.value })} /></label>
+          <label>验收标准<Input.TextArea rows={3} value={manual.acceptance} onChange={e => setManual({ ...manual, acceptance: e.target.value })} /></label>
+          <label>优先级（1 最高） <InputNumber min={1} max={5} value={manual.priority} onChange={v => setManual({ ...manual, priority: Number(v) || 1 })} /></label>
+        </div>
       </Modal>
     </>
   );

@@ -40,6 +40,9 @@ const ROUTES = Object.freeze([
   {id: 'taxonomy', methods: ['GET'], path: '/api/v2/taxonomy', anyOf: ANY_ORDINARY},
 
   {id: 'triage', methods: ['POST'], path: '/api/v2/triage', anyOf: ['quest:write']},
+  {id: 'quests.create', methods: ['POST'], path: '/api/v2/quests/create', ownerOnly: true},
+  {id: 'quests.priority', methods: ['GET'], path: '/api/v2/quests/priority', ownerOnly: true},
+  {id: 'quests.priority.run', methods: ['POST'], path: '/api/v2/quests/priority', ownerOnly: true},
   {id: 'quests.approve', methods: ['POST'], path: '/api/v2/quests/approve', ownerOnly: true},
   {id: 'quests.review', methods: ['POST'], path: '/api/v2/quests/review', ownerOnly: true},
   {id: 'quests.manage', methods: ['POST'], path: '/api/v2/quests/manage', ownerOnly: true},

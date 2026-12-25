@@ -169,3 +169,6 @@ CREATE TABLE IF NOT EXISTS radar_inbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(seller,listing_key,variant)
 );
+
+-- 任务优先级调研（收入天花板 / 做起来耗时 / 当前平台竞争适合度）
+ALTER TABLE quests ADD COLUMN IF NOT EXISTS priority_eval jsonb NOT NULL DEFAULT '{}'::jsonb;

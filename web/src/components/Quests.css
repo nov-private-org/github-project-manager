@@ -1,21 +1,20 @@
 .qb {
   max-width: 1520px;
   margin: 0 auto;
-  padding: 20px 24px 48px;
+  padding: 12px 20px 40px;
   background: #f5f6f8;
   min-height: calc(100vh - 56px);
 }
-.qb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
-.qb-head h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; color: #1f2329; }
-.qb-head p { margin: 0; color: #4e5969; font-size: 13px; }
 .qb-board {
   background: #ffffff;
   border: 1px solid #e5e7ec;
   border-radius: 10px;
   padding: 16px;
-  margin-bottom: 16px;
 }
 .qb-approval-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.qb-research-tip { font-size: 12px; color: #4e5969; margin: -4px 0 10px; }
+.qb-form { display: flex; flex-direction: column; gap: 10px; }
+.qb-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #4e5969; font-weight: 600; }
 .qb-arc { margin-bottom: 20px; }
 .qb-arc:last-child { margin-bottom: 0; }
 .qb-arc-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #eef0f3; padding-bottom: 8px; margin-bottom: 12px; }
@@ -38,11 +37,6 @@
   .qb-card { transition: none; }
 }
 
-.qb-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.qb-kpi { background: #ffffff; border: 1px solid #e5e7ec; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
-.qb-kpi small { font-size: 12px; color: #4e5969; font-weight: 600; }
-.qb-kpi-main { font-size: 17px; font-weight: 700; color: #1f2329; font-variant-numeric: tabular-nums; }
-.qb-kpi-sub { font-size: 12px; color: #4e5969; line-height: 1.5; }
 .qb-mod-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; color: #4e5969; }
 .qb-mod-actions { display: flex; flex-direction: column; gap: 4px; }
 .qb-mod-summary { margin: 12px 0 0; padding: 10px 12px; background: #f8f9fb; border: 1px solid #eef0f3; border-radius: 8px; font-size: 13px; line-height: 1.6; }
@@ -56,5 +50,4 @@
 .qb-mod-time { font-size: 12px; color: #8c8c8c; }
 .qb-member-detail { margin-top: 8px; max-height: 220px; }
 .qb-member-imgs { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 960px) { .qb-kpis { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .qb-kpi { transition: none; } }
+@media (max-width: 960px) { .qb-form { gap: 8px; } }

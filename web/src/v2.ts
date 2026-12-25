@@ -14,11 +14,16 @@ export async function v2Req<T = unknown>(path: string, opts: { method?: string; 
   return data as T;
 }
 
+export interface PriorityEval {
+  score?: number; ceiling_monthly?: number; effort_days?: number; suitability?: number;
+  competition?: string; rationale?: string; evidence?: string[]; keyword?: string; evaluated_at?: string;
+}
+
 export interface Quest {
   id: string; title: string; instruction: string; acceptance: string;
   quest_type: 'main' | 'side'; arc_id?: string | null; arc_title?: string | null;
   project: string; deliverable_type: string; deliverable_desc: string;
-  priority: number; status: string; require_human_review: boolean;
+  priority: number; priority_eval?: PriorityEval; status: string; require_human_review: boolean;
   claimed_by?: string | null; lease_expires_at?: string | null;
   result_summary?: string | null; result_urls: string[]; pr_urls: string[];
   risk_flags: string[]; idempotency_key?: string | null; parent_quest_id?: string | null; module_id?: string | null;
