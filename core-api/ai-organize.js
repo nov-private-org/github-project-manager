@@ -13,6 +13,7 @@ const { randomUUID } = require('node:crypto');
 const classify = require('./classify');
 const cluster = require('./cluster');
 const { DEFAULT_INBOX_DB } = require('./inbox-sync');
+const organizePrompts = require('./organize-prompts');
 
 const MAX_ITEMS = 400;            // 单次送模素材上限
 const MAX_TEXT_LEN = 900;         // 单条原文截断（旧版 300 字会把语音长想法的结论砍掉）
@@ -255,45 +256,106 @@ function buildTranscript(rows) {
 }
 
 function buildPrompt(transcript, totalCount) {
-  const taxonomy = classify.DIRECTIONS
-    .map(d => `- ${d}：${classify.CATEGORIES[d].join('、')}`).join('\n');
-  const n = Number(totalCount) || 1;
-  return [
-    '你是这位创作者的「灵感总编」兼产品合伙人。你的任务不是机械分类，而是还原他当时在动什么脑子，把同一条思考主线的碎片串成完整主题模块。',
-    '',
-    '【素材形态说明】',
-    '下面是从他飞书群收集的真实记录，每条以 [编号] 开头，包含用户原文、图片识别结果、视频转写摘要、回复关系、紧邻上下文和上游蒸馏观点。',
-    '他常用语音随口分段发想法：前一条抛出产品点子，后两三条补充细节或自我反驳，再发几张截图/视频链接当证据，中间穿插几句短感叹（如“我都看腻了”“跟假的似的”）。',
-    '',
-    '【分组铁律（最重要）】',
-    '1. 按真实意图聚合，禁止只按字面词拼凑：同一件事的想法、补充、截图、视频补证、疑问必须合为一组。不能因为都带“AI”“赚钱”“软件”就合并不同生意；也不能因为字面词不同就拆散同一痛点（例：“合租室友抽烟”“厨房垃圾不扔招蟑螂”“洗衣机衣服不拿”都是「合租共享居住冲突」同一意图主线）。',
-    '2. 严禁单条模块：模块是多条相关素材的集合，1 条不叫分块！每个分组的 indexes 长度必须 >= 2（建议 3~10 条），绝对禁止输出只有 1 个编号的分组。短感叹结合回复关系/紧邻上下文并回它所评论的那组；实在独立的短句与同意图的其他碎片合并，或归入同一类“情绪与噪音”组，也至少 2 条。',
-    '3. 控制粒度：既不要把 100 条素材碎成 50 个小组，也不要把不同人群、不同问题塞成大杂烩。宁可把同一方向下关系较近的小主题并成有共识的中等模块，也不要留孤立碎块。',
-    '4. 证据诚实：只有 URL 但没带「视频已转写摘要」的视频链接，说明视频尚未转写，只能结合用户附言理解，摘要里注明视频未转写，不得编造视频讲了什么。',
-    '5. 必须让 0 到 ' + (n - 1) + ' 的每个编号恰好出现一次，不重复、不遗漏。',
-    '',
-    '【项目 vs 非项目默认判定 is_project】',
-    '- is_project=true：模块指向具体可做的产品/工具/小程序/服务/交易模式设想，未来值得走「未来半年还能不能做 → 痛点/竞品调研」的蓝海工作流验证。',
-    '- is_project=false：属于自媒体内容选题、行业趋势或世界观察、人性/社会认知、个人学习思考或纯情绪吐槽。这些是非项目灵感（用户自己执行），不走蓝海工作流。',
-    '- 注意：is_project=false 不等于 direction 要填「待定」！例如自媒体选题通常 direction=做自媒体 且 is_project=false；行业趋势推演通常 direction=了解世界 且 is_project=false。「情绪与噪音」组一律 is_project=false。',
-    '',
-    '【分类体系（direction 与 category 必须从里面选，不得自造）】',
-    taxonomy,
-    '',
-    '【每组输出字段】',
-    '- title：10-22 字具体主题名，说清「什么场景/人群 + 什么问题/机会」，不要截断某句原文、不要书名号。',
-    '- summary：2-3 句整合摘要——①共同底层意图是什么；②几条素材分别补充了什么角度/证据；③若 is_project=true 补一句可能的产品切入点。',
-    '- direction / category：从上面选。纯情绪碎念用「待定 / 情绪与噪音」。',
-    '- is_project：布尔值 true 或 false。',
-    '- keywords：3-6 个精准中文关键词（不要全是“产品”“想法”这种泛词）。',
-    '- indexes：整数编号数组（至少 2 个）。',
-    '',
-    '【输出格式】只输出一个 JSON 对象，不要 Markdown 代码块、不要任何解释：',
-    '{"groups":[{"title":"","summary":"","direction":"","category":"","is_project":true,"keywords":[],"indexes":[0,1]}]}',
-    '',
-    '消息列表：',
-    transcript,
-  ].join('\n');
+  // v2：Prompt B（意图分组 + 模块沉淀）；保留旧函数名供既有调用/测试使用。
+  return organizePrompts.buildGroupPrompt(transcript, totalCount);
+}
+
+function cardsToMaterial(cards, rows) {
+  return cards.map(c => {
+    const row = rows[c.index] || {};
+    const raw = clip(rowText(row), 180);
+    const fields = [
+      `[${c.index}] speech_act=${c.speech_act || 'elaboration'}`,
+      `core=${c.core || ''}`,
+      c.target_user ? `target_user=${c.target_user}` : '',
+      c.problem ? `problem=${c.problem}` : '',
+      c.solution ? `solution=${c.solution}` : '',
+      c.entities?.length ? `entities=${c.entities.join('/')}` : '',
+      c.secondary?.length ? `secondary=${c.secondary.join('/')}` : '',
+      c.quote ? `quote=「${c.quote}」` : '',
+      c.noise ? 'noise=true' : '',
+      typeof c.confidence === 'number' ? `confidence=${c.confidence}` : '',
+      raw ? `原文="${raw}"` : '',
+    ].filter(Boolean);
+    return fields.join(' | ');
+  }).join('\n');
+}
+
+function normalizeCard(raw, index) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const arr = v => (Array.isArray(v) ? v.map(x => clip(x, 30)).filter(Boolean).slice(0, 6) : []);
+  return {
+    index,
+    speech_act: ['idea', 'question', 'evidence', 'elaboration', 'reaction', 'logistics'].includes(c.speech_act) ? c.speech_act : 'elaboration',
+    core: clip(c.core, 120),
+    target_user: clip(c.target_user, 60),
+    problem: clip(c.problem, 120),
+    solution: clip(c.solution, 120),
+    entities: arr(c.entities),
+    secondary: arr(c.secondary),
+    quote: clip(c.quote, 60),
+    noise: c.noise === true,
+    confidence: typeof c.confidence === 'number' && Number.isFinite(c.confidence) ? Math.max(0, Math.min(1, c.confidence)) : null,
+  };
+}
+
+/* 宽松抢救 {"cards":[...]}：整段 JSON 失败时逐个扫描完整对象，避免整批作废 */
+function parseCardsLoose(text, parseJsonLoose) {
+  const full = parseJsonLoose ? parseJsonLoose(text) : null;
+  if (full && Array.isArray(full.cards)) return full;
+  const s = String(text || '');
+  const start = s.indexOf('"cards"');
+  if (start < 0) return null;
+  const arr = s.indexOf('[', start);
+  if (arr < 0) return null;
+  const cards = [];
+  let i = arr + 1;
+  while (i < s.length) {
+    while (i < s.length && /[\s,]/.test(s[i])) i++;
+    if (s[i] !== '{') break;
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let j = i; j < s.length; j++) {
+      const ch = s[j];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (depth === 0) { end = j; break; } }
+    }
+    if (end < 0) break;
+    try { const c = JSON.parse(s.slice(i, end + 1)); if (c && typeof c === 'object') cards.push(c); } catch {}
+    i = end + 1;
+  }
+  return cards.length ? {cards} : null;
+}
+
+/* 统一结构化模型调用：HTTP 免费模型重试 2 次 → CLI 兜底 1 次；返回解析后的 JSON + 通道信息。 */
+async function callStructured(prompt, chatWithFallback, parseJsonLoose, opts = {}) {
+  const groupModel = process.env.GPM_GROUP_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
+  const maxTokens = opts.maxTokens || Math.min(10000, Math.max(4000, Math.round(prompt.length / 6)));
+  const httpOpt = {maxTokens, temperature: 0, timeout: 200000, noThinking: true, providerId: 'modelscope', model: groupModel, strictProvider: true};
+  const cliOpt = {maxTokens: opts.cliMaxTokens || 14000, temperature: 0, timeout: 240000};
+  const attempts = opts.providerId === false ? [cliOpt] : [httpOpt, cliOpt];
+  let lastErr = null;
+  for (let ai = 0; ai < attempts.length; ai++) {
+    const extra = attempts[ai];
+    const tries = ai === 0 ? 2 : 1;
+    for (let t = 0; t < tries; t++) {
+      if (t > 0) await new Promise(r => setTimeout(r, 3000));
+      const t0 = Date.now();
+      try {
+        const out = await chatWithFallback([{role: 'user', content: prompt}], extra);
+        const json = parseJsonLoose ? parseJsonLoose(out.text) : null;
+        const parsed = json || JSON.parse(String(out.text || '').replace(/^```[a-z]*\s*/i, '').replace(/```$/i, '').trim());
+        if (parsed && typeof parsed === 'object') {
+          console.log?.('[ai-organize] 结构化调用成功:', opts.stage || 'llm', extra.providerId || 'default', 'in', ((Date.now() - t0) / 1000).toFixed(1) + 's', 'chars:', String(out.text || '').length);
+          return {json: parsed, raw: String(out.text || ''), provider: out.provider, model: out.model};
+        }
+        lastErr = new Error('模型未返回有效 JSON');
+      } catch (e) { lastErr = e; }
+      console.warn?.('[ai-organize] 结构化调用未成功:', opts.stage || 'llm', extra.providerId || 'default', t ? '重试' : '首次', String(lastErr.message || lastErr).slice(0, 140));
+    }
+  }
+  throw lastErr || new Error('模型未返回有效 JSON');
 }
 
 /* ---------- 分组校验 + 零单条硬保证 ---------- */
@@ -678,6 +740,109 @@ async function groupInChunks(rows, chatWithFallback, parseJsonLoose, logger) {
   return { jsonForPlan, provider: chunkModel[0], model: 'deterministic-merge', chunks: chunks.length };
 }
 
+function cardsToVerifyMaterial(cards, rows) {
+  return cards.map(c => {
+    const row = rows[c.index] || {};
+    return `[${c.index}] ${c.speech_act} | ${c.core || clip(rowText(row), 80)}${c.problem ? ' | 痛点:' + c.problem : ''}${c.quote ? ' | 引文:「' + c.quote + '」' : ''}`;
+  }).join('\n');
+}
+
+/* Prompt v2 链：A 素材解读卡（<25条/批，保留每张卡 id）→ B 意图分组+沉淀（≤60卡/批，跨批 LLM 合并）→ C 质检修订。
+   任一步异常由 organize() 捕获并回退旧版单 prompt，保证线上不中断。 */
+async function runPromptChain(rows, { chatWithFallback, parseJsonLoose, logger = console }) {
+  let promptChars = 0, chunks = 0, provider = '', model = '';
+  const cardChunk = Math.max(5, Math.min(40, Number(process.env.GPM_ORGANIZE_CARD_CHUNK || 25)));
+  const groupChunk = Math.max(20, Math.min(80, Number(process.env.GPM_ORGANIZE_GROUP_CHUNK || 60)));
+  const cards = [];
+  // Stage A：逐条素材卡
+  for (let off = 0; off < rows.length; off += cardChunk) {
+    const chunk = rows.slice(off, off + cardChunk);
+    const prompt = organizePrompts.buildCardPrompt(buildTranscript(chunk), chunk.length);
+    promptChars += prompt.length;
+    const res = await callStructured(prompt, chatWithFallback, parseJsonLoose, {
+      stage: 'v2-cards', maxTokens: Math.min(9000, Math.max(2500, chunk.length * 260)),
+    });
+    chunks++;
+    provider = res.provider || provider; model = res.model || model;
+    const parsed = parseCardsLoose(res.raw, parseJsonLoose) || (Array.isArray(res.json.cards) ? res.json : null);
+    const byLocal = new Map();
+    for (const c of (parsed && parsed.cards) || []) {
+      const li = Number(c && c.index);
+      if (Number.isInteger(li) && li >= 0 && li < chunk.length && !byLocal.has(li)) byLocal.set(li, c);
+    }
+    for (let i = 0; i < chunk.length; i++) {
+      const raw = byLocal.get(i) || {index: i, speech_act: 'elaboration', core: clip(rowText(chunk[i]), 120), noise: false, confidence: 0.25};
+      const card = normalizeCard(raw, off + i);
+      if (!card.core) card.core = clip(rowText(chunk[i]), 120) || ('素材' + (off + i));
+      cards.push(card);
+    }
+  }
+  const callGroups = async (slice) => {
+    const prompt = organizePrompts.buildGroupPrompt(cardsToMaterial(slice, rows), slice.length);
+    promptChars += prompt.length;
+    const res = await callStructured(prompt, chatWithFallback, parseJsonLoose, {stage: 'v2-groups', maxTokens: 10000});
+    chunks++;
+    provider = res.provider || provider; model = res.model || model;
+    const parsed = parseGroupsLoose(res.raw, parseJsonLoose) || (Array.isArray(res.json.groups) ? res.json : null);
+    if (!parsed || !Array.isArray(parsed.groups) || !parsed.groups.length) throw new Error('模型未返回有效分组');
+    return parsed.groups;
+  };
+  // Stage B：分组（小批一次；大批分批 + LLM 跨批合并）
+  let groups;
+  if (cards.length <= groupChunk) {
+    groups = await callGroups(cards);
+  } else {
+    const partials = [];
+    for (let off = 0; off < cards.length; off += groupChunk) {
+      partials.push(...await callGroups(cards.slice(off, off + groupChunk)));
+      logger.log?.('[ai-organize] v2 分批分组', Math.min(off + groupChunk, cards.length), '/', cards.length);
+    }
+    try {
+      const themesJson = JSON.stringify(partials.map((g, i) => ({
+        theme_id: i, title: clip(g.title, 40), summary: clip(g.summary, 200),
+        direction: g.direction, category: g.category, is_project: g.is_project,
+        keywords: (Array.isArray(g.keywords) ? g.keywords : []).slice(0, 5),
+        indexes: Array.isArray(g.indexes) ? g.indexes : [],
+        rationale: clip(g.rationale, 100), confidence: g.confidence,
+      })));
+      const prompt = organizePrompts.buildMergePrompt(themesJson);
+      promptChars += prompt.length;
+      const res = await callStructured(prompt, chatWithFallback, parseJsonLoose, {stage: 'v2-merge', maxTokens: 10000});
+      chunks++;
+      provider = res.provider || provider; model = res.model || model;
+      const parsed = parseGroupsLoose(res.raw, parseJsonLoose) || (Array.isArray(res.json.groups) ? res.json : null);
+      groups = parsed && Array.isArray(parsed.groups) && parsed.groups.length ? parsed.groups : partials;
+    } catch (e) {
+      logger.warn?.('[ai-organize] v2 跨批合并失败，保留分批主题:', String(e.message || e).slice(0, 160));
+      groups = partials;
+    }
+  }
+  // Stage C：质检修订（失败不阻断，保留 Stage B 结果）
+  try {
+    const prompt = organizePrompts.buildVerifyPrompt(
+      cardsToVerifyMaterial(cards, rows),
+      JSON.stringify(groups.map(g => ({
+        title: g.title, summary: g.summary, direction: g.direction, category: g.category,
+        is_project: g.is_project, keywords: g.keywords, indexes: g.indexes,
+        rationale: g.rationale, evidence_quotes: g.evidence_quotes, confidence: g.confidence,
+      }))),
+      rows.length,
+    );
+    promptChars += prompt.length;
+    const res = await callStructured(prompt, chatWithFallback, parseJsonLoose, {stage: 'v2-verify', maxTokens: 10000});
+    chunks++;
+    provider = res.provider || provider; model = res.model || model;
+    const parsed = parseGroupsLoose(res.raw, parseJsonLoose) || (Array.isArray(res.json.groups) ? res.json : null);
+    if (parsed && Array.isArray(parsed.groups) && parsed.groups.length) {
+      groups = parsed.groups;
+      if (parsed.verdict) logger.log?.('[ai-organize] v2 质检:', parsed.verdict, 'issues:', (parsed.issues || []).length);
+    }
+  } catch (e) {
+    logger.warn?.('[ai-organize] v2 质检失败，保留分组结果:', String(e.message || e).slice(0, 160));
+  }
+  return {json: {groups}, provider, model, chunks, promptChars, pipeline: 'v2'};
+}
+
 async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, logger = console }) {
   if (typeof chatWithFallback !== 'function') {
     const e = new Error('模型网关不可用：请先在服务端配置免费模型');
@@ -722,22 +887,31 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
     logger.warn?.('[ai-organize] 备份失败:', e.message);
   }
 
-  const singleTranscript = buildTranscript(rows);
-  const singlePrompt = buildPrompt(singleTranscript, rows.length);
-  let aiJson, provider, model, chunks = 1, promptChars = singlePrompt.length, lastErr = null;
-  if (rows.length > 120 || singlePrompt.length > 45000) {
-    try {
-      const chunked = await groupInChunks(rows, chatWithFallback, parseJsonLoose, logger);
-      aiJson = chunked.jsonForPlan;
-      provider = chunked.provider; model = chunked.model; chunks = chunked.chunks;
-    } catch (e) {
-      lastErr = e;
-      logger.warn?.('[ai-organize] 分批聚类失败，尝试整体聚类兜底:', String(e.message || e).slice(0, 160));
+  let aiJson, provider, model, chunks = 1, promptChars = 0, pipeline = 'v2', lastErr = null;
+  try {
+    const v2 = await runPromptChain(rows, {chatWithFallback, parseJsonLoose, logger});
+    aiJson = v2.json; provider = v2.provider; model = v2.model; chunks = v2.chunks; promptChars = v2.promptChars;
+  } catch (e) {
+    lastErr = e;
+    pipeline = 'v1-fallback';
+    logger.warn?.('[ai-organize] v2 提示词链失败，回退旧版单 prompt:', String(e.message || e).slice(0, 200));
+    const singleTranscript = buildTranscript(rows);
+    const singlePrompt = buildPrompt(singleTranscript, rows.length);
+    promptChars = singlePrompt.length;
+    if (rows.length > 120 || singlePrompt.length > 45000) {
+      try {
+        const chunked = await groupInChunks(rows, chatWithFallback, parseJsonLoose, logger);
+        aiJson = chunked.jsonForPlan;
+        provider = chunked.provider; model = chunked.model; chunks = chunked.chunks;
+      } catch (e2) {
+        lastErr = e2;
+        logger.warn?.('[ai-organize] 分批聚类失败，尝试整体聚类兜底:', String(e2.message || e2).slice(0, 160));
+      }
     }
-  }
-  if (!aiJson) {
-    const res = await callGroupModel(singlePrompt, chatWithFallback, parseJsonLoose);
-    aiJson = res.json; provider = res.provider; model = res.model;
+    if (!aiJson) {
+      const res = await callGroupModel(singlePrompt, chatWithFallback, parseJsonLoose);
+      aiJson = res.json; provider = res.provider; model = res.model;
+    }
   }
   const { groups, repaired, mergedSingletons } = planGroups(aiJson, rows);
 
@@ -769,11 +943,13 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
     chunks,
     provider,
     model,
+    pipeline,
     backup: backup || null,
   };
 }
 
 module.exports = {
   organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights, collectCandidates,
+  runPromptChain, parseCardsLoose, normalizeCard, callStructured, cardsToMaterial,
   MAX_ITEMS, MAX_TEXT_LEN,
 };
