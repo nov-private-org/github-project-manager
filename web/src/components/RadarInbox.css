@@ -18,6 +18,7 @@ body:has(.ri) { overflow: hidden; }
 .ri-bucket.is-active { background: #eef4ff; border-color: #9db7e8; color: #245bdb; }
 .ri-bucket.is-active b { color: #245bdb; }
 .ri-refresh { margin-left: auto; border: 0; background: transparent; color: #4e5969; cursor: pointer; padding: 4px 6px; }
+.ri-scope { padding: 6px 12px; font-size: 11.5px; color: #8c8c8c; background: #fafbfc; border-bottom: 1px solid #f0f2f5; line-height: 1.4; }
 .ri-row {
   display: flex; flex-direction: column; gap: 5px; width: 100%; text-align: left;
   border: 0; border-bottom: 1px solid #f0f2f5; border-left: 3px solid transparent;

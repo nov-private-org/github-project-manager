@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v4';
+const VERSION = '2026-12-25.v5';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -51,6 +51,12 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   if (distillScoped && radarScoped) {
     L.push('- 工作流选择：混合 Token 同时有普通与雷达权限时，按 Owner 本次点名执行：“蒸馏飞书/整理灵感”=只跑工作流 A；“跑创业雷达/找商机”=只跑工作流 B；“两个都跑/全跑”=若运行环境支持并行则同时执行 A 与 B，否则先完整跑 A 再完整跑 B，最后合并汇报；未点名不擅自执行另一条。');
   }
+  L.push('');
+
+  L.push('## 岗位分工（Owner 只看任务看板，不担任客服）');
+  L.push('- 岗位 A · 收件阅读员（GPM 内置自动运行）：逐条读飞书原文/图片/视频，去重、识别、归入灵感模块与创业点子。失败由系统给出真实原因并自动重试（如本地 CLI 用量上限、外链暂不可读），**禁止向 Owner 索取未处理/待重试的原因，禁止让 Owner 逐条分类或填理由**。对应内置能力：Prompt v2 素材解读卡/意图分组/质检修订（core-api/organize-prompts.js）；可借社区技能包：`audio-meeting-minutes`（音视频转写整理）、`research`（一手来源取证）。');
+  L.push('- 岗位 B · 点子王 / 商人（外置 Agent）：从点子池中按「付费人群 × 场景/时机 × 痛点 × 替代品不满 × 付费力 × 1–3 人供给壁垒 × 可核成交证据」嗅探商机，按证据阶梯 L0 注意力→L1 意图→L2 成交→L3 持续可核筛选，把值得做的点子**自动转成可执行、带四要素的任务草稿**提交到任务看板；Owner 只在任务看板决定做不做，不在收件箱/点子池里改来改去。对应内置能力：radar-playbook.js（通用迁移框架 v3）、radar-pipeline.js（证据门槛）、case-radar.js；可借社区技能包：`research`（一手来源核验）、`opportunity-heatmap`（赛道优先级）、`to-spec`（想法→规格）、`to-tickets`（规格→带依赖的任务单）、`grilling`（压力测试）、`legal-risk-check`（合规红线）。');
+  L.push('- 交接边界：岗位 A 的产出是点子池，岗位 B 的产出是待审任务；Owner 的人工入口只有任务看板。任何岗位的失败都要写清系统原因与自动重试/降级动作，不得把系统该做的判断推给 Owner。');
   L.push('');
 
   if (includeDistill) {

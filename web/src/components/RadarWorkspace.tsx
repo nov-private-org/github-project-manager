@@ -17,7 +17,7 @@ const TABS: { key: Tab; label: string }[] = [
 export default function RadarWorkspace() {
   const [tab, setTab] = useState<Tab>(() => {
     const h = location.hash.replace(/^#/, '');
-    return h === 'inbox' || h === 'quests' ? h : 'radar';
+    return h === 'inbox' || h === 'radar' ? h : 'quests';
   });
   const [stats, setStats] = useState<Stats | null>(null);
 
@@ -26,7 +26,7 @@ export default function RadarWorkspace() {
     if (location.pathname !== '/radar' || !location.hash) history.replaceState(null, '', '/radar#' + tab);
     const sync = () => {
       const h = location.hash.replace(/^#/, '');
-      setTab(h === 'inbox' || h === 'quests' ? h : 'radar');
+      setTab(h === 'inbox' || h === 'radar' ? h : 'quests');
     };
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
