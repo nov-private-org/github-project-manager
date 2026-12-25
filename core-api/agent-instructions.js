@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v5';
+const VERSION = '2026-12-25.v6';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -100,7 +100,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
 
   if (includeRadar) {
     L.push('## 工作流 B：创业雷达（只找实锤可落地商机，入箱待人工审）');
-    L.push('触发：Owner 说“跑创业雷达/找商机/雷达找赛道”。与日常灵感严格分开，不混入普通统计；雷达入箱不创建任务。');
+    L.push('触发：Owner 说“跑创业雷达/找商机/雷达找赛道”。与日常灵感严格分开，不混入普通统计；雷达入箱不创建任务，但岗位 B 会把已确认可做点子自动交接为待审任务（见岗位 B 自动交接），Owner 只在任务看板决定做不做。');
     L.push('先读下方探索手册（底层逻辑与迁移方法，不是固定行业清单）扩大线索面，再按硬门槛逐条证伪；Owner 本次给的任何赛道/例子都只是种子，不能只重复上次示例或只搜单一平台。');
     L.push('');
     for (const line of playbookLines()) L.push(line);
@@ -140,9 +140,19 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('## 一次跑两个工作流（Owner 说“两个都跑/全跑”时）');
     L.push('两条工作流互不共享写锁：A 通过外部蒸馏接口提交，B 通过雷达入箱提交。若你的运行环境支持并发，就同时开两个子任务并行执行 A 与 B；不支持并发时再按 A→B 顺序执行。不要因为 A 的蒸馏较慢或失败就阻塞 B，反之亦然。');
     L.push('1. 工作流 A：读统计 → GET /api/v2/modules/distill 获取输入 → 自己用模型完成 Prompt v2 三阶段 → POST /api/v2/modules/distill 提交 → 回读统计与模块对比（完全一致=失败，不能算成功）→ 抽查 1–3 个模块详情。');
-    L.push('2. 工作流 B：读 radar/plan → 按探索手册公开检索取证 → 只把满足全部门槛的 pilot 提交 radar/inbox → 回查回执，记录 case_id/module_id 与未通过项。');
+    L.push('2. 工作流 B：读 radar/plan → 按探索手册公开检索取证 → 只把满足全部门槛的 pilot 提交 radar/inbox → 回查回执，记录 case_id/module_id 与未通过项 → 自动执行岗位 B 交接，把点子池里可做点子转成待审任务（每轮最多 3 条）。');
     L.push('3. 最后输出一份合并汇报：A 的蒸馏是否写入/数量/模块样例/质量问题；B 的合格候选数/case_id/module_id/证据边界；所有待 Owner 人工审核或批准项；任一步失败如实说明，不伪造成功、不越权自批；某个工作流没有新数据/合格项就如实报 0，不造数据。');
-    L.push('4. 两个工作流互不替代：A 得到的灵感模块不能自动当雷达候选，B 的未审雷达模块不能混入普通灵感拆解。');
+    L.push('4. 两个工作流互不替代：A 得到的灵感模块不能自动当雷达候选，B 的未审雷达模块不能混入普通灵感拆解；两者产出的点子经岗位 B 交接后统一以待审任务形式出现在任务看板，由 Owner 决定做不做。');
+    L.push('');
+  }
+
+  if (moduleRead && questWrite) {
+    L.push('## 岗位 B 自动交接：点子池 → 待审任务（Owner 只看任务看板）');
+    L.push('这是内置职责，不需要 Owner 点名，也不需要 Owner 在收件箱或点子池里填原因/点「做」：每轮跑完工作流 A 或 B 后自动执行。');
+    L.push(`1. \`GET ${base}/api/v2/modules?status=unprocessed&limit=100\` 盘点点子池；对每个候选读 \`GET ${base}/api/v2/modules/<id>\`（members 的 detail/image_insight/video_summaries、is_project、linked_quest_count、radar_gate）。`);
+    L.push('2. 只挑同时满足的点子：`is_project !== false`、`linked_quest_count === 0`、status=unprocessed；若是雷达候选（`radar_case_id` 非空），还必须 `status=processed` 且 `radar_gate.eligible !== false`（未经 Owner 确认项目的未审雷达候选绝不碰）。按「付费人群 + 真实痛点 + 可核实证据 + 1–3 人可做 + 48 小时可验证」排序，**每轮最多转 3 条**，宁缺勿滥，不把点子池批量灌进任务看板。');
+    L.push(`3. 对选中的点子逐条调用 \`POST ${base}/api/v2/triage\`，\`{"module_id":"<id>","action":"create_quests","idempotency_key":"b2-<module_id>-<日期>","quests":[{"quest_type":"side","title":"验证点子：<模块标题>","project":"创业雷达","instruction":"基于点子与原始素材给出做/不做结论，附可核实的付费或需求证据；无证据标待验证。","deliverable_type":"决策","deliverable_desc":"一页结论：目标人群、真实成交证据、最小验证动作、止损线。","acceptance":"结论明确并附来源链接或原话；无证据不推断付费；给出具体 48 小时验证动作与停止条件。"}]}\`。四要素齐全，所有草稿一律 pending_approval，只提交、绝不批准/验收。`);
+    L.push('4. 汇报：只列本次提交的待审任务 ID 与对应点子标题，以及未转入的理由（证据不足/已有任务/雷达未审）。Owner 打开任务看板只看这些任务、只决定做不做；不要要求 Owner 回到收件箱逐条解释或分类。');
     L.push('');
   }
 
