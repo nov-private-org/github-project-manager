@@ -8,15 +8,14 @@
 .qb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
 .qb-head h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; color: #1f2329; }
 .qb-head p { margin: 0; color: #4e5969; font-size: 13px; }
-.qb-pending, .qb-board {
+.qb-board {
   background: #ffffff;
   border: 1px solid #e5e7ec;
   border-radius: 10px;
   padding: 16px;
   margin-bottom: 16px;
 }
-.qb-sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
-.qb-sec-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.qb-approval-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .qb-arc { margin-bottom: 20px; }
 .qb-arc:last-child { margin-bottom: 0; }
 .qb-arc-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #eef0f3; padding-bottom: 8px; margin-bottom: 12px; }

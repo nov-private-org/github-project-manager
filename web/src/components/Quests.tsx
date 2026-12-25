@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, App, Button, Card, Descriptions, Drawer, Empty, Modal, Progress, Select, Space, Spin, Table, Tabs, Tag, Timeline, Input,
+  Alert, App, Button, Card, Descriptions, Drawer, Empty, Modal, Progress, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Input,
 } from 'antd';
 import { LockOutlined, ReloadOutlined } from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
@@ -45,9 +45,8 @@ function ModuleStatusTag({ status }: { status: string }) {
 
 export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const { message, modal } = App.useApp();
-  const [pending, setPending] = useState<Quest[]>([]);
-  const [mainList, setMainList] = useState<Quest[]>([]);
-  const [sideList, setSideList] = useState<Quest[]>([]);
+  const [quests, setQuests] = useState<Quest[]>([]);
+  const [approval, setApproval] = useState<'pending' | 'approved'>('pending');
   const [inspirations, setInspirations] = useState<InspirationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,16 +66,12 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [p, m, s, ins, st] = await Promise.all([
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=200'),
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=main&limit=200'),
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?quest_type=side&limit=200'),
+      const [q, ins, st] = await Promise.all([
+        v2Req<{ quests: Quest[] }>('/api/v2/quests?limit=200'),
         v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100'),
         v2Req<Stats>('/api/v2/stats'),
       ]);
-      setPending(p.quests || []);
-      setMainList(m.quests || []);
-      setSideList(s.quests || []);
+      setQuests(q.quests || []);
       setInspirations(ins.items || []);
       setStats(st);
       setError('');
@@ -155,6 +150,12 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     } catch (e) { message.error(e instanceof Error ? e.message : '灵感详情加载失败'); }
   };
 
+  const pending = useMemo(() => quests.filter(q => q.status === 'pending_approval'), [quests]);
+  const approved = useMemo(() => quests.filter(q => q.status !== 'pending_approval'), [quests]);
+  const scopeQuests = approval === 'pending' ? pending : approved;
+  const mainList = useMemo(() => scopeQuests.filter(q => q.quest_type === 'main'), [scopeQuests]);
+  const sideList = useMemo(() => scopeQuests.filter(q => q.quest_type === 'side'), [scopeQuests]);
+
   const groups = useMemo(() => {
     const map = new Map<string, { title: string; items: Quest[] }>();
     for (const q of mainList) {
@@ -165,11 +166,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     return [...map.values()];
   }, [mainList]);
 
-  const pendingCols = [
+  const questCols = [
     { title: '任务标题', dataIndex: 'title', render: (v: string, r: Quest) => <a onClick={() => void openDetail(r.id)}><b>{v}</b></a> },
     { title: '类型', dataIndex: 'quest_type', width: 72, render: (v: string) => <Tag color={v === 'main' ? 'blue' : 'default'}>{v === 'main' ? '主线' : '支线'}</Tag> },
-    { title: '项目 / 篇章', width: 170, render: (_: unknown, r: Quest) => <div><div>{r.project}</div><small style={{ color: '#4e5969' }}>{r.arc_title || '未分篇章'}</small></div> },
-    { title: '交付物', width: 200, render: (_: unknown, r: Quest) => <div><Tag>{r.deliverable_type}</Tag><div style={{ fontSize: 12, color: '#4e5969' }}>{r.deliverable_desc.slice(0, 60)}</div></div> },
+    { title: '项目 / 篇章', width: 150, render: (_: unknown, r: Quest) => <div><div>{r.project}</div><small style={{ color: '#4e5969' }}>{r.arc_title || '未分篇章'}</small></div> },
+    { title: '状态', dataIndex: 'status', width: 100, render: (s: string, r: Quest) => (
+      <Space size={4}><StatusTag status={s} />{r.unmet_prereq_count > 0 && r.status === 'available' && <Tag><LockOutlined /> 锁定</Tag>}</Space>
+    ) },
+    { title: '交付物', width: 180, render: (_: unknown, r: Quest) => <div><Tag>{r.deliverable_type}</Tag><div style={{ fontSize: 12, color: '#4e5969' }}>{r.deliverable_desc.slice(0, 60)}</div></div> },
     { title: '四要素与风险', render: (_: unknown, r: Quest) => (
       <div style={{ fontSize: 12 }}>
         <div>动作：{r.instruction.slice(0, 60)}{r.instruction.length > 60 ? '…' : ''}</div>
@@ -177,33 +181,25 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
         {r.risk_flags.length > 0 && <div style={{ marginTop: 4 }}>{r.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</div>}
       </div>
     ) },
+    { title: '领取人', dataIndex: 'claimed_by', width: 120, render: (v?: string | null) => v || '—' },
     {
-      title: '操作', width: 140, render: (_: unknown, r: Quest) => (
-        <Space size={4}>
-          <Button size="small" type="link" onClick={() => void runApprove([r.id], 'approve')}>批准</Button>
-          <Button size="small" type="link" danger onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: [r.id], decision: 'reject' }); }}>驳回</Button>
-        </Space>
-      ),
-    },
-  ];
-
-  const sideCols = [
-    { title: '标题', dataIndex: 'title', render: (v: string, r: Quest) => <a onClick={() => void openDetail(r.id)}>{v}</a> },
-    { title: '项目', dataIndex: 'project', width: 160 },
-    { title: '状态', dataIndex: 'status', width: 110, render: (s: string, r: Quest) => (
-      <Space size={4}><StatusTag status={s} />{r.unmet_prereq_count > 0 && r.status === 'available' && <Tag><LockOutlined /> 锁定</Tag>}</Space>
-    ) },
-    { title: '领取人', dataIndex: 'claimed_by', width: 140, render: (v?: string | null) => v || '—' },
-    { title: '交付物', render: (_: unknown, r: Quest) => <span><Tag>{r.deliverable_type}</Tag>{r.deliverable_desc.slice(0, 40)}</span> },
-    {
-      title: '操作', width: 250, render: (_: unknown, r: Quest) => (
+      title: '操作', width: 220, render: (_: unknown, r: Quest) => (
         <Space size={4} wrap>
           <Button size="small" type="link" onClick={() => void openDetail(r.id)}>详情</Button>
-          {r.status === 'submitted' && <Button size="small" type="primary" onClick={() => { setActionNote(''); setActionModal({ kind: 'review', ids: [r.id], decision: 'approve' }); }}>去验收</Button>}
-          {r.status === 'available' && <Button size="small" type="link" onClick={() => void runManage(r.id, 'pause')}>搁置</Button>}
-          {r.status === 'paused' && <Button size="small" type="link" onClick={() => void runManage(r.id, 'resume')}>恢复</Button>}
-          {!['completed', 'rejected', 'cancelled'].includes(r.status) && (
-            <Button size="small" type="link" danger onClick={() => modal.confirm({ title: '确认取消该任务？', content: r.title, okText: '取消任务', cancelText: '保留', onOk: () => runManage(r.id, 'cancel') })}>取消</Button>
+          {r.status === 'pending_approval' ? (
+            <>
+              <Button size="small" type="link" onClick={() => void runApprove([r.id], 'approve')}>批准</Button>
+              <Button size="small" type="link" danger onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: [r.id], decision: 'reject' }); }}>驳回</Button>
+            </>
+          ) : (
+            <>
+              {r.status === 'submitted' && <Button size="small" type="primary" onClick={() => { setActionNote(''); setActionModal({ kind: 'review', ids: [r.id], decision: 'approve' }); }}>去验收</Button>}
+              {r.status === 'available' && <Button size="small" type="link" onClick={() => void runManage(r.id, 'pause')}>搁置</Button>}
+              {r.status === 'paused' && <Button size="small" type="link" onClick={() => void runManage(r.id, 'resume')}>恢复</Button>}
+              {!['completed', 'rejected', 'cancelled'].includes(r.status) && (
+                <Button size="small" type="link" danger onClick={() => modal.confirm({ title: '确认取消该任务？', content: r.title, okText: '取消任务', cancelText: '保留', onOk: () => runManage(r.id, 'cancel') })}>取消</Button>
+              )}
+            </>
           )}
         </Space>
       ),
@@ -236,9 +232,18 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
         </div>
         <div className="qb-card-actions" onClick={e => e.stopPropagation()}>
           <Button size="small" type="link" onClick={() => void openDetail(q.id)}>详情</Button>
-          {q.status === 'submitted' && <Button size="small" type="primary" onClick={() => { setActionNote(''); setActionModal({ kind: 'review', ids: [q.id], decision: 'approve' }); }}>去验收</Button>}
-          {!['completed', 'rejected', 'cancelled'].includes(q.status) && (
-            <Button size="small" type="link" danger onClick={() => modal.confirm({ title: '确认取消该任务？', content: q.title, onOk: () => runManage(q.id, 'cancel') })}>取消</Button>
+          {q.status === 'pending_approval' ? (
+            <>
+              <Button size="small" type="link" onClick={() => void runApprove([q.id], 'approve')}>批准</Button>
+              <Button size="small" type="link" danger onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: [q.id], decision: 'reject' }); }}>驳回</Button>
+            </>
+          ) : (
+            <>
+              {q.status === 'submitted' && <Button size="small" type="primary" onClick={() => { setActionNote(''); setActionModal({ kind: 'review', ids: [q.id], decision: 'approve' }); }}>去验收</Button>}
+              {!['completed', 'rejected', 'cancelled'].includes(q.status) && (
+                <Button size="small" type="link" danger onClick={() => modal.confirm({ title: '确认取消该任务？', content: q.title, onOk: () => runManage(q.id, 'cancel') })}>取消</Button>
+              )}
+            </>
           )}
         </div>
       </Card>
@@ -287,24 +292,26 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
           </section>
         )}
 
-        <section className="qb-pending">
-          <div className="qb-sec-head">
-            <h2>待审批任务草稿 <Tag color="orange">{pending.length}</Tag></h2>
-            <Space>
-              <Button type="primary" disabled={!selected.length} loading={busy} onClick={() => void runApprove(selected, 'approve')}>批准入池{selected.length ? ` (${selected.length})` : ''}</Button>
-              <Button danger disabled={!selected.length} onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: selected, decision: 'reject' }); }}>批量驳回</Button>
-            </Space>
-          </div>
-          <Table
-            rowKey="id" size="small" dataSource={pending} columns={pendingCols} loading={loading}
-            scroll={{ x: 'max-content' }}
-            pagination={{ pageSize: 10, hideOnSinglePage: true }}
-            rowSelection={{ selectedRowKeys: selected, onChange: keys => setSelected(keys.map(String)) }}
-            locale={{ emptyText: '暂无待审批草稿' }}
-          />
-        </section>
-
         <section className="qb-board">
+          <div className="qb-approval-bar">
+            <Radio.Group
+              value={approval}
+              onChange={e => { setApproval(e.target.value as 'pending' | 'approved'); setSelected([]); }}
+              optionType="button"
+              buttonStyle="solid"
+              aria-label="按审批状态筛选任务"
+              options={[
+                { label: `待审批 (${pending.length})`, value: 'pending' },
+                { label: `已审批 (${approved.length})`, value: 'approved' },
+              ]}
+            />
+            {approval === 'pending' && (
+              <Space>
+                <Button type="primary" disabled={!selected.length} loading={busy} onClick={() => void runApprove(selected, 'approve')}>批准入池{selected.length ? ` (${selected.length})` : ''}</Button>
+                <Button danger disabled={!selected.length} onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: selected, decision: 'reject' }); }}>批量驳回</Button>
+              </Space>
+            )}
+          </div>
           <Tabs activeKey={tab} onChange={setTab} items={[
             {
               key: 'main', label: `主线 (${mainList.length})`,
@@ -327,7 +334,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                 </div>
               ),
             },
-            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={sideCols} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} /> },
+            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={questCols} loading={loading} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} rowSelection={approval === 'pending' ? { selectedRowKeys: selected, onChange: keys => setSelected(keys.map(String)) } : undefined} /> },
             {
               key: 'inspirations', label: '按灵感查看',
               children: (
@@ -344,7 +351,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                     {inspFilter && <Button type="link" onClick={() => void showInspDetail(inspFilter)}>查看灵感原文</Button>}
                   </div>
                   <Table rowKey="id" size="small" dataSource={inspirations} columns={inspCols} scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
-                  {inspTasks && <div style={{ marginTop: 20 }}><h3>关联任务（{inspTasks.length}）</h3><Table rowKey="id" size="small" dataSource={inspTasks} columns={sideCols} scroll={{ x: 'max-content' }} pagination={false} /></div>}
+                  {inspTasks && <div style={{ marginTop: 20 }}><h3>关联任务（{inspTasks.filter(q => approval === 'pending' ? q.status === 'pending_approval' : q.status !== 'pending_approval').length}）</h3><Table rowKey="id" size="small" dataSource={inspTasks.filter(q => approval === 'pending' ? q.status === 'pending_approval' : q.status !== 'pending_approval')} columns={questCols} scroll={{ x: 'max-content' }} pagination={false} /></div>}
                 </div>
               ),
             },
@@ -480,7 +487,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
             <h4 style={{ marginTop: 16 }}>Outcomes（交付汇总 {((inspDetail.outcomes || []) as unknown[]).length}）</h4>
             <pre className="qb-pre">{JSON.stringify(inspDetail.outcomes || [], null, 2)}</pre>
             <h4>关联任务 ({detailQuests.length})</h4>
-            <Table rowKey="id" size="small" dataSource={detailQuests} columns={sideCols} scroll={{ x: 'max-content' }} pagination={false} />
+            <Table rowKey="id" size="small" dataSource={detailQuests} columns={questCols} scroll={{ x: 'max-content' }} pagination={false} />
           </Spin>
         )}
       </Modal>
