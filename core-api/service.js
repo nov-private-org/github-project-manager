@@ -1141,21 +1141,47 @@ function createService(pool) {
       await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
       const mods = (await client.query(`SELECT * FROM idea_modules WHERE id = ANY($1) FOR UPDATE`, [ids])).rows;
       if (mods.length !== ids.length) fail('部分模块不存在', 404);
+      let membersDismissed = 0;
+      let membersRestored = 0;
       for (const m of mods) {
         await client.query(`UPDATE idea_modules SET status=$2, dismiss_reason=$3, updated_at=now() WHERE id=$1`, [m.id, status, reason]);
-        if (status === 'unprocessed') {
-          await client.query(
-            `UPDATE inspirations i SET triage_status='unprocessed', updated_at=now()
-             WHERE i.module_id=$1 AND i.triage_status IN ('collected','dismissed')
-               AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id)`,
+        let changedMembers = 0;
+        if (status === 'dismissed') {
+          // 模块「不考虑」联动：仅把仍在未处理、且未关联任务的成员标为 dismissed，
+          // 让收件箱未处理数同步下降；已转任务/草稿/收藏/落地的成员保持原状态。
+          const r = await client.query(
+            `UPDATE inspirations i SET triage_status='dismissed', updated_at=now()
+             WHERE i.module_id=$1 AND i.triage_status='unprocessed'
+               AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id)
+             RETURNING i.id`,
             [m.id]
           );
+          changedMembers = r.rowCount;
+          membersDismissed += changedMembers;
+        } else if (status === 'unprocessed') {
+          // 恢复模块时还原被联动丢弃的成员；只还原 dismissed，不动用户单独收藏(collected)的状态。
+          const r = await client.query(
+            `UPDATE inspirations i SET triage_status='unprocessed', updated_at=now()
+             WHERE i.module_id=$1 AND i.triage_status='dismissed'
+               AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id)
+             RETURNING i.id`,
+            [m.id]
+          );
+          changedMembers = r.rowCount;
+          membersRestored += changedMembers;
         }
-        await insertEvent(client, null, actor, 'module_status_manual', { module_id: m.id, from: m.status, to: status, ...(reason ? { reason } : {}) });
+        await insertEvent(client, null, actor, 'module_status_manual', {
+          module_id: m.id, from: m.status, to: status, ...(reason ? { reason } : {}),
+          members_dismissed: status === 'dismissed' ? changedMembers : undefined,
+          members_restored: status === 'unprocessed' ? changedMembers : undefined,
+        });
       }
       const details = [];
       for (const id of ids) details.push(await moduleDetailWith(client, id));
-      return { ok: true, module: details[0].module, modules: details.map(d => d.module), detail: details[0] };
+      return {
+        ok: true, module: details[0].module, modules: details.map(d => d.module), detail: details[0],
+        members_dismissed: membersDismissed, members_restored: membersRestored,
+      };
     });
   }
 

@@ -54,6 +54,28 @@ function sameItem(a,b){return !!a&&!!b&&a.seller===b.seller&&a.listing_key===b.l
 function scopedProof(p,identity){return sameItem(p,identity)&&p.excerpt.includes(identity.seller)&&p.excerpt.includes(identity.listing_key)&&p.excerpt.includes(identity.variant);}
 function numberInExcerpt(text,value){return (text.match(/[0-9][0-9,，]*/g)||[]).some(n=>Number(n.replace(/[,，]/g,''))===value);}
 
+// Only an unambiguous, contiguous, variant-scoped count qualifies. An ambiguous
+// excerpt stays explain/pass: a structured string is not proof of authenticity.
+const escapeRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function countProof(claim,identity){
+  const p=claim.evidence;
+  if(!scopedProof(p,identity))return false;
+  const metric=claim.metric==='orders'?'(?:支付订单|已支付订单|成交订单)':'(?:销量|成交件数|已支付件数)';
+  const units=claim.metric==='orders'?'(单|笔)?':'(件|台|套)?';
+  const count=String(claim.value);
+  const identityText=[identity.seller,identity.listing_key,identity.variant,claim.period].map(escapeRe).join('\\s+');
+  const match=new RegExp('^'+identityText+'\\s+'+metric+'\\s*[:：]?\\s*'+count+'\\s*'+units+'\\s*$').exec(p.excerpt);
+  return match?(match[1]||(claim.metric==='orders'?'单':'件')):null;
+}
+function benchmarkCountProof(excerpt,min,metric,days,unit){
+  if(!excerpt||!Number.isInteger(min)||!Number.isInteger(days))return false;
+  const interval=days===7?'(?:每周|每7天)':'每'+days+'天';
+  const kind=metric==='orders'?'(?:支付订单|已支付订单|成交订单)':'(?:销量)?';
+  const units=escapeRe(unit||'');
+  if(!units)return false;
+  return new RegExp('^类目'+interval+kind+'基准\\s*[:：]?\\s*'+min+'\\s*'+units+'\\s*$').test(excerpt);
+}
+
 function marketGate(raw,sources,claims,now){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))fail('market 必须为对象');
   const today=new Date(now).toISOString().slice(0,10), day=Date.parse(today);
@@ -85,12 +107,12 @@ function marketGate(raw,sources,claims,now){
   }).sort((a,b)=>a.start.localeCompare(b.start));
   const windowDetails=sales_windows.map(w=>{
     const claim=claims[w.claim_index],src=sourceById(claim.source_id,'claim.source_id');
-    return {...w,claim,days:(Date.parse(w.end)-Date.parse(w.start))/DAY+1,valid:['orders','sales_units'].includes(claim.metric)&&claim.verified==='verified'&&scopedProof(claim.evidence,listing_proof)&&numberInExcerpt(claim.evidence.excerpt,claim.value)&&(claim.evidence.excerpt.includes(claim.period)||claim.evidence.locator.includes(claim.period))&&((claim.source_level==='platform'&&platformHost(src.url))||claim.source_level==='audited')&&claim.comparator==='eq'&&claim.period===w.start+'/'+w.end&&Number.isInteger(claim.value)&&claim.value>0&&src.access==='readable'&&Date.parse(src.observed_at)>=Date.parse(w.end)&&Date.parse(src.observed_at)<=day&&day-Date.parse(w.start)<=90*DAY};
+    return {...w,claim,unit:countProof(claim,listing_proof),days:(Date.parse(w.end)-Date.parse(w.start))/DAY+1,valid:['orders','sales_units'].includes(claim.metric)&&claim.verified==='verified'&&countProof(claim,listing_proof)&&claim.evidence.locator.includes(claim.period)&&((claim.source_level==='platform'&&platformHost(src.url))||claim.source_level==='audited')&&claim.comparator==='eq'&&claim.period===w.start+'/'+w.end&&Number.isInteger(claim.value)&&claim.value>0&&src.access==='readable'&&Date.parse(src.observed_at)>=Date.parse(w.end)&&Date.parse(src.observed_at)<=day&&day-Date.parse(w.start)<=90*DAY};
   });
-  const comparable=windowDetails.length>=2&&windowDetails.every((w,i)=>w.valid&&w.days>=7&&w.days===windowDetails[0].days&&w.claim.metric===windowDetails[0].claim.metric&&w.claim.subject===windowDetails[0].claim.subject&&(!i||Date.parse(w.start)-Date.parse(windowDetails[i-1].end)===DAY))&&day-Date.parse(windowDetails.at(-1).end)<=30*DAY;
+  const comparable=windowDetails.length>=2&&windowDetails.every((w,i)=>w.valid&&w.days>=7&&w.days===windowDetails[0].days&&w.claim.metric===windowDetails[0].claim.metric&&w.unit===windowDetails[0].unit&&w.claim.subject===windowDetails[0].claim.subject&&(!i||Date.parse(w.start)-Date.parse(windowDetails[i-1].end)===DAY))&&day-Date.parse(windowDetails.at(-1).end)<=30*DAY;
   const values=windowDetails.map(w=>w.claim.value);
   // Explicit conservative default, relative to a category-specific, sourced threshold, not a universal sales number.
-  const high=comparable&&min_units_per_window!==null&&!!benchmark&&benchmark.id!==listing_source_id&&!windowDetails.some(w=>w.claim.source_id===benchmark.id)&&!!benchmark_excerpt&&!!benchmark_locator&&numberInExcerpt(benchmark_excerpt,min_units_per_window)&&benchmark.access==='readable'&&Date.parse(benchmark.observed_at)<=day&&day-Date.parse(benchmark.observed_at)<=90*DAY&&values.every(v=>v>=min_units_per_window);
+  const high=comparable&&min_units_per_window!==null&&!!benchmark&&benchmark.id!==listing_source_id&&!windowDetails.some(w=>w.claim.source_id===benchmark.id)&&!!benchmark_excerpt&&!!benchmark_locator&&benchmarkCountProof(benchmark_excerpt,min_units_per_window,windowDetails[0].claim.metric,windowDetails[0].days,windowDetails[0].unit)&&benchmark.access==='readable'&&Date.parse(benchmark.observed_at)<=day&&day-Date.parse(benchmark.observed_at)<=90*DAY&&values.every(v=>v>=min_units_per_window);
   const stable=comparable&&Math.min(...values)/Math.max(...values)>=0.70;
   const ai_risk=one(raw.ai_risk,['low','medium','high','unknown'],'market.ai_risk');
   const ai_rationale=string(raw.ai_rationale,'market.ai_rationale',1200);
@@ -162,7 +184,7 @@ function plan(topic='实体商品 / 服务 / 数字产品 / 智能设备'){
   ];
   const shape={id:'stable-product-event-slug',title:'案例名',topic,use:'explain',reason:'证据及限制；同类或普通/失败对照',next_check:'48小时内的可验证动作或待确认项',sources:[{id:'origin',label:'原帖',url:'https://www.douyin.com/video/123',role:'origin',access:'indexed',observed_at:'YYYY-MM-DD'},{id:'official',label:'官网案例',url:'https://product.example.com/case',role:'corroboration',access:'readable',observed_at:'YYYY-MM-DD'}],claims:[{subject:'产品',metric:'unclear',value:null,currency:null,comparator:'unknown',period:'未知',source_level:'self_report',verified:'pending',source_id:'origin',note:'未独立核验，官网仅证产品存在'}]};
   shape.market={listing_status:'unknown',listing_source_id:null,listing_note:'在售未核验；无证据时如实标未知',listing_proof:null,min_units_per_window:null,benchmark_source_id:null,benchmark_note:'类目销量基准未核验',benchmark_excerpt:null,benchmark_locator:null,sales_windows:[],ai_risk:'unknown',ai_rationale:'AI影响不确定；填写6–12个月替代路径、壁垒、反证',ai_source_ids:[],ai_excerpt:null,ai_locator:null};
-  instructions.splice(5,0,'market.sales_windows 每项 {claim_index:0,start:"YYYY-MM-DD",end:"YYYY-MM-DD"}，引用 claims 中 orders/sales_units 指标，精确值 comparator=eq，source_level=platform/audited 且 verified=verified。claims.period 用 start/end（YYYY-MM-DD/YYYY-MM-DD），每个周期必须有证据日期及明确数量；仅单个累计数字不能构造两个期间。market.listing_proof 与每个销售 claim.evidence 都须包含 {seller,listing_key,variant,excerpt,locator}（同一卖家、商品ID及SKU；引用可见事实短摘录（不摘长篇原文），销售摘录中含可复核精确数量，locator 指向实际周期与指标所在）。官网证明存在不能代替在售平台页或独立销量。benchmark_excerpt/benchmark_locator、ai_excerpt/ai_locator 应指向 ai_source_ids 第一条不同的可读佐证。结构校验不等于独立核验，须查读来源，无法查读降为 explain/pass。');
+  instructions.splice(5,0,'market.sales_windows 每项 {claim_index:0,start:"YYYY-MM-DD",end:"YYYY-MM-DD"}，引用 claims 中 orders/sales_units 指标，精确值 comparator=eq，source_level=platform/audited 且 verified=verified。claims.period 用 start/end（YYYY-MM-DD/YYYY-MM-DD），每个周期必须有证据日期及明确数量；仅单个累计数字不能构造两个期间。market.listing_proof 与每个销售 claim.evidence 都须包含 {seller,listing_key,variant,excerpt,locator}（同一卖家、商品ID及SKU；引用可见事实短摘录（不摘长篇原文），销售摘录中含可复核精确数量，locator 指向实际周期与指标所在）。官网证明存在不能代替在售平台页或独立销量。benchmark_excerpt/benchmark_locator、ai_excerpt/ai_locator 应指向 ai_source_ids 第一条不同的可读佐证。销量短摘录必须明确绑定单个SKU、精确期间和实际销量，不能用全店/全商品多规格累计值；基准必须是相同期间长度、实际订单/件数、类目销量口径，不能使用券金额、价格、推荐门槛。为避免歧义，自动小试仅接受明确、连续的证据短摘录：卖家 商品ID SKU YYYY-MM-DD/YYYY-MM-DD 销量 110；基准例如“类目每周基准 90 件”或“类目每周支付订单基准 90 单”。原始可见证据不符合此格式时留 explain，不得改写或编造摘录。结构校验不等于独立核验，须查读来源，无法查读降为 explain/pass。');
   return {topic,queries,instructions,shape,prompt:['案例发现与交叉核验｜'+topic,...queries,...instructions,'JSON 模板（示意链接、日期和数值必须替换，不得复制成证据）：',JSON.stringify(shape,null,2)].join('\n')};
 }
 function recheck(payload){return {...payload,...(payload.market?{market:marketGate(payload.market,payload.sources,payload.claims,Date.now())}:{})};}

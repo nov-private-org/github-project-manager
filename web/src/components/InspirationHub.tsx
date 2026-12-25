@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Tabs } from 'antd';
+import { App, Button, Tabs } from 'antd';
 import GlobalHeader from './GlobalHeader';
-import { FlowStatus } from './Ideas';
 import InboxCheck from './InboxCheck';
 import ModulesPanel from './ModulesPanel';
 import './Quests.css';
@@ -32,9 +31,29 @@ function parseHash(): { tab: TabKey; hash: string; moduleId: string | null } {
   return { tab, hash: '#' + tab, moduleId };
 }
 
+/* 手动触发后台整理：内部工具，一个按钮即可，不做状态大卡 */
+function CheckButton() {
+  const { message } = App.useApp();
+  const [busy, setBusy] = useState(false);
+  async function check() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const d = await videoRequest<{ running?: boolean; starting?: boolean; queued?: boolean }>('inboxCheck', {});
+      message.success(d?.running || d?.starting || d?.queued ? '已触发，后台开始整理' : '检查完成');
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '检查失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Button size="small" type="primary" ghost loading={busy} onClick={() => void check()}>立即检查</Button>;
+}
+
 export default function InspirationHub() {
   const [route, setRoute] = useState(parseHash);
   const [queryModule, setQueryModule] = useState(() => new URLSearchParams(location.search).get('module'));
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     document.title = '灵感中心 · GitHub Project Manager';
@@ -65,21 +84,23 @@ export default function InspirationHub() {
   return (
     <>
       <GlobalHeader current="ideas" />
-      <main className="qb">
-        <div className="qb-head">
-          <h1>灵感中心</h1>
-        </div>
-        <FlowStatus request={videoRequest} />
-        <div className="qb-board ih-tabs">
-          <Tabs
-            activeKey={route.tab}
-            onChange={switchTab}
-            items={[
-              { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck hideCheckButton /></div> },
-              { key: 'modules', label: '灵感模块', children: <div className="ih-modules"><ModulesPanel openModuleId={moduleId} /></div> },
-            ]}
-          />
-        </div>
+      <main className={'qb ih-main' + (route.tab === 'modules' ? ' ih-modules-mode' : '')}>
+        <Tabs
+          className="ih-tabs"
+          activeKey={route.tab}
+          onChange={switchTab}
+          tabBarExtraContent={(
+            <div className="ih-tab-extra">
+              <div ref={setToolbarSlot} className="ih-toolbar-slot"
+                style={{ display: route.tab === 'modules' ? 'contents' : 'none' }} />
+              <CheckButton />
+            </div>
+          )}
+          items={[
+            { key: 'inbox', label: '收件箱', children: <div className="ih-inbox"><InboxCheck hideCheckButton /></div> },
+            { key: 'modules', label: '灵感模块', children: <div className="ih-modules"><ModulesPanel openModuleId={moduleId} toolbarSlot={toolbarSlot} /></div> },
+          ]}
+        />
       </main>
     </>
   );

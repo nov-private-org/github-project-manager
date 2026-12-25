@@ -83,3 +83,20 @@ test('反例：官网仅存在证明、伪装相同卖家外的来源或缺少�
  const d=marketFixture();d.claims[2].evidence.seller='不同卖家';d.claims[2].evidence.excerpt='不同卖家 12345 标准款 销量 110';assert.throws(()=>parseCase(d,NOW),/pilot/);
  const e=marketFixture();delete e.claims[2].evidence;assert.throws(()=>parseCase(e,NOW),/不得标/);
 });
+
+// Regression: a variant's name in a listing-wide count is not variant evidence;
+// a coupon/recommendation/unequal time interval is not a comparable sales baseline.
+test('scope, metric, unit, period regression: false positives downgraded to explain',()=>{
+  const bad=[
+    c=>c.claims[2].evidence.excerpt='合成商户 12345 标准款 2026-12-01/2026-12-07 全商品所有SKU 销量 110',
+    c=>c.market.benchmark_excerpt='类目每周基准 90元优惠券',
+    c=>c.market.benchmark_excerpt='类目每周推荐门槛 90 件',
+    c=>c.market.benchmark_excerpt='类目每月基准 90 件',
+    c=>c.market.benchmark_excerpt='类目每周支付订单基准 90 单',
+    c=>c.claims[2].evidence.excerpt+=' 台',
+    c=>c.claims[2].evidence.excerpt+='（累计销量）',
+    c=>c.claims[2].evidence.locator='累计销量统计',
+  ];
+  for(const mutate of bad){const c=marketFixture();mutate(c);assert.throws(()=>parseCase(c,NOW),/pilot/);c.use='explain';assert.equal(parseCase(c,NOW).market.eligible,false);}
+  const positive=marketFixture();assert.equal(parseCase(positive,NOW).market.eligible,true);
+});
