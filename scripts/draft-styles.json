@@ -29,20 +29,20 @@
     ],
     "xiaohongshu": [
       {
+        "id": "raw-single",
+        "name": "单图截图+两句吐槽",
+        "evidence": "最低成本图文，不拍视频不排版",
+        "style": "一张真实截图加两句第一人称大白话，不堆 emoji、不写长教程。先给痛点再给结果。",
+        "template": "{pain}\n\n{result}。\n\n{idea}。\n\n{ask}",
+        "alternate": "{joke}\n\n{one}，{two}。\n\n{limit}。\n\n{ask}"
+      },
+      {
         "id": "huashu",
         "name": "花叔·产品实绩型",
         "evidence": "小猫补光灯AppStore付费榜第一，「一个半小时开发上架两款iOS app」8.8万赞",
         "style": "标题=短时间+大成果的陈述句（不带感叹号反而有力量）。正文轻描淡写秀实绩，过程说得像举手之劳但细节真实。不喊口号不卖惨，用产品说话。",
         "template": "{title}\n\n我给视频转文字插件加了这个用法。\n{result}。\n\n实际操作就这几步：\n{one} → {two} → {three}。\n\n有个细节容易漏掉，{limit}。\n\n#独立开发 #视频转文字 #效率工具 #学习笔记",
         "alternate": "{result}\n\n我把视频转文字插件里这个功能拆开给你看。\n\n操作前先确认一件事：{limit}。\n\n接着就简单了。\n{one}，{two}，最后{three}。\n\n{ask}\n\n#独立开发 #视频笔记 #浏览器插件 #产品日记"
-      },
-      {
-        "id": "qihaolou",
-        "name": "七号楼·思考型",
-        "evidence": "独立开发者，《独立开发者》开源知识库作者",
-        "style": "观点句标题（如「做产品，别对技术有执念」）。正文温和理性讲道理但用自己的真实例子，不教育人。结尾开放式，常留一个思考给读者。",
-        "template": "{idea}\n\n{joke}\n\n我在自己的视频转文字插件里，给这件事留了一个入口。{one}，{two}，再{three}。\n\n{result}。\n\n{ask}\n\n#产品设计 #独立开发 #视频笔记 #效率工具",
-        "alternate": "{ask}\n\n我在做视频转文字插件时，也在琢磨这个问题。\n\n{idea}。所以我把这个用法叫作「{title}」。\n\n{two}，再{three}。\n{result}。\n\n还有个限制得说明，{limit}。\n\n#产品思考 #效率工具 #独立开发 #开发日常"
       },
       {
         "id": "mixian",
@@ -55,28 +55,28 @@
     ],
     "douyin": [
       {
+        "id": "raw-shot",
+        "name": "一张截图+一句话钩子",
+        "evidence": "低门槛原始形态，零拍摄零剪辑",
+        "style": "不写分镜、不要求出镜。只用一张产品截图配一句反直觉钩子+两句大白话结果，能让刷到的人停手就够。",
+        "template": "【画面】{pain}\n\n【配图文字】{result}。\n\n【一句话】{joke}\n\n【评论区钩子】{ask}",
+        "alternate": "【画面】{result}\n\n【配图文字】{one}，{two}。\n\n【一句话】{idea}\n\n【评论区钩子】{ask}"
+      },
+      {
+        "id": "raw-screen",
+        "name": "录屏15秒+一句口播",
+        "evidence": "手机自带录屏，不剪辑不配音",
+        "style": "只拍操作本身，镜头不切、不配乐。口播只留一句，其余靠屏幕上的动作说话。",
+        "template": "【录屏15秒】{one}，{two}，{three}。\n\n【口播一句】{result}。{ask}",
+        "alternate": "【录屏15秒】{result}。\n\n【口播一句】{limit}，但{idea}。"
+      },
+      {
         "id": "yapie",
         "name": "Yapie程序员哥·进展汇报",
         "evidence": "17.5万粉，一人公司0到3000万营收系列",
         "style": "兄弟式口吻，营收/进展数字直接砸（「新项目又成功了」「昨天卖了2万多」）。短句轰炸，不装不端。卖惨和报喜都具体。脚本以「跟兄弟们汇报」式叙事推进。",
         "template": "【正面口播】{joke}\n\n【切到插件】给大家看一下我做的视频转文字工具。{one}，{two}。\n\n【鼠标特写】注意这里，{three}。{result}。\n\n【回到镜头】这就是我留这个功能的原因。{ask}",
         "alternate": "【实拍屏幕】{result}。\n\n【口播】我给自己的转写插件留了这么个小功能。做的过程中，有个地方得跟你们说清楚：{limit}。\n\n【重放关键动作】看我的鼠标，{two}，再{three}。\n\n【镜头转向自己】{ask}"
-      },
-      {
-        "id": "muzi",
-        "name": "木子不写代码·终极教程型",
-        "evidence": "53分钟教程92.7万收藏，16天涨10万粉",
-        "style": "「零基础终极教程」定位：一条讲完一个工具，观众当课收藏。结构=从零开始步步演示，保姆级，不跳步。收藏导向：让人忍不住存下来以后照着做。",
-        "template": "【先放结果】{pain}\n\n【从头录屏】用我的视频转文字插件演示一遍。\n第一步，{one}。\n第二步，{two}。\n最后，{three}。\n\n【停在结果页】{result}。\n\n【字幕提醒】{limit}。这一步可以暂停对照。",
-        "alternate": "【字幕】{title}\n【口播】有个前提要放到最前面讲。{limit}。\n\n【全屏操作】现在跟我一起做。{one}。先别急着往后点，{two}。\n\n【放大按钮】接下来，{three}。\n\n【对照结果】{result}。你那边也一样吗？"
-      },
-      {
-        "id": "guangshu",
-        "name": "广叔AI·工具播报",
-        "evidence": "前大厂15年程序员裸辞一人公司，工具播报23万获赞",
-        "style": "星数/成果开头（「18k星开源」）。功能描述密实准确不花哨，逐条讲清能干什么。结尾点明适合谁用。信息型口播，靠内容本身不靠表演。",
-        "template": "【结果特写】{result}。\n\n【画面拉远】这是我做的视频转文字浏览器插件。演示一下「{title}」。\n\n【录屏】{one}，{two}，接着{three}。\n\n【画面定格】{limit}。这个用法比较适合{who}。",
-        "alternate": "【近景】{pain}\n\n【展示面板】我做的这个浏览器插件，有一个适合{who}的用法。\n\n【演示】{two}，然后{three}。{result}。\n\n【最后一屏】使用前记住，{limit}。"
       }
     ],
     "xianyu": [
@@ -103,6 +103,32 @@
         "style": "明确工具做什么，使用者做什么，列出适合谁。",
         "template": "自研视频转文字插件｜{title}\n\n适合人群\n{who}。\n\n你来操作\n{one}，{two}，{three}。\n\n工具处理\n{result}。\n\n使用条件\n{limit}。请先确认符合自己的需求。",
         "alternate": "视频转文字工具 · 功能说明\n\n功能：{title}\n操作：{two}，再{three}\n效果：{result}\n\n建议先核对自己的环境。{limit}。\n\n使用的是电脑浏览器插件，请自行选择需要处理的视频。"
+      }
+    ],
+    "bilibili": [
+      {
+        "id": "bili-text",
+        "name": "纯文字动态/专栏（不拍视频）",
+        "evidence": "B站动态与专栏同样有分发，零剪辑",
+        "style": "写成一条能直接发动态的短帖，不写分镜不要求视频。钩子+步骤+一句边界，具体不吹。",
+        "template": "{pain}\n\n我把做法拆成三步：{one}；{two}；{three}。\n\n实际效果：{result}。\n\n注意：{limit}。{ask}",
+        "alternate": "{joke}\n\n{idea}。三步：{one}；{two}；{three}。\n\n{result}。{ask}"
+      },
+      {
+        "id": "bili-screen",
+        "name": "30秒屏录+三行字",
+        "evidence": "一镜到底、无剪辑无配音的极简演示",
+        "style": "只录一段连续操作，配三行字幕，不配音不转场。",
+        "template": "【一镜到底30秒】{one} → {two} → {three}。\n\n【字幕1】{pain}\n【字幕2】{result}\n【字幕3】{limit}\n\n{ask}",
+        "alternate": "【一镜到底30秒】{result}。\n\n【字幕1】{joke}\n【字幕2】{one}，{two}\n【字幕3】{limit}\n\n{ask}"
+      },
+      {
+        "id": "bili-oneimg",
+        "name": "一张图讲清",
+        "evidence": "图文形态，适合不露脸不录屏",
+        "style": "一张截图配三段短评，讲清「能干嘛、怎么弄、有什么限制」。",
+        "template": "{title}\n\n一张图：{result}\n\n能干嘛：{one}，{two}\n\n怎么弄：{three}\n\n边界：{limit}。{ask}",
+        "alternate": "{idea}\n\n一张图：{result}\n\n适合谁：{who}\n\n边界：{limit}。{ask}"
       }
     ]
   }

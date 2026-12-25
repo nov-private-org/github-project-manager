@@ -18,7 +18,7 @@ type Archive={sync?:SyncInfo;today:string;line:string;lines:Record<string,string
 
 const LINES:Record<string,string>={
   'baxian':'八仙读数据','aiblog':'AI博主日常','video-transcriber':'视频转文字',
-  'fitness':'健身App','annual-party':'年会App',
+  'fitness':'健身App','annual-party':'年会App','quick':'随手备稿',
 };
 const PUBLISH:Record<string,{name:string;url:string}>={
   xueqiu:{name:'雪球',url:'https://xueqiu.com/'},
@@ -27,7 +27,9 @@ const PUBLISH:Record<string,{name:string;url:string}>={
   xiaohongshu:{name:'小红书',url:'https://creator.xiaohongshu.com/publish/publish'},
   xianyu:{name:'闲鱼',url:'https://www.goofish.com/'},
   douyin:{name:'抖音',url:'https://creator.douyin.com/creator-micro/content/upload'},
+  bilibili:{name:'B站',url:'https://member.bilibili.com/platform/upload/video/frame'},
 };
+const QUICK_PLATFORMS=['douyin','xiaohongshu','xianyu','twitter','bilibili'];
 const pub=(p:string)=>PUBLISH[p]||{name:p,url:'https://www.google.com/search?q='+p};
 const lineName=(l:string)=>LINES[l]||l;
 const draftKey=(issue:Issue,p:string)=>'gpm:draft:'+issue.line+':'+issue.date+':'+p;
@@ -267,6 +269,12 @@ export default function Drafts(){
   const [archive,set]=useState<Archive>();
   const [platform,choose]=useState('');
   const [error,fail]=useState('');
+  const [reload,bumpReload]=useState(0);
+  const [quickOpen,setQuickOpen]=useState(false);
+  const [quickTopic,setQuickTopic]=useState('');
+  const [quickPlats,setQuickPlats]=useState<string[]>(QUICK_PLATFORMS);
+  const [quickBusy,setQuickBusy]=useState(false);
+  const [quickErr,setQuickErr]=useState('');
   useEffect(()=>{
     const ctl=new AbortController();
     const q=new URLSearchParams();
@@ -280,7 +288,22 @@ export default function Drafts(){
         if(!ctl.signal.aborted)set(result);
       }).catch(e=>{if(!ctl.signal.aborted)fail(e.message)});
     return ()=>ctl.abort();
-  },[date,line]);
+  },[date,line,reload]);
+  async function submitQuick(){
+    if(quickBusy)return;
+    setQuickBusy(true);setQuickErr('');
+    try{
+      const r=await fetch('/api/drafts/quick',{method:'POST',headers:{'x-repo-board':'1','Content-Type':'application/json'},
+        body:JSON.stringify({topic:quickTopic,platforms:quickPlats})});
+      const d=await r.json();
+      if(!r.ok)throw Error(d.error||'生成失败');
+      setQuickOpen(false);setQuickTopic('');
+      selectLine('quick');selectDate('');showPrevious(false);set(undefined);
+      bumpReload(n=>n+1);
+      history.replaceState(null,'','/drafts?line=quick');
+    }catch(e){setQuickErr(e instanceof Error?e.message:'生成失败')}
+    finally{setQuickBusy(false)}
+  }
   function remember(e:Revision) {
     set(old=>{
       if(!old)return old;
@@ -296,6 +319,7 @@ export default function Drafts(){
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
   return <><GlobalHeader current="drafts"/><div className="bx"><header><nav>
     <span>备稿中心</span>
+    <button className="bx-quick-btn" onClick={()=>{setQuickErr('');setQuickOpen(true)}}>随手备稿</button>
     {issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>{selectDate(e.target.value);showPrevious(false);set(undefined)}}>
       {archive!.dates.map(day=><option key={day} value={day}>{day===archive!.today?'今天 · ':''}{day}</option>)}
     </select>}
@@ -318,5 +342,21 @@ export default function Drafts(){
     </div>
     {activePlatform && <Review key={[issue.line,issue.date,activePlatform,previous].join(':')}
       issue={issue} platform={activePlatform} today={issue.date===archive!.today} remember={remember}/>}
-    </>}</main></div></>;
+    </>}</main></div>
+    {quickOpen && <div className="bx-modal" role="dialog" aria-label="随手备稿">
+      <div className="bx-modal-card">
+        <h2>随手备稿 · 原始形态优先</h2>
+        <p>写一句产品/想法，按平台生成三份「一张截图+钩子 / 纯文字 / 一镜到底屏录」草稿，不要求精致视频。</p>
+        <textarea rows={3} value={quickTopic} onChange={e=>setQuickTopic(e.target.value)} placeholder="例如：健身 APP，周末用 Swift 做一个训练记录原型，试上架 App Store"/>
+        <div className="bx-modal-plats">{QUICK_PLATFORMS.map(p=>
+          <label key={p}><input type="checkbox" checked={quickPlats.includes(p)} onChange={e=>
+            setQuickPlats(list=>e.target.checked?[...list,p]:list.filter(x=>x!==p))}/>{pub(p).name}</label>)}
+        </div>
+        {quickErr && <p className="bx-modal-err">{quickErr}</p>}
+        <div className="bx-modal-actions"><button onClick={()=>setQuickOpen(false)}>取消</button>
+          <button className="on" disabled={quickBusy||quickTopic.trim().length<4||!quickPlats.length} onClick={()=>void submitQuick()}>
+            {quickBusy?'生成中…':'生成草稿'}</button></div>
+      </div>
+    </div>}
+  </>;
 }

@@ -74,9 +74,7 @@ function install(dir,raw,blobs) {
     throw Error('同日同线已有稿件，保留已有版本');
   }
   imgs.forEach((b,i)=>fs.writeFileSync(path.join(dir,images[i]),b,{mode:0o600}));
-  const tmp=target+'.'+process.pid+'.tmp';
-  fs.writeFileSync(tmp,doc,{mode:0o600});
-  try {fs.linkSync(tmp,target)} finally {fs.unlinkSync(tmp)}
+  fs.writeFileSync(target, doc, { mode: 0o600 });
 }
 function parseName(n) {
   if (!n.endsWith('.json')) return null;

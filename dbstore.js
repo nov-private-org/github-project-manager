@@ -37,11 +37,12 @@ function psql(sql, asyncMode = false) {
   if (asyncMode) {
     return new Promise((resolve, reject) => {
       const c = spawn('psql', args, { env: env() });
-      let out = '', err = '';
+      let out = '', err = '', done = false;
+      const timer = setTimeout(() => { if (!done) { done = true; c.kill('SIGKILL'); reject(new Error('云端数据库操作超时')); } }, 15000);
       c.stdout.on('data', d => out += d);
       c.stderr.on('data', d => err += d);
-      c.on('error', reject);
-      c.on('close', code => code === 0 ? resolve(out) : reject(new Error(err.trim().slice(0, 300))));
+      c.on('error', e => { if (!done) { done = true; clearTimeout(timer); reject(e); } });
+      c.on('close', code => { if (!done) { done = true; clearTimeout(timer); code === 0 ? resolve(out) : reject(new Error(err.trim().slice(0, 300))); } });
       c.stdin.end(sql);
     });
   }
@@ -280,11 +281,15 @@ function attach(dir, connUrl) {
   if (!url) throw new Error('缺少云端数据库连接串 DATABASE_URL / db-conn.json');
   // 云端库瞬时抖动（部署重启/隧道重建）不应让整个看板启动即退；后台每 10s 会补齐缓存
   try { psql('SELECT 1;'); loadAllSync(); }
-  catch (e) { console.warn('[dbstore] 首次直连失败，后台重试:', e.message.slice(0, 160)); }
+  catch (e) { console.warn('[dbstore] 首次直连失败，后台重试:', e.message.slice(0, 160)); lastSync = new Date(0).toISOString(); }
   patch();
   lastSync = new Date(Date.now() - 5000).toISOString();
   syncMagpie();
-  setInterval(() => { void refresh(); syncMagpie(); }, 10000).unref();
+  setInterval(() => {
+    if (cache.size < 10) { try { loadAllSync(); } catch { /* 等待隧道恢复 */ } }
+    else void refresh();
+    syncMagpie();
+  }, 10000).unref();
   if (!process.env.DBSTORE_QUIET) console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
   return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
 }

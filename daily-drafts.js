@@ -7,7 +7,7 @@ const {platforms} = require('./scripts/draft-styles.json');
 const line = 'video-transcriber';
 const repo = 'cloud-prg/video-transcriber';
 const snapshot = 'e8d90e2cc173294d3335bf883e36a6390cbbe992';
-const names = {twitter:'X/Twitter',xiaohongshu:'小红书',douyin:'抖音口播',xianyu:'闲鱼卖货'};
+const names = {twitter:'X/Twitter',xiaohongshu:'小红书',douyin:'抖音口播',xianyu:'闲鱼卖货',bilibili:'B站'};
 const dayMs = 86400000;
 const dayBefore = (day,n)=>new Date(Date.parse(day)-n*dayMs).toISOString().slice(0,10);
 
@@ -78,7 +78,8 @@ function promptFor(platform,topic,guide,facts,seeds) {
       common,rules,JSON.stringify(platforms[platform].map(card=>card.style)),
       '以下规则优先于所有示例：根据产品事实改写素材，别照抄底稿。有本次改动时每条都讲到至少一个改动细节，注意区别已有功能和本次修复。没有新进展时写操作教程，不虚构日期、发布、心情、营收、价格、免费、耗时、下载、售后、开源或用户反馈。不要写参考人名或内部备注。不加链接。',
       '只用第一人称描述开发行为。不得编造个人经历、动机或回忆，不用“我以前”“我曾经”“最早只想”等开头。场景用“如果你…”描述。三份的开场、重点、收尾必须不同。每份只选一处改动讲清楚，普通用户只关心实际影响。避免大段重复发版说明。口播请将每个镜头和台词分行。',
-      '标题正文放在一起。'+(platform==='twitter'?'每条控制在 110 个字以内。':platform==='douyin'?'每条写出可拍的画面和具体口播。':'每条不超过 500 字。')
+      '标题正文放在一起。优先最省事的原始形态（一张截图+一句钩子、纯文字、15秒一镜到底屏录），不默认写精致分镜或要求出镜；钩子先于画面。'+
+      (platform==='twitter'?'每条控制在 110 个字以内。':platform==='douyin'?'按风格卡写：极简卡只给画面+配图文字+一句话，不写镜头调度；口播卡才分行写画面和台词。':platform==='bilibili'?'按风格卡写：纯文字动态写成可直接发的短帖，屏录卡只写录哪几步与三行字幕，不写运镜转场。':'每条不超过 500 字。')
     ].join('\n')},
     {role:'user',content:JSON.stringify({产品:'我开发的视频转文字浏览器插件',主题:topic.title,
       已有操作:topic.steps,效果:topic.result,限制:topic.limit,人群:topic.who,本次改动:facts,写作底稿:seeds})}
