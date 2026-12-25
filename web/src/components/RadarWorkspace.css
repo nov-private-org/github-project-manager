@@ -18,6 +18,8 @@
 }
 .rw-tab:hover { color: #1f2329; }
 .rw-tab.is-active { color: #245bdb; border-bottom-color: #3370ff; }
+.rw-count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #f1f3f7; color: #6b778c; font-size: 11px; font-variant-numeric: tabular-nums; }
+.rw-tab.is-active .rw-count { background: #eef4ff; color: #245bdb; }
 .rw-main { min-height: calc(100dvh - 100px); }
 .rw-main .qb { min-height: calc(100dvh - 100px); }
 .rw-main .tp { max-width: none; }

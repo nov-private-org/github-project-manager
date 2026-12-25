@@ -39,7 +39,7 @@ export interface QuestDetail {
 }
 
 export interface InspirationItem {
-  id: string; title: string; summary: string; tags: string[]; urls: string[];
+  id: string; title: string; summary: string; detail?: string; tags: string[]; urls: string[];
   kind: string; source_created_at: string; triage_status: string; quest_count: number;
   module_id?: string | null; module_title?: string | null; handling_state?: string;
   attachment_urls?: string[]; needs_retry?: boolean;

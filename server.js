@@ -2896,6 +2896,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (POST && p === '/api/task-pools') {
         if (needAuth(res)) return;
+        if (body.reason || body.item_id) console.log('[radar-handoff]', new Date().toISOString(), 'cloud', 'item=' + (body.item_id || ''), 'reason=' + String(body.reason || '').slice(0, 200));
         return json(res,await taskPools.handle(await currentLogin(),body));
       }
       if (POST && p === '/api/video') {
@@ -2907,6 +2908,7 @@ const server = http.createServer(async (req, res) => {
           catch{return json(res,{error:'暂时无法获取公开媒体流，请打开原作。'},422);}
         }
         if(body.action==='inboxStatus'||body.action==='inboxCheck'){
+          if(body.action==='inboxCheck'&&(body.reason||body.item_id))console.log('[radar-handoff]',new Date().toISOString(),'local','item='+(body.item_id||''),'reason='+String(body.reason||'').slice(0,200));
           let status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
           try{
             const core=getCoreApi();

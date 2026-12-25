@@ -1,53 +1,55 @@
 import { useEffect, useState } from 'react';
 import GlobalHeader from './GlobalHeader';
-import InboxCheck from './InboxCheck';
-import ModulesPanel from './ModulesPanel';
-import TaskPools from './TaskPools';
+import InboxPanel from './RadarInbox';
+import IdeasPanel from './IdeasPanel';
 import Quests from './Quests';
-import './InspirationHub.css';
+import { v2Req, type Stats } from '../v2';
 import './RadarWorkspace.css';
 
-/* 一个入口，一行 Tab，点哪个只看哪个。旧路径自动替换为 /radar#tab。 */
-type Tab = 'inbox' | 'modules' | 'radar' | 'quests';
+/* 创业雷达三个 Tab：收件箱（处理素材）→ 创业雷达（做不做）→ 任务看板（执行） */
+type Tab = 'inbox' | 'radar' | 'quests';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'inbox', label: '收件箱' },
-  { key: 'modules', label: '灵感模块' },
   { key: 'radar', label: '创业雷达' },
   { key: 'quests', label: '任务看板' },
 ];
-const keys = new Set<string>(TABS.map(t => t.key));
-
-function tabOf(): Tab {
-  const seg = (location.hash || '').replace(/^#/, '').split('/')[0];
-  if (keys.has(seg)) return seg as Tab;
-  const p = location.pathname;
-  if (p.startsWith('/ideas')) return 'modules';
-  if (p.startsWith('/quests')) return 'quests';
-  if (p.startsWith('/pools')) return 'radar';
-  return 'radar';
-}
 
 export default function RadarWorkspace() {
-  const [tab, setTab] = useState<Tab>(tabOf);
+  const [tab, setTab] = useState<Tab>(() => {
+    const h = location.hash.replace(/^#/, '');
+    return h === 'inbox' || h === 'quests' ? h : 'radar';
+  });
+  const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
-    // 统一 URL 到 /radar#tab，避免多路由并存
-    if (location.pathname !== '/radar') history.replaceState(null, '', '/radar#' + tab);
-    else if (!location.hash) history.replaceState(null, '', '/radar#' + tab);
     document.title = '创业雷达 · GitHub Project Manager';
-    const sync = () => setTab(tabOf());
+    if (location.pathname !== '/radar' || !location.hash) history.replaceState(null, '', '/radar#' + tab);
+    const sync = () => {
+      const h = location.hash.replace(/^#/, '');
+      setTab(h === 'inbox' || h === 'quests' ? h : 'radar');
+    };
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
-    return () => {
-      window.removeEventListener('hashchange', sync);
-      window.removeEventListener('popstate', sync);
-    };
+    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
   }, [tab]);
+
+  useEffect(() => {
+    const load = () => v2Req<Stats>('/api/v2/stats').then(setStats).catch(() => {});
+    void load();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const go = (next: Tab) => {
     if (next === tab) return;
     history.pushState(null, '', '/radar#' + next);
     setTab(next);
+  };
+  const count = (t: Tab): number | null => {
+    if (!stats) return null;
+    if (t === 'inbox') return stats.raw.unprocessed + stats.raw.grouped;
+    if (t === 'radar') return stats.modules.total - stats.modules.dismissed;
+    return stats.quests.pending_approval + stats.quests.available + stats.quests.claimed + stats.quests.submitted;
   };
 
   return (
@@ -58,13 +60,13 @@ export default function RadarWorkspace() {
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
             className={'rw-tab' + (tab === t.key ? ' is-active' : '')} onClick={() => go(t.key)}>
             {t.label}
+            {count(t.key) !== null && <span className="rw-count">{count(t.key)}</span>}
           </button>
         ))}
       </div>
       <main className="rw-main">
-        {tab === 'inbox' && <InboxCheck hideCheckButton />}
-        {tab === 'modules' && <ModulesPanel openModuleId={new URLSearchParams(location.search).get('module')} />}
-        {tab === 'radar' && <TaskPools embedded />}
+        {tab === 'inbox' && <InboxPanel />}
+        {tab === 'radar' && <IdeasPanel />}
         {tab === 'quests' && <Quests embedded />}
       </main>
     </>
