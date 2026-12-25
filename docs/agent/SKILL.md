@@ -177,5 +177,5 @@ node scripts/gpm-cli.js submit <quest_id> --token gpm_ct_xxx --summary "已完�
 
 ### 7.1 创业雷达探索手册
 
-`GET /api/v2/agent/instructions` 与 `GET /api/v2/radar/plan?topic=...` 已内置探索手册：实体商品/硬件/本地服务 + 数字软件/服务/内容工具双赛道；消费节点 618、双11、双12、春节、五一劳动节、端午节、中秋节、国庆节（农历节日按当年官方日历，提前 30–60 天扫，节后验证复购/退货/闲置）；平台覆盖淘宝/天猫/京东/拼多多/抖音电商、小红书/抖音/B站、闲鱼、1688、X/Twitter、Product Hunt、Indie Hackers、HN、Reddit、TrustMRR、V2EX、SMZDM、Chiphell 等。汇报分为已入箱 pilot 与观察池 explain/pass（至少 5 个候选，即使 0 个合格 pilot），观察池不提交、不降低硬门槛。
+`GET /api/v2/agent/instructions` 与 `GET /api/v2/radar/plan?topic=...` 已内置通用发现框架：付费人群 × 场景/触发时机 × 痛点/欲望 × 现有替代方案不满 × 付费力 × 1–3 人供给壁垒 × 可核成交证据；证据阶梯 L0 注意力→L1 意图→L2 成交信号→L3 持续可核。示例仅作种子、不是白名单：实体/硬件/本地服务、SaaS/工具/插件、自媒体/内容/IP/知识付费、专业服务/定制交付、平台生态/跨境；Owner 给任何新赛道（如自媒体）都必须用同一公式迁移，不能只重复上次示例。消费节点 618、双11、双12、春节、五一、端午、中秋、国庆仅是电商时机示例（农历按当年官方日历提前 30–60 天扫），数字/内容/服务赛道按自身行业时机扫。汇报分为已入箱 pilot 与观察池 explain/pass（至少 5 个候选，即使 0 个合格 pilot），观察池不提交、不降低硬门槛。
 

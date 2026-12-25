@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v2';
+const VERSION = '2026-12-25.v3';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -90,7 +90,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   if (includeRadar) {
     L.push('## 工作流 B：创业雷达（只找实锤可落地商机，入箱待人工审）');
     L.push('触发：Owner 说“跑创业雷达/找商机/雷达找赛道”。与日常灵感严格分开，不混入普通统计；雷达入箱不创建任务。');
-    L.push('先读下方探索手册扩大线索面，再按硬门槛逐条证伪；不要只搜 AI 工具或只搜单一平台。');
+    L.push('先读下方探索手册（底层逻辑与迁移方法，不是固定行业清单）扩大线索面，再按硬门槛逐条证伪；Owner 本次给的任何赛道/例子都只是种子，不能只重复上次示例或只搜单一平台。');
     L.push('');
     for (const line of playbookLines()) L.push(line);
     L.push('');

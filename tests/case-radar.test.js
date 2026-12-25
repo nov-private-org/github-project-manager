@@ -119,7 +119,9 @@ test('雷达探索手册：实体+数字双赛道、八大消费节点与观察�
   assert.ok(p.queries.some(q=>q.includes('site:1688.com')));
   assert.ok(p.playbook && p.playbook.length>=20);
   assert.ok(p.prompt.includes('实体商品 / 硬件 / 本地服务'));
-  assert.ok(p.prompt.includes('数字软件 / 服务 / 内容工具'));
+  assert.ok(p.prompt.includes('数字软件 / SaaS / 工具 / 插件 / 模板'));
+  assert.ok(p.prompt.includes('自媒体 / 内容 / IP / 知识付费'));
+  assert.ok(p.prompt.includes('不是题库答案'));
   assert.ok(p.prompt.includes('观察池'));
   assert.ok(p.prompt.includes('X/Twitter'));
   const {plan:radarPlan}=require('../core-api/radar-inbox');
