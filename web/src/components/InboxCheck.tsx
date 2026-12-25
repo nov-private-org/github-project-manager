@@ -28,6 +28,7 @@ function statusOf(i: InspirationItem) {
 export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: boolean }) {
   const [items, setItems] = useState<InspirationItem[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
+  const [limit, setLimit] = useState(60);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
 
@@ -45,12 +46,14 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
           cursor = r.next_cursor;
           if (!cursor) break;
         }
-        if (alive) setItems(all);
+        // 30/60s 轮询数据未变时不重建数组，避免整列表重渲染
+        const sig = JSON.stringify(all.map(i => [i.id, i.triage_status, i.needs_retry, i.module_id, i.module_title]));
+        if (alive) setItems(prev => prev.length === all.length && JSON.stringify(prev.map(i => [i.id, i.triage_status, i.needs_retry, i.module_id, i.module_title])) === sig ? prev : all);
       } catch { /* 保留上次结果 */ }
       finally { if (alive) setLoading(false); }
     }
     void load();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30000);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 60000);
     return () => { alive = false; clearInterval(timer); };
   }, []);
 
@@ -61,6 +64,7 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
     processed: items.filter(i => bucketOf(i) === 'processed').length,
   };
   const rows = filter === 'all' ? items : items.filter(i => bucketOf(i) === filter);
+  const shown = rows.slice(0, limit);
 
   async function checkNow() {
     setChecking(true);
@@ -73,13 +77,13 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
     <section className="fi">
       <div className="fi-tabs">
         {([['all', '全部'], ['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([key, label]) => (
-          <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} {counts[key]}</button>
+          <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setLimit(60); }}>{label} {counts[key]}</button>
         ))}
         {!hideCheckButton && <Button size="small" className="fi-check-btn" icon={<SyncOutlined />} loading={checking} onClick={() => void checkNow()}>立即检查</Button>}
       </div>
       <div className="fi-card">
         <Image.PreviewGroup>
-          {rows.map(i => {
+          {shown.map(i => {
             const st = statusOf(i);
             return (
               <article key={i.id}>
@@ -97,6 +101,7 @@ export default function InboxCheck({ hideCheckButton }: { hideCheckButton?: bool
             );
           })}
           {!rows.length && <p className="fi-empty">{loading ? '正在读取收件箱…' : '当前筛选下没有消息'}</p>}
+          {shown.length < rows.length && <button type="button" className="fi-more" onClick={() => setLimit(n => n + 60)}>显示更多（剩余 {rows.length - shown.length} 条）</button>}
         </Image.PreviewGroup>
       </div>
     </section>

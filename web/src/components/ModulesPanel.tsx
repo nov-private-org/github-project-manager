@@ -78,7 +78,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     try {
       const mods = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${sourceFilter}`);
       const items = mods.items || [];
-      setModules(items);
+      const sig = JSON.stringify(items.map(m => [m.id, m.status, m.updated_at, m.member_count, m.direction, m.category, m.is_project, m.dismiss_reason]));
+      setModules(prev => JSON.stringify(prev.map(m => [m.id, m.status, m.updated_at, m.member_count, m.direction, m.category, m.is_project, m.dismiss_reason])) === sig ? prev : items);
       setSelectedId(prev => prev && items.some(m => m.id === prev) ? prev : (items[0]?.id || null));
       setError('');
     } catch (e) {
@@ -110,7 +111,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     });
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
-    }, 30000);
+    }, 60000);
     const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };

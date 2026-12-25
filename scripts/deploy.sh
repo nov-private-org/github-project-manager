@@ -38,6 +38,8 @@ rsync -az --delete \
   --exclude=node_modules \
   --exclude='*.log' \
   --exclude=nohup.out \
+  --exclude='随身笔记.md' \
+  --exclude='.DS_Store' \
   ./ "$REMOTE:repo-board/"
 
 echo "== 4/5 安装 core-api 独立依赖（pg 纯 JS，不进根目录 package.json）并执行迁移"

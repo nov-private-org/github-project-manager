@@ -50,6 +50,7 @@ export interface Stats {
   modules: { unprocessed: number; processed: number; archived: number; dismissed: number; total: number };
   categories?: { direction: string; category: string; count: number }[];
   quests: { pending_approval: number; available: number; claimed: number; submitted: number; completed: number; rejected: number; cancelled: number; paused: number; total: number };
+  radar?: { total: number; unprocessed: number; processed: number; archived: number; dismissed: number };
 }
 
 export interface ModuleItem {

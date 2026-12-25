@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from 'antd';
 import {
   ArrowRightOutlined, CheckOutlined, RightOutlined, BranchesOutlined,
-  PlaySquareOutlined, FileTextOutlined, ClusterOutlined, CalendarOutlined,
+  PlaySquareOutlined, FileTextOutlined, RadarChartOutlined, CalendarOutlined,
 } from '@ant-design/icons';
 import { useBoard } from '../store';
 import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type Night } from './eveningPlan';
@@ -101,9 +101,9 @@ export default function Evening({all}:{all:()=>void}) {
           <h3>常用入口</h3>
           <div className="ev-quick-grid">
             <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
-            <a href="/ideas"><FileTextOutlined/><span>灵感中心</span></a>
+            <a href="/radar#inbox"><FileTextOutlined/><span>灵感收件</span></a>
             <a href="/video"><PlaySquareOutlined/><span>视频提取</span></a>
-            <a href="/pools"><ClusterOutlined/><span>任务池</span></a>
+            <a href="/radar#radar"><RadarChartOutlined/><span>创业雷达</span></a>
           </div>
         </section>
       </aside>

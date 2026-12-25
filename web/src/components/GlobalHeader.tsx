@@ -3,22 +3,20 @@ import { Dropdown, App } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import GlobalSearch from './GlobalSearch';
 import {
-  AppstoreOutlined, BranchesOutlined, PlaySquareOutlined, ThunderboltOutlined,
-  EditOutlined, ClusterOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, ProjectOutlined, SearchOutlined,
+  AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
+  EditOutlined, RadarChartOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
 import './global.css';
 
-export type NavKey = 'home' | 'board' | 'video' | 'ideas' | 'flow' | 'drafts' | 'pools' | string;
+export type NavKey = 'home' | 'board' | 'video' | 'radar' | 'flow' | 'drafts' | string;
 
 const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof AppstoreOutlined }[] = [
   { key: 'home', label: '工作台', href: '/', icon: AppstoreOutlined },
   { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
   { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
-  { key: 'ideas', label: '灵感中心', href: '/ideas', icon: ThunderboltOutlined },
   { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
-  { key: 'pools', label: '自动调研池', href: '/pools', icon: ClusterOutlined },
-  { key: 'quests', label: '任务看板', href: '/quests', icon: ProjectOutlined },
+  { key: 'radar', label: '创业雷达', href: '/radar', icon: RadarChartOutlined },
 ];
 
 export default function GlobalHeader({
@@ -104,7 +102,7 @@ export default function GlobalHeader({
                   >
                     <Icon className="gh-link-icon" aria-hidden="true" />
                     <span>{item.label}</span>
-                    {item.key === 'pools' && poolAlerts > 0 && (
+                    {item.key === 'radar' && poolAlerts > 0 && (
                       <span className="gh-alert-dot" title={`${poolAlerts} 个渠道到达半额保留线`} aria-label={`${poolAlerts} 条提醒`}>{poolAlerts}</span>
                     )}
                   </a>

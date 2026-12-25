@@ -43,7 +43,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function Quests() {
+export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const { message, modal } = App.useApp();
   const [pending, setPending] = useState<Quest[]>([]);
   const [mainList, setMainList] = useState<Quest[]>([]);
@@ -94,7 +94,7 @@ export default function Quests() {
   }
 
   useEffect(() => {
-    document.title = '任务看板 · GitHub Project Manager';
+    document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
     void load().then(() => {
       const qid = autoQuestRef.current;
       if (qid) { autoQuestRef.current = null; void openDetail(qid); }
@@ -105,7 +105,7 @@ export default function Quests() {
     const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load]);
+  }, [load, embedded]);
 
   const runApprove = async (ids: string[], decision: 'approve' | 'reject', reason = '') => {
     setBusy(true);
@@ -254,7 +254,7 @@ export default function Quests() {
 
   return (
     <>
-      <GlobalHeader current="quests" />
+      {!embedded && <GlobalHeader current="radar" />}
       <main className="qb">
         <div className="qb-head">
           <div>

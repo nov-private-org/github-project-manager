@@ -169,7 +169,7 @@ export default function MobileApp() {
           ))}
           <div className="mob-menu-sep">桌面端功能</div>
           {[
-            ['视频提取', '/video'], ['备稿中心', '/drafts'], ['自动调研池', '/pools'], ['仓库看板', '/?view=table'], ['完整工作台', '/'],
+            ['视频提取', '/video'], ['备稿中心', '/drafts'], ['创业雷达', '/radar#radar'], ['仓库看板', '/?view=table'], ['完整工作台', '/'],
           ].map(([label, href]) => (
             <a key={href} className="mob-menu-link" href={href}><span>{label}</span><RightOutlined /></a>
           ))}
