@@ -46,6 +46,7 @@ async function main() {
       competitorFlowCaseDir: need(a, 'competitor-flow'),
       case: input.case,
       blue_ocean: input.blue_ocean,
+      observation: input.observation,
       idempotency_key: input.idempotency_key,
       outDir: out,
     });
@@ -70,6 +71,7 @@ async function main() {
       token,
       candidate: sub.candidate,
       blue_ocean: sub.blue_ocean,
+      observation: sub.observation,
       idempotency_key: sub.idempotency_key,
     });
     console.log(JSON.stringify({

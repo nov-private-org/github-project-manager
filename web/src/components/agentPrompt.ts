@@ -49,7 +49,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
     lines.push('只核验可落地商机；推荐、回购、后悔、值得付费（V2EX、什么值得买、Chiphell、Reddit/HN 等）只作线索，必须反查实际成交。禁止绕登录、限流、验证码或调用付费模型。');
     if (radarRead) lines.push(`GET ${base}/api/v2/radar/plan?topic=... 读取取证计划；GET ${base}/api/v2/radar/inbox/<case_id> 回查本 Token 自己的提交。`);
     if (radarWrite) {
-      lines.push(`POST ${base}/api/v2/radar/inbox：{case 或 case_id（二选一）, idempotency_key, blue_ocean}。blue_ocean 须有 audience、saturation、pain、competition、trend（每项 claim、source_ids、locator）；cost（team_size、budget_cny、plan、evidence 同前证据格式）；validation（hours 1–48、action、pass、fail）。只提交近期在售、高稳实际销量、有来源基准、低 AI 替代风险的 pilot；explain/pass 不入箱。`);
+      lines.push(`POST ${base}/api/v2/radar/inbox：{case 或 case_id（二选一）, idempotency_key, blue_ocean}。blue_ocean 须有 audience、saturation、pain、competition、trend（每项 claim、source_ids、locator）；cost（team_size、budget_cny、plan、evidence 同前证据格式）；validation（hours 1–48、action、pass、fail）。pilot 保持近期在售、高稳实际销量、有来源基准、低 AI 替代风险硬门槛；有可读来源的 explain 须额外传 observation:{evidence_level:L0/L1/L2,gaps:[具体缺口]}、case.next_check，进入现有灵感模块待人工验证；pass 不入箱。`);
       lines.push(radarRead?'提交后回查 module_id 与审批状态。':'提交后只读取本次写入回执，不尝试 GET 或读取完整证据；需要回查须 Owner 授予 radar:read。');
     } else lines.push('当前未授权雷达写入；仅研究和回查，不提交候选。');
     lines.push('雷达入箱不创建任务。未经 Owner 人工确认为项目并标为已处理、且最新证据仍满足门槛，不得用普通接口读取未审候选或拆草稿；任务仍须另行人工批准。');
@@ -142,7 +142,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
   } else if (has('quest:read')) {
     lines.push('查询已授权任务，汇报可领取项；不领取、不修改。');
   } else if (radarRead || radarWrite) {
-    lines.push(radarRead?(radarWrite?'按雷达计划查找候选，门槛满足才入箱。':'按雷达计划研究，只回查自己的候选，不提交。'):'依据 Owner 提供的证据结构，合格时提交雷达候选并报告回执。');
+    lines.push(radarRead?(radarWrite?'按雷达计划查找候选，严格区分合格 pilot 与待验证 explain；不自动立项。':'按雷达计划研究，只回查自己的候选，不提交。'):'依据 Owner 提供的证据结构，分层提交合格或待验证候选并报告回执。');
   } else {
     lines.push('请只按上面已授权的接口说明向我汇报你能提供的帮助，不要调用任何未授权接口');
   }

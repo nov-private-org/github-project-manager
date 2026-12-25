@@ -933,8 +933,10 @@ function createService(pool) {
         count(*) FILTER (WHERE status='unprocessed')::int AS unprocessed,
         count(*) FILTER (WHERE status='processed')::int AS processed,
         count(*) FILTER (WHERE status='archived')::int AS archived,
-        count(*) FILTER (WHERE status='dismissed')::int AS dismissed
-      FROM idea_modules WHERE radar_case_id IS NOT NULL`);
+        count(*) FILTER (WHERE status='dismissed')::int AS dismissed,
+        count(*) FILTER (WHERE r.payload->'case'->>'use'='pilot')::int AS pilot_submitted,
+        count(*) FILTER (WHERE r.payload->'case'->>'use'='explain')::int AS observation_submitted
+      FROM idea_modules m JOIN radar_inbox r ON r.case_id=m.radar_case_id`);
     const catRes = await pool.query(`
       SELECT direction, category, count(*)::int AS count FROM idea_modules
       WHERE status <> 'dismissed' ${includeRadar?'':'AND radar_case_id IS NULL'} GROUP BY direction, category ORDER BY count DESC`);

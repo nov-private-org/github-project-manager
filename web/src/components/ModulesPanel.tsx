@@ -424,7 +424,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                 </Space>}
               </div>
               <div className="qb-mod-member-list">
-                {moduleDetail.module.radar_case_id && <Alert type="warning" showIcon message={moduleDetail.radar_gate?.eligible === false ? "证据失效／变更：" + moduleDetail.radar_gate.reason + "。禁止拆任务，保留历史待核查。" : "通过结构门禁，未核实真实性与盈利。人工核读原证据，确认项目并设为已处理后，才可委托 Agent 拆任务。"} style={{marginBottom:12}} />}
+                {moduleDetail.module.radar_case_id && <Alert type="warning" showIcon message={moduleDetail.radar_gate?.mode === 'observation' ? '待验证 '+(moduleDetail.radar_gate.evidence_level || '')+'（提交者判断，非实锤）：'+ moduleDetail.radar_gate.reason : !moduleDetail.radar_gate ? "门禁信息未加载，禁止确认项目或拆任务。" : moduleDetail.radar_gate.eligible === false ? "证据失效／变更：" + moduleDetail.radar_gate.reason + "。禁止拆任务，保留历史待核查。" : "通过结构门禁，未核实真实性与盈利。人工核读原证据，确认项目并设为已处理后，才可委托 Agent 拆任务。"} description={moduleDetail.radar_gate?.mode === 'observation' ? <><div>证据缺口：{moduleDetail.radar_gate.gaps?.join('；')}</div><div>下一步：{moduleDetail.radar_gate.next_check}</div></> : undefined} style={{marginBottom:12}} />}
                 {moduleDetail.members.map(m => (
                   <div key={m.id} className="qb-mod-member">
                     <div className="qb-mod-member-head">
@@ -470,7 +470,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                   <Button onClick={() => openClassify(moduleDetail.module)}>改分类</Button>
                   <Button onClick={() => { setRenameTarget(moduleDetail.module); setRenameTitle(moduleDetail.module.title); setRenameSummary(moduleDetail.module.summary); }}>改名/摘要</Button>
                   {!moduleDetail.module.radar_case_id && <Button onClick={() => { setMergeTarget(moduleDetail.module); setMergeInto(undefined); }}>合并模块</Button>}
-                  <Button disabled={!!moduleDetail.module.radar_case_id && (moduleDetail.module.status !== 'processed' || !moduleDetail.module.is_project || moduleDetail.radar_gate?.eligible === false)} type={moduleDetail.module.status === 'unprocessed' ? 'primary' : 'default'} icon={<CopyOutlined />} onClick={() => openModulePrompt(moduleDetail.module)}>Agent 提示词</Button>
+                  <Button disabled={!!moduleDetail.module.radar_case_id && (moduleDetail.module.status !== 'processed' || !moduleDetail.module.is_project || moduleDetail.radar_gate?.eligible !== true)} type={moduleDetail.module.status === 'unprocessed' ? 'primary' : 'default'} icon={<CopyOutlined />} onClick={() => openModulePrompt(moduleDetail.module)}>Agent 提示词</Button>
                 </div>
                 <div className="qm-status-row">
                   <span className="qm-side-label">状态</span>
@@ -489,7 +489,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                 <div className="qm-status-row" style={{ marginTop: 8 }}>
                   <span className="qm-side-label">类型</span>
                   <Button size="small" type={moduleDetail.module.is_project !== false ? 'primary' : 'default'}
-                    ghost={moduleDetail.module.is_project !== false} disabled={busy || moduleDetail.radar_gate?.eligible === false}
+                    ghost={moduleDetail.module.is_project !== false} disabled={busy || (!!moduleDetail.module.radar_case_id && moduleDetail.radar_gate?.eligible !== true)}
                     onClick={() => void runProjectKind(moduleDetail.module.id, true)}>项目·走蓝海</Button>
                   <Button size="small" type={moduleDetail.module.is_project === false ? 'primary' : 'default'} disabled={busy}
                     onClick={() => void runProjectKind(moduleDetail.module.id, false)}>非项目</Button>

@@ -169,3 +169,14 @@ CREATE TABLE IF NOT EXISTS radar_inbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(seller,listing_key,variant)
 );
+
+-- An unverified lead has no authenticated SKU yet. Do not fabricate one:
+-- original URL, case ID and idempotency key remain unique; real SKU uniqueness remains.
+ALTER TABLE radar_inbox ALTER COLUMN seller DROP NOT NULL;
+ALTER TABLE radar_inbox ALTER COLUMN listing_key DROP NOT NULL;
+ALTER TABLE radar_inbox ALTER COLUMN variant DROP NOT NULL;
+ALTER TABLE radar_inbox DROP CONSTRAINT IF EXISTS radar_inbox_identity_check;
+ALTER TABLE radar_inbox ADD CONSTRAINT radar_inbox_identity_check CHECK (
+  (seller IS NULL AND listing_key IS NULL AND variant IS NULL AND (payload->'case'->>'use') IS NOT DISTINCT FROM 'explain')
+  OR (seller IS NOT NULL AND listing_key IS NOT NULL AND variant IS NOT NULL AND btrim(seller)<>'' AND btrim(listing_key)<>'' AND btrim(variant)<>'')
+);

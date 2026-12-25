@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v4';
+const VERSION = '2026-12-25.v5';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -93,7 +93,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   }
 
   if (includeRadar) {
-    L.push('## 工作流 B：创业雷达（只找实锤可落地商机，入箱待人工审）');
+    L.push('## 工作流 B：创业雷达（实锤与待验证线索，统一入现有灵感模块人工审）');
     L.push('触发：Owner 说“跑创业雷达/找商机/雷达找赛道”。与日常灵感严格分开，不混入普通统计；雷达入箱不创建任务。');
     L.push('先读下方探索手册（底层逻辑与迁移方法，不是固定行业清单）扩大线索面，再按硬门槛逐条证伪；Owner 本次给的任何赛道/例子都只是种子，不能只重复上次示例或只搜单一平台。');
     L.push('');
@@ -105,16 +105,16 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
       L.push('1. 当前只有 radar:write 没有 radar:read，不能调用 /api/v2/radar/plan 或回查；只能按本手册结构提交候选，失败按 400/409 修正，不能越权读取证据。');
     }
     L.push('2. 公开来源检索（只走合法公开读取，429 按 Retry-After 退避，不绕登录墙/验证码、不调用付费模型、不自动联系买家）：抖音、B站、小红书、闲鱼、淘宝、X/Twitter、Product Hunt、Indie Hackers、Reddit、HN、IdeaBrowser、1dea.io、StartupIdeasDB、BigIdeasDB、Trend Seeker、TrustMRR、V2EX、什么值得买 SMZDM、Chiphell 与公开销量榜。消费者的推荐、买后后悔、回购、值得付费只作发现线索，必须反查原帖、官方产品与独立支付来源；不能拿热度、点赞、累计销量、MRR、宣传收入代替连续实际订单。');
-    L.push('3. 硬门槛（仅 pilot 可入箱，全部要可复核证据）：');
+    L.push('3. pilot 硬门槛（全部要可复核证据，不放宽；explain 仅待验证）：');
     L.push('   - 近 30 天内在售且可读的证据；');
     L.push('   - 90 天内至少两个连续、等长且每期 ≥7 天的精确、可读平台/审计销量或订单周期，最新期结束 ≤30 天；每期都达到有来源的类目基准，最低/最高 ≥70%；');
     L.push('   - 6–12 个月低 AI 替代风险，且有近期可读资料支撑；');
-    L.push('   - 同帖同一作者的多次发言只算同一位买家一次自述；只给替代建议的回复不算买家也不算订单；没有平台可核成交/订单就是 0 单，只能 explain/pass，不得入箱；');
+    L.push('   - 同帖同一作者的多次发言只算同一位买家一次自述；只给替代建议的回复不算买家也不算订单；没有平台可核成交/订单就是 0 单，只能 explain/pass，不得作为合格 pilot 入箱；');
     L.push('   - 每个在售/销量/基准/风险证据都要有可见精确短摘录 excerpt + 准确 locator；单 SKU 必须绑同卖家、商品ID、SKU、起止日期、精确销量/订单，全链接多 SKU 不算；严禁编造或改写摘录以凑门槛。结构校验过门不等于真实交易已审计。');
     L.push('4. 每条机会必须写清：audience（有效付费受众）、saturation（供给/饱和度分母）、pain（具体真实需求）、competition（竞品与普通/失败对照）、trend（市场变化与 AI 替代反证）、cost（team_size 1–3、budget_cny 非负启动预算、plan 含 1–3 人能力边界/获客/交付、evidence）、validation（hours 1–48、action 实际验证动作、pass 通过阈值、fail 停止条件）；前五项每项和 cost.evidence 都要有 claim、source_ids（本案例可读且非未来日期的来源 ID）、locator。');
     if (radarWrite) {
-      L.push(`5. 只提交合格 pilot：\`POST ${base}/api/v2/radar/inbox\`，体 \`{"case": <完整案例> 或 "case_id": "<已有案例>", "idempotency_key": "稳定唯一键", "blue_ocean": {...}}\`（case 与 case_id 二选一）。按 case ID、稳定原帖/商品 SKU 去重；重复使用 idempotency_key，不覆盖历史证据。400=结构/门槛不符，409=来源/SKU/幂等键冲突，停止硬凑并说明。`);
-      L.push('   - 同 Token 只能使用自己固定的 idempotency_key 和来源权限；禁止绕过登录/限流/验证码或伪造来源。无新合格候选就不提交，汇报“本次 0 个合格 pilot”。');
+      L.push(`5. 提交合格 pilot 或明确待验证 explain：\`POST ${base}/api/v2/radar/inbox\`，体 \`{"case": <完整案例> 或 "case_id": "<已有案例>", "idempotency_key": "稳定唯一键", "blue_ocean": {...}}\`（case 与 case_id 二选一）。explain 必须另含 observation:{evidence_level:L0/L1/L2,gaps:[具体证据缺口]}，case.next_check 写明确补证；pilot 省略 observation；pass 不提交。按 case ID、稳定原帖/商品 SKU 去重；重复使用 idempotency_key，不覆盖历史证据。400=结构/门槛不符，409=来源/SKU/幂等键冲突，停止硬凑并说明。`);
+      L.push('   - 同 Token 只能使用自己固定的 idempotency_key 和来源权限；禁止绕过登录/限流/验证码或伪造来源。合格为零照实汇报；有证据的待验证线索可入箱，分别记录数量。无新有价值线索则不提交。');
       L.push('   - 若当前只有 radar:write，服务只返回写入回执（case_id/module_id/status 等），不要尝试读取完整证据或普通模块接口。');
     } else {
       L.push('5. 当前仅有 radar:read，只研究和回查自己曾提交的候选（`GET ' + base + '/api/v2/radar/inbox/<case_id>`），不提交新候选。');
@@ -122,7 +122,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     if (radarRead) {
       L.push(`6. 提交后可用 \`GET ${base}/api/v2/radar/inbox/<case_id>\` 回查本 Token 自己的提交、module_id、审核状态与当前门槛（可用 radar:read）。`);
     }
-    L.push('7. 雷达审核边界：入箱只生成 unprocessed 非项目模块，不创建任务；未经 Owner 在网页确认项目并标为已处理且最新证据仍满足门槛，不得用普通接口读取未审候选、不得拆草稿、不得自批。汇报分两段：① 已入箱 pilot（case_id、module_id、各门槛证据摘要与 48 小时验证计划）；② 观察池（至少 5 个不同赛道/节点候选的 explain/pass 与缺口/下一步），即使 0 个合格 pilot 也要给观察池，不能只回一句 0。');
+    L.push('7. 雷达审核边界：入箱只生成 unprocessed 非项目模块，不创建任务；explain 为待验证非项目，仅可由 Owner 决定继续核查/已处理/归档/不考虑，不得自动晋升或转项目/任务。pilot 也未经 Owner 在网页确认项目并标为已处理且最新证据仍满足门槛，不得用普通接口读取未审候选、不得拆草稿、不得自批。汇报分两段：① 已入箱 pilot（case_id、module_id、各门槛证据摘要与 48 小时验证计划）；② 观察池（至少 5 个不同赛道/节点候选的 explain/pass 与缺口/下一步），即使 0 个合格 pilot 也要给观察池，不能只回一句 0。');
     L.push('');
   } else if (wf === 'radar' && !radarScoped) {
     L.push('## 工作流 B：创业雷达');
@@ -134,7 +134,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('## 一次跑两个工作流（Owner 说“两个都跑/全跑”时）');
     L.push('两条工作流互不共享写锁：A 通过外部蒸馏接口提交，B 通过雷达入箱提交。若你的运行环境支持并发，就同时开两个子任务并行执行 A 与 B；不支持并发时再按 A→B 顺序执行。不要因为 A 的蒸馏较慢或失败就阻塞 B，反之亦然。');
     L.push('1. 工作流 A：读统计 → GET /api/v2/modules/distill 获取输入 → 自己用模型完成 Prompt v2 三阶段 → POST /api/v2/modules/distill 提交 → 回读统计与模块对比（完全一致=失败，不能算成功）→ 抽查 1–3 个模块详情。');
-    L.push('2. 工作流 B：读 radar/plan → 按探索手册公开检索取证 → 只把满足全部门槛的 pilot 提交 radar/inbox → 回查回执，记录 case_id/module_id 与未通过项。');
+    L.push('2. 工作流 B：读 radar/plan → 按探索手册公开检索取证 → 将满足全部门槛的 pilot 与明确标识的待验证 explain 分别提交同一 radar/inbox → 回查回执，记录 case_id/module_id 与未通过项。');
     L.push('3. 最后输出一份合并汇报：A 的蒸馏是否写入/数量/模块样例/质量问题；B 的合格候选数/case_id/module_id/证据边界；所有待 Owner 人工审核或批准项；任一步失败如实说明，不伪造成功、不越权自批；某个工作流没有新数据/合格项就如实报 0，不造数据。');
     L.push('4. 两个工作流互不替代：A 得到的灵感模块不能自动当雷达候选，B 的未审雷达模块不能混入普通灵感拆解。');
     L.push('');

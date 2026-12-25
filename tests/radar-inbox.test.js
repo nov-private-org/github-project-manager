@@ -283,3 +283,122 @@ test('隔离真实SQL/HTTP：伪造eligible/过期阻断/AI整理隔离', {skip:
     await new Promise(r=>server.close(r)); await db.close();
   }
 });
+
+test('待验证 explain 复用既有灵感模块，unknown SKU、幂等、隔离权限及人工处理', {skip: !process.env.GPM_RADAR_TEST_PGLITE}, async()=>{
+  const {PGlite}=require(process.env.GPM_RADAR_TEST_PGLITE);
+  const {createCoreApi}=require('../core-api/http');
+  const cluster=require('../core-api/cluster');
+  const {collectCandidates}=require('../core-api/ai-organize');
+  const db=new PGlite();
+  const query=async(s,p)=>{if(!p&&s.includes('CREATE TABLE IF NOT EXISTS api_tokens')){await db.exec(s);return {rows:[],rowCount:0}}const r=await db.query(s,p);return {...r,rowCount:r.affectedRows??r.rows.length}};
+  // Serialize transactions as PostgreSQL's advisory lock does, on this single-connection harness.
+  let tx=Promise.resolve();
+  const pool={query,connect:async()=>{let release;const prior=tx;tx=new Promise(r=>{release=r});await prior;return {query,release}}};
+  const core=createCoreApi({pool,enableTimers:false,inboxDbPath:'/tmp/nonexistent-observation.sqlite',logger:{warn:console.error}});
+  await core.ensureReady();
+  const server=http.createServer((req,res)=>core.handle(req,res,new URL(req.url,'http://localhost'),{ownerSession:req.headers['x-test-owner']==='1'}));
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const base='http://127.0.0.1:'+server.address().port;
+  const api=async(path,{owner=false,token,body}={})=>{
+    const headers=owner?{'x-test-owner':'1','x-repo-board':'1'}:{};
+    if(token)headers.authorization='Bearer '+token;
+    if(body!==undefined)headers['content-type']='application/json';
+    const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
+    return {status:r.status,json:await r.json()};
+  };
+  const token=async(scopes)=>(await api('/api/v2/tokens',{owner:true,body:{name:'synthetic observation',scopes}})).json.token;
+  const lead=(n)=>{
+    const f=fixture();f.case.id='synthetic-observation-'+n;f.idempotency_key='observation:'+n;
+    f.case.sources[0].url='https://www.douyin.com/video/'+n;f.case.use='explain';delete f.case.market;
+    f.case.claims=[{subject:'尚未核实成交',metric:'unclear',value:null,currency:null,comparator:'unknown',period:'未知',source_level:'self_report',verified:'pending',source_id:'origin',note:'仅合成线索，不存在已核订单'}];
+    f.observation={evidence_level:'L1',gaps:['连续两期净订单','同类基准与AI风险']};
+    return f;
+  };
+  const p='/api/v2/radar/inbox', get=f=>p+'/'+f.case.id, owner=true;
+  try{
+    const mixed=await token(['inspiration:read','quest:read','quest:write','radar:read','radar:write']);
+    const other=await token(['radar:read','radar:write']),writer=await token(['radar:write']),normal=await token(['inspiration:read','quest:read','quest:write']);
+    await query("INSERT INTO inspirations(id,external_key,title,detail) VALUES('daily-ob','daily-ob','日常输入','保持独立')");
+    await cluster.persistIncremental(pool);
+    const statsBefore=(await api('/api/v2/stats',{token:normal})).json;
+    const f=lead(7101);
+    for(const modified of [
+      {...f,observation:undefined},
+      {...f,observation:{evidence_level:'L3',gaps:['未知']}},
+      {...f,observation:{evidence_level:'L1',gaps:[]}},
+      {...f,observation:{evidence_level:'L1',gaps:['  ']}},
+      {...f,case:{...f.case,use:'pass'}},
+      {...f,case:{...f.case,use:'pilot'}},
+      {...f,observation:{evidence_level:'L0',gaps:['缺口'],auto_approve:true}},
+      {...f,blue_ocean:{...f.blue_ocean,pain:{...f.blue_ocean.pain,source_ids:['not-a-source']}}}
+    ]) assert.equal((await api(p,{token:mixed,body:modified})).status,400);
+    assert.equal((await api(p,{token:normal,body:f})).status,403);
+    const parallel=await Promise.all([api(p,{token:mixed,body:f}),api(p,{token:mixed,body:f})]);
+    for(const r of parallel)assert.equal(r.status,200,JSON.stringify(r.json));
+    assert.deepEqual(parallel.map(r=>r.json.submission_status).sort(),['duplicate_no_overwrite','inserted']);
+    const a=parallel[0].json, mid=a.module_id;
+    assert.equal(a.current_gate.eligible,false);assert.equal(a.current_gate.mode,'observation');
+    assert.equal(a.current_gate.evidence_level,'L1');assert.deepEqual(a.current_gate.gaps,f.observation.gaps);
+    assert.equal(a.status,'unprocessed');assert.equal(a.is_project,false);
+    assert.equal(parallel[1].json.module_id,mid);
+    assert.equal((await api(p,{token:mixed,body:{...f,case:{...f.case,market:null}}})).json.module_id,mid);
+    assert.equal((await api(p,{token:mixed,body:{case_id:f.case.id,idempotency_key:'replay'}})).json.module_id,mid);
+    assert.equal((await api(p,{token:mixed,body:{...f,observation:{...f.observation,gaps:['改写缺口']}}})).status,409);
+    assert.equal((await api(p,{token:mixed,body:{...f,case:{...f.case,reason:'改写证据'}}})).status,409);
+    assert.equal((await api(p,{token:mixed,body:{...lead(7102),idempotency_key:f.idempotency_key}})).status,409);
+    assert.equal((await api(p,{token:mixed,body:{...f,idempotency_key:'same-origin',case:{...f.case,id:'another-case'}}})).status,409);
+    const denied=await api(p,{token:other,body:f});assert.equal(denied.status,409);assert.ok(!denied.json.payload&&!denied.json.module_id);
+    assert.equal((await api(get(f),{token:other})).status,404);
+    assert.equal((await api(get(f),{token:mixed})).json.module_id,mid);
+    const detail=(await api('/api/v2/modules/'+mid,{owner})).json, member=detail.members[0].id;
+    assert.match(detail.module.title,/待验证 L1/);assert.match(detail.members[0].detail,/证据缺口/);
+    assert.equal(detail.quests.length,0);
+    const f2=lead(7102);f2.case.market=null;f2.observation.evidence_level='L2';
+    const b=await api(p,{token:writer,body:f2});assert.equal(b.status,200,JSON.stringify(b.json));assert.ok(!b.json.payload&&!b.json.current_gate);
+    assert.notEqual(b.json.module_id,mid);
+    assert.equal((await api(get(f2),{token:writer})).status,403);assert.equal((await api(get(f2),{token:mixed})).status,404);
+    assert.equal((await api(get(f2),{owner})).json.current_gate.evidence_level,'L2');
+    const unknown=(await query('SELECT seller,listing_key,variant FROM radar_inbox ORDER BY case_id')).rows;
+    assert.deepEqual(unknown,[{seller:null,listing_key:null,variant:null},{seller:null,listing_key:null,variant:null}]);
+    assert.equal((await api('/api/v2/modules?source=radar',{owner})).json.items.length,2);
+    assert.equal((await api('/api/v2/modules?source=radar',{token:mixed})).json.items.length,0);
+    assert.equal((await api('/api/v2/modules/'+mid,{token:mixed})).status,404);
+    assert.equal((await api('/api/v2/inspirations/'+member,{token:mixed})).status,404);
+    assert.equal((await api('/api/v2/inspirations/unprocessed?module_id='+mid,{token:mixed})).json.items.length,0);
+    assert.equal((await api('/api/v2/research/cases/'+f.case.id+'/observations',{token:mixed})).status,404);
+    const statsAfter=(await api('/api/v2/stats',{token:normal})).json;
+    assert.deepEqual(statsAfter.raw,statsBefore.raw);assert.deepEqual(statsAfter.modules,statsBefore.modules);assert.ok(!statsAfter.radar);
+    const ownerStats=(await api('/api/v2/stats',{owner})).json;
+    assert.equal(ownerStats.radar.total,2);assert.equal(ownerStats.radar.observation_submitted,2);assert.equal(ownerStats.radar.pilot_submitted,0);assert.equal(ownerStats.raw.total,1);
+    assert.equal((await api('/api/v2/modules/group',{owner,body:{action:'project_kind',module_id:mid,is_project:true}})).status,409);
+    assert.equal((await api('/api/v2/modules/group',{token:mixed,body:{action:'project_kind',module_id:mid,is_project:true}})).status,403);
+    const draft={action:'create_quests',quests:[{quest_type:'side',title:'合成',project:'合成项目',instruction:'合成测试',acceptance:'合成验收',deliverable_type:'doc',deliverable_desc:'合成输出'}]};
+    for(const target of [{module_id:mid},{inspiration_id:member}]){
+      assert.equal((await api('/api/v2/triage',{owner,body:{...draft,...target}})).status,409);
+      assert.equal((await api('/api/v2/triage',{token:mixed,body:{...draft,...target}})).status,403);
+    }
+    assert.equal((await api('/api/v2/modules/status',{token:mixed,body:{module_id:mid,status:'processed'}})).status,403);
+    assert.equal((await api('/api/v2/modules/status',{owner,body:{module_id:mid,status:'processed'}})).status,200);
+    const later=fixture().case;later.id=f.case.id;later.sources[0].url=f.case.sources[0].url;
+    assert.equal((await api('/api/v2/research/cases',{owner,body:later})).status,200);
+    assert.equal((await api(get(f),{token:mixed})).json.current_gate.mode,'observation');
+    assert.equal((await api('/api/v2/modules/group',{owner,body:{action:'project_kind',module_id:mid,is_project:true}})).status,409);
+    assert.equal((await api(p,{token:mixed,body:{...f,case:later,observation:undefined}})).status,409);
+    assert.equal((await api('/api/v2/modules/status',{owner,body:{module_id:mid,status:'archived'}})).status,200);
+    assert.equal((await api(p,{token:mixed,body:f})).json.status,'archived');
+    assert.equal((await api('/api/v2/modules/status',{owner,body:{module_id:b.json.module_id,status:'dismissed'}})).status,200);
+    assert.equal((await api(p,{token:writer,body:f2})).json.status,'dismissed');
+    const candidates=await collectCandidates(pool);
+    assert.ok(!candidates.eligible.includes(mid));assert.ok(!candidates.eligible.includes(b.json.module_id));
+    await api('/api/v2/modules/recluster',{owner,body:{include_manual:true,include_processed:true}});
+    assert.equal(Number((await query('SELECT count(*) FROM radar_inbox')).rows[0].count),2);
+    assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),0);
+    // Original pilot path remains strict even after adding the observation tier.
+    const good=fixture();good.case.id='synthetic-observation-pilot';good.case.sources[0].url='https://www.douyin.com/video/7103';
+    assert.equal((await api(p,{token:mixed,body:{...good,observation:f.observation}})).status,400);
+    const broken=structuredClone(good);broken.case.market.sales_windows.pop();
+    assert.equal((await api(p,{token:mixed,body:broken})).status,400);
+    assert.equal((await api(p,{token:mixed,body:good})).json.current_gate.eligible,true);
+    assert.equal(Number((await query('SELECT count(*) FROM quests')).rows[0].count),0);
+  }finally{await new Promise(r=>server.close(r));await db.close()}
+});
