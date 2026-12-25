@@ -66,6 +66,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     const c = new URLSearchParams(location.search).get('category');
     return c && c.includes(' / ') ? c.split(' / ').slice(1).join(' / ') : '全部';
   });
+  const [sourceFilter, setSourceFilter] = useState<'all'|'daily'|'radar'>('all');
   const [filter, setFilter] = useState<'active' | 'dismissed'>('active');
   const [batchMode, setBatchMode] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
@@ -75,7 +76,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const mods = await v2Req<{ items: ModuleItem[] }>('/api/v2/modules?limit=100');
+      const mods = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${sourceFilter}`);
       const items = mods.items || [];
       setModules(items);
       setSelectedId(prev => prev && items.some(m => m.id === prev) ? prev : (items[0]?.id || null));
@@ -83,7 +84,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
     } finally { setLoading(false); }
-  }, []);
+  }, [sourceFilter]);
 
   useEffect(() => {
     void v2Req<{ categories: Record<string, string[]> }>('/api/v2/taxonomy').then(r => { if (r.categories) setTaxonomy(r.categories); }).catch(() => {});
@@ -121,7 +122,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   }, [openModuleId, openModule]);
 
   // 切换筛选条件后退出批量模式并清空勾选，避免操作到不可见的模块
-  useEffect(() => { setCheckedIds([]); setBatchMode(false); }, [filter, directionFilter, categoryFilter]);
+  useEffect(() => { setCheckedIds([]); setBatchMode(false); }, [filter, directionFilter, categoryFilter, sourceFilter]);
 
   const copyText = async (text: string, label: string) => {
     try { await navigator.clipboard.writeText(text); message.success(`已复制${label}`); }
@@ -296,6 +297,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
   const toolbar = (
     <div className="qm-toolbar">
       <div className="qm-filters">
+        <Select size="small" aria-label="灵感来源" value={sourceFilter} onChange={setSourceFilter}
+          options={[{value:'all',label:'全部来源'},{value:'daily',label:'日常灵感'},{value:'radar',label:'创业雷达'}]} />
         <div className="qm-cats">
           {['全部', ...dirs].map(d => {
             const n = d === '全部' ? modules.filter(m => filter === 'active' ? m.status !== 'dismissed' : m.status === 'dismissed').length
@@ -383,7 +386,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                   onChange={e => toggleCheck(m.id, e.target.checked)} />
               )}
               <div className="qm-row-body">
-                <div className="qm-row-top"><ModuleStatusTag status={m.status} /><span className="qm-row-count">{m.member_count} 条</span></div>
+                <div className="qm-row-top"><ModuleStatusTag status={m.status} />{m.radar_case_id && <Tag color="purple">创业雷达</Tag>}<span className="qm-row-count">{m.member_count} 条</span></div>
                 <div className="qm-row-title">{m.title}</div>
                 <div className="qm-row-sub">{m.direction || '待定'} · {m.category || '未分类'}{!!m.linked_quest_count ? ' · ' + m.linked_quest_count + ' 个任务' : ''}</div>
               </div>
@@ -400,6 +403,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                   <h2>{moduleDetail.module.title}</h2>
                   <div className="qm-col-meta">
                     <ModuleStatusTag status={moduleDetail.module.status} />
+                    {moduleDetail.module.radar_case_id && <Tag color="purple">创业雷达 · 人工审核</Tag>}
                     <Tag color={moduleDetail.module.is_project === false ? 'default' : 'blue'}>{moduleDetail.module.is_project === false ? '非项目' : '项目'}</Tag>
                     <span>原始素材 {moduleDetail.members.length} 条{selectedMembers.length ? ` · 已选 ${selectedMembers.length}` : ''}</span>
                     {!!moduleDetail.notice && (
@@ -407,7 +411,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                     )}
                   </div>
                 </div>
-                <Space wrap>
+                {!moduleDetail.module.radar_case_id && <Space wrap>
                   <Button size="small" disabled={!selectedMembers.length || busy} onClick={() => { setMoveTarget(moduleDetail.module); setMoveInto(undefined); }}>移动选中</Button>
                   <Button size="small" disabled={!selectedMembers.length || busy}
                     onClick={() => {
@@ -417,20 +421,21 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                         onOk: async () => { await runModuleGroup({ action: 'split', module_id: moduleDetail.module.id, inspiration_ids: ids }, '已拆出新模块'); setSelectedMembers([]); },
                       });
                     }}>拆出新模块</Button>
-                </Space>
+                </Space>}
               </div>
               <div className="qb-mod-member-list">
+                {moduleDetail.module.radar_case_id && <Alert type="warning" showIcon message="通过结构门禁，未核实真实性与盈利。人工核读原证据，确认项目并设为已处理后，才可委托 Agent 拆任务。" style={{marginBottom:12}} />}
                 {moduleDetail.members.map(m => (
                   <div key={m.id} className="qb-mod-member">
                     <div className="qb-mod-member-head">
                       <Checkbox checked={selectedMembers.includes(m.id)}
                         onChange={e => setSelectedMembers(cur => e.target.checked ? [...new Set([...cur, m.id])] : cur.filter(x => x !== m.id))} />
-                      <Tag>{m.kind === 'image' || m.kind === 'file' || m.kind === 'image_followup' ? '图片/文件' : m.kind === 'video' || m.kind === 'video_followup' ? '视频链接' : m.kind === 'post' ? '富文本' : '文本'}</Tag>
+                      <Tag>{m.kind === 'radar' ? '创业雷达证据' : m.kind === 'image' || m.kind === 'file' || m.kind === 'image_followup' ? '图片/文件' : m.kind === 'video' || m.kind === 'video_followup' ? '视频链接' : m.kind === 'post' ? '富文本' : '文本'}</Tag>
                       <b>{m.title}</b>
                       <span className="qb-mod-time">{new Date(m.source_created_at).toLocaleString('zh-CN', { hour12: false })}</span>
                       <Tag color={m.triage_status === 'unprocessed' ? 'blue' : m.triage_status === 'landed' ? 'green' : m.triage_status === 'draft_pending' ? 'orange' : 'default'}>{TRIAGE_LABEL[m.triage_status] || m.triage_status}</Tag>
                     </div>
-                    {!!m.detail && m.detail.trim() !== (m.title || '').trim() && <pre className="qb-pre qb-member-detail">{m.detail.length > 1200 ? m.detail.slice(0, 1200) + '…' : m.detail}</pre>}
+                    {!!m.detail && m.detail.trim() !== (m.title || '').trim() && <pre className="qb-pre qb-member-detail">{m.kind !== 'radar' && m.detail.length > 1200 ? m.detail.slice(0, 1200) + '…' : m.detail}</pre>}
                     {!!m.attachment_urls?.length && (
                       <div className="qb-member-imgs">
                         <Image.PreviewGroup>
@@ -464,8 +469,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot }: { openModule
                 <div className="qm-action-grid">
                   <Button onClick={() => openClassify(moduleDetail.module)}>改分类</Button>
                   <Button onClick={() => { setRenameTarget(moduleDetail.module); setRenameTitle(moduleDetail.module.title); setRenameSummary(moduleDetail.module.summary); }}>改名/摘要</Button>
-                  <Button onClick={() => { setMergeTarget(moduleDetail.module); setMergeInto(undefined); }}>合并模块</Button>
-                  <Button type={moduleDetail.module.status === 'unprocessed' ? 'primary' : 'default'} icon={<CopyOutlined />} onClick={() => openModulePrompt(moduleDetail.module)}>Agent 提示词</Button>
+                  {!moduleDetail.module.radar_case_id && <Button onClick={() => { setMergeTarget(moduleDetail.module); setMergeInto(undefined); }}>合并模块</Button>}
+                  <Button disabled={!!moduleDetail.module.radar_case_id && (moduleDetail.module.status !== 'processed' || !moduleDetail.module.is_project)} type={moduleDetail.module.status === 'unprocessed' ? 'primary' : 'default'} icon={<CopyOutlined />} onClick={() => openModulePrompt(moduleDetail.module)}>Agent 提示词</Button>
                 </div>
                 <div className="qm-status-row">
                   <span className="qm-side-label">状态</span>

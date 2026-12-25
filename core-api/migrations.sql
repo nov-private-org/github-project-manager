@@ -150,3 +150,21 @@ CREATE TABLE IF NOT EXISTS research_case_observations (
   UNIQUE(case_id,evidence_hash)
 );
 CREATE INDEX IF NOT EXISTS research_case_observations_case_idx ON research_case_observations (case_id,seq DESC);
+
+-- Startup radar: immutable submission/evidence snapshot and one dedicated module.
+ALTER TABLE idea_modules ADD COLUMN IF NOT EXISTS radar_case_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS idea_modules_radar_case_idx ON idea_modules(radar_case_id) WHERE radar_case_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS radar_inbox (
+  case_id text PRIMARY KEY REFERENCES research_cases(id) ON DELETE RESTRICT,
+  idempotency_key text NOT NULL UNIQUE,
+  submitted_by text NOT NULL,
+  module_id text NOT NULL UNIQUE REFERENCES idea_modules(id) ON DELETE RESTRICT,
+  inspiration_id text NOT NULL UNIQUE REFERENCES inspirations(id) ON DELETE RESTRICT,
+  origin_url text NOT NULL UNIQUE,
+  seller text NOT NULL,
+  listing_key text NOT NULL,
+  variant text NOT NULL,
+  payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(seller,listing_key,variant)
+);

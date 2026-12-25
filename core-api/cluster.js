@@ -232,13 +232,13 @@ async function persistIncremental(pool, { maxItems = 200 } = {}) {
   return withTx(pool, async client => {
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
     const newRows = (await client.query(
-      `SELECT ${INSP_COLS} FROM inspirations WHERE module_id IS NULL AND triage_status='unprocessed' ORDER BY source_created_at ASC, id ASC LIMIT $1`,
+      `SELECT ${INSP_COLS} FROM inspirations WHERE module_id IS NULL AND triage_status='unprocessed' AND kind<>'radar' ORDER BY source_created_at ASC, id ASC LIMIT $1`,
       [Math.min(500, Math.max(1, Number(maxItems) || 200))]
     )).rows;
     if (!newRows.length) return { modules_created: 0, modules_reused: 0, items_assigned: 0, items_total: 0 };
 
     const existing = (await client.query(
-      `SELECT id, title, summary, keywords FROM idea_modules WHERE status='unprocessed' AND clustered_by='auto' ORDER BY created_at ASC LIMIT 1000`
+      `SELECT id, title, summary, keywords FROM idea_modules WHERE status='unprocessed' AND clustered_by='auto' AND radar_case_id IS NULL ORDER BY created_at ASC LIMIT 1000`
     )).rows;
     const modMap = new Map();
     if (existing.length) {
@@ -301,7 +301,7 @@ async function reclusterAll(pool, { includeProcessed = false, includeManual = fa
     const eligible = (await client.query(
       `SELECT m.id FROM idea_modules m
        WHERE (m.status='unprocessed' OR ($1 AND m.status='processed'))
-         AND ($2 OR m.clustered_by='auto')
+         AND m.radar_case_id IS NULL AND ($2 OR m.clustered_by='auto')
          AND NOT EXISTS (SELECT 1 FROM quests q WHERE q.module_id=m.id)
          AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi JOIN inspirations i ON i.id=qi.inspiration_id WHERE i.module_id=m.id)
          AND NOT EXISTS (SELECT 1 FROM inspirations i WHERE i.module_id=m.id AND i.triage_status <> 'unprocessed')`,
@@ -312,7 +312,7 @@ async function reclusterAll(pool, { includeProcessed = false, includeManual = fa
       await client.query(`DELETE FROM idea_modules WHERE id = ANY($1)`, [eligible]);
     }
     const freeRows = (await client.query(
-      `SELECT ${INSP_COLS} FROM inspirations WHERE module_id IS NULL AND triage_status='unprocessed' ORDER BY source_created_at ASC, id ASC LIMIT 5000`
+      `SELECT ${INSP_COLS} FROM inspirations WHERE module_id IS NULL AND triage_status='unprocessed' AND kind<>'radar' ORDER BY source_created_at ASC, id ASC LIMIT 5000`
     )).rows;
     const groups = clusterItems(freeRows);
     for (const group of groups) {

@@ -23,7 +23,7 @@ const BACKUP_DIR = path.join(os.homedir(), '.repo-board');
 
 const ELIGIBLE_MODULE_SQL = `
   SELECT m.id FROM idea_modules m
-  WHERE m.status='unprocessed' AND m.clustered_by IN ('auto','ai')
+  WHERE m.status='unprocessed' AND m.radar_case_id IS NULL AND m.clustered_by IN ('auto','ai')
     AND NOT EXISTS (SELECT 1 FROM quests q WHERE q.module_id=m.id)
     AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi JOIN inspirations i ON i.id=qi.inspiration_id WHERE i.module_id=m.id)
     AND NOT EXISTS (SELECT 1 FROM inspirations i WHERE i.module_id=m.id AND i.triage_status <> 'unprocessed')`;
@@ -440,7 +440,7 @@ async function collectCandidates(pool) {
     `SELECT id, title, summary, detail, urls, kind, attachments, context, source_created_at, module_id
      FROM inspirations
      WHERE triage_status='unprocessed'
-       AND (module_id IS NULL OR module_id = ANY($1::text[]))
+       AND kind<>'radar' AND (module_id IS NULL OR module_id = ANY($1::text[]))
      ORDER BY source_created_at ASC, id ASC
      LIMIT $2`,
     [eligible.length ? eligible : ['__none__'], MAX_ITEMS + 1]

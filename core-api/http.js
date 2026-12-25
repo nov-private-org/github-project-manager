@@ -4,6 +4,7 @@ const { createService, SCOPES } = require('./service');
 const { createInboxSync, DEFAULT_INBOX_DB } = require('./inbox-sync');
 const classify = require('./classify');
 const caseRadar = require('./case-radar');
+const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
 
 function sendJson(res, code, obj, headers = {}) {
@@ -85,6 +86,24 @@ function createCoreApi(options = {}) {
       const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH';
       const body = isWrite ? await readJsonBody(req) : {};
 
+      // Dedicated radar scopes never grant general inbox/task access.
+      if (p === '/api/v2/radar/plan' && method === 'GET') {
+        needScope('radar:read');
+        return sendJson(res, 200, radarInbox.plan(url.searchParams.get('topic') || undefined));
+      }
+      if (p === '/api/v2/radar/inbox' && method === 'POST') {
+        needScope('radar:write');
+        return sendJson(res, 200, await radarInbox.submit(pool, body, principal));
+      }
+      const radarMatch = p.match(/^\/api\/v2\/radar\/inbox\/([^/]+)$/);
+      if (radarMatch && method === 'GET') {
+        needScope('radar:read');
+        return sendJson(res, 200, await radarInbox.readSubmission(pool, decodeURIComponent(radarMatch[1]), principal));
+      }
+      if (principal.type === 'token' && principal.scopes.some(s => s.startsWith('radar:'))) {
+        return sendJson(res, 403, {error:'创业雷达 Token 仅限专用入箱与回查接口'});
+      }
+
       // Token management (owner session only)
       if (p === '/api/v2/tokens') {
         needOwner();
@@ -156,7 +175,7 @@ function createCoreApi(options = {}) {
         const hasRead = principal.type === 'owner' || principal.scopes.includes('inspiration:read') || principal.scopes.includes('quest:read');
         if (!hasRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read'); e.status = 403; throw e; }
         const q = url.searchParams;
-        return sendJson(res, 200, await service.listModules({ status: q.get('status') || undefined, limit: q.get('limit'), cursor: q.get('cursor') }));
+        return sendJson(res, 200, await service.listModules({ status: q.get('status') || undefined, source: q.get('source') || undefined, limit: q.get('limit'), cursor: q.get('cursor') }));
       }
       if (p === '/api/v2/modules/recluster' && method === 'POST') {
         needOwner();
@@ -174,7 +193,7 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/modules/group' && method === 'POST') {
         needScope('quest:write');
         const actorLabel = principal.type === 'owner' ? 'owner' : 'agent:' + principal.name;
-        return sendJson(res, 200, await service.groupModules(body, actorLabel));
+        return sendJson(res, 200, await service.groupModules(body, actorLabel, principal.type === 'owner'));
       }
       if (p === '/api/v2/taxonomy' && method === 'GET') {
         return sendJson(res, 200, { directions: classify.DIRECTIONS, categories: classify.CATEGORIES });
@@ -198,7 +217,7 @@ function createCoreApi(options = {}) {
       // Triage & quests
       if (p === '/api/v2/triage' && method === 'POST') {
         needScope('quest:write');
-        return sendJson(res, 200, await service.triage(body, principal.name));
+        return sendJson(res, 200, await service.triage(body, principal.name, principal.type === 'owner'));
       }
       if (p === '/api/v2/quests/approve' && method === 'POST') {
         needOwner();

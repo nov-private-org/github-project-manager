@@ -54,7 +54,7 @@ export interface Stats {
 
 export interface ModuleItem {
   id: string; title: string; summary: string; status: string; keywords: string[]; clustered_by: string;
-  created_at: string; updated_at: string; dismiss_reason?: string;
+  created_at: string; updated_at: string; dismiss_reason?: string; radar_case_id?: string | null;
   direction?: string; category?: string; is_project?: boolean; member_count: number; text_count: number; image_count: number; link_count: number;
   source_time_range: { from?: string | null; to?: string | null };
   linked_quest_count?: number; quest_status_counts?: Record<string, number>; quest_progress?: { total: number; completed: number };

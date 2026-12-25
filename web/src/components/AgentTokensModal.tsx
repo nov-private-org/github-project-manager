@@ -14,10 +14,13 @@ const ALL_SCOPES = [
   { value: 'quest:read', label: 'quest:read（读任务）' },
   { value: 'quest:write', label: 'quest:write（拆解草稿）' },
   { value: 'quest:execute', label: 'quest:execute（领取/执行）' },
+  { value: 'radar:read', label: 'radar:read（仅雷达回查）' },
+  { value: 'radar:write', label: 'radar:write（仅候选入箱）' },
 ];
 const PRESETS = [
   { key: 'triage', label: '拆解 Agent', scopes: ['inspiration:read', 'quest:read', 'quest:write'] },
   { key: 'exec', label: '执行 Agent', scopes: ['quest:read', 'quest:execute'] },
+  { key: 'radar', label: '创业雷达 Agent（隔离权限）', scopes: ['radar:read','radar:write'] },
   { key: 'custom', label: '自定义 scopes', scopes: [] },
 ];
 
