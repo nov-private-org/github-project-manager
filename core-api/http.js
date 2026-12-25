@@ -6,6 +6,7 @@ const classify = require('./classify');
 const caseRadar = require('./case-radar');
 const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
+const { authorize } = require('./access');
 
 function sendJson(res, code, obj, headers = {}) {
   if (res.writableEnded) return;
@@ -84,6 +85,12 @@ function createCoreApi(options = {}) {
         }
       };
       const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH';
+      // Central deny-by-default gate (core-api/access.js is the single source of truth for /api/v2).
+      // Each route is authorized against its own required scope; a token carrying both radar and
+      // ordinary scopes keeps both capabilities. Inline needScope/needOwner checks below are
+      // defense-in-depth and must agree with the table.
+      const decision = authorize(principal, method, p);
+      if (!decision.ok) return sendJson(res, decision.status, { error: decision.error });
       const body = isWrite ? await readJsonBody(req) : {};
 
       // Dedicated radar scopes never grant general inbox/task access.

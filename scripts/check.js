@@ -14,6 +14,22 @@ function assert(cond, msg) {
 const syntax = spawnSync(process.execPath, ['--check', 'server.js'], { encoding: 'utf8' });
 assert(syntax.status === 0, 'server.js syntax: ' + (syntax.stderr || syntax.stdout));
 
+// 权限防错：/api/v2 每个路由都必须在 core-api/access.js 权限矩阵登记（默认拒绝未登记路由）
+for (const file of ['core-api/http.js', 'core-api/access.js']) {
+  const syn = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
+  assert(syn.status === 0, file + ' syntax: ' + (syn.stderr || syn.stdout));
+}
+const {ROUTES: accessRoutes, pathLiteralsCovered} = require('../core-api/access');
+const httpSrc = fs.readFileSync('core-api/http.js', 'utf8').replace(/\\\//g, '/');
+for (const literal of new Set(httpSrc.match(/\/api\/v2\/[A-Za-z0-9_\/-]+/g) || [])) {
+  assert(pathLiteralsCovered(literal), 'http.js route not registered in core-api/access.js: ' + literal);
+}
+for (const r of accessRoutes) {
+  const i = r.path.indexOf(':');
+  const prefix = i < 0 ? r.path : r.path.slice(0, r.path.lastIndexOf('/', i) + 1);
+  assert(httpSrc.includes(prefix), 'access.js route missing in http.js: ' + r.path);
+}
+
 const html = fs.readFileSync('index.html', 'utf8');
 const match = html.match(/<script>\s*([\s\S]*?)\s*<\/script>/);
 assert(match, 'index.html inline script not found');
