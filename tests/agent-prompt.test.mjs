@@ -14,6 +14,7 @@ test('模块优先接入提示词：真实 Token 自包含、无 limit=3 误导�
   assert.ok(!triage.includes('你的Token'));
   assert.ok(!triage.includes('limit=3'), '不得写死 limit=3');
   assert.ok(triage.includes('https://gpm.quads.ltd/api/v2/stats'));
+  assert.ok(triage.includes('/api/v2/agent/instructions'), '接入提示词引导 Agent 自动加载 GPM 背景手册');
   assert.ok(triage.includes('/api/v2/modules?status=unprocessed&limit=20'));
   assert.ok(triage.includes('/api/v2/modules/<module_id>'));
   assert.ok(triage.includes('/api/v2/triage'));

@@ -50,10 +50,10 @@ test('每个 scope 子集 × 每条路由：判定与权限矩阵完全一致', 
   for (const route of ROUTES.filter(r => !r.ownerOnly)) {
     for (const method of route.methods) assert.equal(authorize(mixed, method, samplePath(route)).ok, true, route.path);
   }
-  // 纯雷达 Token：普通路由全部拒绝，仅雷达路由通过
+  // 纯雷达 Token：普通路由全部拒绝，仅雷达路由与背景手册通过
   const radarOnly = {type: 'token', scopes: ['radar:read', 'radar:write']};
   for (const route of ROUTES) {
-    const expected = route.id.startsWith('radar.');
+    const expected = route.id.startsWith('radar.') || route.id === 'agent.instructions';
     for (const method of route.methods) assert.equal(authorize(radarOnly, method, samplePath(route)).ok, expected, route.path);
   }
   // 无雷达 scope 的普通 Token：雷达路由全部拒绝

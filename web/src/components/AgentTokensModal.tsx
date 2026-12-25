@@ -143,7 +143,7 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
         footer={null}
         width={900}
       >
-        <p style={{ color: '#4e5969', marginTop: 0 }}>外部拆解/执行 Agent 使用 Bearer Token 调用 <code>/api/v2/</code>。Token 明文只在创建时展示一次，库内仅保存哈希。</p>
+        <p style={{ color: '#4e5969', marginTop: 0 }}>外部拆解/执行/雷达 Agent 使用 Bearer Token 调用 <code>/api/v2/</code>。Token 明文只在创建时展示一次，库内仅保存哈希。接入提示词会引导 Agent 自动拉取 <code>/api/v2/agent/instructions</code> 背景手册（按 Token 权限动态裁剪），以后只需说“跑蒸馏/跑雷达”。</p>
         <div style={{ marginBottom: 12, textAlign: 'right' }}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => { setCreatedToken(''); setCreateOpen(true); }}>新建 Token</Button>
         </div>
@@ -174,7 +174,7 @@ export default function AgentTokensModal({ open, onClose }: { open: boolean; onC
 
             <Card
               size="small"
-              title="接入提示词（发给 Agent 直接用）"
+              title="接入提示词（首次发给 Agent，之后自动加载 GPM 背景手册）"
               extra={<Button type="primary" icon={<CopyOutlined />} onClick={() => void copyText(createdPrompt, '接入提示词')}>一键复制提示词</Button>}
             >
               <Input.TextArea

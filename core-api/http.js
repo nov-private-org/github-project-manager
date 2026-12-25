@@ -6,6 +6,7 @@ const classify = require('./classify');
 const caseRadar = require('./case-radar');
 const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
+const agentInstructions = require('./agent-instructions');
 const { authorize } = require('./access');
 
 function sendJson(res, code, obj, headers = {}) {
@@ -92,6 +93,19 @@ function createCoreApi(options = {}) {
       const decision = authorize(principal, method, p);
       if (!decision.ok) return sendJson(res, decision.status, { error: decision.error });
       const body = isWrite ? await readJsonBody(req) : {};
+
+      // Long-lived background handbook for external Agents, tailored to this Token's scopes.
+      if (p === '/api/v2/agent/instructions' && method === 'GET') {
+        const hostHeader = String(req.headers.host || '').trim();
+        const safeHost = /^[a-z0-9.-]+(:\d+)?$/i.test(hostHeader) ? hostHeader : 'gpm.quads.ltd';
+        const publicBase = (process.env.GPM_PUBLIC_URL || ('https://' + safeHost)).replace(/\/$/, '');
+        return sendJson(res, 200, agentInstructions.buildAgentInstructions({
+          baseUrl: publicBase,
+          scopes: principal.scopes || [],
+          tokenName: principal.name,
+          workflow: url.searchParams.get('workflow') || 'all',
+        }));
+      }
 
       // Dedicated radar scopes never grant general inbox/task access.
       if (p === '/api/v2/radar/plan' && method === 'GET') {

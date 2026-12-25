@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { buildAgentInstructions } = require('../core-api/agent-instructions.js');
+
+const MIXED = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
+
+test('完整混合 Token：背景手册含蒸馏工作流、创业雷达、质检与人工审核边界，且不含明文 Token', () => {
+  const r = buildAgentInstructions({ baseUrl: 'https://gpm.quads.ltd/', scopes: MIXED, tokenName: 'Mac-Agent' });
+  assert.equal(r.ok, true);
+  assert.equal(r.base_url, 'https://gpm.quads.ltd');
+  assert.ok(r.workflows.distill && r.workflows.radar && r.workflows.triage && r.workflows.execute);
+  const s = r.instructions;
+  for (const kw of ['/api/v2/agent/instructions', '/api/v2/stats', '/api/v2/modules/ai-organize', 'Prompt v2', '素材解读卡', 'v1-fallback', '/api/v2/modules/<module_id>', 'image_insight', 'video_summaries', '不删除原始素材', '/api/v2/radar/plan', '/api/v2/radar/inbox', 'blue_ocean', 'idempotency_key', 'pilot', 'explain/pass', '同一位买家', 'pending_approval', '不擅自执行另一条']) {
+    assert.ok(s.includes(kw), '缺少关键词: ' + kw);
+  }
+  assert.ok(!s.includes('gpm_live_'), '手册不得夹带明文 Token');
+  assert.ok(s.includes('Authorization: Bearer <Token>'));
+});
+
+test('纯雷达 Token：只输出雷达工作流，不引导调用普通 stats/modules/triage 接口', () => {
+  const r = buildAgentInstructions({ scopes: ['radar:read', 'radar:write'], tokenName: '雷达席' });
+  const s = r.instructions;
+  assert.ok(r.workflows.radar && !r.workflows.distill);
+  assert.ok(s.includes('/api/v2/radar/plan') && s.includes('/api/v2/radar/inbox') && s.includes('blue_ocean'));
+  assert.ok(!s.includes('/api/v2/stats'));
+  assert.ok(!s.includes('/api/v2/modules'));
+  assert.ok(!s.includes('/api/v2/triage'));
+  assert.ok(!s.includes('/api/v2/modules/ai-organize'));
+  assert.ok(!s.includes('工作流 A'));
+});
+
+test('只读/单权限按实际授权裁剪；workflow 参数可单独取手册', () => {
+  const ro = buildAgentInstructions({ scopes: ['inspiration:read'], tokenName: '只读' });
+  assert.ok(ro.instructions.includes('/api/v2/stats'));
+  assert.ok(ro.instructions.includes('没有 quest:write'));
+  assert.ok(!ro.instructions.includes('POST https://gpm.quads.ltd/api/v2/modules/ai-organize'));
+  assert.ok(!ro.instructions.includes('/api/v2/radar'));
+
+  const onlyRadar = buildAgentInstructions({ scopes: ['radar:read'], workflow: 'radar', tokenName: '雷达只读' });
+  assert.ok(onlyRadar.instructions.includes('仅有 radar:read'));
+  assert.ok(!onlyRadar.instructions.includes('POST https://gpm.quads.ltd/api/v2/radar/inbox'));
+
+  const writeOnly = buildAgentInstructions({ scopes: ['quest:write'], workflow: 'distill' });
+  assert.ok(writeOnly.instructions.includes('POST https://gpm.quads.ltd/api/v2/modules/ai-organize'));
+  assert.ok(writeOnly.instructions.includes('没有 inspiration:read'));
+  assert.ok(!writeOnly.instructions.includes('GET https://gpm.quads.ltd/api/v2/stats'));
+});
