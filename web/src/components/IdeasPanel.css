@@ -1,8 +1,11 @@
 /* 创业点子：灵感模块与雷达候选合并，只做「做/不做」决策 */
-.ip { background: #f5f6f8; min-height: calc(100dvh - 100px); }
+.ip { height: calc(100dvh - 104px); overflow: hidden; background: #f5f6f8; }
+body:has(.ip) { overflow: hidden; }
 .ip-error { margin: 10px 20px 0; padding: 8px 12px; background: #fff2f0; border: 1px solid #ffccc7; border-radius: 6px; color: #cf1322; font-size: 13px; }
-.ip-split { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 12px; padding: 12px 20px 24px; height: calc(100dvh - 108px); box-sizing: border-box; }
-.ip-list, .ip-detail { background: #fff; border: 1px solid #e5e7ec; border-radius: 8px; overflow-y: auto; min-height: 0; }
+.ip-split { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 0; height: 100%; box-sizing: border-box; }
+.ip-list, .ip-detail { background: #fff; overflow-y: auto; min-height: 0; scrollbar-width: none; }
+.ip-list::-webkit-scrollbar, .ip-detail::-webkit-scrollbar { display: none; }
+.ip-list { border-right: 1px solid #e5e7ec; }
 .ip-row { display: flex; flex-direction: column; gap: 5px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f2f5; border-left: 3px solid transparent; background: #fff; padding: 10px 14px; cursor: pointer; font: inherit; color: #1f2329; }
 .ip-row:hover { background: #f7faff; }
 .ip-row.is-selected { background: #eef4ff; border-left-color: #3370ff; }

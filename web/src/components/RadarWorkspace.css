@@ -20,8 +20,10 @@
 .rw-tab.is-active { color: #245bdb; border-bottom-color: #3370ff; }
 .rw-count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #f1f3f7; color: #6b778c; font-size: 11px; font-variant-numeric: tabular-nums; }
 .rw-tab.is-active .rw-count { background: #eef4ff; color: #245bdb; }
-.rw-main { min-height: calc(100dvh - 100px); }
-.rw-main .qb { min-height: calc(100dvh - 100px); }
+.rw-main { height: calc(100dvh - 104px); overflow: hidden; }
+body:has(.rw-main) { overflow: hidden; }
+.rw-main .qb { height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rw-main .qb::-webkit-scrollbar { display: none; }
 .rw-main .tp { max-width: none; }
 @media (max-width: 720px) {
   .rw-tabs { padding: 6px 10px 0; overflow-x: auto; scrollbar-width: none; }

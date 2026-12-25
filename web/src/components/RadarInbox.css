@@ -1,21 +1,23 @@
-/* 创业雷达：一页收件箱，左列表 + 右原因与处理 */
-.ri { background: #f5f6f8; min-height: calc(100dvh - 56px); }
-.ri-bar {
-  display: flex; align-items: center; gap: 8px; padding: 10px 20px;
-  background: #fff; border-bottom: 1px solid #e5e7ec;
+/* 创业雷达 · 收件箱：筛选在左栏顶部，整页锁死视口，不出现滚动条 */
+.ri { height: calc(100dvh - 104px); overflow: hidden; background: #f5f6f8; }
+body:has(.ri) { overflow: hidden; }
+.ri-error { margin: 8px 12px 0; padding: 6px 10px; background: #fff2f0; border: 1px solid #ffccc7; border-radius: 6px; color: #cf1322; font-size: 12.5px; }
+.ri-split { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 0; height: 100%; box-sizing: border-box; }
+.ri-list, .ri-detail { overflow-y: auto; min-height: 0; scrollbar-width: none; }
+.ri-list::-webkit-scrollbar, .ri-detail::-webkit-scrollbar { display: none; }
+.ri-list { background: #fff; border-right: 1px solid #e5e7ec; }
+.ri-filters {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px;
+  padding: 8px 10px; background: #f7f9fc; border-bottom: 1px solid #e5e7ec;
 }
-.ri-title { font-size: 16px; font-weight: 700; color: #1f2329; margin-right: 12px; }
 .ri-bucket {
   border: 1px solid #e5e7ec; background: #fff; color: #4e5969; border-radius: 6px;
-  padding: 5px 12px; font: 500 13px/1.4 inherit; cursor: pointer;
+  padding: 4px 8px; font: 500 12px/1.4 inherit; cursor: pointer; white-space: nowrap;
 }
-.ri-bucket b { margin-left: 4px; color: #8c8c8c; font-variant-numeric: tabular-nums; }
+.ri-bucket b { margin-left: 3px; color: #8c8c8c; font-variant-numeric: tabular-nums; }
 .ri-bucket.is-active { background: #eef4ff; border-color: #9db7e8; color: #245bdb; }
 .ri-bucket.is-active b { color: #245bdb; }
-.ri-refresh { margin-left: auto; border: 0; background: transparent; color: #4e5969; cursor: pointer; padding: 6px 8px; }
-.ri-error { margin: 10px 20px 0; padding: 8px 12px; background: #fff2f0; border: 1px solid #ffccc7; border-radius: 6px; color: #cf1322; font-size: 13px; }
-.ri-split { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 12px; padding: 12px 20px 24px; height: calc(100dvh - 108px); box-sizing: border-box; }
-.ri-list, .ri-detail { background: #fff; border: 1px solid #e5e7ec; border-radius: 8px; overflow-y: auto; min-height: 0; }
+.ri-refresh { margin-left: auto; border: 0; background: transparent; color: #4e5969; cursor: pointer; padding: 4px 6px; }
 .ri-row {
   display: flex; flex-direction: column; gap: 5px; width: 100%; text-align: left;
   border: 0; border-bottom: 1px solid #f0f2f5; border-left: 3px solid transparent;
@@ -35,7 +37,8 @@
 .ri-why b { font-size: 15px; color: #1f2329; }
 .ri-why p { margin: 5px 0 0; font-size: 12.5px; color: #4e5969; line-height: 1.6; }
 .ri-content h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; line-height: 1.5; }
-.ri-content pre { white-space: pre-wrap; word-break: break-word; background: #f8f9fb; border: 1px solid #eef0f3; border-radius: 6px; padding: 10px 12px; font: 12.5px/1.6 inherit; margin: 0 0 8px; max-height: 300px; overflow: auto; }
+.ri-content pre { white-space: pre-wrap; word-break: break-word; background: #f8f9fb; border: 1px solid #eef0f3; border-radius: 6px; padding: 10px 12px; font: 12.5px/1.6 inherit; margin: 0 0 8px; max-height: 300px; overflow: auto; scrollbar-width: none; }
+.ri-content pre::-webkit-scrollbar { display: none; }
 .ri-imgs { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .ri-url { display: block; font-size: 12.5px; color: #245bdb; margin: 4px 0; overflow-wrap: anywhere; }
 .ri-act { margin-top: auto; border-top: 1px solid #f0f2f5; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -43,8 +46,7 @@
 .ri-btns { display: flex; gap: 10px; }
 .ri-ok { font-size: 13px; color: #237804; background: #f6ffed; border: 1px solid #b7eb8f; border-radius: 6px; padding: 8px 10px; }
 @media (max-width: 900px) {
-  .ri-split { grid-template-columns: 1fr; height: auto; }
-  .ri-list { max-height: 320px; }
-  .ri-detail { min-height: 340px; }
+  .ri-split { grid-template-columns: 1fr; }
+  .ri-list { border-right: 0; border-bottom: 1px solid #e5e7ec; }
 }
 @media (prefers-reduced-motion: reduce) { .ri-bucket, .ri-row { transition: none; } }

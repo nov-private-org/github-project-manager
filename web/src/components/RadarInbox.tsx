@@ -99,22 +99,20 @@ export default function InboxPanel() {
   return (
     <>
       <main className="ri">
-        <div className="ri-bar">
-          {([['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([k, label]) => (
-            <button key={k} type="button" className={'ri-bucket' + (bucket === k ? ' is-active' : '')}
-              aria-pressed={bucket === k} onClick={() => { setBucket(k); setSelected(null); setHandoff(null); }}>
-              {label} <b>{counts[k]}</b>
-            </button>
-          ))}
-          <button type="button" className="ri-refresh" onClick={() => void load()} aria-label="刷新">
-            <ReloadOutlined spin={loading} />
-          </button>
-        </div>
-
         {error && <div className="ri-error">{error}</div>}
-
         <div className="ri-split">
           <div className="ri-list">
+            <div className="ri-filters">
+              {([['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([k, label]) => (
+                <button key={k} type="button" className={'ri-bucket' + (bucket === k ? ' is-active' : '')}
+                  aria-pressed={bucket === k} onClick={() => { setBucket(k); setSelected(null); setHandoff(null); }}>
+                  {label} <b>{counts[k]}</b>
+                </button>
+              ))}
+              <button type="button" className="ri-refresh" onClick={() => void load()} aria-label="刷新">
+                <ReloadOutlined spin={loading} />
+              </button>
+            </div>
             {rows.map(i => (
               <button key={i.id} type="button" className={'ri-row' + (selected === i.id ? ' is-selected' : '')}
                 onClick={() => { setSelected(i.id); setReason(''); setHandoff(null); setError(''); }}>
