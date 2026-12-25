@@ -12,7 +12,7 @@ test('完整混合 Token：背景手册含蒸馏工作流、创业雷达、质�
   assert.equal(r.base_url, 'https://gpm.quads.ltd');
   assert.ok(r.workflows.distill && r.workflows.radar && r.workflows.triage && r.workflows.execute);
   const s = r.instructions;
-  for (const kw of ['/api/v2/agent/instructions', '/api/v2/stats', '/api/v2/modules/ai-organize', 'Prompt v2', '素材解读卡', 'v1-fallback', '/api/v2/modules/<module_id>', 'image_insight', 'video_summaries', '不删除原始素材', '/api/v2/radar/plan', '/api/v2/radar/inbox', 'blue_ocean', 'idempotency_key', 'pilot', 'explain/pass', '同一位买家', 'pending_approval', '不擅自执行另一条']) {
+  for (const kw of ['/api/v2/agent/instructions', '/api/v2/stats', '/api/v2/modules/ai-organize', 'Prompt v2', '素材解读卡', 'v1-fallback', '/api/v2/modules/<module_id>', 'image_insight', 'video_summaries', '不删除原始素材', '/api/v2/radar/plan', '/api/v2/radar/inbox', 'blue_ocean', 'idempotency_key', 'pilot', 'explain/pass', '同一位买家', 'pending_approval', '两个都跑', '## 一次跑两个工作流', '先完整执行工作流 A', '再完整执行工作流 B', '合并汇报']) {
     assert.ok(s.includes(kw), '缺少关键词: ' + kw);
   }
   assert.ok(!s.includes('gpm_live_'), '手册不得夹带明文 Token');

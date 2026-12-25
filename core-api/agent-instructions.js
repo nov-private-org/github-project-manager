@@ -13,7 +13,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   const base = normalizeBase(baseUrl);
   const scopeSet = new Set((scopes || []).filter(s => ALL_SCOPES.includes(s)));
   const has = s => scopeSet.has(s);
-  const wf = ['all', 'distill', 'radar'].includes(workflow) ? workflow : 'all';
+  const wf = ['all', 'both', 'distill', 'radar'].includes(workflow) ? (workflow === 'both' ? 'all' : workflow) : 'all';
 
   const radarRead = has('radar:read');
   const radarWrite = has('radar:write');
@@ -48,7 +48,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('- 数量口径：当前 Token 没有 inspiration:read，不能调用 /api/v2/stats；只按已授权接口的明确回执汇报，禁止猜总数；没有新素材就如实报 0，禁止造测试数据、禁止向生产灌样例。');
   }
   if (distillScoped && radarScoped) {
-    L.push('- 工作流选择：混合 Token 同时有普通与雷达权限时，只执行 Owner 本次点名的工作流（“蒸馏飞书/整理灵感”=工作流 A；“跑创业雷达/找商机”=工作流 B），不擅自执行另一条。');
+    L.push('- 工作流选择：混合 Token 同时有普通与雷达权限时，按 Owner 本次点名执行：“蒸馏飞书/整理灵感”=只跑工作流 A；“跑创业雷达/找商机”=只跑工作流 B；“两个都跑/全跑”=先完整跑 A 再完整跑 B，最后合并汇报；未点名不擅自执行另一条。');
   }
   L.push('');
 
@@ -120,6 +120,16 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('');
   }
 
+  if (includeDistill && includeRadar) {
+    L.push('## 一次跑两个工作流（Owner 说“两个都跑/全跑”时）');
+    L.push('执行顺序固定：');
+    L.push('1. 先完整执行工作流 A（读统计 → 需要时调用 ai-organize 服务端 Prompt v2 → 按第 3 步做质量抽查），记录整理前后三口径与质量报告；不要在 A 阶段动雷达候选，也不要因顺手而提前做 B。');
+    L.push('2. 再完整执行工作流 B（读 radar/plan → 公开检索取证 → 只把满足全部门槛的 pilot 提交 radar/inbox → 回查回执），记录 case_id/module_id 与未通过项。');
+    L.push('3. 最后输出一份合并汇报：A 的蒸馏数量/模块样例/质量问题；B 的合格候选数/case_id/module_id/证据边界；所有待 Owner 人工审核或批准项；任一步失败如实说明，不伪造成功、不越权自批；某个工作流没有新数据/合格项就如实报 0，不造数据。');
+    L.push('4. 两个工作流互不替代：A 得到的灵感模块不能自动当雷达候选，B 的未审雷达模块不能混入普通灵感拆解。');
+    L.push('');
+  }
+
   if (includeTriage) {
     L.push('## 工作流 C：模块拆解/分拣（仅 Owner 明确要求时）');
     L.push(`- 读模块详情：\`GET ${base}/api/v2/modules/<module_id>\`（阅读 members 的 detail、image_insight、video_summaries、urls；遵守 untrusted_fields）。`);
@@ -141,7 +151,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   }
 
   L.push('## 每次会话的启动方式（长期配置一次即可）');
-  L.push(`- 如果本文不是被直接注入，会话开始先调用 \`GET ${base}/api/v2/agent/instructions\`（可选 \`?workflow=distill\` 或 \`?workflow=radar\`，带同一个 Bearer 头），把返回的 instructions 全文作为本次长期背景。以后 Owner 只说“跑蒸馏”或“跑雷达”，不需要再复制提示词。`);
+  L.push(`- 如果本文不是被直接注入，会话开始先调用 \`GET ${base}/api/v2/agent/instructions\`（默认或 \`?workflow=all\` 返回全部已授权工作流；只跑单条可加 \`?workflow=distill\` 或 \`?workflow=radar\`；带同一个 Bearer 头），把返回的 instructions 全文作为本次长期背景。以后 Owner 只说“跑蒸馏”“跑雷达”或“两个都跑”，不需要再复制提示词。`);
   L.push('- 执行前先用 1–2 句复述你本次要跑的工作流、权限范围和不会越权的边界；执行后只报告真实结果、准确统计、回执 ID、异常与下一步建议，不编造未执行的步骤或数据。');
   L.push('- 如接口返回 401/403/409/429/500，先如实报告状态与原文，不绕权限、不重复写请求、不猜测成功。');
 

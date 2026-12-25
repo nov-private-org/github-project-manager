@@ -30,7 +30,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
   lines.push('');
   lines.push('【长期背景上下文（推荐，免每次复制）】');
   lines.push(`- 每次新会话开始先调用 GET ${base}/api/v2/agent/instructions（带同一个 Bearer 请求头；可加 ?workflow=distill 或 ?workflow=radar），把返回的 instructions 全文当作长期系统背景。它已按本 Token 的 scopes 动态裁剪，内置飞书原生收件箱→灵感模块蒸馏、创业雷达、任务草稿/执行边界与安全红线。`);
-  lines.push('- 只在 Agent 长期配置里保存一次 Token + 上述地址；以后 Owner 说“跑蒸馏/跑雷达”即可，不需要再复制提示词。下方全文也可直接作为首次配置，但以接口返回的最新版为准。');
+  lines.push('- 只在 Agent 长期配置里保存一次 Token + 上述地址；以后 Owner 说“跑蒸馏/跑雷达/两个都跑”即可，不需要再复制提示词。下方全文也可直接作为首次配置，但以接口返回的最新版为准。');
   lines.push('');
   lines.push('【接入信息】');
   lines.push(`- 接口 Base URL：${base}`);

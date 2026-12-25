@@ -9,10 +9,10 @@ GPM 把云端飞书收件按内容自动聚成「灵感模块」：每条原始�
 ```bash
 curl -s -H "Authorization: Bearer $GPM_TOKEN" \
   "https://gpm.quads.ltd/api/v2/agent/instructions"
-# 可选 &workflow=distill（只看飞书收件箱蒸馏工作流）或 &workflow=radar（只看创业雷达）
+# 默认或 &workflow=all 返回全部已授权工作流；只跑单条可加 &workflow=distill（飞书收件箱蒸馏）或 &workflow=radar（创业雷达）
 ```
 
-返回 JSON 的 `instructions` 是 Markdown 版长期工作手册，服务端已按当前 Token 的 scopes 动态裁剪，内置：**工作流 A · 飞书原生收件箱 → 灵感模块自动蒸馏**（调 `/api/v2/modules/ai-organize`，服务端已固定 Prompt v2 三阶段链 + 旧版回退，附整理后的质量验收步骤与汇报模板）、**工作流 B · 创业雷达**（`radar/plan` 取证计划、公开来源与真实成交门槛、`radar/inbox` 入箱、人工审核边界）、任务草稿/执行边界与不可信资料安全红线。把这段 `instructions` 放进 Agent 的长期配置/系统背景后，Owner 每次只需说“跑蒸馏”或“跑雷达”，不再复制规范；手册更新后 Agent 重新 GET 即可。任何有效 Token 都可访问本端点（不含明文 Token）。
+返回 JSON 的 `instructions` 是 Markdown 版长期工作手册，服务端已按当前 Token 的 scopes 动态裁剪，内置：**工作流 A · 飞书原生收件箱 → 灵感模块自动蒸馏**（调 `/api/v2/modules/ai-organize`，服务端已固定 Prompt v2 三阶段链 + 旧版回退，附整理后的质量验收步骤与汇报模板）、**工作流 B · 创业雷达**（`radar/plan` 取证计划、公开来源与真实成交门槛、`radar/inbox` 入箱、人工审核边界）、任务草稿/执行边界与不可信资料安全红线。把这段 `instructions` 放进 Agent 的长期配置/系统背景后，Owner 每次只需说“跑蒸馏”“跑雷达”或“两个都跑”，不再复制规范（“两个都跑”固定先 A 后 B，最后合并汇报）；手册更新后 Agent 重新 GET 即可。任何有效 Token 都可访问本端点（不含明文 Token）。
 
 ## 1. 接入地址与鉴权
 

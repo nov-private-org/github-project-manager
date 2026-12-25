@@ -5,3 +5,5 @@
 - Token 弹窗接入提示词（`web/src/components/agentPrompt.ts`）顶部增加“先 GET /api/v2/agent/instructions 作为长期背景”，并说明后续 Owner 只需说“跑蒸馏/跑雷达”，无需重复复制；`docs/agent/SKILL.md` 增加第 0 节。
 - 权限：`core-api/access.js` 登记 `agent.instructions`（任一有效 scope 放行，纯雷达 Token 也可读，但仍不能进入普通路由）；`tests/route-access.test.js` 同步 64 组合穷举。
 - 验证：`node scripts/check.js`；37/37（agent-prompt 6、agent-instructions 3、agent-instructions-http 1、route-access 3?、ai-organize/v2、case-radar、pr10-acceptance 全过）含 PGlite HTTP 隔离测试，无生产数据读写。
+
+- 追加：支持 Owner 说「两个都跑/全跑」→ 手册新增固定顺序章节（先完整工作流 A，再工作流 B，最后合并汇报，互不替代/不越权）；`?workflow=both` 兼容为全部。
