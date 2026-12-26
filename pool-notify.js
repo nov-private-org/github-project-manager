@@ -12,12 +12,15 @@ function pending(board,owner){
     gate(board.meters[a.id],null)==='保留一半').map(a=>({id:a.id,window:a.window}));
 }
 async function send(root,ids,key){
+  const message='GPM 任务池提醒：'+ids.map(id=>names[id]).join('、')+' 已接近或达到半额保留线。请到 https://gpm.quads.ltd/pools 核对余量，按渠道决定是否继续。';
+  return sendOwner(root,message,key,cli);
+}
+async function sendOwner(root,message,key,cli){
   const {stdout}=await run(cli,['auth','status'],{timeout:10000});
   const uid=JSON.parse(stdout)?.identities?.user?.openId;
   const db=path.resolve(root,'../.local/share/competitor-flow/inbox/inbox.sqlite3');
   const bound=await run('/usr/bin/sqlite3',['-readonly',db,'SELECT uid FROM source WHERE id=1'],{timeout:5000});
   if(!uid?.startsWith('ou_')||uid!==bound.stdout.trim())throw Error('未确认本人飞书账号');
-  const message='GPM 任务池提醒：'+ids.map(id=>names[id]).join('、')+' 已接近或达到半额保留线。请到 https://gpm.quads.ltd/pools 核对余量，按渠道决定是否继续。';
   const result=await run(cli,['im','+messages-send','--as','bot','--user-id',uid,'--idempotency-key',key,'--text',message],{timeout:20000});
   const response=JSON.parse(result.stdout);
   if(response.ok!==true&&response.code!==0)throw Error('发送未确认');
@@ -33,4 +36,4 @@ async function notify(root,peer,read,save,deliver=send){
   for(const a of items)sent[a.id]=a.window;
   save(file,sent);
 }
-module.exports={notify,pending};
+module.exports={notify,pending,sendOwner};

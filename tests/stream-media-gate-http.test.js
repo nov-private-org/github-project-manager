@@ -54,7 +54,7 @@ test('A2 actual HTTP: missing media stays pending and whole old groups defer; pr
   let mode='normal';
   const group=(i,noise=false)=>({indexes:[i],title:noise?'短闲聊':'证据验证',summary:noise?'用户短闲聊':'从实际素材验证需求',
     direction:noise?'待定':'做产品',category:noise?'情绪与噪音':'效率工具',is_project:!noise,noise});
-  const draft=index=>({index,quest_type:'side',title:'验证实际素材',project:'创业雷达',instruction:'核对真实需求并复验',
+  const draft=(index,sources=[0])=>({index,sources,quest_type:'side',title:'验证实际素材',project:'创业雷达',instruction:'核对真实需求并复验',
     deliverable_type:'report',deliverable_desc:'一份验证记录',acceptance:'48小时核实；无证据即停止'});
   const longText='合成项目完整需求：'+('用户记录场地时段与组局规则，核算预约成本，检查参与状态。'.repeat(120))+'尾部关键验收标记';
   const core=createCoreApi({pool,enableTimers:false,logger:{warn(){},log(){}},inboxDbPath:path.join(home,'missing.sqlite'),ai:{
@@ -66,7 +66,8 @@ test('A2 actual HTTP: missing media stays pending and whole old groups defer; pr
       if(task){
         if(mode==='media-change-task'&&prompt.includes('竞态截图内容'))
           await query("UPDATE inspirations SET context='{}'::jsonb WHERE id='race-image'");
-        out={tasks:indexes.map(draft)};
+        const blocks=prompt.split(/(?=^\[\d+\] 标题：)/m);
+        out={tasks:indexes.map(i=>draft(i,Array.from((blocks.find(b=>b.startsWith('['+i+'] 标题：'))||'').matchAll(/^  #(\d+) /gm),m=>Number(m[1]))))};
       }
       else if(prompt.includes('尾部关键验收标记')){
         assert.ok(prompt.includes('合成项目完整需求'));assert.equal(indexes.length,1,'protected long item must be read independently');

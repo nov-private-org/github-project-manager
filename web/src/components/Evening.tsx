@@ -6,6 +6,7 @@ import {
 } from '@ant-design/icons';
 import { useBoard } from '../store';
 import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type Night } from './eveningPlan';
+import { BriefingPreview } from './Briefing';
 import './evening.css';
 
 const key = 'repo-board:evenings:1';
@@ -45,9 +46,8 @@ export default function Evening({all}:{all:()=>void}) {
   return <div className="pl-root"><main className="ev-home">
     <div className="ev-home-head">
       <div>
-        <div className="ev-eyebrow">{today} · 首发工作台</div>
-        <h1>视频转文字 · 首发推进</h1>
-        <p>集中清掉上线前的阻塞项，完成一步勾掉一步；也可以直接点下方步骤跳到对应环节。</p>
+        <div className="ev-eyebrow">{today}</div>
+        <h1>我的工作台</h1>
       </div>
       <div className="ev-head-actions">
         <Button icon={<CalendarOutlined/>} onClick={()=>setSchedule(true)}>晚间三件事</Button>
@@ -55,9 +55,10 @@ export default function Evening({all}:{all:()=>void}) {
       </div>
     </div>
 
+    <BriefingPreview />
     <section className="ev-prog-card" aria-label="首发进度">
       <div className="ev-prog-top">
-        <span className="ev-prog-title">上线前检查清单</span>
+        <span className="ev-prog-title">视频转文字 · 上线前检查清单</span>
         <span className="ev-prog-count">已完成 <b>{doneCount}</b> / {launchSteps.length}</span>
       </div>
       <div className="ev-steps">

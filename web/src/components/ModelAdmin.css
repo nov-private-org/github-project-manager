@@ -1,0 +1,77 @@
+.model-admin {
+  box-sizing:border-box; width:100%; height:100dvh; overflow:auto;
+  background:#f1f5f5; padding:14px; color:#183734;
+  display:flex; flex-direction:column; gap:14px;
+}
+.model-admin > * { flex:none; min-width:0 }
+.model-admin h2 { margin:0; font-size:20px; letter-spacing:.02em }
+.model-admin summary { cursor:pointer; color:#375d59; font-weight:600; padding:10px 0 }
+.model-admin .overview {
+  --accent:#136958; --wash:#e5f4eb; --deep:#103c38; --light:#a5efd2;
+  background:linear-gradient(108deg,var(--wash),white 72%);
+  border:1px solid #dbe5e4; border-radius:16px; padding:18px 18px 6px;
+}
+.model-admin [data-channel=doubao] {
+  --accent:#6841ba; --wash:#eee8ff; --deep:#34255b; --light:#ffcea6;
+}
+.model-admin [data-channel=gpm] {
+  --accent:#195eab; --wash:#e3f1ff; --deep:#123255; --light:#9bd9ff;
+}
+.model-admin .overview header {
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px 26px; margin-bottom:16px;
+}
+.model-admin [role=radiogroup] {
+  display:flex; padding:4px; background:#ffffffcc; border-radius:12px;
+  box-shadow:0 1px 4px #102e3112; max-width:100%; box-sizing:border-box;
+}
+.model-admin label:has(input[name=quota-channel]) { position:relative; flex:1; cursor:pointer }
+.model-admin input[name=quota-channel] { position:absolute; width:1px; height:1px; opacity:0 }
+.model-admin input[name=quota-channel] + span {
+  display:block; padding:9px 20px; color:#455665; font-size:14px; font-weight:600;
+  border-radius:9px; white-space:nowrap; text-align:center;
+}
+.model-admin input[name=quota-channel]:checked + span {
+  color:white; background:var(--accent); box-shadow:0 3px 8px #1a304825;
+}
+.model-admin input[name=quota-channel]:focus-visible + span { outline:3px solid #dc852c }
+.model-admin .qk-panel .qk-head { display:none }
+.model-admin .qk-panel .qk-row { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:14px }
+.model-admin .qk-panel .qk-card {
+  border:1px solid #16323c14; border-radius:13px; background:white;
+  padding:18px; gap:14px; box-shadow:0 3px 10px #1a304808;
+}
+.model-admin .qk-panel .qk-card strong { color:var(--accent); font-size:15px }
+.model-admin .qk-card > span { font-size:24px; line-height:1.25 }
+.model-admin .qk-card > span svg { width:44px; height:22px }
+.model-admin .qk-panel .qk-card:first-child {
+  background:linear-gradient(125deg,var(--deep),var(--accent)); color:white;
+}
+.model-admin .qk-panel .qk-card:first-child strong { color:var(--light) }
+.model-admin .qk-panel .qk-card:first-child .qk-detail { color:white }
+.model-admin [data-channel=gpm] .qk-global { margin-bottom:12px }
+.model-admin .overview > details > summary { color:var(--accent); padding-top:14px }
+@media(max-width:600px){
+  .model-admin { padding:8px; gap:10px }
+  .model-admin .overview { padding:12px 10px 4px }
+  .model-admin [role=radiogroup] { width:100% }
+  .model-admin input[name=quota-channel] + span { padding:10px 4px; font-size:13px }
+  .model-admin .ant-card .ant-card-body { padding:12px }
+}
+.model-admin .cloud-row {
+  background:white; border:1px solid #dbe5e4; border-radius:12px; padding:14px 18px;
+  display:grid; gap:10px; color:#223951;
+}
+.cloud-row header,.cloud-meters article>div:first-child { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px }
+.cloud-row small { font-size:12.5px; color:#506377 }
+.cloud-row header small:last-child,.cloud-meters b { margin-left:auto }
+.cloud-meters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.cloud-meters article { background:#f4f8ff; border-radius:9px; padding:11px 14px; font-variant-numeric:tabular-nums }
+.cloud-meters article[data-level="1"] { background:#fff5d9; color:#854700 }
+.cloud-meters article[data-level="2"],.cloud-warning { background:#fff0ed; color:#b42318 }
+.cloud-meters .ant-progress { display:block; margin:6px 0 }
+.cloud-warning { padding:8px 12px; border-radius:6px }
+@media(max-width:760px){
+  .cloud-meters { grid-template-columns:1fr; gap:8px }
+  .cloud-row header small:last-child { margin-left:0 }
+  .model-admin .cloud-row { padding:12px }
+}

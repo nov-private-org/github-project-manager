@@ -86,7 +86,7 @@ test('v7 external distill + legacy ai-organize + token triage share media/longte
    assert.equal((await submit(snap,groups(snap.items.map(i=>i.index)))).status,409);
    // Token cannot route incomplete evidence into any terminal or draft status.
    for(const action of ['collect_only','dismiss','create_quests']){
-     r=await req('/api/v2/triage',{module_id:'pending-old',action,quests:[draft]});
+     r=await req('/api/v2/triage',{module_id:'pending-old',action,quests:[{...draft,inspiration_ids:['pending-media','pending-sibling']}]});
      assert.equal(r.status,409,JSON.stringify(r.json));assert.equal((await read('pending-sibling')).triage_status,'unprocessed');
    }
    r=await req('/api/v2/triage',{inspiration_id:'raw-image',action:'create_quests',quests:[draft]});

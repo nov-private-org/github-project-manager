@@ -1,0 +1,7 @@
+{
+  "name": "personal-quota-kit",
+  "version": "1.0.0",
+  "private": true,
+  "bin": {"my-quota":"my-quota.mjs"},
+  "exports": {"./widget":"./widget.js","./dashboard":"./dashboard.mjs","./forecast":"./usage-forecast.js"}
+}

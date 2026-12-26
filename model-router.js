@@ -118,7 +118,8 @@ function create(ctx){
       }finally{await save(state);}
     });
   }
-  return {admin,route};
+  const cliHistory=async()=>require('./usage-forecast').cliEvents(await load());
+  return {admin,route,cliHistory};
 }
 module.exports={create,retryUntil};
 

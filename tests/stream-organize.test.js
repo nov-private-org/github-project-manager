@@ -26,7 +26,7 @@ test('splitTimeStreams 按时间间隔切分连续想法，并控制单批体量
   assert.equal(capped.flatMap(s => s.items).length, 12);
 });
 
-test('planStreamGroups 校验编号，重复首次为准，遗漏并入同流，noise 标为非项目', () => {
+test('planStreamGroups 校验编号，重复首次为准，遗漏单独保留，noise 标为非项目', () => {
   const rows = [row(1, 0), row(2, 1), row(3, 2), row(4, 60)];
   const streams = so.splitTimeStreams(rows, { gapMin: 20 });
   const json = { groups: [
@@ -34,8 +34,8 @@ test('planStreamGroups 校验编号，重复首次为准，遗漏并入同流，
     // 故意漏掉 index 2 和 3
   ] };
   const groups = so.planStreamGroups(json, rows, streams);
-  assert.equal(groups.length, 1);
-  assert.deepEqual(groups[0].indexes.sort((a, b) => a - b), [0, 1, 2, 3]);
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups.map(g => g.indexes), [[0, 1], [2], [3]]);
   assert.equal(groups[0].title, '健身APP想法');
   const noise = so.planStreamGroups({ groups: [
     { indexes: [0], title: '闲聊', summary: '哈哈', direction: '做产品', category: 'AI 工具', is_project: true, noise: true },
@@ -67,4 +67,15 @@ test('stream-organize 路由已登记且权限符合预期', () => {
   assert.equal(authorize(agent, 'POST', '/api/v2/modules/stream-organize').ok, true);
   assert.equal(authorize({ type: 'token', scopes: ['inspiration:read'] }, 'POST', '/api/v2/modules/stream-organize').ok, false);
   assert.equal(authorize({ type: 'token', scopes: ['quest:read'] }, 'GET', '/api/v2/modules/stream-organize').ok, true);
+});
+
+test('多会话编号连续，末条素材可独立生成任务，非法编号拒绝', () => {
+  const members = Array.from({ length: 6 }, (_, i) => row(i, i * 60));
+  assert.match(so.buildStreamPrompt(so.splitTimeStreams(members)), /\[5\]/);
+  assert.match(so.buildTaskPrompt([{ members }]), /消息5/);
+  const tasks = so.mapTaskSources([{ index: 0, sources: [0, 1] }, { index: 0, sources: [5] }], 0, members);
+  assert.deepEqual(tasks.map(t => t.inspiration_ids), [['r0', 'r1'], ['r5']]);
+  for (const sources of [[], null, [6], [-1], ['1']]) {
+    assert.throws(() => so.mapTaskSources([{ index: 0, sources }], 0, members));
+  }
 });

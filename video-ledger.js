@@ -17,6 +17,7 @@ const config=path.join(root,'video-ledger.json');
 const peerFile=path.join(root,'video-ledger-peer.json');
 const hash=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const day=86400000;
+const forecast=require('./usage-forecast');
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
 function readOptional(file){
   try{return read(file);}catch(e){if(e.code==='ENOENT')return null;throw e;}
@@ -40,19 +41,18 @@ function settings(owner){
   if(id.tag!==c.tag||!['desktop','cloud'].includes(c.device))throw Error('WorkBuddy 账号不匹配');
   return {...c,accountId:id.accountId};
 }
-function gatewayRow(r,accountId,now){
+function gatewayRow(r,accountId,now,history=false){
   const at=Date.parse(r.t);
-  if(r.provider!=='workbuddy-ai'||r.providerAccount!==accountId||!(at>now-day&&at<=now))return;
+  if(r.provider!=='workbuddy-ai'||r.providerAccount!==accountId||!(at>now-(history?30:1)*day&&at<=now))return;
   const model=String(r.model||r.req).split('/').pop();
-  if(!['deepseek-v4.1-flash','deepseek-v4.1-flash-sg','kimi-k3.2-flash','hy4.1-flash'].includes(model))return;
+  if(history?!['hy4.1-flash','hy4flash-free'].includes(model):!['deepseek-v4.1-flash','deepseek-v4.1-flash-sg','kimi-k3.2-flash','hy4.1-flash'].includes(model))return;
   const total=[r.in,r.out,r.cache_read??0].every(v=>Number.isFinite(v)&&v>=0)?r.in+r.out+(r.cache_read||0):0;
   const event={id:r.response_id?hash('response',r.response_id):hash('request',r.rid,r.t,model),
     at,total:total||undefined,failed:r.status!==200};
   event.model=model.replace(/-sg$/,'');
   if(r.status===429){
     event.limited=true;
-    const reset=/reset at (\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}) UTC\+8\b/.exec(r.err||'');
-    if(reset)event.reset=Date.parse(reset[1]+'T'+reset[2]+'+08:00');
+    event.reset=forecast.resetAt(r.err,at);
   }
   // Share a classification only. Gateway error text may contain private request data.
   if(!total){
@@ -71,16 +71,19 @@ function gateway(accountId,now){
   const size=Math.min(stat.size,32*1024*1024),buf=Buffer.alloc(size);
   const fd=fs.openSync(file,'r');
   try{fs.readSync(fd,buf,0,size,stat.size-size);}finally{fs.closeSync(fd);}
-  const events=[],other=[];
+  const events=[],other=[],history=[];
   let partial=false;
   for(const line of buf.toString().split('\n').slice(size<stat.size?1:0)){
     if(!line)continue;
     try{
-      const row=gatewayRow(JSON.parse(line),accountId,now);
+      const raw=JSON.parse(line);
+      const row=gatewayRow(raw,accountId,now);
+      const past=gatewayRow(raw,accountId,now,true);
+      if(past)history.push(past);
       if(row)(row.model==='deepseek-v4.1-flash'?events:other).push(row);
     }catch{partial=true;}
   }
-  return logCache={key,events,other,partial:partial||size<stat.size};
+  return logCache={key,events,other,history,partial:partial||size<stat.size};
 }
 function videoCalls(index,device){
   const calls=[];
@@ -185,6 +188,17 @@ function modelWindows(snapshots,windows=[],now=Date.now()){
       last429:limitEvent?.at,until:until>now?until:null,resetsAt:window?.resetsAt};
   });
 }
+function trends(owner,cli){
+  const c=settings(owner);
+  let local,peer;
+  try{local=gateway(c.accountId,Date.now());}catch{local={partial:true};}
+  if(c.device==='cloud'){
+    try{peer=checkPeer(c,read(budgetPeer));}catch{}
+  }else{
+    peer={desktop:forecast.desktop(os.homedir()),at:Date.now(),partial:true};
+  }
+  return forecast.report(local,peer,cli);
+}
 function distillView(owner,index){
   const c=settings(owner),local=snapshot(c,index);
   const peers=[budgetPeer,peerFile].flatMap(file=>{
@@ -272,7 +286,13 @@ async function main(){
     if(c.device!=='desktop')throw Error('只允许从本机发起同步');
     const log=gateway(c.accountId,Date.now());
     if(log.partial)throw Error('用量不完整');
-    const result=await exchange({version:1,tag:c.tag,device:c.device,at:Date.now(),calls:[],events:log.events,other:log.other,partial:false},true);
+    let desktop,cli=[];
+    try{
+      desktop=forecast.desktop(os.homedir());
+      cli=forecast.cliEvents(readOptional(path.join(root,'model-routes.private.json')));
+    }catch{desktop={partial:true,files:0,rows:[]};}
+    const result=await exchange({version:1,tag:c.tag,device:c.device,at:Date.now(),calls:[],
+      events:log.events,other:log.other,partial:false,history:log.history,desktop,cli},true);
     if(!result.ok)throw Error('账本未同步');
     return;
   }
@@ -315,4 +335,4 @@ function inboxEntries(owner){
     return c.device==='cloud'?checkPeer(c,read(peerFile)).inboxEntries?.filter(r=>valid(r.id)&&Number.isFinite(r.at))||[]:[];
   }catch{return [];}
 }
-module.exports={modelWindows,distillView,distillBalance,settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
+module.exports={trends,modelWindows,distillView,distillBalance,settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};

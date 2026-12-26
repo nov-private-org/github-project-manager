@@ -11,7 +11,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const {execFileSync, spawn} = require('node:child_process');
 
-const PG_BIN = '/usr/lib/postgresql/14/bin';
+const PG_BIN = process.env.TEST_PG_BIN || '/usr/lib/postgresql/14/bin';
 const {Pool, Client} = require('../core-api/node_modules/pg');
 const {migrate} = require('../core-api/db');
 const {createService} = require('../core-api/service');
@@ -100,7 +100,7 @@ function makeInboxDb() {
   db.exec(`
     CREATE TABLE queue (id TEXT PRIMARY KEY, created INTEGER, version TEXT, payload TEXT, digest INTEGER, retry_at INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0);
     CREATE TABLE media (url TEXT PRIMARY KEY, detail TEXT);
-    CREATE TABLE digests (id INTEGER PRIMARY KEY, title TEXT, lesson TEXT, markdown TEXT);
+    CREATE TABLE digests (id INTEGER PRIMARY KEY, title TEXT, lesson TEXT, markdown TEXT, refs TEXT);
   `);
   const now = Date.now();
   const ins = db.prepare('INSERT INTO queue (id, created, version, payload, digest, retry_at, attempts) VALUES (?,?,?,?,?,?,?)');
@@ -110,7 +110,7 @@ function makeInboxDb() {
   const imgHash = crypto.createHash('sha256').update('img_key_1').digest('hex').slice(0, 24);
   const imgName = imgHash + '.jpg';
   fs.writeFileSync(path.join(inboxDir, imgName), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
-  ins.run('om_img_1', now - 55000, 'v1', JSON.stringify({type: 'image', text: '', links: [], resources: ['img_key_1']}), null, 0, 0);
+  ins.run('om_img_1', now - 55000, 'v1', JSON.stringify({type: 'image', text: '', links: [], resources: ['img_key_1']}), 2, 0, 0);
   const videoUrl = 'https://www.bilibili.com/video/BV1Regress01';
   ins.run('om_video_1', now - 45000, 'v1', JSON.stringify({type: 'video', text: '看这个合规工具的视频', links: [videoUrl], resources: []}), null, 0, 0);
   db.prepare('INSERT INTO media (url, detail) VALUES (?, ?)').run(videoUrl, JSON.stringify({
@@ -118,6 +118,8 @@ function makeInboxDb() {
     summary: '一句话结论：合规体检工具能节省独立开发者时间。S · 背景：演示三个场景。', method: '平台字幕',
   }));
   db.prepare('INSERT INTO digests (id, title, lesson, markdown) VALUES (?,?,?,?)').run(1, '合规体检痛点', '独立开发者怕隐私合规被下架', '## 素材证据\n独立开发者需要按次付费的合规检查。\n## 待验证问题\n是否愿意付定金');
+  // Explicit single-image evidence with the exact current source reference.
+  db.prepare('INSERT INTO digests (id,title,lesson,markdown,refs) VALUES (?,?,?,?,?)').run(2,'合成截图','业务核验','## 素材证据\n图1：截图中清楚显示合规工具实际核验流程和费用字段。',JSON.stringify(['om_img_1']));
   db.close();
   return {imgName, videoUrl};
 }
@@ -208,11 +210,13 @@ test('隔离回归：站点登录/Token 生命周期与作用域/飞书同步去
   assert.equal((await rawReq('GET', '/api/v2/quests', {external: true, headers: {cookie: ownerCookie}})).status, 403);
   assert.equal((await ownerApi('/api/v2/quests')).status, 200);
 
-  // Token 签发/作用域/混用拒绝/列表不泄露哈希
+  // Token 签发/作用域/显式组合/列表不泄露哈希
   const badScope = await ownerApi('/api/v2/tokens', {name: 'bad', scopes: ['unknown:scope']});
   assert.equal(badScope.status, 400);
   const mixed = await ownerApi('/api/v2/tokens', {name: 'mixed', scopes: ['radar:write', 'quest:write']});
-  assert.equal(mixed.status, 400);
+  assert.equal(mixed.status, 200);
+  assert.deepEqual([...mixed.json.token_record.scopes].sort(), ['quest:write', 'radar:write']);
+  assert.equal((await tokenApi(mixed.json.token, '/api/v2/stats')).status, 403);
   const reader = (await ownerApi('/api/v2/tokens', {name: 'reader', scopes: ['inspiration:read'], expiresDays: 1})).json;
   const writer = (await ownerApi('/api/v2/tokens', {name: 'writer', scopes: ['inspiration:read', 'quest:read', 'quest:write'], expiresDays: 1})).json;
   const exec = (await ownerApi('/api/v2/tokens', {name: 'exec', scopes: ['quest:read', 'quest:execute'], expiresDays: 1})).json;
@@ -335,8 +339,8 @@ test('隔离回归：模块分类/人工归档/任务草稿审批领取执行验
   const draftBody = {
     module_id: complianceModId, action: 'create_quests', idempotency_key: 'regression-triage-1',
     quests: [
-      {ref: 'main1', quest_type: 'main', title: '主线：验证合规体检付费意愿', project: 'compliance-check', instruction: '访谈5位独立开发者并收集定金证据', deliverable_type: 'report', deliverable_desc: '访谈与定金记录', acceptance: '至少3份定金或明确拒绝记录', priority: 1},
-      {ref: 'side1', quest_type: 'side', title: '支线：整理竞品定价', project: 'compliance-check', instruction: '整理3家竞品定价与功能', deliverable_type: 'report', deliverable_desc: '竞品对比表', acceptance: '包含3家可访问来源', prereq_refs: ['main1'], priority: 2},
+      {ref: 'main1', inspiration_ids: detail.members.map(m => m.id), quest_type: 'main', title: '主线：验证合规体检付费意愿', project: 'compliance-check', instruction: '访谈5位独立开发者并收集定金证据', deliverable_type: 'report', deliverable_desc: '访谈与定金记录', acceptance: '至少3份定金或明确拒绝记录', priority: 1},
+      {ref: 'side1', inspiration_ids: detail.members.map(m => m.id), quest_type: 'side', title: '支线：整理竞品定价', project: 'compliance-check', instruction: '整理3家竞品定价与功能', deliverable_type: 'report', deliverable_desc: '竞品对比表', acceptance: '包含3家可访问来源', prereq_refs: ['main1'], priority: 2},
     ],
   };
   const triage1 = await tokenApi(writer, '/api/v2/triage', draftBody);
@@ -411,7 +415,8 @@ test('隔离回归：模块分类/人工归档/任务草稿审批领取执行验
   const mods = (await ownerApi('/api/v2/modules?limit=100')).json.items;
   const other = mods.find(m => m.id !== complianceModId && m.member_count >= 1);
   assert.ok(other);
-  const t2 = await tokenApi(writer, '/api/v2/triage', {module_id: other.id, action: 'create_quests', idempotency_key: 'regression-triage-2', quests: [{ref: 's1', quest_type: 'side', title: '支线：失败重试任务', project: 'compliance-check', instruction: '验证失败重试', deliverable_type: 'report', deliverable_desc: '记录', acceptance: '可复核'}]});
+  const otherMembers = (await ownerApi('/api/v2/modules/' + other.id)).json.members;
+  const t2 = await tokenApi(writer, '/api/v2/triage', {module_id: other.id, action: 'create_quests', idempotency_key: 'regression-triage-2', quests: [{ref: 's1', inspiration_ids: otherMembers.map(m => m.id), quest_type: 'side', title: '支线：失败重试任务', project: 'compliance-check', instruction: '验证失败重试', deliverable_type: 'report', deliverable_desc: '记录', acceptance: '可复核'}]});
   assert.equal(t2.status, 200, t2.text);
   const q2 = t2.json.results[0].quests[0].id;
   await ownerApi('/api/v2/quests/approve', {ids: [q2], decision: 'approve'});

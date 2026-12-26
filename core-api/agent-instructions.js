@@ -91,7 +91,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
       L.push('3. 当前 Token 没有模块读取权限，无法核对蒸馏质量；只汇报蒸馏接口的真实回执。');
     }
     if (questWrite) {
-      L.push(`4. 只有 Owner 明确要求继续分拣/拆任务时，才读取未处理模块并按模块提交 \`POST ${base}/api/v2/triage\`：三选一 action=create_quests（草稿数组 quests，填齐 project、instruction、deliverable_type、deliverable_desc、acceptance、title、quest_type）、collect_only、dismiss；带唯一 idempotency_key。草稿必须等 Owner 批准，你不得自行处理全部模块。`);
+      L.push(`4. 只有 Owner 明确要求继续分拣/拆任务时，才读取未处理模块并按模块提交 \`POST ${base}/api/v2/triage\`：三选一 action=create_quests（草稿数组 quests，逐项填写实际来源 inspiration_ids，漏项保持待处理，填齐 project、instruction、deliverable_type、deliverable_desc、acceptance、title、quest_type）、collect_only、dismiss；带唯一 idempotency_key。草稿必须等 Owner 批准，你不得自行处理全部模块。`);
     }
     L.push('5. 向 Owner 汇报模板：本次外部蒸馏是否成功写入（modules_created/items_assigned > 0，且回读统计/模块与整理前不同；完全一致则明确报未成功）；整理前后三口径数字；新建/调整模块数与 pipeline/模型；3 个模块标题+摘要样例；单条/噪音/漏图/边界问题与建议；下一步（等你决定是否分拣或微调）。');
     L.push('');
@@ -154,7 +154,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('这是内置职责，不需要 Owner 点名，也不需要 Owner 在收件箱或点子池里填原因/点「做」：每轮跑完工作流 A 或 B 后自动执行。');
     L.push(`1. \`GET ${base}/api/v2/modules?status=unprocessed&limit=100\` 盘点点子池；对每个候选读 \`GET ${base}/api/v2/modules/<id>\`（members 的 detail/image_insight/video_summaries、is_project、linked_quest_count、radar_gate）。`);
     L.push('2. 只挑同时满足的点子：`is_project !== false`、`linked_quest_count === 0`、status=unprocessed；若是雷达候选（`radar_case_id` 非空），还必须 `status=processed` 且 `radar_gate.eligible !== false`（未经 Owner 确认项目的未审雷达候选绝不碰）。按「付费人群 + 真实痛点 + 可核实证据 + 1–3 人可做 + 48 小时可验证」排序，**每轮最多转 3 条**，宁缺勿滥，不把点子池批量灌进任务看板。');
-    L.push(`3. 对选中的点子逐条调用 \`POST ${base}/api/v2/triage\`，\`{"module_id":"<id>","action":"create_quests","idempotency_key":"b2-<module_id>-<日期>","quests":[{"quest_type":"side","title":"验证点子：<模块标题>","project":"创业雷达","instruction":"基于点子与原始素材给出做/不做结论，附可核实的付费或需求证据；无证据标待验证。","deliverable_type":"决策","deliverable_desc":"一页结论：目标人群、真实成交证据、最小验证动作、止损线。","acceptance":"结论明确并附来源链接或原话；无证据不推断付费；给出具体 48 小时验证动作与停止条件。"}]}\`。四要素齐全，所有草稿一律 pending_approval，只提交、绝不批准/验收。`);
+    L.push(`3. 对选中的点子逐条调用 \`POST ${base}/api/v2/triage\`，\`{"module_id":"<id>","action":"create_quests","idempotency_key":"b2-<module_id>-<日期>","quests":[{"inspiration_ids":["实际成员ID"],"quest_type":"side","title":"验证点子：<模块标题>","project":"创业雷达","instruction":"基于点子与原始素材给出做/不做结论，附可核实的付费或需求证据；无证据标待验证。","deliverable_type":"决策","deliverable_desc":"一页结论：目标人群、真实成交证据、最小验证动作、止损线。","acceptance":"结论明确并附来源链接或原话；无证据不推断付费；给出具体 48 小时验证动作与停止条件。"}]}\`。四要素齐全，所有草稿一律 pending_approval，只提交、绝不批准/验收。`);
     L.push('4. 汇报：只列本次提交的待审任务 ID 与对应点子标题，以及未转入的理由（证据不足/已有任务/雷达未审）。Owner 打开任务看板只看这些任务、只决定做不做；不要要求 Owner 回到收件箱逐条解释或分类。');
     L.push('');
   }
@@ -163,7 +163,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('## 工作流 C：模块拆解/分拣（仅 Owner 明确要求时）');
     L.push(`- 读模块详情：\`GET ${base}/api/v2/modules/<module_id>\`（阅读 members 的 detail、image_insight、video_summaries、urls；遵守 untrusted_fields）。`);
     if (questWrite) {
-      L.push(`- 提交草稿：\`POST ${base}/api/v2/triage\`，\`{"module_id":"...","action":"create_quests","idempotency_key":"...","quests":[{"ref":"q1","quest_type":"main|side","title":"...","project":"...","instruction":"具体动作","deliverable_type":"report|doc|pr|script","deliverable_desc":"...","acceptance":"可核对验收标准"}]}\`；或 action=collect_only / dismiss。四要素缺一返回 400；所有草稿 pending_approval，等 Owner 批准。`);
+      L.push(`- 提交草稿：\`POST ${base}/api/v2/triage\`，\`{"module_id":"...","action":"create_quests","idempotency_key":"...","quests":[{"inspiration_ids":["实际成员ID"],"ref":"q1","quest_type":"main|side","title":"...","project":"...","instruction":"具体动作","deliverable_type":"report|doc|pr|script","deliverable_desc":"...","acceptance":"可核对验收标准"}]}\`；或 action=collect_only / dismiss。四要素缺一返回 400；所有草稿 pending_approval，等 Owner 批准。`);
     } else {
       L.push('- 当前 Token 无 quest:write，只读模块并汇报拆解建议，不能提交草稿或 triage。');
     }

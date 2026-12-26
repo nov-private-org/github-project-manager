@@ -2834,6 +2834,28 @@ const modelRouter=routing.create({
     return {text:r.result,provider:'doubao',group:'cli/doubao',model,usage:{input:u.input_tokens,output:u.output_tokens,total:u.total_tokens}};
   }
 });
+const resourceState=path.join(CONF_DIR,'cloud-resource-alerts.json');
+const deliverOwner=(message,key)=>require('./pool-notify').sendOwner(CONF_DIR,message,key,
+  path.join(os.homedir(),'.local/feishu-cloud/lark-cli'));
+const briefingFile=path.join(os.homedir(),'.local/share/gpm-briefing/latest.json');
+const xWatch=require('./x-watch');
+function briefingSnapshot(){
+  const base=readJson(briefingFile,null);
+  return xWatch.merge(base,readJson(path.join(path.dirname(briefingFile),'x-watch.json'),null),Math.floor(Date.now()/1000));
+}
+const codexAlerts=path.join(CONF_DIR,'codex-reset-alerts.json');
+const cloudResources=require('./cloud-resources').create({
+  load:()=>readJson(resourceState,{}),
+  save:state=>writeJson(resourceState,state),
+  deliver:deliverOwner
+});
+const quotaOverview=require('./quota-overview').create(async force=>{
+  const q=await routeQuota(force).catch(()=>null);
+  let trends;
+  try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
+  return {trends,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+    quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null};
+});
 function routeText(messages,opts={}){
   if(!readBinding()&&!opts.external429&&!opts.probeGroup||opts.visionImages?.length)return chatWithFallback(messages,opts);
   return modelRouter.route('gpm',messages,opts);
@@ -2937,6 +2959,17 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
+      if ((p === '/api/briefing' && req.method === 'GET') || (p === '/api/briefing/search' && POST)) {
+        if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
+        const snapshot = briefingSnapshot();
+        if (!snapshot) return json(res, {error:'快讯尚未同步'}, 503);
+        const insights = require('./briefing-insights');
+        const feed = insights.enrich(snapshot);
+        if (!POST) return json(res, feed);
+        if (typeof body?.q !== 'string' || !body.q.trim() || body.q.length>240)
+          return json(res, {error:'请输入 1 至 240 字的问题'}, 400);
+        return json(res, {rows:insights.search(feed, body.q)});
+      }
       if (p === '/api/drafts/sync') {
         if(!draftSync) return json(res,{state:'disabled'});
         return json(res,POST?await draftSync.run():draftSync.status());
@@ -3386,10 +3419,20 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
+      if (p === '/api/models/resources' && req.method==='GET') {
+        if(req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
+          return json(res,{error:'仅限工作台管理员'},403);
+        const resources=cloudResources.current();
+        return resources?json(res,resources):json(res,{error:'暂无云服务器采样'},503);
+      }
       if (p === '/api/models/routes' && (POST || req.method==='GET')) {
         if (hasBearer || req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
           return json(res,{error:'仅限工作台管理员'},403);
         const app=url.searchParams.get('app');
+        if(!POST && url.searchParams.has('overview') && ['gpm','vt'].includes(app)){
+          try{return json(res,await quotaOverview.get(url.searchParams.get('overview')==='refresh'));}
+          catch{return json(res,{error:'额度快照暂不可用'},503);}
+        }
         if(app==='gpm'&&POST&&body.action==='free-text'){
           if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
           try{return json(res,await routing.freeText(modelRouter.route,body.prompt));}
@@ -3403,7 +3446,9 @@ const server = http.createServer(async (req, res) => {
           const data=await modelRouter.admin(app,POST?body:null);
           const q=await routeQuota().catch(()=>null);
           const policy=readBinding();
-          return json(res,{...data,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+          let trends;
+          try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
+          return json(res,{...data,trends,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
             quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
         }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
       }
@@ -3762,7 +3807,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -3805,6 +3850,17 @@ server.listen(PORT, BIND_HOST, () => {
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();
+  if(process.platform==='linux'){
+    cloudResources.start();
+    require('./codex-notify').start({
+      load:()=>readJson(codexAlerts,null),
+      save:state=>writeJson(codexAlerts,state),
+      snapshot:briefingSnapshot,
+      watch:xWatch,
+      deliver:deliverOwner
+    });
+  }
+  quotaOverview.start();
   taskPools.start();
   try { if (require('./core-api').shouldAutoStart()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }
   setInterval(relayTick,30000).unref();
