@@ -3382,7 +3382,9 @@ const server = http.createServer(async (req, res) => {
           const data=await modelRouter.admin(app,POST?body:null);
           const q=await routeQuota().catch(()=>null);
           const policy=readBinding();
-          return json(res,{...data,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+          let trends;
+          try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
+          return json(res,{...data,trends,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
             quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
         }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
       }
