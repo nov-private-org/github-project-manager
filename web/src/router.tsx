@@ -17,6 +17,7 @@ const loadDrafts = () => import('./components/Drafts');
 const loadRadar = () => import('./components/RadarWorkspace');
 const loadMobile = () => import('./components/MobileApp');
 
+const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
 const LazyDrafts = React.lazy(loadDrafts);
@@ -26,6 +27,7 @@ const LazyMobile = React.lazy(loadMobile);
 const SPA_PATH = /^\/(video|drafts|pools|quests|ideas|radar|m)?\/?$/;
 
 function PageFor({ pathname }: { pathname: string }) {
+  if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;
   if (/^\/video\/?$/.test(pathname)) return <LazyVideo />;

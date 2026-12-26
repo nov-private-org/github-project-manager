@@ -40,6 +40,7 @@ function createCoreApi(options = {}) {
   const rateBuckets = new Map();
   let timer1 = null, timer2 = null, timer3 = null, started = false;
   let aiDeps = options.ai || {};
+  const probe=require('./agent-probe').create();
   let priorityRunning = false;
   let priorityStatusState = { running: false, done: 0, total: 0 };
 
@@ -104,12 +105,14 @@ function createCoreApi(options = {}) {
         const hostHeader = String(req.headers.host || '').trim();
         const safeHost = /^[a-z0-9.-]+(:\d+)?$/i.test(hostHeader) ? hostHeader : 'gpm.quads.ltd';
         const publicBase = (process.env.GPM_PUBLIC_URL || ('https://' + safeHost)).replace(/\/$/, '');
-        return sendJson(res, 200, agentInstructions.buildAgentInstructions({
+        const manual=agentInstructions.buildAgentInstructions({
           baseUrl: publicBase,
           scopes: principal.scopes || [],
           tokenName: principal.name,
           workflow: url.searchParams.get('workflow') || 'all',
-        }));
+        });
+        probe.offer(principal,manual);
+        return sendJson(res,200,manual);
       }
 
       // Dedicated radar scopes never grant general inbox/task access.
@@ -230,6 +233,10 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/modules/distill/fallback' && method === 'POST') {
         needScope('quest:read');
         needScope('quest:write');
+        if(body?.diagnostic){
+          const [code,response]=await probe.run(principal,body,aiDeps.distillChat);
+          return sendJson(res,code,response);
+        }
         const {status, prompt, maxTokens = 2048} = body || {};
         if (status !== 429 || typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > 65536 ||
             !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 8192) {
@@ -398,6 +405,7 @@ function createCoreApi(options = {}) {
 
   return {
     pool, service, inbox, streamOrganize, handle, start, stop, ensureReady,
+    probe,
     setAI(deps = {}) { aiDeps = { ...aiDeps, ...deps }; },
     mergeInboxStatus: inbox.mergeInboxStatus, resolveAttachment: inbox.resolveAttachment,
     enrichInboxStatus: status => service.enrichInboxStatus(status),

@@ -1281,7 +1281,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
   const text = await res.text();
   let d = null;
   try { d = JSON.parse(text); } catch {}
-  if (!res.ok) throw Object.assign(new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status))),{upstream:res.status});
+  if (!res.ok) throw Object.assign(new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status))),{upstream:res.status,retryAfter:res.headers.get('retry-after')});
   opts.account?.(d);
   const msg = d && d.choices && d.choices[0] && d.choices[0].message;
   if (!msg) throw new Error('模型没有返回内容');
@@ -1291,7 +1291,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
 }
 function pickProviders(preferredId) {
   const used = usageToday();
-  const cli = cliProviders().filter(p => (used[p.id] || 0) < (p.dailyLimit || 9999));
+  const cli = cliProviders().filter(p => p.free&&p.freeModels.length&&(used[p.id] || 0) < (p.dailyLimit || 9999));
   const apis = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (p.dailyLimit ?? 100) > 0 && (used[p.id] || 0) < (p.dailyLimit ?? 100));
   const all = [...cli, ...apis];
   const pref = all.find(p => p.id === preferredId);
@@ -1316,6 +1316,8 @@ async function chatWithFallback(messages, opts = {}) {
     catch (e) {
       if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'fail', provider: p.name, model, error: e.message });
       errors.push(p.name + '：' + e.message);
+      if (e.upstream===429&&readBinding()&&!opts.strictProvider&&!opts.visionImages?.length)
+        return routeText(messages,{...opts,external429:true});
       if (QUOTA_RE.test(e.message)) disableProvider(p.id, e.message);
     }
   }
@@ -2370,6 +2372,7 @@ function cliArgs(cli, model, prompt, opts = {}) {
   }
   if (cli === 'doubao') {
     const a = ['-p', prompt];
+    if (opts.metered) a.push('--json');
     if (model && model !== 'default') a.push('--model', model);
     if (opts.imageWorkDir && String(opts.imageWorkDir).startsWith('/')) a.push('-C', String(opts.imageWorkDir));
     return a;
@@ -2397,6 +2400,8 @@ function cliChat(cli, model, messages, opts = {}) {
       maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' },
     }, (err, stdout, stderr) => {
+      if (cli==='doubao'&&err&&/(?:HTTP\s*429|rate.limit|too many requests|请求过于频繁|已限流)/i.test(String(stderr)+' '+String(stdout)))
+        return reject(Object.assign(Error('豆包 CLI 限流'),{upstream:429}));
       if (err) {
         /* stderr 常被 Node 实验警告（UNDICI 代理等）刷屏，真正的报错在后面——先剥噪音再截断 */
         const noise = /UNDICI|trace-warnings|ExperimentalWarning/;
@@ -2442,19 +2447,14 @@ async function probeClis() {
     if (dbBin) cliBin.doubao = dbBin; else delete cliBin.doubao;
     if (clBin) cliBin.claude = clBin; else delete cliBin.claude;
     if (dbBin) {
-      /* doubao model list 输出：每行「id  名称  (default)?  efforts:...」 */
-      const raw = cliExecSync(dbBin, ['model', 'list']) || '';
-      const dmodels = [];
-      let dft = '';
-      for (const line of raw.split('\n')) {
-        const m = line.match(/^\s*(\d+\s+)?([\w.-]+)\s{2,}.*?(\(default\))?\s*efforts:/);
-        if (m) { dmodels.push(m[2]); if (m[3]) dft = m[2]; }
-      }
-      if (!dmodels.length) dmodels.push('default');
+      let rows=[];
+      try{ rows=JSON.parse(cliExecSync(dbBin,['model','list','--json'])).result.models; }catch{}
+      const dmodels=rows.map(m=>m.id).filter(Boolean);
+      const dft=rows.find(m=>m.is_default)?.id;
       out.push({
         id: 'cli-doubao', name: '豆包CLI·本地', cli: 'doubao', baseUrl: 'cli://doubao', apiKey: 'cli',
-        free: true, enabled: true, dailyLimit: 9999,
-        models: dmodels.slice(0, 20), defaultModel: dft || dmodels[0], freeModels: dmodels.slice(0, 20),
+        free: false, enabled: true, dailyLimit: 9999,
+        models: dmodels.slice(0, 30), defaultModel: dft || dmodels[0], freeModels: [],
       });
     }
     if (piBin) {
@@ -2512,8 +2512,8 @@ const labKv = {
 function labCatalog() {
   const cli = cliProviders().map(p => ({
     id: p.id, name: p.name, host: '本地CLI', cli: true,
-    providerFree: true,
-    models: p.models.map(m => ({ id: m, free: true, default: m === p.defaultModel })),
+    providerFree: p.free,
+    models: p.models.map(m => ({ id: m, free: p.freeModels.includes(m), default: m === p.defaultModel })),
   }));
   const apis = models().providers.filter(p => p.enabled).map(p => ({
     id: p.id, name: p.name, host: String(p.baseUrl || '').replace(/https?:\/\//, '').split('/')[0],
@@ -2538,6 +2538,7 @@ function labEnv(body) {
     || ms.providers.find(p => p.enabled && p.apiKey && !(labProbe[p.id] && labProbe[p.id].state === 'dead'))
     || ms.providers.filter(p => p.enabled && p.apiKey)[0];
   if (!prov) throw new Error('没有可用的模型供应商，请先在设置里配置');
+  if(prov.cli==='doubao')throw bad('豆包 CLI 请从额度与付费线路确认免费模型后使用');
   const picked = body.model && (prov.models || []).includes(body.model) ? body.model : prov.defaultModel;
   const freebies = (prov.freeModels || []).filter(m => m !== picked);
   const chain = body.freeFallback === false ? picked : [picked, ...freebies].join(',');
@@ -2672,6 +2673,15 @@ const draftSync=syncOwner?require('./draft-sync').create({
 }):null;
 function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
   const id=video?'video-magpie':'daily-magpie';
+  if(readBinding()&&!video){
+    if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
+    return routeText(messages,{temperature,maxTokens}).then(r=>{
+      bumpUsage(id);
+      onModel?.(r.model)?.(r.usage||{});
+      const result=parseJsonLoose(r.text);
+      if(accept(result?.texts))return {model:r.model,texts:result.texts};
+    });
+  }
   return require('./daily-drafts').gatewayWrite({
     config, video, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
     async chat(model,input) {
@@ -2728,7 +2738,16 @@ const videoPanel = require('./video').create({
     const config=draftConfig().writer;
     const router=require('./video-router'),ledger=require('./video-usage'),summary=require('./video-summary');
     const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}));
-    const write=router.writer({routes,active:videoProbes.active,
+    const write=readBinding()?async(messages,accept,onModel)=>{
+      const result=await routeText(messages,{temperature:0.15,maxTokens:12000});
+      bumpUsage('video-magpie');
+      const finish=onModel(result.model);
+      const value=parseJsonLoose(result.text);
+      const texts=value?.texts??value;
+      const ok=accept(texts);
+      finish({...result.usage,at:Date.now(),ok});
+      if(ok)return {model:result.model,texts};
+    }:router.writer({routes,active:videoProbes.active,
       async workbuddy(force){
         const file=path.join(os.homedir(),'.config','magpie','quotas.json');
         const balance=await ledger.currentQuota(()=>summary.quota(config,0,readJson(file,{})),force);
@@ -2783,12 +2802,41 @@ const distillGateway=magpie.create({
   catalog:magpie.catalog,run:magpie.run,read:readBinding,write:value=>writeJson(bindingFile,value),
   writer:()=>draftConfig().writer,used:()=>usageToday()['distill-magpie']||0,
   bump:()=>bumpUsage('distill-magpie'),chat:chatOnce,fallback:chatWithFallback,
-  async measure(){
-    const owner=await currentLogin();
-    await require('./video-usage').refreshQuota(true);
-    return require('./pool-budget').workbuddyBalance(videoLedger.distillView(owner,videoHistory.index(owner)));
+  async measure(model){
+    const q=await routeQuota(true);
+    const row=q?.models.find(m=>m.model===model);
+    if(!q?.ledger.synced||q.ledger.partial||!row)throw bad('共享账本不可用，请检查同步');
+    return {window:String(q.credits.limit),limit:row.limit,left:row.remaining,
+      unavailable:!!row.until||!!row.missing,until:row.until,balance:q.credits.remaining,
+      credits:q.credits.limit,unit:'tokens',missing:row.missing,estimate:true};
   }
 });
+async function routeQuota(force=false){
+  const owner=await currentLogin();
+  await require('./video-usage').refreshQuota(force);
+  return videoLedger.distillView(owner,videoHistory.index(owner));
+}
+const routing=require('./model-router');
+const modelRouter=routing.create({
+  home:CONF_DIR,free:distillGateway.chat,chat:chatOnce,hasCli:()=>!!cliBin.doubao,
+  async cli(messages,opts){
+    const model='person-deepseek-v4-1-flash-261017';
+    if(!cliProviders().find(p=>p.cli==='doubao')?.models.includes(model))throw bad('豆包未列出 DeepSeek Flash');
+    const raw=await cliChat('doubao',model,messages,{metered:true,timeout:opts.timeout});
+    const r=JSON.parse(raw);
+    if(r.is_error){
+      if(/429|rate.limit|限流/.test(raw))throw Object.assign(Error('豆包限流'),{upstream:429});
+      throw bad('豆包调用失败');
+    }
+    if(typeof r.result!=='string'||!r.result.trim())throw bad('豆包输出不可用');
+    const u=r.usage||{};
+    return {text:r.result,provider:'doubao',group:'cli/doubao',model,usage:{input:u.input_tokens,output:u.output_tokens,total:u.total_tokens}};
+  }
+});
+function routeText(messages,opts={}){
+  if(!readBinding()&&!opts.external429&&!opts.probeGroup||opts.visionImages?.length)return chatWithFallback(messages,opts);
+  return modelRouter.route('gpm',messages,opts);
+}
 const taskPools=require('./task-pool').create({
   gh,home:CONF_DIR,read:readJson,write:writeJson,login:currentLogin,
   providers:()=>models().providers,writer:()=>draftConfig().writer,
@@ -2797,7 +2845,7 @@ const taskPools=require('./task-pool').create({
     await require('./video-usage').refreshQuota(true);
     return videoLedger.view(owner,videoHistory.index(owner));
   },
-  bump:bumpUsage,chat:chatOnce
+  bump:bumpUsage,chat:chatOnce,routeText:(messages,opts)=>routeText(messages,opts),bound:()=>!!readBinding()
 });
 const ideaRelay=require('./idea-relay').create({
   panel:videoPanel,pool:taskPools,history:videoHistory,
@@ -2819,7 +2867,7 @@ function getCoreApi() {
   if (!coreApiShared) {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, distillChat:distillGateway.chat });
+    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, distillChat:routeText });
   }
   return coreApiShared;
 }
@@ -3317,6 +3365,22 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
+      if (p === '/api/models/routes' && (POST || req.method==='GET')) {
+        if (hasBearer || req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
+          return json(res,{error:'仅限工作台管理员'},403);
+        const app=url.searchParams.get('app');
+        if(app==='gpm'&&POST&&body.action==='arm'){
+          if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
+          return json(res,getCoreApi().probe.arm(body.id));
+        }
+        try{
+          const data=await modelRouter.admin(app,POST?body:null);
+          const q=await routeQuota().catch(()=>null);
+          const policy=readBinding();
+          return json(res,{...data,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+            quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
+        }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
+      }
       if (p === '/api/models/magpie' && (POST || req.method==='GET')) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res,{error:'需要工作台登录'},403);
         try { return json(res,await distillGateway.handle(POST?body:null)); }
@@ -3324,7 +3388,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/models' && !POST) {
         const used = usageToday();
-        const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: true, dailyLimit: 9999, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));
+        const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: pr.free, dailyLimit: pr.dailyLimit, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));
         return json(res, { providers: [...cliPub, ...models().providers.map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: allowedModels(pr), defaultModel: pr.defaultModel || '', enabled: pr.enabled !== false, free: pr.free === true, dailyLimit: pr.dailyLimit ?? 100, usedToday: used[pr.id] || 0, autoOff: pr.autoOff || '', hasKey: !!pr.apiKey, keyHint: pr.apiKey ? pr.apiKey.slice(-4) : '' }))] });
       }
       if (p === '/api/models' && POST) {
@@ -3672,7 +3736,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+    if (p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -3710,6 +3774,8 @@ server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
   ensureConf();
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
+  if(process.platform==='linux')routing.listenVT(CONF_DIR,modelRouter.route)
+    .catch(()=>console.warn('VT 本机模型接口未启动'));
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();

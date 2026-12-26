@@ -44,11 +44,13 @@ function gatewayRow(r,accountId,now){
   const at=Date.parse(r.t);
   if(r.provider!=='workbuddy-ai'||r.providerAccount!==accountId||!(at>now-day&&at<=now))return;
   const model=String(r.model||r.req).split('/').pop();
-  if(!['deepseek-v4.1-flash','deepseek-v4.1-flash-sg'].includes(model))return;
+  if(!['deepseek-v4.1-flash','deepseek-v4.1-flash-sg','kimi-k3.2-flash','hy4.1-flash'].includes(model))return;
   const total=[r.in,r.out,r.cache_read??0].every(v=>Number.isFinite(v)&&v>=0)?r.in+r.out+(r.cache_read||0):0;
   const event={id:r.response_id?hash('response',r.response_id):hash('request',r.rid,r.t,model),
     at,total:total||undefined,failed:r.status!==200};
+  event.model=model.replace(/-sg$/,'');
   if(r.status===429){
+    event.limited=true;
     const reset=/reset at (\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}) UTC\+8\b/.exec(r.err||'');
     if(reset)event.reset=Date.parse(reset[1]+'T'+reset[2]+'+08:00');
   }
@@ -69,16 +71,16 @@ function gateway(accountId,now){
   const size=Math.min(stat.size,32*1024*1024),buf=Buffer.alloc(size);
   const fd=fs.openSync(file,'r');
   try{fs.readSync(fd,buf,0,size,stat.size-size);}finally{fs.closeSync(fd);}
-  const events=[];
+  const events=[],other=[];
   let partial=false;
   for(const line of buf.toString().split('\n').slice(size<stat.size?1:0)){
     if(!line)continue;
     try{
       const row=gatewayRow(JSON.parse(line),accountId,now);
-      if(row)events.push(row);
+      if(row)(row.model==='deepseek-v4.1-flash'?events:other).push(row);
     }catch{partial=true;}
   }
-  return logCache={key,events,partial:partial||size<stat.size};
+  return logCache={key,events,other,partial:partial||size<stat.size};
 }
 function videoCalls(index,device){
   const calls=[];
@@ -111,7 +113,7 @@ function snapshot(c,index){
     .map(({item,at,hasSummary})=>({id:item.id,title:item.title,author:item.author,origin:item.origin,at,hasSummary})):[];
   const poolAlerts=c.device==='cloud'?require('./pool-notify').pending(readOptional(path.join(root,'task-pools.json')),c.owner):[];
   return {poolAlerts,inboxEntries,inbox:inbox.snapshot(c,index),version:1,tag:c.tag,device:c.device,at:now,asOf:q.asOf,credits:q.credits,limit:q.tokens?.limit,
-    calls:videoCalls(index,c.device),events:log.events,partial:log.partial};
+    calls:videoCalls(index,c.device),events:log.events,other:log.other,partial:log.partial};
 }
 function checkPeer(c,other){
   if(other?.version!==1||other.tag!==c.tag||other.device!==(c.device==='cloud'?'desktop':'cloud')||
@@ -161,17 +163,41 @@ function distillBalance(snapshots,now=Date.now()){
   return q;
 }
 const budgetPeer=path.join(root,'distill-budget-peer.json');
+function modelWindows(snapshots,windows=[],now=Date.now()){
+  const unique=new Map();
+  for(const s of snapshots)for(const e of [...s.events,...(s.other||[])])unique.set(e.id,e);
+  return [['deepseek-v4.1-flash',24,50000000],['hy4.1-flash',24,null],['kimi-k3.2-flash',5,25000000]].map(([name,hours,estimate])=>{
+    const events=[...unique.values()].filter(e=>(e.model||'deepseek-v4.1-flash')===name&&e.at>now-hours*3600000&&e.at<=now);
+    const limitEvent=events.filter(e=>e.limited).sort((a,b)=>b.at-a.at)[0];
+    const success=events.filter(e=>!e.failed);
+    const window=windows.find(w=>w.name===name+' tokens (est.)'&&Date.parse(w.resetsAt)>now);
+    const blocked=windows.find(w=>w.name===name+' tokens'&&Date.parse(w.resetsAt)>now);
+    const limit=window?.limit>0?window.limit:estimate;
+    const spent=events.reduce((n,e)=>n+(e.total||0),0);
+    const used=Math.max(spent,Number(window?.amount)||0);
+    const remaining=limit?Math.max(0,limit-used):null;
+    const headroom=limit?Math.max(0,remaining-Math.ceil(limit/2)):null;
+    const mean=success.length?Math.ceil(spent/success.length):null;
+    const until=Math.max(Date.parse(blocked?.resetsAt)||0,limitEvent?.reset||0,limitEvent?limitEvent.at+60000:0);
+    return {model:'workbuddy-ai/'+name,hours,limit,used,remaining,headroom,mean,
+      calls:events.length,ok:success.length,missing:success.filter(e=>!e.total).length,
+      availableCalls:headroom!==null&&mean?Math.floor(headroom/mean):null,
+      last429:limitEvent?.at,until:until>now?until:null,resetsAt:window?.resetsAt};
+  });
+}
 function distillView(owner,index){
   const c=settings(owner),local=snapshot(c,index);
   const peers=[budgetPeer,peerFile].flatMap(file=>{
     try{return [checkPeer(c,read(file))];}catch{return [];}
   }).sort((a,b)=>b.at-a.at);
-  const q=distillBalance(peers.length?[local,peers[0]]:[local]);
+  const pair=peers.length?[local,peers[0]]:[local];
+  const q=merge(pair);
   if(!q||!local.credits||!(local.asOf>Date.now()-300000))return null;
   const caches=Object.values(read(path.join(magpie,'quotas.json'))).filter(x=>x.quota?.provider==='workbuddy-ai');
   const total=caches[0]?.quota.windows?.find(w=>w.name==='Total credits'&&w.unit==='credits');
   if(caches.length!==1||!Number.isFinite(total?.amount)||total.amount<0||total.limit!==local.credits.limit)return null;
-  return {...q,asOf:local.asOf,credits:{...local.credits,remaining:total.limit-total.amount}};
+  const models=modelWindows(pair,caches[0].quota.windows);
+  return {...q,models,asOf:local.asOf,credits:{...local.credits,remaining:total.limit-total.amount}};
 }
 function view(owner,index){
   try{
@@ -246,7 +272,7 @@ async function main(){
     if(c.device!=='desktop')throw Error('只允许从本机发起同步');
     const log=gateway(c.accountId,Date.now());
     if(log.partial)throw Error('用量不完整');
-    const result=await exchange({version:1,tag:c.tag,device:c.device,at:Date.now(),calls:[],events:log.events,partial:false},true);
+    const result=await exchange({version:1,tag:c.tag,device:c.device,at:Date.now(),calls:[],events:log.events,other:log.other,partial:false},true);
     if(!result.ok)throw Error('账本未同步');
     return;
   }
@@ -289,4 +315,4 @@ function inboxEntries(owner){
     return c.device==='cloud'?checkPeer(c,read(peerFile)).inboxEntries?.filter(r=>valid(r.id)&&Number.isFinite(r.at))||[]:[];
   }catch{return [];}
 }
-module.exports={distillView,distillBalance,settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
+module.exports={modelWindows,distillView,distillBalance,settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};

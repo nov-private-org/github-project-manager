@@ -111,14 +111,16 @@ function create(ctx){
       check(policy.free===true&&members?.length&&same(groups().find(g=>g.id===id)?.members,members),'路由组已变化，请重新授权');
       // Pin the approved members. Sending group/<id> would delegate paid fallback to Magpie.
       for(const model of opts.probeGroup?[budget.wbModel]:members){
-        if(cooldown.get(model)>Date.now())continue;
+        if(cooldown.get(model)>Date.now()||opts.controls?.cool?.[model]>Date.now())continue;
         const models=await ctx.catalog();
         if(!models.some(m=>m.id===model&&m.free))continue;
-        const before=await ctx.measure();
-        check(budget.gate(before)==='可用'&&before.left-before.limit/2>
-          Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048),'额度不足或接近保留线');
+        const before=await ctx.measure(model);
+        if(before.unavailable||before.balance<=before.credits/2)continue;
+        if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
+          Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048)))continue;
         const w=ctx.writer();
-        check(w?.free===true&&ctx.used()<w.dailyLimit,'免费开关关闭或已达日限额');
+        check(w?.free===true,'免费开关关闭');
+        if(ctx.used()>=w.dailyLimit)break;
         verifyConnection();
         ctx.bump();
         let text,err,usage,returned;
@@ -130,24 +132,27 @@ function create(ctx){
         try{text=await ctx.chat({baseUrl,apiKey:'magpie'},model,messages,{...opts,account,...require('./video-router').gatewayOptions(model,messages)});}
         catch(e){err=e;}
         let after;
-        try{after=await ctx.measure();}
+        try{after=await ctx.measure(model);}
         catch{ctx.write({paused:true});throw Error('调用后账本不可用，已暂停');}
-        if(before.window!==after.window||!budget.accounted('workbuddy',before,after)||after.left>before.left){
+        if(before.window!==after.window||!budget.accounted('workbuddy',before,after)||after.left>before.left&& !err){
           ctx.write({paused:true});
           throw Error('WorkBuddy 对账异常，已停用蒸馏绑定');
         }
         if(err?.upstream===429){
           lastLimit={model,at:Date.now()};
-          cooldown.set(model,lastLimit.at+60000);
+          const until=Math.max(after.until||0,require('./model-router').retryUntil(err.retryAfter));
+          cooldown.set(model,until);
+          opts.controls?.note(model,429,usage,'magpie',until);
           continue;
         }
+        opts.controls?.note(model,err?(err.upstream||0):200,usage);
         if(err)throw Error('Magpie 文字蒸馏失败');
         lastSuccess={model,at:Date.now()};
         return {text,provider:'magpie',group:'group/'+id,model,usage,
           ...(opts.probeGroup?{trial:true,before,after}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
-      throw Error('免费组无可用成员或已限流（429），已暂停');
+      throw Object.assign(Error('免费组无可用成员或已限流（429），已暂停'),{exhausted:true});
     }finally{calling=false;}
   }
   return {handle,chat};

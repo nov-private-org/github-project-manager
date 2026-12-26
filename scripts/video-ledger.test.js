@@ -111,3 +111,11 @@ test('蒸馏新窗口须有已过期的真实拒绝时间、两端完整同步�
     assert.equal(distillBalance(list,now).tokens,undefined);
   assert.equal(distillBalance([a,{...b,events:[{...e,reset:now+1}]}],now),null);
 });
+test('Kimi 五小时窗口与混元未知额度分开统计，去重后按 50% 预留',()=>{
+  const {modelWindows}=require('../video-ledger');
+  const mk=(id,model,h,total)=>({id,model,at:now-h*3600000,total});
+  const other=[mk('a','kimi-k3.2-flash',1,20),mk('b','kimi-k3.2-flash',6,200),mk('c','hy4.1-flash',2,300)];
+  const [d,h,k]=modelWindows([{events:[],other},{events:[],other}],[],now);
+  assert.equal(d.used,0);assert.equal(h.used,300);assert.equal(h.limit,null);assert.equal(h.availableCalls,null);
+  assert.equal(k.used,20);assert.equal(k.headroom,12499980);assert.equal(k.availableCalls,624999);
+});
