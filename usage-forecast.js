@@ -53,7 +53,10 @@ function desktop(home,now=Date.now()){
         id:hash('direct:'+id),at,failed:!!failed,limited:!!limited,reset:Number.isSafeInteger(reset)?reset:undefined});
     }catch{partial=true;}
   }
-  return {files,partial,rows:[...rows.values()],direct};
+  let native;
+  try{native=require('./doubao-native').scan(home,now,resetAt);}
+  catch{native={partial:true,rows:[]};}
+  return {files,partial,rows:[...rows.values()],direct,native};
 }
 function cliEvents(state){
   return ['gpm','vt'].flatMap(app=>(state?.[app]?.log||[]).flatMap((r,i)=>
@@ -125,7 +128,14 @@ function report(local,peer,cli,now=Date.now()){
     if(!synced||incomplete)Object.assign(row,{remaining:null,safe:null,expected:null,partial:true});
     return row;
   };
-  return {synced,at:peer?.at,files:peer?.desktop?.files,
+  const native=peer?.desktop?.native;
+  const nativeUsage=project(native?.rows||[],false,!native||native.partial);
+  // Multiple models may share a log. A success on B cannot clear A's refusal.
+  const refused=(native?.rows||[]).filter(e=>e.limited).sort((a,b)=>b.at-a.at);
+  return {native:{...nativeUsage,episodes:refused.length,cancelled:native?.cancelled,
+      remaining:null,safe:null,reference:null,samples:0,unconfirmed:false,
+      expected:null,recovered:null,reset:refused[0]?.reset},
+    synced,at:peer?.at,files:peer?.desktop?.files,
     hy:project(history.filter(e=>e.model==='hy4.1-flash'),true,local.partial||peer?.partial),
     legacy:forecast(history.filter(e=>e.model==='hy4flash-free'),true,now).last429,
     mira:project(peer?.desktop?.rows||[],false,peer?.desktop?.partial||!peer?.desktop?.files),
