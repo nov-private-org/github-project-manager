@@ -22,3 +22,12 @@ test('summary omits secrets, separates models and never treats peak as a limit',
   data.trends.synced=false;
   assert.equal(summary(data).find(x=>x.name.includes('HY4')).remaining,null);
 });
+test('quota groups follow the provider even for the same model or GPM caller',()=>{
+  const models=['deepseek-v4.1-flash','kimi-k3.2-flash','hy4.1-flash'].map(id=>({model:'workbuddy-ai/'+id}));
+  const items=summary({used:7,limit:16,quota:{models}});
+  const group=id=>items.filter(i=>i.group===id);
+  assert.deepEqual(group('workbuddy').map(i=>i.title),['账号积分','DeepSeek V4.1 Flash','Kimi K3.2 Flash','混元 HY4.1 Flash']);
+  assert.equal(group('doubao').length,4);
+  assert.deepEqual(group('doubao').slice(-2).map(i=>i.title),['DeepSeek V4.1 Flash · Mira','DeepSeek V4.1 Flash · GPM']);
+  assert.deepEqual(group('gpm').map(i=>i.remaining),[9]);
+});

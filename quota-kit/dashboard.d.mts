@@ -1,4 +1,6 @@
 export type QuotaItem = {
+  group?: 'workbuddy' | 'doubao' | 'gpm';
+  title?: string;
   name: string;
   detail: string;
   remaining: number | null;
