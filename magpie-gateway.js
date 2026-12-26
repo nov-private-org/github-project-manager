@@ -123,10 +123,11 @@ function create(ctx){
         if(ctx.used()>=w.dailyLimit)break;
         verifyConnection();
         ctx.bump();
-        let text,err,usage,returned;
+        let text,err,usage,returned,finish;
         const started=Date.now();
         const account=response=>{
           returned=response.model;
+          finish=response.choices?.[0]?.finish_reason;
           usage=require('./video-usage').meter(response,model,started);
         };
         try{text=await ctx.chat({baseUrl,apiKey:'magpie'},model,messages,{...opts,account,...require('./video-router').gatewayOptions(model,messages)});}
@@ -150,6 +151,7 @@ function create(ctx){
         lastSuccess={model,at:Date.now()};
         return {text,provider:'magpie',group:'group/'+id,model,usage,
           ...(opts.probeGroup?{trial:true,before,after}:{}),
+          ...(opts.auditFree?{before,after,finish}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
       throw Object.assign(Error('免费组无可用成员或已限流（429），已暂停'),{exhausted:true});

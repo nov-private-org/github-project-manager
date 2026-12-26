@@ -71,3 +71,19 @@ test('VT socket exposes text only and rejects other paths',async t=>{
   assert.deepEqual(await post('/summary'),[200,{text:'done'}]);
   assert.equal((await post('/admin'))[0],404);
 });
+test('private draft client cannot select paid or override routing',async t=>{
+  const {freeText}=require('../model-router');
+  const {router,add,ctx}=await setup(t);
+  await add('paid',1);
+  await assert.rejects(freeText(router.route,' '),{status:400});
+  ctx.free=exhausted;
+  await assert.rejects(freeText(router.route,'test'),{exhausted:true});
+  const r=await freeText(async(app,messages,opts)=>{
+    assert.equal(app,'gpm');
+    assert.ok(opts.freeOnly&&opts.external429&&opts.auditFree);
+    return {before:{balance:10},after:{balance:10},finish:'stop',secret:'private'};
+  },'test');
+  assert.equal(r.before,10);
+  assert.equal(r.finish,'stop');
+  assert.equal(r.secret,undefined);
+});

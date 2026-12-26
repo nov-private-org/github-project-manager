@@ -153,3 +153,13 @@ async function listenVT(home,route){
   return server;
 }
 module.exports.listenVT=listenVT;
+
+// SSH callers can request a single audited free draft, never set routing options.
+module.exports.freeText=async function freeText(route,prompt){
+  check(typeof prompt==='string'&&prompt.trim()&&Buffer.byteLength(prompt)<=32768,'请输入短文本');
+  const r=await route('gpm',[{role:'user',content:prompt}],{
+    external429:true,freeOnly:true,auditFree:true,maxTokens:4096,temperature:0.1
+  });
+  return {model:r.model,group:r.group,text:r.text,usage:r.usage,finish:r.finish,
+    before:r.before.balance,after:r.after.balance};
+};

@@ -3369,6 +3369,11 @@ const server = http.createServer(async (req, res) => {
         if (hasBearer || req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
           return json(res,{error:'仅限工作台管理员'},403);
         const app=url.searchParams.get('app');
+        if(app==='gpm'&&POST&&body.action==='free-text'){
+          if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
+          try{return json(res,await routing.freeText(modelRouter.route,body.prompt));}
+          catch(e){return json(res,{error:'免费文字请求未完成'},e.exhausted?429:e.status===400?400:503);}
+        }
         if(app==='gpm'&&POST&&body.action==='arm'){
           if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
           return json(res,getCoreApi().probe.arm(body.id));
