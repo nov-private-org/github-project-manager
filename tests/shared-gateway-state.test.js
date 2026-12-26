@@ -36,9 +36,9 @@ async function setup(t){
   return {db,pool,seed,create,advance:ms=>{clock+=ms;},clock:()=>clock,failNextCommit:()=>{failCommit=true;}};
 }
 test('旧视频/备稿/池计数一次性迁入旧共享台账，不重置已有消耗',()=>{
-  const orig={[day]:{'daily-magpie':3,'video-magpie':4,'pool-workbuddy':2,modelscope:7}};
+  const orig={[day]:{'daily-magpie':3,'video-magpie':4,'pool-workbuddy':2,'distill-magpie':1,modelscope:7}};
   const migrated=migrateLegacyUsage(orig,day);
-  assert.equal(migrated[day]['daily-magpie'],9);
+  assert.equal(migrated[day]['daily-magpie'],10);
   assert.equal(migrated[day]['video-magpie'],4);
   assert.equal(migrated[day].modelscope,7);
   assert.deepEqual(migrateLegacyUsage(migrated,day),migrated);
@@ -104,4 +104,61 @@ test('A2与video同端点429双向阻断新任务/重启，到期才恢复；原
   const usage=(await f.create().readUsage())[day];
   assert.equal(usage['daily-magpie'],5);assert.equal(usage['stream-magpie'],2);assert.equal(usage['video-magpie'],2);
   assert.equal(dCalls,1);
+});
+
+test('已绑定的原#13手动和A2均用#14实际SQL共享账本；视频429双向传播而不切换同端点成员', {skip:!process.env.GPM_RADAR_TEST_PGLITE}, async t=>{
+  const f=await setup(t),a=f.create(),b=f.create();
+  let mode='bound429',aCalls=0,bCalls=0,vCalls=0;
+  const members=[gatewayModels[0],gatewayModels[1]];
+  const makeBound=(state,which)=>{
+    const {create}=require('../magpie-gateway');
+    let policy={id:'gpm-distill',members,free:true};
+    const w={...config,dailyLimit:20,freeModels:members};
+    const ctl=create({read:()=>policy,write:value=>{policy=value;},groups:()=>[{id:'gpm-distill',members}],
+      writer:()=>w,catalog:async()=>members.map(id=>({id,free:true})),connection:()=>({safe:true,signedIn:true}),cooldown:state.cooldown,
+      measure:async()=>({window:'w',limit:100000,left:80000,balance:90,credits:100,missing:0,expires:Date.now()+60000})});
+    const stream=createStreamChat({readConfig:()=>({writer:w}),gateway,reserve:state.reserve,cooldown:state.cooldown,
+      prepareBinding:ctl.prepare,chat:async(_,model)=>{
+        assert.equal(model,gatewayModels[0]);
+        if(which==='a')aCalls++;else bCalls++;
+        if(mode==='bound429')throw Object.assign(Error('429'),{upstream:429,retryAfter:'120'});
+        return 'ok';
+      }});
+    return {stream,manual:()=>ctl.manualChat([],{},stream,()=>{throw Error('bound fallback forbidden')})};
+  };
+  const makeV=state=>writer({routes:candidates(config,[],{},{allowWorkBuddy:true}),active:new Set(),reserve:state.reserve,cooldown:state.cooldown,
+    workbuddy:async()=>({tokens:100000,balance:90}),chat:async()=>{vCalls++;if(mode==='video429')throw Object.assign(Error('429'),{upstream:429,retryAfter:'180'});return {texts:'ok'};},wait:async()=>{}});
+  await f.seed(USAGE,{[day]:{'daily-magpie':1,'video-magpie':2,'pool-workbuddy':3,'distill-magpie':4}});
+  await assert.rejects(makeBound(a,'a').manual(),e=>e.retryAt===now+120000);
+  assert.equal(aCalls,1);
+  assert.equal((await a.readUsage())[day]['daily-magpie'],11);
+  assert.equal((await a.readUsage())[day]['distill-magpie'],5);
+  await assert.rejects(makeBound(b,'b').stream([]),e=>e.retryAt===now+120000);
+  assert.equal(await makeV(b)([],()=>true,()=>()=>{}),undefined);
+  assert.equal(bCalls,0);assert.equal(vCalls,0);
+  f.advance(120000);mode='video429';
+  assert.equal(await makeV(b)([],()=>true,()=>()=>{}),undefined);
+  await assert.rejects(makeBound(f.create(),'b').manual(),e=>e.retryAt===now+300000);
+  assert.equal(bCalls,0);assert.equal(vCalls,1);
+  f.advance(179999);await assert.rejects(makeBound(f.create(),'b').stream([]));assert.equal(bCalls,0);
+  f.advance(1);mode='success';assert.equal((await makeBound(f.create(),'b').stream([])).text,'ok');
+  const u=(await f.create().readUsage())[day];
+  assert.equal(u['daily-magpie'],13);assert.equal(u['distill-magpie'],6);assert.equal(u['video-magpie'],3);assert.equal(bCalls,1);
+});
+
+test('已提交平台绑定配置：冷启动直读、并发CAS、DB失败及损坏不冒认为未绑定',{skip:!process.env.GPM_RADAR_TEST_PGLITE},async t=>{
+  const f=await setup(t);
+  const {createBindingStore}=require('../magpie-gateway'),key='magpie-distill-linux.json';
+  const a=createBindingStore({pool:f.pool,key}),b=createBindingStore({pool:f.pool,key});
+  const policy={id:'gpm-distill',free:true,members:[gatewayModels[0]]};
+  assert.equal(await a.read(),null);await a.write(policy,null);
+  assert.deepEqual(await b.read(),policy);
+  await assert.rejects(b.write(null,null),e=>e.status===409);
+  assert.deepEqual(await a.read(),policy);
+  f.failNextCommit();await assert.rejects(a.write(null,policy));assert.deepEqual(await b.read(),policy);
+  await b.write(null,policy);assert.equal(await a.read(),null);
+  await f.seed(key,'malformed');
+  await assert.rejects(a.read(),/存储损坏/);
+  const broken=createBindingStore({pool:{query:async()=>{throw Error('DB unavailable');}},key});
+  await assert.rejects(broken.read(),/DB unavailable/);
 });

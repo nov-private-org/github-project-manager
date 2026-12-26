@@ -12,7 +12,7 @@ function migrateLegacyUsage(data, day) {
   if(!old||typeof old!=='object'||Array.isArray(old))return null;
   if(old['shared-magpie-v1']===1)return data;
   if(old['shared-magpie-v1']!==undefined)return null;
-  const values=['daily-magpie','video-magpie','pool-workbuddy'].map(k=>old[k]??0);
+  const values=['daily-magpie','video-magpie','pool-workbuddy','distill-magpie'].map(k=>old[k]??0);
   if(values.some(n=>!Number.isSafeInteger(n)||n<0)||!Number.isSafeInteger(values.reduce((a,b)=>a+b,0)))return null;
   return {...data,[day]:{...old,'daily-magpie':values.reduce((a,b)=>a+b,0),'shared-magpie-v1':1}};
 }

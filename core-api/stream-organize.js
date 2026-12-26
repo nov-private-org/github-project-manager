@@ -258,18 +258,36 @@ async function collectCandidates(pool, maxItems = MAX_ITEMS) {
     'SELECT module_id,count(*)::int AS n FROM inspirations WHERE module_id=ANY($1::text[]) GROUP BY module_id',[eligibleAll])).rows:[];
   const blocked=new Set(allSizes.filter(r=>r.n>maxItems).map(r=>r.module_id));
   const eligibleFit=eligibleAll.filter(id=>!blocked.has(id));
+  // Pack complete candidate units by newest member. A LIMIT over members
+  // can select only the newest half of several interleaved groups forever.
+  const units=(await pool.query(
+    `SELECT i.module_id,CASE WHEN i.module_id IS NULL THEN i.id ELSE NULL END AS raw_id,
+      count(*)::int AS n,max(i.source_created_at) AS newest,max(i.id) AS tie
+      FROM inspirations i
+      WHERE i.triage_status='unprocessed' AND i.kind<>'radar'
+        AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id)
+        AND (i.module_id IS NULL OR i.module_id=ANY($1::text[]))
+      GROUP BY i.module_id,CASE WHEN i.module_id IS NULL THEN i.id ELSE NULL END
+      ORDER BY newest DESC,tie DESC LIMIT $2`,
+    [eligibleFit,maxItems])).rows;
+  const moduleIds=[],rawIds=[];
+  let remaining=maxItems;
+  for(const unit of units){
+    if(unit.n>remaining)continue;
+    remaining-=unit.n;
+    if(unit.module_id)moduleIds.push(unit.module_id);else rawIds.push(unit.raw_id);
+  }
   const selected = (await pool.query(
     `SELECT ${sourceColumns} FROM inspirations i
      WHERE i.triage_status='unprocessed' AND i.kind<>'radar'
        AND NOT EXISTS (SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id)
-       AND (i.module_id IS NULL OR i.module_id=ANY($1::text[]))
-     ORDER BY i.source_created_at DESC,i.id DESC LIMIT $2`,
-    [eligibleFit.length?eligibleFit:['__none__'],maxItems]
+       AND (i.module_id=ANY($1::text[]) OR (i.module_id IS NULL AND i.id=ANY($2::text[])))
+     ORDER BY i.source_created_at DESC,i.id DESC`,[moduleIds,rawIds]
   )).rows.reverse();
   const ids=[...new Set(selected.map(r=>r.module_id).filter(Boolean))];
   const moduleRows=ids.length?(await pool.query(`SELECT * FROM idea_modules WHERE id=ANY($1::text[])`,[ids])).rows:[];
   const counts=ids.length?(await pool.query(`SELECT module_id,count(*)::int AS n FROM inspirations WHERE module_id=ANY($1::text[]) GROUP BY module_id`,[ids])).rows:[];
-  const eligible=moduleRows.filter(m=>counts.find(c=>c.module_id===m.id)?.n===selected.filter(r=>r.module_id===m.id).length).map(m=>m.id);
+  const eligible=moduleRows.filter(m=>{const n=selected.filter(r=>r.module_id===m.id).length;return n===units.find(u=>u.module_id===m.id)?.n&&counts.find(c=>c.module_id===m.id)?.n===n;}).map(m=>m.id);
   const deferred=selected.filter(r=>r.module_id&&!eligible.includes(r.module_id));
   const rows=selected.filter(r=>!r.module_id||eligible.includes(r.module_id));
   return {eligible,rows,deferred,oversized:blocked.size,moduleSnapshots:moduleRows.filter(m=>eligible.includes(m.id))};

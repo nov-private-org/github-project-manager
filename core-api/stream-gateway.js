@@ -127,11 +127,17 @@ function routesFor(config, gateway, resolveDoubao = () => null) {
 
 function createStreamChat({readConfig, gateway, reserve, chat, readQuota = () => ({}),
   readCooldowns = () => ({}), saveCooldowns = () => {}, resolveDoubao = () => null, now = Date.now,
-  cooldown = createCooldownGate({read:readCooldowns,write:saveCooldowns,now}), readAPIQuota = async()=>false, readCLIQuota=async()=>false} = {}) {
+  cooldown = createCooldownGate({read:readCooldowns,write:saveCooldowns,now}), readAPIQuota = async()=>false, readCLIQuota=async()=>false, prepareBinding=async()=>null} = {}) {
   const reason = (id, msg) => id + '：' + msg;
   return async function streamChat(messages, opts = {}) {
     const config = readConfig() || {};
-    const routes = routesFor(config, gateway, resolveDoubao);
+    const binding=await prepareBinding(messages,opts);
+    try{
+    if(opts.boundManual&&!binding)throw unavailable(['文字蒸馏绑定已变化，请刷新']);
+    const defaults=routesFor(config,gateway,resolveDoubao);
+    // The approved bound members pin the endpoint/model list. Never silently
+    // escape a bound group or use an alternate Magpie alias after its 429.
+    const routes=binding?binding.models.map(model=>defaults.find(r=>r.id==='magpie'&&r.model===model)).filter(Boolean):defaults;
     const reasons = [];
     let earliestRetry = null;
     if (!routes.length) throw unavailable([reason('配置', '未授权免费模型或每日额度为0/缺失')]);
@@ -143,7 +149,11 @@ function createStreamChat({readConfig, gateway, reserve, chat, readQuota = () =>
         reasons.push(reason(id, '限流冷却中'));
         continue;
       }
-      if (id === 'magpie') {
+      let before;
+      if(binding){
+        before=await binding.before(model);
+        if(!before){reasons.push(reason(id,'绑定模型免费资格已变化'));continue;}
+      }else if (id === 'magpie') {
         let quota={};try{quota=await readQuota(config.writer)||{};}catch{}
         const balance = model===gatewayModels[0]?quota.tokens?.remaining:quota.credits?.remaining;
         if(!Number.isFinite(balance)||balance<=0){
@@ -158,31 +168,39 @@ function createStreamChat({readConfig, gateway, reserve, chat, readQuota = () =>
       if (positiveLimit(streamLimit)) limits['stream-organize'] = streamLimit;
       // Reserve in the same persisted UTC-day ledger as existing writer/API calls,
       // and additionally record per-route + aggregate A2 attempts. All attempts count.
-      if (!await reserve(limits, [budgetId, 'stream-' + id, 'stream-organize'],id)) {
+      const counters=opts.boundManual?[budgetId,'distill-magpie',...(positiveLimit(streamLimit)?['stream-organize']:[])]:[budgetId,'stream-'+id,'stream-organize',...(binding?['distill-magpie']:[])];
+      if (!await reserve(limits,counters,id)) {
         reasons.push(reason(id, '共享或独立调用额度已达上限')); continue;
       }
+      let text,error,rateLimited=false;
       try {
-        const text = await chat(provider, model, messages, {
+        text = await chat(provider, model, messages, {
           ...options, temperature: 0, maxTokens: opts.maxTokens, timeout: opts.timeout,
         });
-        if (typeof text !== 'string' || !text.trim() || (opts.acceptText && !opts.acceptText(text))) {
-          reasons.push(reason(id, '模型输出未通过结构校验')); continue;
-        }
-        return {text, provider: id, model};
-      } catch (e) {
-        if (Number(e?.upstream || e?.status) === 429 || (id === 'cli-doubao' && /(?:HTTP|status(?: code)?)[ :]+429\b/i.test(String(e?.message || '')))) {
-          // A gateway 429 is endpoint-wide: other Magpie models and video jobs
-          // must respect it too.
-          const at = await cooldown.mark429(id,e.retryAfter);
+      }catch(e){error=e;}
+      if(error){
+        if (Number(error?.upstream || error?.status) === 429 || (id === 'cli-doubao' && /(?:HTTP|status(?: code)?)[ :]+429\b/i.test(String(error?.message || '')))) {
+          rateLimited=true;
+          const at = await cooldown.mark429(id,error.retryAfter);
           earliestRetry = earliestRetry === null ? at : Math.min(earliestRetry,at);
+          binding?.limited(model,at);
           reasons.push(reason(id, 'HTTP 429，按 Retry-After 冷却'));
-        } else {
-          reasons.push(reason(id, Number(e?.upstream) ? 'HTTP ' + Number(e.upstream) :
-            e?.name === 'TimeoutError' ? '请求超时' : '网关暂不可连接'));
-        }
+        } else reasons.push(reason(id, Number(error?.upstream) ? 'HTTP '+Number(error.upstream) :
+          error?.name === 'TimeoutError' ? '请求超时' : '网关暂不可连接'));
       }
+      if(binding){
+        try{await binding.after(model,before,{rateLimited});}
+        catch(e){if(earliestRetry)e.retryAt=earliestRetry;throw e;}
+      }
+      if(error){if(binding)break;continue;}
+      if(typeof text !== 'string' || !text.trim() || (opts.acceptText && !opts.acceptText(text))){
+        reasons.push(reason(id,'模型输出未通过结构校验'));continue;
+      }
+      binding?.succeeded(model);
+      return {text,provider:id,model};
     }
     throw unavailable([...new Set(reasons)], earliestRetry);
+    }finally{binding?.close();}
   };
 }
 

@@ -44,9 +44,11 @@ async function measure(ctx,route,owner){
     check(!b.is_disabled&&Array.isArray(t.records),'魔粒不可用');
     return grant(b.available_balance,t.records,now);
   }
-  const q=await ctx.quota(owner);
+  return workbuddyBalance(await ctx.quota(owner),now);
+}
+function workbuddyBalance(q,now=Date.now()){
   check(q?.ledger?.synced&&!q.ledger.partial&&q.tokens?.limit>0&&Number.isFinite(q.tokens.remaining)&&
-    q.credits?.limit>0&&Number.isFinite(q.credits.remaining)&&q.asOf>now-300000,'WorkBuddy 共享账本未同步或过期');
+    q.credits?.limit>0&&Number.isFinite(q.credits.remaining)&&q.asOf<=now&&q.asOf>now-300000,'WorkBuddy 共享账本未同步或过期');
   const expires=Date.parse(new Date(now+28800000).toISOString().slice(0,10)+'T00:00:00+08:00')+86400000;
   return {window:String(expires),limit:q.tokens.limit,left:q.tokens.remaining,unit:'tokens',at:now,
     balance:q.credits.remaining,credits:q.credits.limit,estimate:true,missing:q.ledger.missing,expires};
@@ -64,4 +66,4 @@ function accounted(route,a,b){
   const delta=b.spent-a.spent;
   return a.window===b.window&&delta>0&&delta<=10&&a.balance-b.balance===delta;
 }
-module.exports={measure,gate,channels,accounted,grant,msModel,wbModel,names};
+module.exports={workbuddyBalance,measure,gate,channels,accounted,grant,msModel,wbModel,names};

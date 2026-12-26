@@ -13,6 +13,7 @@ let confDir = null;
 let url = null;
 let gatewayPool = null;
 const ATOMIC_GATEWAY_KEYS = new Set(['usage.json','stream-gateway-cooldowns.json']);
+const atomicGatewayKey=key=>ATOMIC_GATEWAY_KEYS.has(key)||/^magpie-distill-[a-z0-9-]+\.json$/.test(key);
 const SKIP = new Set(['db-conn.json', 'db.json']);
 const MAGPIE_FILES = ['plugin-auth.json', 'quotas.json', 'usage.jsonl'];
 const cache = new Map(); // key -> Buffer
@@ -109,14 +110,14 @@ function getRaw(key) {
   return buf;
 }
 function putRaw(key, buf) {
-  if(ATOMIC_GATEWAY_KEYS.has(key)) throw new Error('共享网关账本必须经过事务接口');
+  if(atomicGatewayKey(key)) throw new Error('共享网关账本必须经过事务接口');
   cache.set(key, buf);
   if (ASYNC_WRITE) { enqueueWrite(key, buf); return; }
   try { psql(upsertSql(key, buf)); }
   catch (e) { enqueueWrite(key, buf); console.error('[dbstore] 写库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
 function delRaw(key) {
-  if(ATOMIC_GATEWAY_KEYS.has(key)) throw new Error('共享网关账本不能从缓存删除');
+  if(atomicGatewayKey(key)) throw new Error('共享网关账本不能从缓存删除');
   cache.delete(key);
   if (ASYNC_WRITE) { enqueueWrite(key, null); return; }
   try { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); }
@@ -329,4 +330,8 @@ async function readCommittedVideo(target){
   return Buffer.from(rows[0].content,'base64');
 }
 
-module.exports = { attach, psql, gatewayState, readCommittedVideo };
+function magpieBindingStore(){
+  return require('./magpie-gateway').createBindingStore({pool:sharedPool(),key:'magpie-distill-'+process.platform+'.json',
+    onCommitted:(key,buf)=>cache.set(key,buf)});
+}
+module.exports = { attach, psql, gatewayState, readCommittedVideo, magpieBindingStore };

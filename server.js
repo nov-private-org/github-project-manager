@@ -2683,6 +2683,7 @@ async function sharedMagpieQuota(config,force=false){
 const streamChat = require('./core-api/stream-gateway').createStreamChat({
   readConfig: () => ({...draftConfig(), providers: models().providers}),
   gateway: MAGPIE_GATEWAY, reserve: reserveStreamUsage, chat: chatOnce, cooldown:gatewayCooldown,
+  prepareBinding: (messages,opts)=>distillGateway.prepare(messages,opts),
   resolveDoubao: () => { const bin = whichSync('doubao'); if (bin) cliBin.doubao = bin; return bin; },
   readQuota: config => sharedMagpieQuota(config),
   // An existing free toggle alone cannot certify current monetary entitlement.
@@ -2807,6 +2808,29 @@ function imageSettings() {
     provider:models().providers.find(p=>p.id==='zhipu'),used:usageToday()['draft-images']||0
   };
 }
+const magpie=require('./magpie-gateway');
+const bindingStore=require('./dbstore').magpieBindingStore();
+const magpieConfig=file=>readJson(path.join(os.homedir(),'.config','magpie',file),null);
+const distillGateway=magpie.create({
+  groups:()=>magpieConfig('providers.json')?.groups||[],
+  connection(){
+    const config=magpieConfig('providers.json');
+    const plugin=magpieConfig('plugin-providers.json')?.find(p=>p.id==='workbuddy-ai');
+    const fallback=!!plugin?.fallback?.length||!!config?.providers?.some(p=>p.id==='workbuddy-ai'&&p.fallback?.length);
+    return {signedIn:plugin?.signedIn===true,safe:!!config&&!fallback};
+  },
+  catalog:magpie.catalog,run:magpie.run,read:bindingStore.read,write:bindingStore.write,
+  writer:()=>draftConfig().writer,cooldown:gatewayCooldown,
+  async measure(){
+    const owner=await currentLogin();
+    if(!owner)throw Error('未登录工作台，无法确认免费账本');
+    await require('./video-usage').refreshQuota(true);
+    return require('./pool-budget').workbuddyBalance(videoLedger.view(owner,videoHistory.index(owner)));
+  }
+});
+// Both bound manual text and A2 use the same reservation/cooldown implementation.
+// Unbound manual vision/text remain on the pre-existing explicitly invoked path.
+const manualDistillChat=(messages,opts={})=>distillGateway.manualChat(messages,opts,streamChat,chatWithFallback);
 const taskPools=require('./task-pool').create({
   gh,home:CONF_DIR,read:readJson,write:writeJson,login:currentLogin,
   providers:()=>models().providers,writer:()=>draftConfig().writer,
@@ -2841,7 +2865,7 @@ function getCoreApi() {
   if (!coreApiShared) {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, streamChat, parseJsonLoose });
+    coreApiShared.setAI?.({ chatWithFallback, streamChat, parseJsonLoose, distillChat:manualDistillChat });
   }
   return coreApiShared;
 }
@@ -3343,6 +3367,11 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
+      if (p === '/api/models/magpie' && (POST || req.method==='GET')) {
+        if (!settings().accessPass && !siteGate.localBypass(req)) return json(res,{error:'需要工作台登录'},403);
+        try { return json(res,await distillGateway.handle(POST?body:null)); }
+        catch(e){ return json(res,{error:e.status===400?e.message:'Magpie 操作失败，请检查本机网关和 WorkBuddy 插件'},e.status||503); }
+      }
       if (p === '/api/models' && !POST) {
         const used = usageToday();
         const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: true, dailyLimit: 9999, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));

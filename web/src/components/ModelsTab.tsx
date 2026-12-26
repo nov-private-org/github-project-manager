@@ -1,4 +1,5 @@
 /* ===== 模型页：多供应商网关卡片（免费闸门/密钥/限额/测试） ===== */
+import MagpiePanel from './MagpiePanel';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Input, Space, Tag, Typography, App } from 'antd';
 import { api } from '../api';
@@ -65,6 +66,7 @@ export default function ModelsTab() {
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         多模型网关。<b>默认不花钱</b>：只有勾了「只用免费额度」的供应商才会被调用。API Key 只写本机 <code>~/.repo-board/models.json</code>（0600），页面只显示末 4 位。
       </Typography.Text>
+      <MagpiePanel />
       {providers.map(p => p.cli ? (
         <Card key={p.id} size="small" style={{ marginTop: 10, borderLeft: '3px solid #1a7f37' }}
           title={<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b>{p.name}</b><Tag color="green">本地CLI·零成本</Tag><span style={{ marginLeft: 'auto', fontSize: 11, color: '#8f959e' }}>优先于云端 API</span></div>}

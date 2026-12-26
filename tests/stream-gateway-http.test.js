@@ -175,6 +175,22 @@ test('A2真实HTTP入口：共享免费预算/冷却，失败不落库，已分�
     assert.equal((await query("SELECT count(*)::int AS n FROM blobs WHERE key LIKE 'stream-organize-backup-%'")).rows[0].n,1);
     assert.ok((await rows('old-member-')).every(x=>x.module_id!=='old-m'));
 
+    // Two two-member groups interleave chronologically; a per-row LIMIT 2
+    // selected both group's newest members and never made progress.
+    for(const pair of ['a','b']){
+      await query("INSERT INTO idea_modules(id,title,summary,status,clustered_by,direction,category,is_project) VALUES($1,'旧组','旧摘要','unprocessed','auto','做产品','效率工具',true)",['interleave-'+pair]);
+      await seed('interleave-'+pair+'-',2);
+      await query("UPDATE inspirations SET module_id=$1,source_created_at=CASE WHEN id LIKE '%-0' THEN $2::timestamptz ELSE $3::timestamptz END WHERE id LIKE $4",
+        ['interleave-'+pair,'2026-12-26T00:0'+(pair==='a'?'1':'2')+':00Z','2026-12-26T00:0'+(pair==='a'?'3':'4')+':00Z','interleave-'+pair+'-%']);
+    }
+    r=await run({createTasks:false,maxItems:2});
+    assert.equal(r.json.ok,true,JSON.stringify(r.json));assert.equal(r.json.dissolved_modules,1);
+    assert.ok((await rows('interleave-a-')).every(x=>x.module_id==='interleave-a'));
+    assert.ok((await rows('interleave-b-')).every(x=>x.module_id!=='interleave-b'));
+    r=await run({createTasks:false,maxItems:2});
+    assert.equal(r.json.ok,true,JSON.stringify(r.json));assert.equal(r.json.dissolved_modules,1);
+    assert.ok((await rows('interleave-a-')).every(x=>x.module_id!=='interleave-a'));
+
     await seed('stale-group-',2);mode='stale-group';
     r=await run({createTasks:false});assert.equal(r.status,409,JSON.stringify(r.json));
     assert.equal(r.json.code,'STREAM_STALE_INPUT');

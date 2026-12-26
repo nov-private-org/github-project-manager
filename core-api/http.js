@@ -209,7 +209,7 @@ function createCoreApi(options = {}) {
         needScope('quest:write');
         return sendJson(res, 200, await aiOrganize.organize({
           pool,
-          chatWithFallback: aiDeps.chatWithFallback,
+          chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback,
           parseJsonLoose: aiDeps.parseJsonLoose,
           body, logger,
         }));
