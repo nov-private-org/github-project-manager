@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react';
+import { Button, Input, Progress, Select, Tag } from 'antd';
+import { ArrowRightOutlined, ReloadOutlined } from '@ant-design/icons';
+import GlobalHeader from './GlobalHeader';
+import './briefing.css';
+
+type Post = { title:string; url:string; at:number; topics:string[] };
+type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
+type Feed = { at:number; sources:Source[]; signal:null|{at:number;url:string};
+  quota:null|{used:number;reset:number;at:number} };
+const external = {target:'_blank',rel:'noreferrer'};
+const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const date = (t:number)=>clock.format(t*1000);
+function remaining(t:number,now:number){
+  const mins=Math.ceil((t-now)/60);
+  return mins<=0?'时间已到，待核实':mins<60?mins+' 分钟后':Math.floor(mins/60)+' 小时 '+mins%60+' 分钟后';
+}
+
+function useFeed(){
+  const [data,setData]=useState<Feed>();
+  const [error,setError]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [revision,refresh]=useState(0);
+  const [now,tick]=useState(()=>Date.now()/1000);
+  useEffect(()=>{
+    const abort=new AbortController();
+    async function read(){
+      setBusy(true);
+      try{
+        const res=await fetch('/api/briefing',{headers:{'x-repo-board':'1'},signal:abort.signal});
+        if(!res.ok) throw Error();
+        setData(await res.json());
+        setError(false);
+      }catch{if(!abort.signal.aborted)setError(true);}
+      finally{if(!abort.signal.aborted)setBusy(false);}
+    }
+    void read();
+    const timer=setInterval(()=>{tick(Date.now()/1000); if(!document.hidden)void read();},60000);
+    return ()=>{clearInterval(timer);abort.abort();};
+  },[revision]);
+  return {data,now,busy,error,refresh:()=>refresh(v=>v+1)};
+}
+
+function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
+  const {data,now,error}=feed;
+  const q=data?.quota, s=data?.signal;
+  const valid=q && q.reset>now;
+  return <>
+    {error && <p role="alert">快讯读取失败，请刷新页面检查登录状态。</p>}
+    {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
+    <section className="bf-summary" aria-label="Codex 额度与重置">
+      <div>
+        <div className="bf-line"><strong>Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
+        <h2>{valid?'剩余 '+Number((100-q.used).toFixed(1))+'%':data?'等待用量更新':'读取中…'}</h2>
+        {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor="#3370ff"/>}
+        <small>{q?'Mac 记录于 '+date(q.at)+(now-q.at>1800?' · 可能已变化':''):'暂无本机记录'}</small>
+      </div>
+      <div><strong>常规重置 · 北京时间</strong><h2>{valid?date(q.reset):'待更新'}</h2>
+        <small>{valid?remaining(q.reset,now):'以账号用量页为准'}</small></div>
+      <div><div className="bf-line"><strong>额外重置</strong><a {...external} href="https://codex-reset.com.cn/">重置日历 ↗</a></div>
+        <h2>{s?(s.at>now?'预计 '+date(s.at)+' 前':'预告时间已过'):'暂无可核实预告'}</h2>
+        {s && <small><a {...external} href={s.url}>Tibo 原帖 ↗</a> · {s.at>now?'套餐覆盖待确认':'请核对账号是否到账'}</small>}
+      </div>
+    </section>
+  </>;
+}
+
+function posts(data?:Feed){
+  return (data?.sources||[]).flatMap(source=>source.rows.map(row=>({...row,source}))).sort((a,b)=>b.at-a.at);
+}
+type Item = ReturnType<typeof posts>[number];
+function Rows({rows}:{rows:Item[]}){
+  return <div>{rows.map(r=><a key={r.url} className="bf-post" href={r.url} {...external}>
+    <span>{r.source.name}</span><b>{r.title}</b><time>{date(r.at)} ↗</time>
+  </a>)}</div>;
+}
+
+export function BriefingPreview(){
+  const feed=useFeed();
+  const latest=posts(feed.data).filter(r=>r.source.kind==='X' && r.topics.length && r.url!==feed.data?.signal?.url);
+  return <div className="bf-box">
+    <div className="bf-line"><strong>AI 快讯</strong><a href="/briefing">查看全部 <ArrowRightOutlined/></a></div>
+    <Summary feed={feed}/>
+    <Rows rows={latest.slice(0,2)}/>
+  </div>;
+}
+
+export default function Briefing(){
+  const feed=useFeed();
+  const {data,now}=feed;
+  const [tab,setTab]=useState('精选');
+  const [source,setSource]=useState('');
+  const [query,setQuery]=useState('');
+  const [limit,setLimit]=useState(25);
+  useEffect(()=>{document.title='AI 快讯 · GPM';},[]);
+  const rows=posts(data).filter(r=>{
+    if(source && r.source.name!==source)return false;
+    if(!r.title.toLowerCase().includes(query.trim().toLowerCase()))return false;
+    if(tab==='精选')return r.topics.length>0;
+    if(tab==='X 原帖')return r.source.kind==='X';
+    if(tab==='额度')return /重置|额度|reset|rate limit|quota/i.test(r.title);
+    return tab==='全部'||r.topics.includes(tab);
+  });
+  function select(name:string){setSource(name);setTab(name?'全部':'精选');setLimit(25);}
+  return <><GlobalHeader current="briefing"/>
+    <main className="bf-page">
+      <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
+        <small>{data && '北京时间 '+date(data.at)+' 采集 · 每 10 分钟同步'}</small>
+        <Button icon={<ReloadOutlined/>} loading={feed.busy} onClick={feed.refresh}>刷新</Button></div></header>
+      <div className="bf-box"><Summary feed={feed}/></div>
+      <div className="bf-layout">
+        <section className="bf-box">
+          <div className="bf-tools">{['精选','X 原帖','额度','AI','前端','全部'].map(t=>
+            <Button key={t} type={tab===t?'primary':'text'} aria-pressed={tab===t} onClick={()=>{setTab(t);setSource('');setLimit(25);}}>{t}</Button>)}</div>
+          <div className="bf-tools bf-filter">
+            <Select aria-label="来源" value={source} style={{width:155}} onChange={select}
+              options={[{label:'全部来源',value:''},...(data?.sources||[]).map(s=>({label:s.name,value:s.name}))]}/>
+            <Input allowClear placeholder="搜索快讯" aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
+            <small>{rows.length} 条</small>
+          </div>
+          {!rows.length && <p>{feed.busy?'读取中…':'没有匹配的快讯，可切换来源或查看原站。'}</p>}
+          <Rows rows={rows.slice(0,limit)}/>
+          {rows.length>limit && <Button block onClick={()=>setLimit(limit+25)}>显示更多</Button>}
+        </section>
+        <aside className="bf-box"><strong>订阅来源</strong>
+          <p>精选按 AI 和前端关键词过滤。点作者看原帖，点箭头去原站。</p>
+          {data?.sources.map(s=><div className="bf-source" key={s.name}>
+            <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='X'?'𝕏 · ':''}{s.name}</button>
+            <small>{!s.checked?'未取到':s.checked<data.at||now-s.checked>1800?'缓存':s.rows.length+' 条'}</small>
+            <a {...external} aria-label={s.name+' 原站'} href={s.origin}>↗</a></div>)}
+          <p><a {...external} href="https://x.com/search?q=Aaron%20AI&f=user">Aaron · 待确认账号 ↗</a></p>
+          <small>RSSHub 公开订阅只覆盖部分原帖，保留近 30 天每源最多 30 条。Mac 离线时显示上次同步结果。</small>
+        </aside>
+      </div>
+    </main></>;
+}

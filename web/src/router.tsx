@@ -17,6 +17,7 @@ const loadDrafts = () => import('./components/Drafts');
 const loadRadar = () => import('./components/RadarWorkspace');
 const loadMobile = () => import('./components/MobileApp');
 
+const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
@@ -24,9 +25,10 @@ const LazyDrafts = React.lazy(loadDrafts);
 const LazyRadar = React.lazy(loadRadar);
 const LazyMobile = React.lazy(loadMobile);
 
-const SPA_PATH = /^\/(video|drafts|pools|quests|ideas|radar|m)?\/?$/;
+const SPA_PATH = /^\/(briefing|video|drafts|pools|quests|ideas|radar|m)?\/?$/;
 
 function PageFor({ pathname }: { pathname: string }) {
+  if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
   if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;

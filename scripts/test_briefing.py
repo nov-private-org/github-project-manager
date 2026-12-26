@@ -1,0 +1,53 @@
+import json
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+import briefing as b
+
+
+class BriefingTest(unittest.TestCase):
+    def test_author_and_noise(self):
+        rows = [('Codex reset', 'https://x.com/Tibo/status/1'), ('RT @abc', 'https://x.com/Tibo/status/2'),
+                ('AI', 'https://x.com/other/status/1'), ('AI', 'javascript:alert(1)')]
+        xml = '<rss><channel>' + ''.join(
+            f'<item><title>{title}</title><link>{url}</link><pubDate>Fri, 25 Dec 2026 22:49:48 GMT</pubDate></item>'
+            for title, url in rows) + '</channel></rss>'
+        posts = b.parse(xml, 'X', 'https://x.com/Tibo')
+        self.assertEqual([r['title'] for r in posts], ['Codex reset'])
+
+    def test_signal_requires_deadline_and_tibo(self):
+        text = ('<section class="signal-bulletin" data-signal-url="https://x.com/thsottiaux/status/1">'
+                'Codex reset expected <div class="signal-deadline"><time datetime="2026-12-27T00:00:00Z"></time></div></section>')
+        self.assertEqual(b.forecast(text)['at'], 1798329600)
+        self.assertIsNone(b.forecast(text.replace('thsottiaux', 'random')))
+        self.assertIsNone(b.forecast(text.replace('signal-deadline', 'date')))
+
+    def test_stale_cache_and_deduplication(self):
+        now = 1798329600
+        row = dict(url='https://x.com/thsottiaux/status/1', at=now, title='reset')
+        with patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'quota', return_value=None), \
+                patch.object(b, 'get', return_value=b'') as get, patch.object(b, 'parse', return_value=[row, row]):
+            data = b.collect({}, now)
+            get.side_effect = OSError()
+            source = b.collect(data, now+600)['sources'][0]
+            self.assertEqual(source['rows'], [row])
+            self.assertEqual(source['checked'], now)
+            self.assertFalse(b.collect(data, now+31*86400)['sources'][0]['rows'])
+
+    def test_only_weekly_numbers_leave_device(self):
+        now = 1798329600
+        with tempfile.TemporaryDirectory() as temp, patch.object(b, 'HOME', Path(temp)):
+            folder = b.HOME / '.codex/sessions' / datetime.fromtimestamp(now).strftime('%Y/%m/%d')
+            folder.mkdir(parents=True)
+            event = dict(timestamp='2026-12-27T00:00:00Z', payload=dict(type='token_count', extra='private',
+                         rate_limits=dict(limit_id='codex', secondary=dict(window_minutes=10080, used_percent=10, resets_at=now+3600))))
+            (folder/'test.jsonl').write_text(json.dumps(event, separators=(',', ':')))
+            self.assertEqual(b.quota(now), dict(at=now, used=10, reset=now+3600))
+            self.assertIsNone(b.quota(now+3600))
+
+
+if __name__ == '__main__':
+    unittest.main()
