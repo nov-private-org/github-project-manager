@@ -10,6 +10,7 @@ declare global {
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { req } from '../api';
+import { SubscriptionQuota } from './Briefing';
 
 type Meter = {model:string; hours:number; used:number; limit:number|null; remaining:number|null; calls:number; ok:number; missing:number; headroom:number|null; availableCalls:number|null; last429?:number; until?:number; resetsAt?:string};
 type Channel = {id:string;vendor:string;model:string;enabled:boolean;limit:number;used:number;until?:number};
@@ -108,6 +109,7 @@ export default function ModelAdmin(){
   const [data,setData]=useState<State>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [refreshKey,refreshQuota]=useState(0);
   const [form]=Form.useForm();
   const {message}=App.useApp();
   async function load(body?:Record<string,unknown>){
@@ -130,7 +132,8 @@ export default function ModelAdmin(){
   return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
-        <Button onClick={()=>load()} loading={busy}>刷新额度</Button></Space>
+        <Button onClick={()=>{refreshQuota(k=>k+1);void load();}} loading={busy}>刷新额度</Button></Space>
+      <SubscriptionQuota refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
       {data&&!error&&<Dashboard data={data}/>}
       {data&&!standalone&&<>
