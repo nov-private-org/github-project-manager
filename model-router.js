@@ -163,7 +163,7 @@ function create(ctx){
     });
   }
   const cliHistory=async()=>require('./usage-forecast').cliEvents(await load());
-  return {admin,route,cliHistory};
+  return {admin,route,cliHistory,privateStatus:()=>legacyBlocked(ctx.home)};
 }
 // Existing forecast inputs stay intact. A blocked legacy ledger makes the
 // local CLI history incomplete; no remaining budget or recovery prediction is
@@ -171,7 +171,12 @@ function create(ctx){
 function legacyForecast(trends,blocked){
   return blocked&&trends?.cli?{...trends,cli:{...trends.cli,partial:true,remaining:null,safe:null,expected:null,heavyMinutes:null}}:trends;
 }
-module.exports={create,retryUntil,privateDir,legacyForecast};
+// The display-only overview cache may contain a pre-migration estimate.
+ // Recheck the legacy gate at every overview response and redact that estimate.
+function privateOverview(overview,blocked){
+  return {...overview,privateStoreBlocked:blocked,trends:legacyForecast(overview.trends,blocked)};
+}
+module.exports={create,retryUntil,privateDir,legacyForecast,privateOverview};
 
 // VT and the dashboard run under the same Unix account. No network listener
 // and no owner session or API key are ever passed to the public service.

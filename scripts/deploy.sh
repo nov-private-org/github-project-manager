@@ -29,11 +29,13 @@ fi
 
 echo "== 2/5 部署前备份远端代码目录与关键配置（供一键回滚）"
 BACKUP_NAME="${BACKUP_PREFIX:-repo-board-pre-batch1}-$(date +%Y%m%d-%H%M%S).tar.gz"
-$SSH "$REMOTE" "mkdir -p ~/backups && tar -czf ~/backups/${BACKUP_NAME} --exclude='repo-board/web/node_modules' --exclude='repo-board/core-api/node_modules' --exclude='repo-board/server.log' -C ~ repo-board && echo '$BACKUP_NAME' > ~/backups/latest-pre-batch1.txt"
+[[ "$BACKUP_NAME" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo "备份名称无效" >&2; exit 1; }
+$SSH "$REMOTE" "umask 077; mkdir -p ~/backups && tar -czf ~/backups/${BACKUP_NAME}.partial --exclude='repo-board/build-dmg' --exclude='repo-board/build-release' --exclude='repo-board/web/node_modules' --exclude='repo-board/core-api/node_modules' --exclude='repo-board/server.log' -C ~ repo-board && mv ~/backups/${BACKUP_NAME}.partial ~/backups/${BACKUP_NAME} && echo '$BACKUP_NAME' > ~/backups/latest-pre-batch1.txt"
 echo "远端回滚备份: ~/backups/${BACKUP_NAME}"
 
 echo "== 3/5 同步代码到云端"
 rsync -az --delete \
+  --exclude='/build-dmg/' --exclude='/build-release/' \
   --exclude=.git \
   --exclude=node_modules \
   --exclude='*.log' \
@@ -79,3 +81,7 @@ NODE
 )
 echo "https://gpm.quads.ltd -> $code"
 [ "$code" = "200" ] && echo "部署完成 ✓" || { echo "警告:线上验证异常"; exit 1; }
+
+if [[ "${BACKUP_PREFIX:-repo-board-pre-batch1}" == repo-board-pre-batch1 ]]; then
+  $SSH "$REMOTE" "bash -s -- '$BACKUP_NAME'" < scripts/rotate-deploy-backups.sh
+fi

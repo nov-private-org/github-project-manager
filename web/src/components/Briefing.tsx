@@ -2,21 +2,18 @@ import { useEffect, useState } from 'react';
 import { Button, Input, Progress, Select, Tag } from 'antd';
 import { ArrowRightOutlined, ReloadOutlined } from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
+import '../../../quota-kit/widget.js';
+import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
 type Post = { title:string; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
-type Feed = { at:number; sources:Source[]; signal:null|{at:number;url:string};
-  quota:null|{used:number;reset:number;at:number} };
+type Feed = { at:number; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
+  quota:null|{plan?:string;used:number;reset:number;at:number} };
 const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const date = (t:number)=>clock.format(t*1000);
-function remaining(t:number,now:number){
-  const mins=Math.ceil((t-now)/60);
-  return mins<=0?'时间已到，待核实':mins<60?mins+' 分钟后':Math.floor(mins/60)+' 小时 '+mins%60+' 分钟后';
-}
-
-function useFeed(){
+function useFeed(refreshKey=0){
   const [data,setData]=useState<Feed>();
   const [error,setError]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -34,32 +31,47 @@ function useFeed(){
       }catch{if(!abort.signal.aborted)setError(true);}
       finally{if(!abort.signal.aborted)setBusy(false);}
     }
+    tick(Date.now()/1000);
     void read();
-    const timer=setInterval(()=>{tick(Date.now()/1000); if(!document.hidden)void read();},60000);
-    return ()=>{clearInterval(timer);abort.abort();};
-  },[revision]);
+    const timer=setInterval(()=>tick(Date.now()/1000),60000);
+    const check=()=>{if(!document.hidden){tick(Date.now()/1000);void read();}};
+    const poll=setInterval(check,300000);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{clearInterval(timer);clearInterval(poll);document.removeEventListener('visibilitychange',check);abort.abort();};
+  },[revision,refreshKey]);
   return {data,now,busy,error,refresh:()=>refresh(v=>v+1)};
+}
+
+export function SubscriptionQuota({refreshKey}:{refreshKey:number}){
+  const feed=useFeed(refreshKey);
+  return <div className="bf-box bf-subscription"><Summary feed={feed}/></div>;
 }
 
 function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
   const {data,now,error}=feed;
   const q=data?.quota, s=data?.signal;
   const valid=q && q.reset>now;
+  const confidence=error?'待复核':resetConfidence(s??null,data?.sources.find(a=>a.name==='Tibo'),now);
   return <>
-    {error && <p role="alert">快讯读取失败，请刷新页面检查登录状态。</p>}
+    {error && <p role="alert">额度同步失败，请检查登录状态。</p>}
     {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
     <section className="bf-summary" aria-label="Codex 额度与重置">
       <div>
-        <div className="bf-line"><strong>Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
-        <h2>{valid?'剩余 '+Number((100-q.used).toFixed(1))+'%':data?'等待用量更新':'读取中…'}</h2>
-        {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor="#3370ff"/>}
+        <div className="bf-line"><strong>{q?.plan?'ChatGPT '+q.plan:'GPT 订阅'} · Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
+        <h2>{valid?'剩余 '+Number((100-q.used).toFixed(1))+'%':data?'等待用量更新':error?'暂不可用':'读取中…'}</h2>
+        {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor={window.QuotaKit.batteryColor((100-q.used)/100)}/>}
         <small>{q?'Mac 记录于 '+date(q.at)+(now-q.at>1800?' · 可能已变化':''):'暂无本机记录'}</small>
       </div>
       <div><strong>常规重置 · 北京时间</strong><h2>{valid?date(q.reset):'待更新'}</h2>
-        <small>{valid?remaining(q.reset,now):'以账号用量页为准'}</small></div>
-      <div><div className="bf-line"><strong>额外重置</strong><a {...external} href="https://codex-reset.com.cn/">重置日历 ↗</a></div>
-        <h2>{s?(s.at>now?'预计 '+date(s.at)+' 前':'预告时间已过'):'暂无可核实预告'}</h2>
-        {s && <small><a {...external} href={s.url}>Tibo 原帖 ↗</a> · {s.at>now?'套餐覆盖待确认':'请核对账号是否到账'}</small>}
+        <small>{valid?'还剩 '+remaining(q.reset,now):'以账号用量页为准'}</small></div>
+      <div><div className="bf-line"><strong>Tibo 额外重置 · 北京时间</strong><a {...external} href="https://codex-reset.com.cn/">重置日历 ↗</a></div>
+        <h2>{s?(s.at>now?'预计 '+date(s.at)+' 前':date(s.at)+' 已过'):'暂无可核实预告'}</h2>
+        {s && <small><a {...external} href={s.url}>Tibo 原帖 ↗</a>{s.at>now?' · 距预计时限 '+remaining(s.at,now):' · 北京时间'}</small>}
+      </div>
+      <div><strong>预告置信度</strong>
+        <h2>{confidence}</h2>
+        <small>{!s?'暂无可评估的时间':s.at<=now?'请核对账号是否到账':
+          confidence==='高'?'原帖明确给出时限，个人覆盖待确认':'缺少近期核验，暂不判断到账时间'}</small>
       </div>
     </section>
   </>;
@@ -105,7 +117,7 @@ export default function Briefing(){
   return <><GlobalHeader current="briefing"/>
     <main className="bf-page">
       <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
-        <small>{data && '北京时间 '+date(data.at)+' 采集 · 每 10 分钟同步'}</small>
+        <small>{data && '北京时间 '+date(data.at)+' 采集 · 额度每 5 分钟检测 · 社区每 10 分钟同步'}</small>
         <Button icon={<ReloadOutlined/>} loading={feed.busy} onClick={feed.refresh}>刷新</Button></div></header>
       <div className="bf-box"><Summary feed={feed}/></div>
       <div className="bf-layout">

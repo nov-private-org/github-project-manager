@@ -26,7 +26,7 @@ file, label, base, port = sys.argv[1:]
 env = {'https_proxy': 'http://127.0.0.1:'+port} if port else {}
 with open(file, 'wb') as out:
     plistlib.dump(dict(Label=label, ProgramArguments=[sys.executable, '-B', base+'/briefing.py'],
-                       EnvironmentVariables=env, StartInterval=600, RunAtLoad=True), out)
+                       EnvironmentVariables=env, StartInterval=300, RunAtLoad=True), out)
 PY
 domain="gui/$(id -u)"
 launchctl bootout "$domain/$label" 2>/dev/null || true

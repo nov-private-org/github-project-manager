@@ -1,14 +1,17 @@
 import '../../../quota-kit/widget.js';
-import { summary } from '../../../quota-kit/dashboard.mjs';
+import './ModelAdmin.css';
+import { channelItems, type QuotaItem } from '../../../quota-kit/dashboard.mjs';
 declare global {
   interface Window {
-    QuotaKit:{battery:(options:{remaining?:number|null;limit?:number|null;estimate:boolean})=>HTMLElement;
-      panel:(root:HTMLElement,items:ReturnType<typeof summary>)=>void}
+    QuotaKit:{batteryColor:(ratio:number)=>string; battery:(options:{remaining?:number|null;limit?:number|null;estimate:boolean})=>HTMLElement;
+      panel:(root:HTMLElement,items:QuotaItem[])=>void}
   }
 }
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { req } from '../api';
+import CloudResources from './CloudResources';
+import { SubscriptionQuota } from './Briefing';
 
 type Meter = {model:string; hours:number; used:number; limit:number|null; remaining:number|null; calls:number; ok:number; missing:number; headroom:number|null; availableCalls:number|null; last429?:number; until?:number; resetsAt?:string};
 type Channel = {id:string;vendor:string;model:string;enabled:boolean;limit:number;used:number;until?:number};
@@ -35,13 +38,39 @@ function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|nu
   return <span ref={node}/>;
 }
 
-function Dashboard({data}:{data:State}){
+const channels = {workbuddy:'WorkBuddy',doubao:'豆包 CLI',gpm:'GPM 网关'};
+type ChannelKey = keyof typeof channels;
+
+type Overview=Pick<State,'quota'|'trends'|'limit'|'used'|'privateStoreBlocked'> & {checkedAt:number;stale?:boolean};
+function Dashboard({data}:{data:Overview}){
   const root=useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(root.current)window.QuotaKit.panel(root.current,summary(data));},[data]);
-  return <div ref={root}/>;
+  const [channel,setChannel]=useState<ChannelKey>(() => {
+    const saved=sessionStorage.getItem('quota.channel');
+    return saved==='doubao'||saved==='gpm'?saved:'workbuddy';
+  });
+  useEffect(()=>{
+    if(root.current)window.QuotaKit.panel(root.current,channelItems(data,channel));
+    sessionStorage.setItem('quota.channel',channel);
+  },[data,channel]);
+  return <section className="overview" data-channel={channel}>
+    <header>
+      <h2>额度概览</h2>
+      <small>{data.stale?'上次快照':'最近检测'} {time(data.checkedAt)} · 每 5 分钟</small>
+      <div role="radiogroup" aria-label="额度渠道">
+        {(Object.keys(channels) as ChannelKey[]).map(key=>
+          <label key={key}><input type="radio" name="quota-channel" checked={channel===key}
+            onChange={()=>setChannel(key)}/><span>{channels[key]}</span></label>)}
+      </div>
+    </header>
+    <div ref={root}/>
+    {channel!=='gpm'&&<details key={channel}>
+      <summary>用量与限流明细</summary>
+      <History trends={data.trends} channel={channel}/>
+    </details>}
+  </section>;
 }
 
-function History({trends:t}:{trends:State['trends']}){
+function History({trends:t,channel}:{trends:State['trends'];channel:ChannelKey}){
   if(!t)return <Alert type="warning" title="历史用量暂不可读，无法估算"/>;
   const sources:[string,Trend,string][]=[
     ['混元 HY4.1 Flash',t.hy,'tokens'],
@@ -52,7 +81,7 @@ function History({trends:t}:{trends:State['trends']}){
   return <Card title="历史用量与恢复时间" extra={<Tag color={t.synced?'green':'orange'}>{t.synced?'已同步':'同步过期'}</Tag>}>
     <Space orientation="vertical" size={16} style={{width:'100%'}}>
       <Typography.Text type="secondary">最近 30 天留存记录 · 同步于 {time(t.at)} · 只做用量参考，不触发付费切换。</Typography.Text>
-      {sources.map(([name,r,unit])=>{
+      {sources.filter((_,index)=>channel==='workbuddy'?index===0:index!==0).map(([name,r,unit])=>{
         const native=r===t.native;
         const amount=(n?:number|null)=>n==null?'未知':fmt(n)+' '+unit;
         const status=r.partial?'记录不完整':r.missing?'缺少 token 用量':!r.attempts?'尚无记录':
@@ -72,7 +101,7 @@ function History({trends:t}:{trends:State['trends']}){
           <Typography.Text type="secondary">成功 {r.success} / {r.attempts} · 最近记录 {time(r.latest)} · 限流 {r.episodes} {native?'次':'轮 · 有效用量样本 '+r.samples} · 最近限流 {time(r.last429)} · 最近服务端重置 {time(r.reset)}</Typography.Text>
         </div>;
       })}
-      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。豆包原生日志未标明模型和额度上限。各入口的任务可能重合，请勿相加。单个任务可能包含多次请求。{t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
+      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。{channel==='doubao'?'豆包原生日志未标明模型和额度上限。各入口的任务可能重合，请勿相加。单个任务可能包含多次请求。':t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
     </Space>
   </Card>;
 }
@@ -81,8 +110,24 @@ export default function ModelAdmin(){
   const vt=location.pathname==='/admin/vt';
   const standalone=new URLSearchParams(location.search).get('view')==='quota';
   const [data,setData]=useState<State>();
+  const [overview,setOverview]=useState<Overview>();
+  const [snapshotError,setSnapshotError]=useState(false);
+  const [checking,setChecking]=useState(false);
+  const requestId=useRef(0);
+  async function check(force=false){
+    const id=++requestId.current;
+    setChecking(true);
+    try{
+      const next=await req<Overview>('/api/models/routes?app='+(vt?'vt':'gpm')+'&overview='+(force?'refresh':'latest'));
+      if(id!==requestId.current)return;
+      setOverview(next);
+      setSnapshotError(!!next.stale);
+    }catch{if(id===requestId.current)setSnapshotError(true);}
+    finally{if(id===requestId.current)setChecking(false);}
+  }
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [refreshKey,refreshQuota]=useState(0);
   const [form]=Form.useForm();
   const {message}=App.useApp();
   async function load(body?:Record<string,unknown>){
@@ -95,37 +140,41 @@ export default function ModelAdmin(){
     finally{setBusy(false);}
   }
   useEffect(()=>{
-    void load();
-    if(!standalone)return;
-    const timer=setInterval(()=>{if(!document.hidden)void load();},120000);
-    return ()=>clearInterval(timer);
+    if(!standalone)void load();
+    void check();
+    const update=()=>{if(!document.hidden)void check();};
+    const timer=setInterval(update,300000);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
   },[vt,standalone]);
   const q=data?.quota;
   const members=data?.policy?.members||[];
-  return <main style={{maxWidth:1096,margin:'0 auto',padding:'24px 16px',height:'100dvh',overflowY:'auto'}}>
-    <Space orientation="vertical" size={16} style={{width:'100%'}}>
+  const blocked=overview?.privateStoreBlocked||data?.privateStoreBlocked;
+  return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
-        <Button onClick={()=>load()} loading={busy}>刷新额度</Button></Space>
-      <Typography.Title level={2} style={{margin:0}}>{standalone?'个人额度':(vt?'Video Transcriber':'GPM')+' · 模型管理'}</Typography.Title>
-      <Typography.Text type="secondary">仅管理员可见。免费账号共用，付费线路与调用记录按应用隔离。{vt?'仅管理摘要，转写与用户分钟数单独计算。':''}</Typography.Text>
+        <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);if(!standalone)void load();}} loading={busy||checking}>刷新额度</Button></Space>
+      <SubscriptionQuota refreshKey={refreshKey}/>
+      <CloudResources refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
-      {data?.privateStoreBlocked&&<Alert type="warning" showIcon title={data.privateStoreBlocked}/>}
-      {data&&!error&&<Card title="额度概览" extra={<Tag>只读</Tag>}><Dashboard data={data}/></Card>}
+      {blocked&&<Alert type="warning" showIcon title={blocked}/>}
+      {snapshotError&&<Alert type="warning" showIcon title={overview?'暂时无法更新，保留上次额度快照':'额度快照暂不可用，请稍后刷新'}/>}
+      {overview&&<Dashboard data={{...overview,privateStoreBlocked:blocked,
+        trends:blocked&&overview.trends?.cli?{...overview.trends,cli:{...overview.trends.cli,
+          partial:true,remaining:null,safe:null,expected:undefined}}:overview.trends}}/>}
       {data&&!standalone&&<>
-        <Card title="WorkBuddy AI · 共享额度" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
+        <h2>{vt?'Video Transcriber · 摘要':'GPM'}线路管理</h2>
+        <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
-            <Space wrap size={20}><Battery left={q?.credits.remaining} limit={q?.credits.limit}/><b>积分 {fmt(q?.credits.remaining)} / {fmt(q?.credits.limit)}</b>
-              <span>保留 {fmt(q&&q.credits.limit/2)}</span><Space wrap><Battery left={Math.max(0,data.limit-data.used)} limit={data.limit}/><span>网关今日剩 {Math.max(0,data.limit-data.used)} / {data.limit} 次（UTC）</span></Space>
-              <span>余额更新 {time(q?.asOf)}</span></Space>
             <div>路由组 <b>{data.policy?.id||'未绑定'}</b>　{members.map(short).join(' → ')}</div>
             {(!members.length||!q?.synced)&&<Alert type="warning" title="请检查路由组及共享账本，授权或计量异常时暂停请求。"/>}
+            <details><summary>模型请求与重置记录</summary>
             <Table size="small" pagination={false} rowKey="model" scroll={{x:930}} dataSource={q?.models||[]} columns={[
               {title:'模型',render:(_,r)=><b>{short(r.model)}</b>},
               {title:'窗口',render:(_,r)=>r.hours+' 小时'},
               {title:'成功 / 请求',render:(_,r)=>r.ok+' / '+r.calls},
               {title:'已用 tokens',render:(_,r)=>fmt(r.used)},
-              {title:'估余 / 上限',render:(_,r)=>r.model.endsWith('/hy4.1-flash')?'见上方历史估算':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>},
+              {title:'估余 / 上限',render:(_,r)=>r.model.endsWith('/hy4.1-flash')?'见 WorkBuddy 概览':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>},
               {title:'保留一半后约可调用',render:(_,r)=>fmt(r.availableCalls)},
               {title:'限流与重置',render:(_,r)=>{
                 const until=Math.max(r.until||0,data.cool[r.model]||0);
@@ -133,34 +182,33 @@ export default function ModelAdmin(){
                   <div>最近 429　{time(r.last429)}</div><div>重置　{time(r.resetsAt)}</div></>;
               }}
             ]}/>
-            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。混元另见下方历史窗口估算。额度充足仍可能触发频率限制。</Typography.Text>
+            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。额度充足仍可能触发频率限制。</Typography.Text></details>
           </Space>
         </Card>
-        <History trends={data.trends}/>
         <Card title="豆包 CLI · DeepSeek V4.1 Flash" extra={<Tag>{data.installed?'本机已安装':'当前服务器未安装'}</Tag>}>
-          <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao||!!data.privateStoreBlocked}
+          <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao||!!blocked}
             onConfirm={()=>load({action:'doubao',enabled:true})}>
-            <Switch checked={data.doubao} disabled={busy||!!data.privateStoreBlocked||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
+            <Switch checked={data.doubao} disabled={busy||!!blocked||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
           </Popconfirm><span>上限未知，按已接入的任务统计。收到 429 后进入冷却。</span></Space>
         </Card>
         <Card title="付费 API · 按顺序兜底">
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
             <Typography.Text>仅在免费线路耗尽或限流后调用。每日上限按北京时间计请求，失败也计入。密钥仅存当前主机、不会跨设备同步，保存后不可回显。</Typography.Text>
             {data.paid.map((p,i)=><Space key={p.id} wrap>
-              <b>{i+1} · {p.vendor} / {p.model}</b><Battery left={data.privateStoreBlocked?null:Math.max(0,p.limit-p.used)} limit={p.limit}/><Tag>{data.privateStoreBlocked?'本机新账本已用':'今日已用'} {p.used} / {p.limit}</Tag>
+              <b>{i+1} · {p.vendor} / {p.model}</b><Battery left={blocked?null:Math.max(0,p.limit-p.used)} limit={p.limit}/><Tag>{blocked?'本机新账本已用':'今日已用'} {p.used} / {p.limit}</Tag>
               {!!p.until&&p.until>Date.now()&&<Tag>冷却至 {time(p.until)}</Tag>}
-              <Switch disabled={busy||!!data.privateStoreBlocked} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
-              <Button disabled={busy||!!data.privateStoreBlocked||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
-              <Popconfirm title="删除此线路及保存的密钥？" onConfirm={()=>load({action:'remove',id:p.id})}><Button disabled={busy||!!data.privateStoreBlocked} danger>删除</Button></Popconfirm>
+              <Switch disabled={busy||!!blocked} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
+              <Button disabled={busy||!!blocked||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
+              <Popconfirm title="删除此线路及保存的密钥？" onConfirm={()=>load({action:'remove',id:p.id})}><Button disabled={busy||!!blocked} danger>删除</Button></Popconfirm>
             </Space>)}
-            <Form layout="vertical" form={form} autoComplete="off" disabled={busy||!!data.privateStoreBlocked} onFinish={values=>load({...values,action:'add'})}>
+            <Form layout="vertical" form={form} autoComplete="off" disabled={busy||!!blocked} onFinish={values=>load({...values,action:'add'})}>
               <Space wrap align="start">
                 <Form.Item name="vendor" label="供应商" rules={[{required:true}]}><Select style={{width:155}} options={data.vendors.map(value=>({label:value,value}))}/></Form.Item>
                 <Form.Item name="model" label="模型 ID" rules={[{required:true}]}><Input /></Form.Item>
                 <Form.Item name="key" label="API Key" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>
                 <Form.Item name="limit" label="每日请求上限" rules={[{required:true}]}><InputNumber min={1} max={1000000} precision={0}/></Form.Item>
               </Space>
-              <Button type="primary" htmlType="submit" loading={busy} disabled={!!data.privateStoreBlocked}>添加并启用付费兜底</Button>
+              <Button type="primary" htmlType="submit" loading={busy} disabled={!!blocked}>添加并启用付费兜底</Button>
             </Form>
           </Space>
         </Card>
@@ -173,6 +221,5 @@ export default function ModelAdmin(){
           ]}/>
         </Card>
       </>}
-    </Space>
   </main>
 }

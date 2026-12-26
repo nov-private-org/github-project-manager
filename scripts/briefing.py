@@ -81,7 +81,10 @@ def forecast(data):
 
 
 def quota(now):
-    # Only export numeric fields of the last Codex weekly usage event.
+    # Never pass through arbitrary account or session fields.
+    plans = {'prolite': 'Pro 100', 'pro': 'Pro', 'promax': 'Pro 500',
+             'plus': 'Plus', 'free': 'Free', 'team': 'Team', 'business': 'Business',
+             'enterprise': 'Enterprise', 'edu': 'Edu', 'go': 'Go'}
     folder = HOME / '.codex/sessions'
     files = [file for n in range(3) for file in (folder / (datetime.fromtimestamp(now)-timedelta(days=n)).strftime('%Y/%m/%d')).glob('*.jsonl')]
     best = None
@@ -101,6 +104,9 @@ def quota(now):
                     used, reset = float(window['used_percent']), int(window['resets_at'])
                     if 0 <= used <= 100 and at <= now < reset and (not best or at > best['at']):
                         best = dict(at=at, used=used, reset=reset)
+                        plan = plans.get(limit.get('plan_type'))
+                        if plan:
+                            best['plan'] = plan
                     break
                 except (KeyError, ValueError, TypeError, StopIteration):
                     continue
@@ -115,6 +121,8 @@ def collect(previous, now):
         old = cache.get(name, {})
         rows = {r['url']: r for r in old.get('rows', []) if r['at'] >= now-30*86400}
         checked = old.get('checked', 0)
+        if name != 'Tibo' and 0 < checked <= now < checked+600:
+            return old
         try:
             fresh = parse(get(feed), kind, origin)
             if fresh or kind == '社区':
@@ -129,6 +137,8 @@ def collect(previous, now):
         sources = list(pool.map(read, SOURCES))
     try:
         signal = forecast(get(TRACKER).decode())
+        if signal:
+            signal['checked'] = now
     except (ValueError, OSError, subprocess.SubprocessError):
         signal = previous.get('signal')
     if signal and (signal['at'] < now-86400 or not any(r['url'] == signal['url'] and
