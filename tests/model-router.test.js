@@ -1,11 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
-const {create,listenVT,retryUntil}=require('../model-router');
+const {create,listenVT,retryUntil,privateDir}=require('../model-router');
 const exhausted=()=>{throw Object.assign(Error('no free'),{exhausted:true});};
 async function setup(t,overrides={}){
   const home=await fs.mkdtemp('/tmp/route-');
-  t.after(()=>fs.rm(home,{recursive:true,force:true}));
+  t.after(()=>Promise.all([fs.rm(home,{recursive:true,force:true}),fs.rm(privateDir(home),{recursive:true,force:true})]));
   const calls=[];
   const ctx={home,free:exhausted,hasCli:()=>false,chat:async(p,m)=>{calls.push(m);return 'done';},...overrides};
   const router=create(ctx);
@@ -16,13 +16,14 @@ test('paid keys are server only, scopes isolated and simultaneous calls cannot e
   const {router,add,home,calls}=await setup(t);
   const s=await add();
   assert(!JSON.stringify(s).includes('fixture-only'));
-  assert.equal((await fs.stat(path.join(home,'model-routes.private.json'))).mode&0o777,0o600);
+  assert.equal((await fs.stat(path.join(privateDir(home),'model-routes.private.json'))).mode&0o777,0o600);
+  assert.equal((await fs.stat(privateDir(home))).mode&0o777,0o700);
   await assert.rejects(router.route('gpm',[]),{status:429});
   const results=await Promise.allSettled([router.route('vt',[]),router.route('vt',[])]);
   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
   assert.deepEqual(calls,['test']);
   await router.admin('vt',{action:'remove',id:s.paid[0].id});
-  assert(!(await fs.readFile(path.join(home,'model-routes.private.json'),'utf8')).includes('fixture-only'));
+  assert(!(await fs.readFile(path.join(privateDir(home),'model-routes.private.json'),'utf8')).includes('fixture-only'));
 });
 test('free before CLI before paid, 429 persists, non-quota errors never charge',async t=>{
   const {router,ctx,calls,add}=await setup(t,{hasCli:()=>true,cli:async()=>({text:'cli'}),free:async()=>({text:'free'})});

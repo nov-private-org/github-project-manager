@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync, spawn } = require('child_process');
+const {PRIVATE,MODEL_FILE,isPrivateKey}=require('./private-blob-policy');
 
 let confDir = null;
 let url = null;
@@ -28,7 +29,8 @@ function inDir(p) {
   return r === confDir || r.startsWith(confDir + path.sep);
 }
 function toKey(p) { return path.relative(confDir, path.resolve(String(p))).split(path.sep).join('/'); }
-function skip(key) { return !key || key.startsWith('.') || key.includes('/..') || SKIP.has(key); }
+function skip(key) { return !key || key.startsWith('.') || key.includes('/..') || SKIP.has(key) || isPrivateKey(key); }
+function isPrivatePath(p) { try{return isPrivateKey(path.resolve(String(p)));}catch{return false;} }
 function sqlStr(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
 function env() { return Object.assign({}, process.env, { PGCLIENTENCODING: 'UTF8', LC_ALL: 'C' }); }
 
@@ -55,6 +57,7 @@ const ASYNC_WRITE = process.env.DBSTORE_ASYNC_WRITE === '1';
 let writeSeq = 0;
 let flushing = false;
 function enqueueWrite(key, buf) {
+  if (isPrivateKey(key)) throw new Error('private blob refused');
   pending.set(key, { buf, seq: ++writeSeq });
   if (ASYNC_WRITE) void flushPending();
 }
@@ -64,6 +67,7 @@ async function flushPending() {
   try {
     while (pending.size) {
       for (const [key, item] of [...pending.entries()]) {
+        if (isPrivateKey(key)) { pending.delete(key); continue; }
         try {
           if (item.buf === null) await psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`, true);
           else await psql(upsertSql(key, item.buf), true);
@@ -78,11 +82,13 @@ async function flushPending() {
   } finally { flushing = false; }
 }
 function upsertSql(key, buf) {
+  if (isPrivateKey(key)) throw new Error('private blob refused');
   return `INSERT INTO blobs(key,content,encoding,size,updated_at) VALUES (${sqlStr(key)},${sqlStr(buf.toString('base64'))},'base64',${buf.length},now())
         ON CONFLICT (key) DO UPDATE SET content=EXCLUDED.content, size=EXCLUDED.size, updated_at=now();`;
 }
 const inflightGet = new Set();
 function getRaw(key) {
+  if (isPrivateKey(key)) return null;
   if (cache.has(key)) return cache.get(key);
   if (ASYNC_WRITE) {
     // 服务运行期绝不因单键缓存未命中而 spawnSync 冻结事件循环：后台异步补拉，本轮先按未命中返回
@@ -107,18 +113,20 @@ function getRaw(key) {
   return buf;
 }
 function putRaw(key, buf) {
+  if (isPrivateKey(key)) throw new Error('private blob refused');
   cache.set(key, buf);
   if (ASYNC_WRITE) { enqueueWrite(key, buf); return; }
   try { psql(upsertSql(key, buf)); }
   catch (e) { enqueueWrite(key, buf); console.error('[dbstore] 写库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
 function delRaw(key) {
+  if (isPrivateKey(key)) throw new Error('private blob refused');
   cache.delete(key);
   if (ASYNC_WRITE) { enqueueWrite(key, null); return; }
   try { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); }
   catch (e) { enqueueWrite(key, null); console.error('[dbstore] 删库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
-function listKeys() { return [...cache.keys()]; }
+function listKeys() { return [...cache.keys()].filter(k=>!isPrivateKey(k)); }
 function toBuf(data) {
   if (Buffer.isBuffer(data)) return data;
   if (typeof data === 'string') return Buffer.from(data, 'utf8');
@@ -132,13 +140,13 @@ async function refresh() {
     await flushPending();
     // 增量：只取上次刷新后变化的记录 + 全部 key（用于对齐删除），避免每次全量传输图片
     const out = await psql(
-      `SELECT key, content FROM blobs WHERE updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true);
-    const keysOut = await psql('SELECT key FROM blobs;', true);
-    const valid = new Set(keysOut.split('\n').filter(Boolean));
+      `SELECT key, content FROM blobs WHERE key !~ ${sqlStr(PRIVATE)} AND updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true);
+    const keysOut = await psql(`SELECT key FROM blobs WHERE key !~ ${sqlStr(PRIVATE)};`, true);
+    const valid = new Set(keysOut.split('\n').filter(k=>k&&!isPrivateKey(k)));
     for (const line of out.split('\n')) {
       if (!line) continue;
       const i = line.indexOf('|');
-      if (i < 0) continue;
+      if (i < 0 || isPrivateKey(line.slice(0,i))) continue;
       cache.set(line.slice(0, i), Buffer.from(line.slice(i + 1), 'base64'));
     }
     for (const k of [...cache.keys()]) if (!valid.has(k)) cache.delete(k);
@@ -203,6 +211,13 @@ function patch() {
   };
   fs.renameSync = function (a, b, ...rest) {
     const ia = inDir(a), ib = inDir(b);
+    const pa=isPrivatePath(a),pb=isPrivatePath(b);
+    if (pa||pb) {
+      // A private source can never be copied into the shared store by rename,
+      // and a shared blob can never silently become a local credential file.
+      if ((pa&&ib&&!pb)||(pb&&ia&&!pa)) throw Object.assign(new Error('private/shared rename refused'),{code:'EXDEV'});
+      return orig.renameSync.call(fs,a,b,...rest);
+    }
     if (!ia && !ib) return orig.renameSync.call(fs, a, b, ...rest);
     const buf = ia ? getRaw(toKey(a)) : orig.readFileSync.call(fs, a);
     if (buf === null) { const e = new Error('ENOENT: ' + a); e.code = 'ENOENT'; throw e; }
@@ -216,13 +231,13 @@ function patch() {
     delRaw(key);
   };
   fs.rmSync = function (p, opt, ...rest) {
-    if (!inDir(p)) return orig.rmSync.call(fs, p, opt, ...rest);
+    if (!inDir(p)||isPrivatePath(p)) return orig.rmSync.call(fs, p, opt, ...rest);
     const prefix = toKey(p).replace(/\/$/, '');
     for (const key of listKeys()) {
       if (key === prefix || (opt && opt.recursive && key.startsWith(prefix + '/'))) delRaw(key);
     }
   };
-  fs.mkdirSync = function (p, ...rest) { if (!inDir(p)) return orig.mkdirSync.call(fs, p, ...rest); return undefined; };
+  fs.mkdirSync = function (p, ...rest) { if (!inDir(p)||isPrivatePath(p)) return orig.mkdirSync.call(fs, p, ...rest); return undefined; };
   fs.existsSync = function (p) {
     if (!inDir(p)) return orig.existsSync.call(fs, p);
     const key = toKey(p);
@@ -233,14 +248,14 @@ function patch() {
     return orig.existsSync.call(fs, p);
   };
   fs.statSync = function (p, ...rest) {
-    if (!inDir(p)) return orig.statSync.call(fs, p, ...rest);
+    if (!inDir(p)||isPrivatePath(p)) return orig.statSync.call(fs, p, ...rest);
     const buf = getRaw(toKey(p));
     if (buf === null) { const e = new Error('ENOENT: ' + p); e.code = 'ENOENT'; throw e; }
     return { size: buf.length, isFile: () => true, isDirectory: () => false, mtime: new Date(), mtimeMs: Date.now() };
   };
-  fs.lstatSync = function (p, ...rest) { return inDir(p) ? fs.statSync(p) : orig.lstatSync.call(fs, p, ...rest); };
+  fs.lstatSync = function (p, ...rest) { return inDir(p)&&!isPrivatePath(p) ? fs.statSync(p) : orig.lstatSync.call(fs, p, ...rest); };
   fs.readdirSync = function (p, ...rest) {
-    if (!inDir(p)) return orig.readdirSync.call(fs, p, ...rest);
+    if (!inDir(p)||isPrivatePath(p)) return orig.readdirSync.call(fs, p, ...rest);
     const prefix = toKey(p).replace(/\/$/, '');
     const full = prefix === '' ? '' : prefix + '/';
     const set = new Set();
@@ -250,8 +265,8 @@ function patch() {
     }
     return [...set];
   };
-  fs.realpathSync = function (p, ...rest) { return inDir(p) ? path.resolve(String(p)) : orig.realpathSync.call(fs, p, ...rest); };
-  fs.chmodSync = function (p, ...rest) { return inDir(p) ? undefined : orig.chmodSync.call(fs, p, ...rest); };
+  fs.realpathSync = function (p, ...rest) { return inDir(p)&&!isPrivatePath(p) ? path.resolve(String(p)) : orig.realpathSync.call(fs, p, ...rest); };
+  fs.chmodSync = function (p, ...rest) { return inDir(p)&&!isPrivatePath(p) ? undefined : orig.chmodSync.call(fs, p, ...rest); };
   try {
     const P = fs.promises;
     const o = { writeFile: P.writeFile, readFile: P.readFile, rename: P.rename, unlink: P.unlink, rm: P.rm, readdir: P.readdir, stat: P.stat };
@@ -266,12 +281,12 @@ function patch() {
 }
 
 function loadAllSync() {
-  const out = psql('SELECT key, content FROM blobs;');
+  const out = psql(`SELECT key, content FROM blobs WHERE key !~ ${sqlStr(PRIVATE)};`);
   cache.clear();
   for (const line of out.split('\n')) {
     if (!line) continue;
     const i = line.indexOf('|');
-    if (i < 0) continue;
+    if (i < 0 || isPrivateKey(line.slice(0,i))) continue;
     cache.set(line.slice(0, i), Buffer.from(line.slice(i + 1), 'base64'));
   }
 }
@@ -297,4 +312,13 @@ function attach(dir, connUrl) {
   return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
 }
 
-module.exports = { attach, psql };
+// Presence only: never SELECT legacy secret content or automatically migrate it.
+async function legacyRoutePresent(home) {
+  if (!confDir) return false; // legitimate standalone/no-db use
+  if (path.resolve(home)!==confDir||!url) throw new Error('private route metadata unavailable');
+  const out=(await psql(`SELECT EXISTS(SELECT 1 FROM blobs WHERE key ~ ${sqlStr(MODEL_FILE)});`,true)).trim();
+  if (out==='t') return true;
+  if (out==='f') return false;
+  throw new Error('private route metadata unavailable');
+}
+module.exports = { attach, psql, legacyRoutePresent };

@@ -1,9 +1,12 @@
 'use strict';
 // The only persisted request data is usage metadata. Keys stay in a host-local
-// 0600 file outside the shared blob store (fs.promises is not patched by dbstore).
+// 0600 host-only file in a 0700 directory outside dbstore's patched tree.
+// Legacy credentials are never read or migrated; unresolved legacy state blocks this route before any model call.
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
+const {constants}=require('node:fs');
+const {isLegacyRouteKey}=require('./private-blob-policy');
 const vendors={
   deepseek:'https://api.deepseek.com/v1',openai:'https://api.openai.com/v1',
   zhipu:'https://open.bigmodel.cn/api/paas/v4',siliconflow:'https://api.siliconflow.cn/v1',
@@ -16,8 +19,32 @@ function retryUntil(value,at=Date.now()){
   const t=/^\d+$/.test(value)?at+Number(value)*1000:Date.parse(value);
   return Number.isFinite(t)&&t>at?t:at+60000;
 }
+function privateDir(home){
+  const resolved=path.resolve(home);
+  if(resolved===path.parse(resolved).root)throw Error('无效路由存储目录');
+  return resolved+'.private-router';
+}
+async function ensurePrivateDir(dir){
+  await fs.mkdir(dir,{recursive:true,mode:0o700});
+  const st=await fs.lstat(dir);
+  if(!st.isDirectory()||st.isSymbolicLink()||(st.mode&0o777)!==0o700||
+    (typeof process.getuid==='function'&&st.uid!==process.getuid()))throw Error('本机私有路由目录权限不安全');
+}
+async function legacyBlocked(home){
+  try{
+    // opendir is a physical metadata-only operation, not patched readdir.
+    let physical;
+    try{physical=await fs.opendir(home);}catch(e){if(e.code!=='ENOENT')throw e;}
+    if(physical)for await(const entry of physical){
+      if(isLegacyRouteKey(entry.name))return '发现旧路由记录；请先轮换旧密钥，确认旧额度/冷却并授权清理，未处理前暂停该模型路由。';
+    }
+    if(await require('./dbstore').legacyRoutePresent(home))return '发现旧共享路由记录；请先轮换旧密钥，确认旧额度/冷却并授权清理，未处理前暂停该模型路由。';
+    return null;
+  }catch{return '无法核实旧路由额度/冷却；暂时暂停该模型路由，请检查共享账本。';}
+}
 function create(ctx){
-  const file=path.join(ctx.home,'model-routes.private.json');
+  const dir=privateDir(ctx.home);
+  const file=path.join(dir,'model-routes.private.json');
   let tail=Promise.resolve();
   function serial(job){
     const result=tail.then(job);
@@ -26,8 +53,16 @@ function create(ctx){
   }
   async function load(){
     let state;
-    try{state=JSON.parse(await fs.readFile(file,'utf8'));}
-    catch(e){if(e.code!=='ENOENT')throw e;state={};}
+    try{
+      await ensurePrivateDir(dir);
+      const handle=await fs.open(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+      try{
+        const st=await handle.stat();
+        if(!st.isFile()||(st.mode&0o777)!==0o600||
+          (typeof process.getuid==='function'&&st.uid!==process.getuid()))throw Error('本机私有路由文件权限不安全');
+        try{state=JSON.parse(await handle.readFile('utf8'));}catch{throw Error('本机私有路由记录不可读取');}
+      }finally{await handle.close();}
+    }catch(e){if(e.code!=='ENOENT')throw e;state={};}
     for(const name of ['gpm','vt']){
       const c=state[name] ||= missing();
       if(c.day!==day()){c.day=day();c.counts={};}
@@ -36,15 +71,22 @@ function create(ctx){
   }
   async function save(state){
     const temp=file+'.'+randomUUID();
-    await fs.mkdir(ctx.home,{recursive:true,mode:0o700});
-    await fs.writeFile(temp,JSON.stringify(state),{flag:'wx',mode:0o600});
-    await fs.rename(temp,file);
+    await ensurePrivateDir(dir);
+    let created=false;
+    try{
+      const handle=await fs.open(temp,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+      created=true;
+      try{await handle.writeFile(JSON.stringify(state));await handle.sync();}finally{await handle.close();}
+      await fs.rename(temp,file);
+    }finally{if(created)await fs.unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});}
   }
   function admin(app,b){
     check(['gpm','vt'].includes(app),'无效项目');
     return serial(async()=>{
       const state=await load(),c=state[app];
+      const privateStoreBlocked=await legacyBlocked(ctx.home);
       if(b){
+        check(!privateStoreBlocked,privateStoreBlocked);
         if(b.action==='add'){
           check(Object.hasOwn(vendors,b.vendor)&&typeof b.model==='string'&&/^[\w./:-]{1,128}$/.test(b.model),'请选择供应商并填写模型 ID');
           check(typeof b.key==='string'&&/^[!-~]{6,2048}$/.test(b.key),'密钥格式不正确');
@@ -64,7 +106,7 @@ function create(ctx){
         }
         await save(state);
       }
-      return {app,vendors:Object.keys(vendors),doubao:c.doubao,installed:ctx.hasCli(),
+      return {app,privateStoreBlocked,vendors:Object.keys(vendors),doubao:c.doubao,installed:ctx.hasCli(),
         paid:c.paid.map(({id,vendor,model,limit,enabled})=>({id,vendor,model,limit,enabled,used:c.counts[id]||0,until:c.cool[id]})),
         log:c.log.slice(-30).reverse(),cool:state.gpm.cool,day:c.day};
     });
@@ -73,6 +115,8 @@ function create(ctx){
     check(['gpm','vt'].includes(app),'无效项目');
     return serial(async()=>{
       const state=await load(),c=state[app],shared=state.gpm;
+      const blocked=await legacyBlocked(ctx.home);
+      if(blocked)throw Object.assign(Error(blocked),{status:429});
       const note=(model,status,usage,kind='magpie',until)=>{
         c.log.push({at:Date.now(),kind,model,status,until,input:usage?.input,output:usage?.output,total:usage?.total,credits:usage?.credits});
         c.log=c.log.slice(-300);
@@ -120,14 +164,14 @@ function create(ctx){
   }
   return {admin,route};
 }
-module.exports={create,retryUntil};
+module.exports={create,retryUntil,privateDir};
 
 // VT and the dashboard run under the same Unix account. No network listener
 // and no owner session or API key are ever passed to the public service.
 async function listenVT(home,route){
   const http=require('node:http');
   const dir=path.join(home,'private-router');
-  await fs.mkdir(dir,{recursive:true,mode:0o700});
+  await ensurePrivateDir(dir);
   const file=path.join(dir,'vt.sock');
   await fs.rm(file,{force:true});
   const server=http.createServer(async(req,res)=>{

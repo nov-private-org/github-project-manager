@@ -6,7 +6,7 @@ type Meter = {model:string; hours:number; used:number; limit:number|null; remain
 type Channel = {id:string;vendor:string;model:string;enabled:boolean;limit:number;used:number;until?:number};
 type Receipt = {at:number;kind:string;model:string;status:number;input?:number;output?:number;total?:number;credits?:number};
 type State = {
-  vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
+  privateStoreBlocked?:string|null; vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
   cool:Record<string,number>; policy?:{id:string;members:string[];paused?:boolean};
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
 };
@@ -41,6 +41,7 @@ export default function ModelAdmin(){
       <Typography.Text type="secondary">仅管理员可见。免费账号共用，付费线路与调用记录按应用隔离。{vt?'仅管理摘要，转写与用户分钟数单独计算。':''}</Typography.Text>
       {error&&<Alert type="error" showIcon title={error}/>}
       {data&&<>
+        {data.privateStoreBlocked&&<Alert type="warning" showIcon title={data.privateStoreBlocked}/>}
         <Card title="WorkBuddy AI · 共享额度" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
             <Space wrap size={20}><b>积分 {fmt(q?.credits.remaining)} / {fmt(q?.credits.limit)}</b>
@@ -67,18 +68,18 @@ export default function ModelAdmin(){
         <Card title="豆包 CLI · DeepSeek V4.1 Flash" extra={<Tag>{data.installed?'本机已安装':'当前服务器未安装'}</Tag>}>
           <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao}
             onConfirm={()=>load({action:'doubao',enabled:true})}>
-            <Switch checked={data.doubao} disabled={busy||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
+            <Switch checked={data.doubao} disabled={busy||!!data.privateStoreBlocked||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
           </Popconfirm><span>上限未知，按实际请求统计。收到 429 后进入冷却。</span></Space>
         </Card>
         <Card title="付费 API · 按顺序兜底">
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
-            <Typography.Text>仅在免费线路耗尽或限流后调用。每日上限按北京时间计请求，失败也计入。密钥保存后不可回显。</Typography.Text>
+            <Typography.Text>仅在免费线路耗尽或限流后调用。每日上限按北京时间计请求，失败也计入。密钥仅存当前主机、不会跨设备同步，保存后不可回显。</Typography.Text>
             {data.paid.map((p,i)=><Space key={p.id} wrap>
               <b>{i+1} · {p.vendor} / {p.model}</b><Tag>今日 {p.used} / {p.limit}</Tag>
               {!!p.until&&p.until>Date.now()&&<Tag>冷却至 {time(p.until)}</Tag>}
-              <Switch disabled={busy} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
-              <Button disabled={busy||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
-              <Popconfirm title="删除此线路及保存的密钥？" onConfirm={()=>load({action:'remove',id:p.id})}><Button disabled={busy} danger>删除</Button></Popconfirm>
+              <Switch disabled={busy||!!data.privateStoreBlocked} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
+              <Button disabled={busy||!!data.privateStoreBlocked||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
+              <Popconfirm title="删除此线路及保存的密钥？" onConfirm={()=>load({action:'remove',id:p.id})}><Button disabled={busy||!!data.privateStoreBlocked} danger>删除</Button></Popconfirm>
             </Space>)}
             <Form layout="vertical" form={form} autoComplete="off" onFinish={values=>load({...values,action:'add'})}>
               <Space wrap align="start">
@@ -87,7 +88,7 @@ export default function ModelAdmin(){
                 <Form.Item name="key" label="API Key" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>
                 <Form.Item name="limit" label="每日请求上限" rules={[{required:true}]}><InputNumber min={1} max={1000000} precision={0}/></Form.Item>
               </Space>
-              <Button type="primary" htmlType="submit" loading={busy}>添加并启用付费兜底</Button>
+              <Button type="primary" htmlType="submit" loading={busy} disabled={!!data.privateStoreBlocked}>添加并启用付费兜底</Button>
             </Form>
           </Space>
         </Card>

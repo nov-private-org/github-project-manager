@@ -6,9 +6,11 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const {isPrivateKey}=require('../../../private-blob-policy');
 
 const root = path.resolve(process.argv[2] || path.join(require('os').homedir(), '.repo-board'));
 const url = process.env.DATABASE_URL;
+if (isPrivateKey(root)) { console.error('拒绝导入本机私有路由目录'); process.exit(1); }
 if (!url) { console.error('缺少 DATABASE_URL'); process.exit(1); }
 
 function q(sql) {
@@ -26,8 +28,9 @@ function walk(dir, base = '') {
   for (const name of fs.readdirSync(dir)) {
     const full = path.join(dir, name);
     const key = base ? base + '/' + name : name;
-    if (key === 'db-conn.json' || key === 'db.json') continue;
-    const st = fs.statSync(full);
+    if (key === 'db-conn.json' || key === 'db.json' || isPrivateKey(key)) continue;
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink() || (!st.isDirectory()&&!st.isFile())) continue;
     if (st.isDirectory()) out = out.concat(walk(full, key));
     else out.push({ key, full });
   }
