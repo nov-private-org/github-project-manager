@@ -52,6 +52,9 @@ class BriefingTest(unittest.TestCase):
                          rate_limits=dict(limit_id='codex', secondary=dict(window_minutes=10080, used_percent=10, resets_at=now+3600))))
             (folder/'test.jsonl').write_text(json.dumps(event, separators=(',', ':')))
             self.assertEqual(b.quota(now), dict(at=now, used=10, reset=now+3600))
+            event['payload']['rate_limits']['plan_type'] = 'prolite'
+            (folder/'test.jsonl').write_text(json.dumps(event, separators=(',', ':')))
+            self.assertEqual(b.quota(now)['plan'], 'Pro 100')
             self.assertIsNone(b.quota(now+3600))
 
 

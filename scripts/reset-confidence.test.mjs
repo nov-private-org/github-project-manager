@@ -19,3 +19,11 @@ test('old cache and elapsed deadlines cannot retain high confidence',()=>{
   assert.equal(resetConfidence(signal,{...author,checked:0},now),'待复核');
   assert.equal(resetConfidence(signal,author,signal.at),'已到期');
 });
+
+import {remaining} from '../web/src/components/resetConfidence.ts';
+test('countdown uses days or hours and never presents a negative duration',()=>{
+  assert.equal(remaining(now+6*86400+16*3600,now),'6 天 16 小时');
+  assert.equal(remaining(now+18*3600+120,now),'18 小时 2 分钟');
+  assert.equal(remaining(now+5,now),'1 分钟');
+  assert.equal(remaining(now,now),'时间已到，待核实');
+});

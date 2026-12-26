@@ -2833,6 +2833,13 @@ const modelRouter=routing.create({
     return {text:r.result,provider:'doubao',group:'cli/doubao',model,usage:{input:u.input_tokens,output:u.output_tokens,total:u.total_tokens}};
   }
 });
+const quotaOverview=require('./quota-overview').create(async force=>{
+  const q=await routeQuota(force).catch(()=>null);
+  let trends;
+  try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
+  return {trends,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+    quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null};
+});
 function routeText(messages,opts={}){
   if(!readBinding()&&!opts.external429&&!opts.probeGroup||opts.visionImages?.length)return chatWithFallback(messages,opts);
   return modelRouter.route('gpm',messages,opts);
@@ -3374,6 +3381,10 @@ const server = http.createServer(async (req, res) => {
         if (hasBearer || req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
           return json(res,{error:'仅限工作台管理员'},403);
         const app=url.searchParams.get('app');
+        if(!POST && url.searchParams.has('overview') && ['gpm','vt'].includes(app)){
+          try{return json(res,await quotaOverview.get(url.searchParams.get('overview')==='refresh'));}
+          catch{return json(res,{error:'额度快照暂不可用'},503);}
+        }
         if(app==='gpm'&&POST&&body.action==='free-text'){
           if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
           try{return json(res,await routing.freeText(modelRouter.route,body.prompt));}
@@ -3791,6 +3802,7 @@ server.listen(PORT, BIND_HOST, () => {
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();
+  quotaOverview.start();
   taskPools.start();
   try { if (require('./core-api').shouldAutoStart()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }
   setInterval(relayTick,30000).unref();

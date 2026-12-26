@@ -3,7 +3,7 @@ import './ModelAdmin.css';
 import { channelItems, type QuotaItem } from '../../../quota-kit/dashboard.mjs';
 declare global {
   interface Window {
-    QuotaKit:{battery:(options:{remaining?:number|null;limit?:number|null;estimate:boolean})=>HTMLElement;
+    QuotaKit:{batteryColor:(ratio:number)=>string; battery:(options:{remaining?:number|null;limit?:number|null;estimate:boolean})=>HTMLElement;
       panel:(root:HTMLElement,items:QuotaItem[])=>void}
   }
 }
@@ -40,7 +40,8 @@ function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|nu
 const channels = {workbuddy:'WorkBuddy',doubao:'豆包 CLI',gpm:'GPM 网关'};
 type ChannelKey = keyof typeof channels;
 
-function Dashboard({data}:{data:State}){
+type Overview=Pick<State,'quota'|'trends'|'limit'|'used'> & {checkedAt:number;stale?:boolean};
+function Dashboard({data}:{data:Overview}){
   const root=useRef<HTMLDivElement>(null);
   const [channel,setChannel]=useState<ChannelKey>(() => {
     const saved=sessionStorage.getItem('quota.channel');
@@ -53,6 +54,7 @@ function Dashboard({data}:{data:State}){
   return <section className="overview" data-channel={channel}>
     <header>
       <h2>额度概览</h2>
+      <small>{data.stale?'上次快照':'最近检测'} {time(data.checkedAt)} · 每 5 分钟</small>
       <div role="radiogroup" aria-label="额度渠道">
         {(Object.keys(channels) as ChannelKey[]).map(key=>
           <label key={key}><input type="radio" name="quota-channel" checked={channel===key}
@@ -107,6 +109,21 @@ export default function ModelAdmin(){
   const vt=location.pathname==='/admin/vt';
   const standalone=new URLSearchParams(location.search).get('view')==='quota';
   const [data,setData]=useState<State>();
+  const [overview,setOverview]=useState<Overview>();
+  const [snapshotError,setSnapshotError]=useState(false);
+  const [checking,setChecking]=useState(false);
+  const requestId=useRef(0);
+  async function check(force=false){
+    const id=++requestId.current;
+    setChecking(true);
+    try{
+      const next=await req<Overview>('/api/models/routes?app='+(vt?'vt':'gpm')+'&overview='+(force?'refresh':'latest'));
+      if(id!==requestId.current)return;
+      setOverview(next);
+      setSnapshotError(!!next.stale);
+    }catch{if(id===requestId.current)setSnapshotError(true);}
+    finally{if(id===requestId.current)setChecking(false);}
+  }
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [refreshKey,refreshQuota]=useState(0);
@@ -122,20 +139,23 @@ export default function ModelAdmin(){
     finally{setBusy(false);}
   }
   useEffect(()=>{
-    void load();
-    if(!standalone)return;
-    const timer=setInterval(()=>{if(!document.hidden)void load();},120000);
-    return ()=>clearInterval(timer);
+    if(!standalone)void load();
+    void check();
+    const update=()=>{if(!document.hidden)void check();};
+    const timer=setInterval(update,300000);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
   },[vt,standalone]);
   const q=data?.quota;
   const members=data?.policy?.members||[];
   return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
-        <Button onClick={()=>{refreshQuota(k=>k+1);void load();}} loading={busy}>刷新额度</Button></Space>
+        <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);if(!standalone)void load();}} loading={busy||checking}>刷新额度</Button></Space>
       <SubscriptionQuota refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
-      {data&&!error&&<Dashboard data={data}/>}
+      {snapshotError&&<Alert type="warning" showIcon title={overview?'暂时无法更新，保留上次额度快照':'额度快照暂不可用，请稍后刷新'}/>}
+      {overview&&<Dashboard data={overview}/>}
       {data&&!standalone&&<>
         <h2>{vt?'Video Transcriber · 摘要':'GPM'}线路管理</h2>
         <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>

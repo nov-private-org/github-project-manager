@@ -12,3 +12,13 @@ export function resetConfidence(signal:Signal|null, author:Author|undefined, now
   return /\breset\s+(?:landing|lands|will land)\b[^.!?]*\b(?:by|before)\s*\d/i.test(post.title)
     && !/\b(?:might|maybe|unlikely|not|cancelled|delayed)\b|\?/i.test(post.title)?'高':'待复核';
 }
+
+export function remaining(t:number,now:number){
+  const minutes=Math.ceil((t-now)/60);
+  if(minutes<=0)return '时间已到，待核实';
+  const days=Math.floor(minutes/1440);
+  const hours=Math.floor(minutes/60)%24;
+  const rest=minutes%60;
+  if(days)return days+' 天'+(hours?' '+hours+' 小时':'');
+  return (hours?hours+' 小时':'')+(rest?(hours?' ':'')+rest+' 分钟':'');
+}

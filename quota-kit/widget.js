@@ -1,5 +1,6 @@
 // Browser-only view. No requests, credentials, storage or framework dependency.
 (function (host) {
+  const batteryColor=ratio=>ratio<.3?'#ff3b30':ratio<.8?'#ffcc00':'#34c759';
   function battery({remaining:left,limit,estimate=false,label='剩余额度'}) {
     const known=Number.isFinite(left)&&Number.isFinite(limit)&&limit>0&&left>=0&&left<=limit;
     const ratio=known?left/limit:0;
@@ -9,9 +10,9 @@
     icon.style.cssText='display:inline-flex;align-items:center;vertical-align:middle;gap:5px;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums';
     icon.setAttribute('role','img');
     icon.setAttribute('aria-label',label+' '+text);
-    const color=ratio<=.2?'#df4545':ratio<=.5?'#dc941a':'#1aa675';
+    const color=batteryColor(ratio);
     icon.innerHTML='<svg width="32" height="16" viewBox="0 0 36 18" aria-hidden="true">'+
-      '<rect x="1" y="1" width="30" height="16" rx="4.5" stroke="currentColor" stroke-opacity=".6" stroke-width="1.5" fill="none"/>'+
+      '<rect x="1" y="1" width="30" height="16" rx="4.5" stroke="'+(known&&ratio===0?color:'currentColor')+'" stroke-opacity=".6" stroke-width="1.5" fill="none"/>'+
       '<path d="M33 6Q37 9 33 12Z" fill="currentColor" opacity=".6"/>'+
       (known?'<rect x="3" y="3" width="'+26*ratio+'" height="12" rx="2.5" fill="'+color+'"/>':
         '<text x="16" y="13" text-anchor="middle" fill="currentColor" font-size="12">?</text>')+'</svg>';
@@ -92,5 +93,5 @@
     }
     root.replaceChildren(view);
   }
-  host.QuotaKit=Object.freeze({battery,panel});
+  host.QuotaKit=Object.freeze({battery,panel,batteryColor});
 })(window);
