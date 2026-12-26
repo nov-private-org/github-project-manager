@@ -2786,7 +2786,7 @@ const distillGateway=magpie.create({
   async measure(){
     const owner=await currentLogin();
     await require('./video-usage').refreshQuota(true);
-    return require('./pool-budget').workbuddyBalance(videoLedger.view(owner,videoHistory.index(owner)));
+    return require('./pool-budget').workbuddyBalance(videoLedger.distillView(owner,videoHistory.index(owner)));
   }
 });
 const taskPools=require('./task-pool').create({

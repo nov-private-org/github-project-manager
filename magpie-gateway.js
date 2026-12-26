@@ -94,7 +94,14 @@ function create(ctx){
     }finally{busy=false;}
   }
   async function chat(messages,opts={}){
-    const policy=ctx.read();
+    let policy=ctx.read();
+    if(opts.probeGroup){
+      check(!policy,'已有绑定或暂停记录，请按当前配置处理');
+      const g=groups().find(g=>g.id===opts.probeGroup);
+      check(g?.members?.includes(budget.wbModel),'试跑组缺少 DeepSeek 免费成员');
+      policy={free:true,id:g.id,members:g.members};
+    }
+    if(opts.external429)check(policy?.free===true&&policy.id&&!policy.paused,'尚未绑定可用的 Magpie 蒸馏组');
     if(!policy||opts.visionImages?.length)return ctx.fallback(messages,opts);
     check(!policy.paused,'对账异常，需重新授权');
     check(!busy&&!calling&&!['starting','waiting'].includes(login),'Magpie 忙，请稍后重试');
@@ -103,7 +110,7 @@ function create(ctx){
       const {id,members}=policy;
       check(policy.free===true&&members?.length&&same(groups().find(g=>g.id===id)?.members,members),'路由组已变化，请重新授权');
       // Pin the approved members. Sending group/<id> would delegate paid fallback to Magpie.
-      for(const model of members){
+      for(const model of opts.probeGroup?[budget.wbModel]:members){
         if(cooldown.get(model)>Date.now())continue;
         const models=await ctx.catalog();
         if(!models.some(m=>m.id===model&&m.free))continue;
@@ -114,8 +121,13 @@ function create(ctx){
         check(w?.free===true&&ctx.used()<w.dailyLimit,'免费开关关闭或已达日限额');
         verifyConnection();
         ctx.bump();
-        let text,err;
-        try{text=await ctx.chat({baseUrl,apiKey:'magpie'},model,messages,{...opts,...require('./video-router').gatewayOptions(model,messages)});}
+        let text,err,usage,returned;
+        const started=Date.now();
+        const account=response=>{
+          returned=response.model;
+          usage=require('./video-usage').meter(response,model,started);
+        };
+        try{text=await ctx.chat({baseUrl,apiKey:'magpie'},model,messages,{...opts,account,...require('./video-router').gatewayOptions(model,messages)});}
         catch(e){err=e;}
         let after;
         try{after=await ctx.measure();}
@@ -131,7 +143,9 @@ function create(ctx){
         }
         if(err)throw Error('Magpie 文字蒸馏失败');
         lastSuccess={model,at:Date.now()};
-        return {text,provider:'magpie',model};
+        return {text,provider:'magpie',group:'group/'+id,model,usage,
+          ...(opts.probeGroup?{trial:true,before,after}:{}),
+          ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
       throw Error('免费组无可用成员或已限流（429），已暂停');
     }finally{calling=false;}

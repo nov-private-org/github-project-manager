@@ -77,3 +77,35 @@ test('vision and unbound text preserve legacy routing',async()=>{
   await f.handle({action:'disable'});
   assert.equal(await f.chat([]),'legacy');
 });
+test('external 429 never falls through to legacy providers without binding',async()=>{
+  const f=fixture({read:()=>null});
+  await assert.rejects(f.chat([],{external429:true}),/尚未绑定/);
+});
+test('agent retries only provider 429 once without forwarding credentials',async()=>{
+  const {distill}=require('../scripts/agent-distill');
+  let calls=0;
+  const options={token:'fixture',send:async(url,o)=>{
+    calls++;
+    assert.equal(url,'https://gpm.quads.ltd/api/v2/modules/distill/fallback');
+    assert.deepEqual(JSON.parse(o.body),{status:429,prompt:'测试',maxTokens:2048});
+    return Response.json({group:'group/test',model:'test',text:'完成'});
+  }};
+  assert.equal(await distill(async()=>1,'测试',options),1);
+  await assert.rejects(distill(async()=>{throw Error('timeout');},'测试',options));
+  const result=await distill(async()=>{throw Object.assign(Error('private'),{status:429});},'测试',options);
+  assert.equal(result.text,'完成');
+  assert.equal(calls,1);
+});
+test('one-shot probe only uses the approved DeepSeek member, without binding or retry',async()=>{
+  const f=fixture({read:()=>null});
+  const out=await f.chat([],{external429:true,probeGroup:id});
+  assert.equal(out.trial,true);
+  assert.deepEqual(f.calls,[members[0]]);
+  assert.equal(f.ctx.read(),null);
+  const limited=fixture({read:()=>null,chat:async(_,m)=>{
+    limited.calls.push(m);
+    throw Object.assign(Error(),{upstream:429});
+  }});
+  await assert.rejects(limited.chat([],{external429:true,probeGroup:id}),/429/);
+  assert.deepEqual(limited.calls,[members[0]]);
+});

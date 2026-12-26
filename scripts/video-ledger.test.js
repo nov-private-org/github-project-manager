@@ -100,3 +100,14 @@ test('未计量按失败和成功分开，展示安全原因，去重优先保�
   assert.ok(!JSON.stringify(a.events).includes('private'));
   assert.equal(merge([a,b],now+86400001).ledger.unmetered.length,0);
 });
+test('蒸馏新窗口须有已过期的真实拒绝时间、两端完整同步且重置后没有请求',()=>{
+  const {distillBalance}=require('../video-ledger');
+  const reset=now-60000;
+  const stamp=new Date(reset+28800000).toISOString().slice(0,19).replace('T',' ');
+  const e=gatewayRow({...event,t:new Date(reset-60000).toISOString(),status:429,err:'usage will reset at '+stamp+' UTC+8'},'alice',now);
+  const a={...mac,limit:undefined,events:[]},b={...cloud,limit:undefined,events:[e]};
+  assert.ok(distillBalance([a,b],now).tokens.estimated);
+  for(const list of [[a],[a,{...b,events:[]}],[a,{...b,partial:true}],[a,{...b,events:[e,first]}]])
+    assert.equal(distillBalance(list,now).tokens,undefined);
+  assert.equal(distillBalance([a,{...b,events:[{...e,reset:now+1}]}],now),null);
+});

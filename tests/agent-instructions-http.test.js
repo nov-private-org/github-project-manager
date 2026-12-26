@@ -37,6 +37,21 @@ test('背景手册端点：Token 鉴权、按 scopes 裁剪、无明文 Token', 
     const r2 = await fetch(base + '/api/v2/tokens', {method: 'POST', headers: {'x-test-owner': '1', 'x-repo-board': '1', 'content-type': 'application/json'},
       body: JSON.stringify({name: '纯雷达', scopes: ['radar:read', 'radar:write']})});
     const radar = (await r2.json()).token;
+    let calls=0;
+    core.setAI({distillChat:async(messages,opts)=>{
+      calls++;
+      assert.equal(opts.external429,true);
+      assert.equal(messages[0].content,'test');
+      return {group:'group/test',model:'fixture',text:'ok'};
+    }});
+    const fallback=(token,status,probeGroup)=>fetch(base+'/api/v2/modules/distill/fallback',{
+      method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({status,prompt:'test',probeGroup})
+    });
+    assert.equal((await fallback(radar,429)).status,403);
+    assert.equal((await fallback(mixed,500)).status,400);
+    assert.equal((await fallback(mixed,429,'free-only')).status,403);
+    assert.equal((await fallback(mixed,429)).status,200);
+    assert.equal(calls,1);
 
     assert.equal((await req('/api/v2/agent/instructions')).status, 401);
     assert.equal((await req('/api/v2/agent/instructions', {token: 'gpm_live_invalid'})).status, 401);

@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-25.v6';
+const VERSION = '2026-12-26.v7';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -70,7 +70,8 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     }
     if (questWrite) {
       L.push(`2. 飞书原生蒸馏由你用自己的模型在外部完成，**禁止调用服务端内置 \`POST ${base}/api/v2/modules/ai-organize\`**（它串行多阶段调用模型网关，容易超过 4 分钟客户端超时；该接口只留给网页端手动兜底）。`);
-      L.push('   - 自有模型返回 429 时暂停并报告限流和未完成项，禁止静默切换或重复提交。只有 Owner 明确授权改用 GPM 时间流整理时，才按岗位 A2 发起一次异步整理并回读状态，说明处理范围与外部蒸馏不同。');
+      if (questRead) L.push(`   - 每个蒸馏阶段先调用自己的免费模型。仅该模型 HTTP 429 时自动向 POST ${base}/api/v2/modules/distill/fallback 发送一次 {"status":429,"prompt":"本阶段原始脱敏文字提示","maxTokens":2048}，沿用 GPM Bearer，禁止发送密钥或原请求头。用返回的 text 继续本阶段，记录 group、model、usage。GPM 失败立即暂停报告，不循环、不切换任务范围、不重复提交。`);
+      else L.push('   - 自有模型 429 时缺少接管权限，暂停并报告。');
       L.push(`   - 先 \`GET ${base}/api/v2/modules/distill\`：返回 snapshot_id、count、taxonomy、transcript、items（每条的 index/id/原文/图片识别/视频摘要/回复关系/上下文）、existing_modules。count=0 就如实报告 0 并结束；snapshot_id 提交时原样带回。`);
       L.push('   - 完整执行 Prompt v2 三阶段（用你自己的模型，只输出 JSON，不编造原文没有的数字/案例）：');
       L.push('     A 素材解读卡：逐条输出 index、speech_act（idea/question/evidence/elaboration/reaction/logistics）、core（≤60字）、target_user、problem、solution、entities、secondary、quote（必须是原文逐字片段≤40字）、noise（仅纯情绪感叹/寒暄/纯事务为 true）、confidence（0~1）；每条都要有卡，不合并、不新增、不遗漏。');

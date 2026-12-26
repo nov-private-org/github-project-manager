@@ -48,6 +48,10 @@ function gatewayRow(r,accountId,now){
   const total=[r.in,r.out,r.cache_read??0].every(v=>Number.isFinite(v)&&v>=0)?r.in+r.out+(r.cache_read||0):0;
   const event={id:r.response_id?hash('response',r.response_id):hash('request',r.rid,r.t,model),
     at,total:total||undefined,failed:r.status!==200};
+  if(r.status===429){
+    const reset=/reset at (\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}) UTC\+8\b/.exec(r.err||'');
+    if(reset)event.reset=Date.parse(reset[1]+'T'+reset[2]+'+08:00');
+  }
   // Share a classification only. Gateway error text may contain private request data.
   if(!total){
     if(r.status===499)event.cause='canceled';
@@ -142,6 +146,33 @@ function merge(snapshots,now=Date.now()){
       requests:rows.length,missing:missing.length,failed:rows.filter(e=>e.failed).length,
       failedUnmetered:missing.filter(e=>e.failed).length,unmetered}};
 }
+// Magpie omits an expired DeepSeek window until the first successful request.
+// Only bootstrap from an explicit, elapsed provider reset and complete paired logs.
+function distillBalance(snapshots,now=Date.now()){
+  const q=merge(snapshots,now);
+  const events=snapshots.flatMap(s=>s.events).filter(e=>e.at>now-day&&e.at<=now);
+  const reset=Math.max(...events.map(e=>e.reset||0));
+  if(reset>now)return null;
+  if(!q.tokens&&q.ledger.synced&&!q.ledger.partial&&reset>now-day&&
+      snapshots.every(s=>s.at>=reset)&&!events.some(e=>e.at>=reset)){
+    const limit=50000000; // WorkBuddy AI plugin FREE_WINDOW_AI, estimate only
+    q.tokens={limit,remaining:Math.max(0,limit-q.ledger.spent),estimated:true};
+  }
+  return q;
+}
+const budgetPeer=path.join(root,'distill-budget-peer.json');
+function distillView(owner,index){
+  const c=settings(owner),local=snapshot(c,index);
+  const peers=[budgetPeer,peerFile].flatMap(file=>{
+    try{return [checkPeer(c,read(file))];}catch{return [];}
+  }).sort((a,b)=>b.at-a.at);
+  const q=distillBalance(peers.length?[local,peers[0]]:[local]);
+  if(!q||!local.credits||!(local.asOf>Date.now()-300000))return null;
+  const caches=Object.values(read(path.join(magpie,'quotas.json'))).filter(x=>x.quota?.provider==='workbuddy-ai');
+  const total=caches[0]?.quota.windows?.find(w=>w.name==='Total credits'&&w.unit==='credits');
+  if(caches.length!==1||!Number.isFinite(total?.amount)||total.amount<0||total.limit!==local.credits.limit)return null;
+  return {...q,asOf:local.asOf,credits:{...local.credits,remaining:total.limit-total.amount}};
+}
 function view(owner,index){
   try{
     const c=settings(owner);
@@ -154,10 +185,10 @@ function view(owner,index){
 
 // Only this fixed, non-interactive command is available. SSH uses the user's existing host keys.
 const max=32*1024*1024;
-function exchange(local){
+function exchange(local,budgetOnly=false){
   return new Promise((resolve,reject)=>{
     const child=execFile('ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=6',
-      'ubuntu@110.42.226.78','cd repo-board && node video-ledger.js receive'],
+      'ubuntu@110.42.226.78',budgetOnly?'cd repo-board && node video-ledger.js receive-budget':'cd repo-board && node video-ledger.js receive'],
       {encoding:'buffer',timeout:20000,maxBuffer:max},(err,out)=>{
         if(err)return reject(Error('远端账本暂不可用'));
         try{resolve(JSON.parse(gunzipSync(out,{maxOutputLength:max})));}catch(e){reject(e);}
@@ -210,6 +241,25 @@ async function main(){
     fs.writeFileSync(config,JSON.stringify({device,owner,tag}),{mode:0o600,flag:'wx'});
     return;
   }
+  if(action==='sync-budget'){
+    const c=settings();
+    if(c.device!=='desktop')throw Error('只允许从本机发起同步');
+    const log=gateway(c.accountId,Date.now());
+    if(log.partial)throw Error('用量不完整');
+    const result=await exchange({version:1,tag:c.tag,device:c.device,at:Date.now(),calls:[],events:log.events,partial:false},true);
+    if(!result.ok)throw Error('账本未同步');
+    return;
+  }
+  if(action==='receive-budget'){
+    process.env.DBSTORE_QUIET='1';
+    require('./dbstore').attach(root);
+    const c=settings();
+    if(c.device!=='cloud')throw Error('接收端不匹配');
+    const peer=checkPeer(c,JSON.parse(gunzipSync(fs.readFileSync(0),{maxOutputLength:max})));
+    save(budgetPeer,peer);
+    process.stdout.write(gzipSync(JSON.stringify({ok:true})));
+    return;
+  }
   if(action==='receive'||action==='sync'){
     // 有云端数据库连接时走统一库（Mac 的 SSH receive 不再只写云端磁盘，避免与 dbstore 进程各看一份）
     try{process.env.DBSTORE_QUIET='1';require('./dbstore').attach(root);}catch{}
@@ -239,4 +289,4 @@ function inboxEntries(owner){
     return c.device==='cloud'?checkPeer(c,read(peerFile)).inboxEntries?.filter(r=>valid(r.id)&&Number.isFinite(r.at))||[]:[];
   }catch{return [];}
 }
-module.exports={settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
+module.exports={distillView,distillBalance,settings,inboxEntries,inboxStatus,view,schedule,start,merge,checkPeer,videoCalls,gatewayRow};
