@@ -43,6 +43,14 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(source['checked'], now)
             self.assertFalse(b.collect(data, now+31*86400)['sources'][0]['rows'])
 
+    def test_discovery_is_not_a_notification_source(self):
+        self.assertFalse(set(b.AUTHORS) & set(b.DISCOVERY))
+        rows = b.discovery_posts([dict(title='Merry Christmas', topics=[]),
+                                  dict(title='GitHub notifications filtered', topics=[])])
+        self.assertEqual(len(rows), 1)
+        self.assertIn('去重', rows[0]['experiment'])
+        self.assertTrue(all(s[1]=='发现' for s in b.SOURCES if s[0] in b.DISCOVERY.values()))
+
     def test_profile_retry_is_bounded_and_respects_throttling(self):
         with patch.object(b, 'fx', side_effect=[{'code': 404}, {'code': 500}]) as api:
             self.assertIsNone(b.timeline('poteto', 10))

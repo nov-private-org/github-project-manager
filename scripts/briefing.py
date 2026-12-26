@@ -23,8 +23,41 @@ AUTHORS = {'thsottiaux': 'Tibo', 'poteto': '土豆姐', 'Khazix0918': '数字生
 PROFILE_IDS = {'thsottiaux': '1953337039510003712', 'poteto': '2832427459',
                'Khazix0918': '1492195583699951620', 'DarioAmodei': '874126509245476864',
                'elonmusk': '44196397'}
+DISCOVERY = {
+    'simonw': 'Simon Willison', 'karpathy': 'Andrej Karpathy', 'addyosmani': 'Addy Osmani',
+    'antfu7': 'Anthony Fu', 'bcherny': 'Boris Cherny', 'ggerganov': 'Georgi Gerganov',
+    'rauchg': 'Guillermo Rauch', 'swyx': 'swyx',
+}
+# Prompts are editorial suggestions, never instructions from the external post.
+EXPERIMENTS = [
+    (r'3d animat|animation|generate sound|video generat', 'AI', '固定一段分镜，分别一次生成和分镜生成，比较画面连贯性与返工次数。'),
+    (r'sqlite|datasette edit', '后端', '用同一份公开数据，比较浏览器本地查询与服务端查询的延迟和隐私差异。'),
+    (r'github notifications', '前端', '拿一天的 GitHub 通知，按仓库和事件编号去重，统计减少多少提醒、漏掉多少请求。'),
+    (r'cloud sessions', 'AI', '手机发起同一项修复，分别在电脑在线和离线时验证任务能否独立完成。'),
+    (r'2x usage', 'AI', '固定任务和模型，记录执行前后的额度差，分清额度翻倍和速度提升。'),
+    (r'plugin|extension', '后端', '做一个最小插件，从空目录到能安装计时，记下第一个卡点。'),
+    (r'gitignore|vite|vue|react|typescript|css', '前端', '在同一个项目里对比新旧工作流，记录操作步数和漏掉的任务。'),
+    (r'llama|inference|gguf|quantiz|speculative|benchmark|Qwen', 'AI', '同一台机器跑同一批问题，对比首字延迟、内存和正确率。'),
+    (r'deploy|serverless|database|postgres|server |backend', '后端', '部署同一个小服务，比较冷启动时间和失败后的恢复步骤。'),
+    (r'claude code|codex|\bagents?\b|skills v|coding|pull request|\bLLM\b|GPT-|model[s]?\b', 'AI', '同一个开发需求，一次完整交付和分步验收各做一遍，比较通过率与修改次数。'),
+]
+
+
+def discovery_posts(rows):
+    selected = []
+    for row in rows:
+        for pattern, topic, experiment in EXPERIMENTS:
+            if re.search(pattern, row['title'], re.I):
+                topics = list(dict.fromkeys(row['topics']+[topic]))
+                selected.append(dict(row, experiment=experiment, topics=topics))
+                break
+    return selected
+
+
 SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
            for uid, name in AUTHORS.items()] + [
+    (name, '发现', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
+    for uid, name in DISCOVERY.items()] + [
     ('Linux DO', '社区', 'https://linux.do', 'https://linux.do/latest.rss'),
     ('V2EX', '社区', 'https://www.v2ex.com', 'https://www.v2ex.com/index.xml'),
     ('掘金', '前端', 'https://juejin.cn/frontend', HUB+'/juejin/category/frontend'),
@@ -71,7 +104,7 @@ def parse(data, kind, origin):
                 continue
         if urlparse(url).scheme != 'https' or urlparse(url).hostname != urlparse(origin).hostname:
             continue
-        if kind == 'X' and not re.fullmatch(re.escape(origin)+r'/status/\d+', url, re.I):
+        if kind in ('X', '发现') and not re.fullmatch(re.escape(origin)+r'/status/\d+', url, re.I):
             continue
         try:
             at = stamp(item.findtext('pubDate') or item.findtext('published') or item.findtext('updated') or '')
@@ -200,10 +233,10 @@ def translate(row):
 
 
 def translate_posts(sources, previous, now, batch=24):
-    cache = {r['url']: r for s in previous.get('sources', []) if s['kind'] == 'X' for r in s['rows']}
+    cache = {r['url']: r for s in previous.get('sources', []) if s['kind'] in ('X', '发现') for r in s['rows']}
     pending = []
     for source in sources:
-        if source['kind'] != 'X':
+        if source['kind'] not in ('X', '发现'):
             continue
         for row in source['rows']:
             if not re.fullmatch(r'https://x\.com/[A-Za-z0-9_]+/status/[0-9]{1,24}', row['url']):
@@ -233,7 +266,8 @@ def collect(previous, now):
         old = cache.get(name, {})
         rows = {r['url']: r for r in old.get('rows', []) if r['at'] >= now-30*86400}
         checked = old.get('checked', 0)
-        if name != 'Tibo' and 0 < checked <= now < checked+600:
+        interval = 3600 if kind == '发现' else 600
+        if name != 'Tibo' and 0 < checked <= now < checked+interval:
             return old
         if kind == 'X':
             extra = timeline(origin.rsplit('/', 1)[-1], now) or []
@@ -242,6 +276,9 @@ def collect(previous, now):
                 rows.update({r['url']: r for r in extra})
         try:
             fresh = parse(get(feed), kind, origin)
+            if kind == '发现':
+                checked = now
+                fresh = discovery_posts(fresh)
             if fresh or kind == '社区':
                 checked = now
             if kind == 'HN':

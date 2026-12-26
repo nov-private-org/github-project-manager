@@ -35,3 +35,4 @@
   .bf-post b{grid-row:2;grid-column:1/-1}.bf-tools{gap:5px}
 }
 .bf-hint{font-size:13px;line-height:1.6;color:#586578;margin:0 0 14px}
+.bf-post .bf-try{display:block;color:#256455;font-weight:400;margin-top:6px;line-height:1.55}

@@ -6,7 +6,7 @@ import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
-type Post = { title:string; zh?:string; growth?:number; url:string; at:number; topics:string[] };
+type Post = { title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
 type Feed = { at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   quota:null|{plan?:string;used:number;reset:number;at:number} };
@@ -81,9 +81,9 @@ function posts(data?:Feed){
   return (data?.sources||[]).flatMap(source=>source.rows.map(row=>({...row,source}))).sort((a,b)=>b.at-a.at);
 }
 type Item = ReturnType<typeof posts>[number];
-function Rows({rows,original=false,hot=false}:{rows:Item[];original?:boolean;hot?:boolean}){
+function Rows({rows,original=false,hot=false,discover=false}:{rows:Item[];discover?:boolean;original?:boolean;hot?:boolean}){
   return <div>{rows.map(r=><a key={r.url} className="bf-post" href={r.url} {...external}>
-    <span>{r.source.name}{hot && !!r.growth && <small style={{display:'block'}}>+{r.growth} 分/时</small>}</span><b>{original ? r.title : r.zh || r.title}</b><time>{date(r.at)} ↗</time>
+    <span>{r.source.name}{hot && !!r.growth && <small style={{display:'block'}}>+{r.growth} 分/时</small>}</span><b>{original ? r.title : r.zh || r.title}{discover && r.experiment && <small className="bf-try">可以试试 · {r.experiment}</small>}</b><time>{date(r.at)} ↗</time>
   </a>)}</div>;
 }
 
@@ -114,6 +114,7 @@ export default function Briefing(){
     if(tab==='热门')return order.size?order.has(r.url):r.topics.length>0;
     if(tab==='全部搜索')return true;
     if(tab==='前后端')return r.topics.some(t=>t==='前端'||t==='后端');
+    if(tab==='发现')return r.source.kind==='发现';
     if(tab==='X 原帖')return r.source.kind==='X';
     if(tab==='额度')return /重置|额度|reset|rate limit|quota/i.test(r.title);
     return r.topics.includes(tab);
@@ -129,7 +130,7 @@ export default function Briefing(){
       <div className="bf-box"><Summary feed={feed}/></div>
       <div className="bf-layout">
         <section className="bf-box">
-          <div className="bf-tools">{['热门','X 原帖','AI','前后端','额度','全部搜索'].map(t=>
+          <div className="bf-tools">{['热门','X 原帖','发现','AI','前后端','额度','全部搜索'].map(t=>
             <Button key={t} type={tab===t?'primary':'text'} aria-pressed={tab===t} onClick={()=>{setTab(t);setSource('');setLimit(25);}}>{t}</Button>)}</div>
           <div className="bf-tools bf-filter">
             <Select aria-label="来源" value={source} style={{width:155}} onChange={select}
@@ -138,16 +139,17 @@ export default function Briefing(){
             <Segmented aria-label="X 帖子语言" options={['中文优先','原文']} value={language} onChange={setLanguage}/>
             <small>{rows.length} 条</small>
           </div>
+          {tab==='发现' && <p className="bf-hint">技术作者的公开实践，每小时更新。下方实验建议由 GPM 提供，点击查看作者原帖。这里的动态不发飞书。</p>}
           {tab==='热门' && <p className="bf-hint">{order.size?'近 72 小时 · 综合技术相关性、互动量、近期增速和时效，分散同一来源。仅限已订阅内容。':'暂无热度数据，按发布时间展示技术快讯。'}</p>}
           {!rows.length && <p>{feed.busy?'读取中…':'没有匹配的快讯，可切换来源或查看原站。'}</p>}
-          <Rows rows={rows.slice(0,limit)} hot={tab==='热门'} original={language==='原文'}/>
+          <Rows rows={rows.slice(0,limit)} discover={tab==='发现'} hot={tab==='热门'} original={language==='原文'}/>
           {rows.length>limit && <Button block onClick={()=>setLimit(limit+25)}>显示更多</Button>}
         </section>
         <aside className="bf-box"><strong>订阅来源</strong>
           <p>增速按近期加权互动折算，每小时计分。全部搜索覆盖已收录快讯。X 英文帖优先显示机器译文，可切换原文。点击快讯查看原帖。</p>
           {data?.sources.map(s=><div className="bf-source" key={s.name}>
-            <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='X'?'𝕏 · ':''}{s.name}</button>
-            <small>{!s.checked?'未取到':s.checked<data.at||now-s.checked>1800?'缓存':s.rows.length+' 条'}</small>
+            <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='发现'?'发现 · ':s.kind==='X'?'𝕏 · ':''}{s.name}</button>
+            <small>{!s.checked?'未取到':(s.kind==='发现'?now-s.checked>3900:s.checked<(s.kind==='X'?(data.xAt||data.at):data.at)||now-s.checked>1800)?'缓存':s.rows.length+' 条'}</small>
             <a {...external} aria-label={s.name+' 原站'} href={s.origin}>↗</a></div>)}
           <p><a {...external} href="https://x.com/search?q=Aaron%20AI&f=user">Aaron · 待确认账号 ↗</a></p>
           <small>FxTwitter 和 RSSHub 定期检查公开原帖，可能遗漏部分动态。保留近 30 天每源最多 30 条。云端检查 X，Mac 离线时社区沿用缓存。</small>
