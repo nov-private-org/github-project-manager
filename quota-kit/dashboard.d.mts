@@ -1,6 +1,7 @@
 export type QuotaItem = {
   group?: 'workbuddy' | 'doubao' | 'gpm';
   title?: string;
+  metric?: string;
   name: string;
   detail: string;
   remaining: number | null;
@@ -19,3 +20,4 @@ export function summary(data: {
     models:Array<{model:string;hours:number;remaining:number|null;limit:number|null;missing:number;resetsAt?:string}>};
   trends?:{receipt?:{at:number;before:number;after:number;listed:number;free:boolean};sessions?:{latest:number;recent:number};synced:boolean;hy:Trend;native?:Trend;mira:Trend;cli:Trend};
 }):QuotaItem[];
+export function channelItems(data:Parameters<typeof summary>[0],group:NonNullable<QuotaItem['group']>):QuotaItem[];

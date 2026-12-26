@@ -1,9 +1,10 @@
 import '../../../quota-kit/widget.js';
-import { summary } from '../../../quota-kit/dashboard.mjs';
+import './ModelAdmin.css';
+import { channelItems, type QuotaItem } from '../../../quota-kit/dashboard.mjs';
 declare global {
   interface Window {
     QuotaKit:{battery:(options:{remaining?:number|null;limit?:number|null;estimate:boolean})=>HTMLElement;
-      panel:(root:HTMLElement,items:ReturnType<typeof summary>)=>void}
+      panel:(root:HTMLElement,items:QuotaItem[])=>void}
   }
 }
 import { useEffect, useRef, useState } from 'react';
@@ -35,13 +36,37 @@ function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|nu
   return <span ref={node}/>;
 }
 
+const channels = {workbuddy:'WorkBuddy',doubao:'豆包 CLI',gpm:'GPM 网关'};
+type ChannelKey = keyof typeof channels;
+
 function Dashboard({data}:{data:State}){
   const root=useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(root.current)window.QuotaKit.panel(root.current,summary(data));},[data]);
-  return <div ref={root}/>;
+  const [channel,setChannel]=useState<ChannelKey>(() => {
+    const saved=sessionStorage.getItem('quota.channel');
+    return saved==='doubao'||saved==='gpm'?saved:'workbuddy';
+  });
+  useEffect(()=>{
+    if(root.current)window.QuotaKit.panel(root.current,channelItems(data,channel));
+    sessionStorage.setItem('quota.channel',channel);
+  },[data,channel]);
+  return <section className="overview" data-channel={channel}>
+    <header>
+      <h2>额度概览</h2>
+      <div role="radiogroup" aria-label="额度渠道">
+        {(Object.keys(channels) as ChannelKey[]).map(key=>
+          <label key={key}><input type="radio" name="quota-channel" checked={channel===key}
+            onChange={()=>setChannel(key)}/><span>{channels[key]}</span></label>)}
+      </div>
+    </header>
+    <div ref={root}/>
+    {channel!=='gpm'&&<details key={channel}>
+      <summary>用量与限流明细</summary>
+      <History trends={data.trends} channel={channel}/>
+    </details>}
+  </section>;
 }
 
-function History({trends:t}:{trends:State['trends']}){
+function History({trends:t,channel}:{trends:State['trends'];channel:ChannelKey}){
   if(!t)return <Alert type="warning" title="历史用量暂不可读，无法估算"/>;
   const sources:[string,Trend,string][]=[
     ['混元 HY4.1 Flash',t.hy,'tokens'],
@@ -52,7 +77,7 @@ function History({trends:t}:{trends:State['trends']}){
   return <Card title="历史用量与恢复时间" extra={<Tag color={t.synced?'green':'orange'}>{t.synced?'已同步':'同步过期'}</Tag>}>
     <Space orientation="vertical" size={16} style={{width:'100%'}}>
       <Typography.Text type="secondary">最近 30 天留存记录 · 同步于 {time(t.at)} · 只做用量参考，不触发付费切换。</Typography.Text>
-      {sources.map(([name,r,unit])=>{
+      {sources.filter((_,index)=>channel==='workbuddy'?index===0:index!==0).map(([name,r,unit])=>{
         const native=r===t.native;
         const amount=(n?:number|null)=>n==null?'未知':fmt(n)+' '+unit;
         const status=r.partial?'记录不完整':r.missing?'缺少 token 用量':!r.attempts?'尚无记录':
@@ -72,7 +97,7 @@ function History({trends:t}:{trends:State['trends']}){
           <Typography.Text type="secondary">成功 {r.success} / {r.attempts} · 最近记录 {time(r.latest)} · 限流 {r.episodes} {native?'次':'轮 · 有效用量样本 '+r.samples} · 最近限流 {time(r.last429)} · 最近服务端重置 {time(r.reset)}</Typography.Text>
         </div>;
       })}
-      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。豆包原生日志未标明模型和额度上限。各入口的任务可能重合，请勿相加。单个任务可能包含多次请求。{t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
+      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。{channel==='doubao'?'豆包原生日志未标明模型和额度上限。各入口的任务可能重合，请勿相加。单个任务可能包含多次请求。':t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
     </Space>
   </Card>;
 }
@@ -102,29 +127,25 @@ export default function ModelAdmin(){
   },[vt,standalone]);
   const q=data?.quota;
   const members=data?.policy?.members||[];
-  return <main style={{maxWidth:1096,margin:'0 auto',padding:'24px 16px',height:'100dvh',overflowY:'auto'}}>
-    <Space orientation="vertical" size={16} style={{width:'100%'}}>
+  return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
         <Button onClick={()=>load()} loading={busy}>刷新额度</Button></Space>
-      <Typography.Title level={2} style={{margin:0}}>{standalone?'个人额度':(vt?'Video Transcriber':'GPM')+' · 模型管理'}</Typography.Title>
-      <Typography.Text type="secondary">仅管理员可见。免费账号共用，付费线路与调用记录按应用隔离。{vt?'仅管理摘要，转写与用户分钟数单独计算。':''}</Typography.Text>
       {error&&<Alert type="error" showIcon title={error}/>}
-      {data&&!error&&<Card title="额度概览" extra={<Tag>只读</Tag>}><Dashboard data={data}/></Card>}
+      {data&&!error&&<Dashboard data={data}/>}
       {data&&!standalone&&<>
-        <Card title="WorkBuddy AI · 共享额度" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
+        <h2>{vt?'Video Transcriber · 摘要':'GPM'}线路管理</h2>
+        <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
-            <Space wrap size={20}><Battery left={q?.credits.remaining} limit={q?.credits.limit}/><b>积分 {fmt(q?.credits.remaining)} / {fmt(q?.credits.limit)}</b>
-              <span>保留 {fmt(q&&q.credits.limit/2)}</span><Space wrap><Battery left={Math.max(0,data.limit-data.used)} limit={data.limit}/><span>网关今日剩 {Math.max(0,data.limit-data.used)} / {data.limit} 次（UTC）</span></Space>
-              <span>余额更新 {time(q?.asOf)}</span></Space>
             <div>路由组 <b>{data.policy?.id||'未绑定'}</b>　{members.map(short).join(' → ')}</div>
             {(!members.length||!q?.synced)&&<Alert type="warning" title="请检查路由组及共享账本，授权或计量异常时暂停请求。"/>}
+            <details><summary>模型请求与重置记录</summary>
             <Table size="small" pagination={false} rowKey="model" scroll={{x:930}} dataSource={q?.models||[]} columns={[
               {title:'模型',render:(_,r)=><b>{short(r.model)}</b>},
               {title:'窗口',render:(_,r)=>r.hours+' 小时'},
               {title:'成功 / 请求',render:(_,r)=>r.ok+' / '+r.calls},
               {title:'已用 tokens',render:(_,r)=>fmt(r.used)},
-              {title:'估余 / 上限',render:(_,r)=>r.model.endsWith('/hy4.1-flash')?'见上方历史估算':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>},
+              {title:'估余 / 上限',render:(_,r)=>r.model.endsWith('/hy4.1-flash')?'见 WorkBuddy 概览':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>},
               {title:'保留一半后约可调用',render:(_,r)=>fmt(r.availableCalls)},
               {title:'限流与重置',render:(_,r)=>{
                 const until=Math.max(r.until||0,data.cool[r.model]||0);
@@ -132,10 +153,9 @@ export default function ModelAdmin(){
                   <div>最近 429　{time(r.last429)}</div><div>重置　{time(r.resetsAt)}</div></>;
               }}
             ]}/>
-            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。混元另见下方历史窗口估算。额度充足仍可能触发频率限制。</Typography.Text>
+            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。额度充足仍可能触发频率限制。</Typography.Text></details>
           </Space>
         </Card>
-        <History trends={data.trends}/>
         <Card title="豆包 CLI · DeepSeek V4.1 Flash" extra={<Tag>{data.installed?'本机已安装':'当前服务器未安装'}</Tag>}>
           <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao}
             onConfirm={()=>load({action:'doubao',enabled:true})}>
@@ -172,6 +192,5 @@ export default function ModelAdmin(){
           ]}/>
         </Card>
       </>}
-    </Space>
   </main>
 }

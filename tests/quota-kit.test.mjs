@@ -38,7 +38,20 @@ test('official receipt is a dated snapshot and session activity never counts as 
   const account=rows.find(r=>r.name.includes('个人账号'));
   assert.match(account.detail,/本单免费/);
   assert.equal(account.remaining,null);
+  assert.equal(account.metric,'500 点 · 快照');
   const cli=rows.find(r=>r.name.includes('原生 CLI'));
+  assert.equal(cli.metric,'2 个任务');
   assert.match(cli.detail,/已用 2 个任务/);
   assert.match(cli.detail,/统计可能遗漏/);
+});
+
+test('channel selection isolates shared meters without resetting usage',async()=>{
+  const {channelItems}=await import('../quota-kit/dashboard.mjs');
+  const data={limit:16,used:7};
+  const groups=['workbuddy','doubao','gpm'];
+  const views=groups.map(g=>channelItems(data,g));
+  assert.ok(views.every((rows,i)=>rows.length&&rows.every(r=>r.group===groups[i])));
+  assert.equal(views.flat().length,summary(data).length);
+  assert.equal(views[2][0].remaining,9);
+  assert.deepEqual(channelItems(data,'workbuddy'),views[0]);
 });

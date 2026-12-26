@@ -82,7 +82,9 @@
           history.append(toggle,lines.slice(3).join('\n'));
           detail.append(history);
         }else detail.textContent=item.detail||'';
-        card.append(title,battery(item),detail);
+        const value=item.metric?document.createElement('span'):battery(item);
+        if(item.metric)value.textContent=item.metric;
+        card.append(title,value,detail);
         grid.append(card);
       }
       section.append(grid);

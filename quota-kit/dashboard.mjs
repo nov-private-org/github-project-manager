@@ -37,11 +37,13 @@ export function summary({quota:q,trends:t,limit,used}){
       else if(r.reset)detail.push('上次重置 '+time(r.reset));
       else if(!r.samples)detail.push('恢复时间未知');
     }
-    items.push({group,title,name,remaining:estimate?r.remaining:null,limit:estimate?r.reference:null,estimate:true,detail:detail.join('\n')});
+    const metric=!estimate&&ok&&Number.isFinite(r.used)?fmt(r.used)+' '+unit:undefined;
+    items.push({group,title,name,metric,remaining:estimate?r.remaining:null,limit:estimate?r.reference:null,estimate:true,detail:detail.join('\n')});
   }
   history('workbuddy','混元 HY4.1 Flash','WorkBuddy · HY4.1 Flash',t?.hy,'tokens');
   const receipt=t?.receipt;
   items.push({group:'doubao',title:'豆包 AI · 个人账号',name:'豆包 AI · 个人账号',remaining:null,limit:null,
+    metric:receipt?fmt(receipt.after)+' 点 · 快照':undefined,
     detail:receipt?'官方账单快照 · '+time(receipt.at)+'\n签到赠额 '+fmt(receipt.before)+' → '+fmt(receipt.after)+' 点（非实时）\nDeepSeek V4.1 Flash · '+(receipt.free?'本单免费':'按量扣点')+' · 账单列示 '+fmt(receipt.listed):'暂无已核实的账号余额'});
   history('doubao','原生 CLI · 所有模型','豆包原生 CLI · 所有模型',t?.native,'个任务',true);
   if(t?.sessions&&t.synced){
@@ -51,4 +53,9 @@ export function summary({quota:q,trends:t,limit,used}){
   history('doubao','DeepSeek V4.1 Flash · Mira','豆包 CLI · DeepSeek V4.1 Flash · Mira',t?.mira,'个任务');
   history('doubao','DeepSeek V4.1 Flash · GPM','豆包 CLI · DeepSeek V4.1 Flash · GPM',t?.cli,'个任务');
   return items;
+}
+
+// Provider selection is a view filter, never a routing change.
+export function channelItems(data,group){
+  return summary(data).filter(item=>item.group===group);
 }
