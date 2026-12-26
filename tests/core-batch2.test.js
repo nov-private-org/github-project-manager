@@ -11,7 +11,7 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const PG_BIN = '/usr/lib/postgresql/14/bin';
+const PG_BIN = process.env.TEST_PG_BIN || '/usr/lib/postgresql/14/bin';
 const { Pool, Client } = require('../core-api/node_modules/pg');
 const { createCoreApi } = require('../core-api/http');
 const { migrate } = require('../core-api/db');
@@ -254,7 +254,7 @@ test('模块 API 全流程：列表/详情/统计、按模块建草稿关联全�
 
   // 按模块提交 create_quests：关联全部成员、模块 processed、成员 draft_pending
   const tri = await api('/api/v2/triage', {
-    token: triageTok, body: { module_id: related.id, action: 'create_quests', idempotency_key: 'mod-e2e', quests: [draft({ title: '模块拆解草稿' })] },
+    token: triageTok, body: { module_id: related.id, action: 'create_quests', idempotency_key: 'mod-e2e', quests: [draft({ title: '模块拆解草稿', inspiration_ids: ['r1', 'r2', 'r3'] })] },
   });
   assert.equal(tri.status, 200, JSON.stringify(tri.json));
   const q = tri.json.results[0].quests[0];
@@ -271,7 +271,7 @@ test('模块 API 全流程：列表/详情/统计、按模块建草稿关联全�
 
   // 幂等重放不重复建任务/不改状态
   const triAgain = await api('/api/v2/triage', {
-    token: triageTok, body: { module_id: related.id, action: 'create_quests', idempotency_key: 'mod-e2e', quests: [draft({ title: '模块拆解草稿' })] },
+    token: triageTok, body: { module_id: related.id, action: 'create_quests', idempotency_key: 'mod-e2e', quests: [draft({ title: '模块拆解草稿', inspiration_ids: ['r1', 'r2', 'r3'] })] },
   });
   assert.equal(triAgain.status, 200);
   assert.equal(triAgain.json.results[0].quests[0].id, q.id);
@@ -335,7 +335,7 @@ test('模块 API 全流程：列表/详情/统计、按模块建草稿关联全�
   const triSingle = await api('/api/v2/triage', { token: triageTok, body: { inspiration_id: 's1', action: 'create_quests', idempotency_key: 'legacy-single', quests: [draft({ title: '旧单条草稿' })] } });
   assert.equal(triSingle.status, 200);
   assert.equal(triSingle.json.results[0].quests[0].module_id, gs.json.module.id);
-  assert.equal((await pool.query(`SELECT status FROM idea_modules WHERE id=$1`, [gs.json.module.id])).rows[0].status, 'processed');
+  assert.equal((await pool.query(`SELECT status FROM idea_modules WHERE id=$1`, [gs.json.module.id])).rows[0].status, 'unprocessed');
 });
 
 test('模块重组 API：merge/split/move/rename/create、状态设置、权限与重聚类接口', async () => {
@@ -500,4 +500,19 @@ test('research case workflow: owner/Bearer scopes, archive, dedupe, list and no 
   const history=await api('/api/v2/research/cases/'+payload.id+'/observations',{token:read});
   assert.equal(history.json.original.claims[0].value,15);assert.equal(history.json.items[0].claims[0].value,16);
   assert.equal(Number((await pool.query('SELECT count(*) FROM quests')).rows[0].count),0);
+});
+
+test('多意图模块按草稿关联，拒绝缺失、越界与重放改绑', async () => {
+  for (const id of ['a','b','c']) await insertInsp({ id });
+  const group = await api('/api/v2/modules/group', { owner: true, body: { action: 'create', inspiration_ids: ['a','b','c'], title: '多意图' } });
+  const submit = ids => core.service.triage({ module_id: group.json.module.id, action: 'create_quests',
+    idempotency_key: 'exact-sources', quests: [draft({ inspiration_ids: ids }), draft({ ref: 'q2', inspiration_ids: ['b'] })] }, 'test');
+  await assert.rejects(submit(undefined), /inspiration_ids/);
+  await assert.rejects(submit(['foreign']), /超出/);
+  const result = (await submit(['a'])).results[0];
+  assert.equal(result.module_status, 'unprocessed');
+  await assert.rejects(submit(['c']), /幂等键/);
+  const links = (await pool.query('SELECT inspiration_id FROM quest_inspirations ORDER BY 1')).rows;
+  assert.deepEqual(links.map(r => r.inspiration_id), ['a','b']);
+  assert.equal((await pool.query("SELECT triage_status FROM inspirations WHERE id='c'")).rows[0].triage_status, 'unprocessed');
 });

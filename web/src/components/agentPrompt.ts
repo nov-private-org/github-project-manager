@@ -86,7 +86,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
     lines.push('支持单条对象或批量 { "items": [...] }（items 1~50 条）；请为每次分拣带唯一 idempotency_key 防止重试重复建行。主流程以 module_id 为入口，对每个模块三选一 action：');
     lines.push('- collect_only：整个模块只收藏不建任务，参数 {"module_id":"...","action":"collect_only"}，模块转 processed、成员转 collected。');
     lines.push('- dismiss：整个模块当噪音丢弃，参数 {"module_id":"...","action":"dismiss"}，模块转 archived、成员转 dismissed。');
-    lines.push('- create_quests：提交任务草稿数组 quests（1~50 条，字段名 quests），系统会把该模块全部成员关联到任务并置模块 processed、成员 draft_pending。每条草稿必须填齐四要素与基本信息，缺一返回 400：');
+    lines.push('- create_quests：提交任务草稿数组 quests（1~50 条，字段名 quests），每个任务用 inspiration_ids 指定实际来源，未覆盖成员继续待处理。每条草稿必须填齐四要素与基本信息，缺一返回 400：');
     lines.push('  · project：具体项目名（或明确写 NEW）；instruction：具体可执行动作；acceptance：明确可核对的验收标准；');
     lines.push('  · deliverable_type（如 pr / report / doc / script）+ deliverable_desc（交付物说明）；');
     lines.push('  · title（任务标题）与 quest_type（main=主线 或 side=支线）；可选 ref（本批别名）、arc_title（篇章名）、prereq_refs（引用本批 ref）或 prereq_ids、priority（1~5，1 最高）、require_human_review。');
@@ -95,7 +95,7 @@ export function buildAgentPrompt({ baseUrl, token, scopes }: AgentPromptInput): 
     lines.push('  · 兼容旧单条入口：可用 {"inspiration_id":"...","action":"..."} 代替 module_id，但默认请按模块处理避免重复拆解。');
     lines.push(`如需让模型重新按意图整理未处理模块（先读图与视频摘要、自动排除单条碎片组），可调用：POST ${base}/api/v2/modules/ai-organize（body 可为 {}，耗时约 1-3 分钟，可能受模型网关配额限制）。`);
     lines.push('请求示例（按模块提交草稿）：');
-    lines.push(`curl -s -X POST -H "${auth}" -H "Content-Type: application/json" "${base}/api/v2/triage" -d '{"module_id":"<模块ID>","action":"create_quests","idempotency_key":"triage-module-001","quests":[{"ref":"q1","quest_type":"main","title":"示例标题","project":"项目名","instruction":"具体动作","deliverable_type":"report","deliverable_desc":"交付说明","acceptance":"验收标准"}]}'`);
+    lines.push(`curl -s -X POST -H "${auth}" -H "Content-Type: application/json" "${base}/api/v2/triage" -d '{"module_id":"<模块ID>","action":"create_quests","idempotency_key":"triage-module-001","quests":[{"inspiration_ids":["实际成员ID"],"ref":"q1","quest_type":"main","title":"示例标题","project":"项目名","instruction":"具体动作","deliverable_type":"report","deliverable_desc":"交付说明","acceptance":"验收标准"}]}'`);
   }
 
   if (has('quest:read')) {
@@ -179,7 +179,7 @@ export function buildModulePrompt({ baseUrl, moduleId, moduleTitle, token, isPro
   lines.push('   - 有价值需执行：action=create_quests，提交 quests 草稿数组，每条必须填齐四要素：project、instruction、deliverable_type + deliverable_desc、acceptance，以及 title、quest_type（main 主线 / side 支线）；可选 arc_title、prereq_refs、priority、require_human_review。主线默认需 owner 人工验收，支线默认提交即完成。');
   lines.push('   - 只需收藏：action=collect_only；纯噪音：action=dismiss。');
   lines.push('   请求示例：');
-  lines.push(`   curl -s -X POST -H "${auth}" -H "Content-Type: application/json" "${base}/api/v2/triage" -d '{"module_id":"${moduleId}","action":"create_quests","idempotency_key":"module-${moduleId}-001","quests":[{"ref":"q1","quest_type":"main","title":"任务标题","project":"项目名","instruction":"具体动作","deliverable_type":"report","deliverable_desc":"交付说明","acceptance":"验收标准"}]}'`);
+  lines.push(`   curl -s -X POST -H "${auth}" -H "Content-Type: application/json" "${base}/api/v2/triage" -d '{"module_id":"${moduleId}","action":"create_quests","idempotency_key":"module-${moduleId}-001","quests":[{"inspiration_ids":["实际成员ID"],"ref":"q1","quest_type":"main","title":"任务标题","project":"项目名","instruction":"具体动作","deliverable_type":"report","deliverable_desc":"交付说明","acceptance":"验收标准"}]}'`);
   lines.push('3) 所有草稿一律为 pending_approval，需 owner 在网页「任务看板」批准后才会入池，你不要自行批准。');
   lines.push('');
   lines.push('【完成后汇报】');

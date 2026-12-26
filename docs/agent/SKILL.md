@@ -88,7 +88,7 @@ curl -s -H "Authorization: Bearer $GPM_TOKEN" \
 
 - `collect_only`：整个模块只收藏，不建任务（模块转 `processed`，成员转 `collected`）。
 - `dismiss`：整个模块当噪音丢弃（模块转 `archived`，成员转 `dismissed`）。
-- `create_quests`：提交任务草稿数组 `quests`；系统会把模块**全部成员**关联进 `quest_inspirations`，任务写入 `module_id`，模块转 `processed`，成员转 `draft_pending`。
+- `create_quests`：提交任务草稿数组 `quests`；多成员模块每项必须给出实际来源 `inspiration_ids`。不同意图拆开，支持同一素材关联多项。未覆盖来源保持原状，存在未处理成员时模块仍待处理。
 
 **四要素缺一拒收（400）**：`project`（具体项目名或明确 `NEW`）、`instruction`（具体动作）、`deliverable_type` + `deliverable_desc`（`pr`/`report`/`doc`/`script` 等与说明）、`acceptance`（验收标准）；另必填 `title` 与 `quest_type`（`main` 主线 | `side` 支线）。可选 `arc_title`、`prereq_refs`/`prereq_ids`、`priority`（1~5，1 最高）、`require_human_review`（主线默认 `true`，支线默认 `false`）。草稿一律 `pending_approval`，**必须等 Owner 在网页批准入池**，Agent 不能自行批准。
 
@@ -99,7 +99,7 @@ curl -s -X POST -H "Authorization: Bearer $GPM_TOKEN" -H "Content-Type: applicat
     "action": "create_quests",
     "idempotency_key": "triage-module-001",
     "quests": [{
-      "ref": "research", "quest_type": "main", "title": "调研目标用户与竞品",
+      "inspiration_ids": ["实际成员ID"], "ref": "research", "quest_type": "main", "title": "调研目标用户与竞品",
       "project": "pure-sport", "arc_title": "第1阶段 · 立项验证",
       "instruction": "检索 5 款同类工具并整理定价与差评痛点",
       "deliverable_type": "report", "deliverable_desc": "竞品痛点对比报告 md",
@@ -152,7 +152,7 @@ curl -s -X POST -H "Authorization: Bearer $GPM_TOKEN" -H "Content-Type: applicat
 
 - 同一任务并发领取只有一个成功；每 60 秒服务端回收过期租约回 `available`，旧 `claim_token` 随之失效。
 - `require_human_review=true`（主线默认）提交进 `submitted`，需 Owner 网页验收通过才 `completed`；`false`（支线默认）提交即 `completed`。
-- 某灵感模块关联的所有有效任务全部 `completed` 时，模块全部成员灵感转 `landed` 并幂等回写 `outcomes`；全部取消/驳回则退回 `unprocessed`。
+- 某条灵感关联的所有有效任务全部 `completed` 时，该灵感转 `landed` 并幂等回写 `outcomes`；全部取消/驳回则退回 `unprocessed`。
 
 ## 6. 零依赖 CLI（`scripts/gpm-cli.js`）
 

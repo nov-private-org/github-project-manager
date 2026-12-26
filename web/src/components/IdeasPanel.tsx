@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { App, Button, Tag } from 'antd';
+import { App, Button, Checkbox, Input, Tag } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
 import './IdeasPanel.css';
@@ -10,6 +10,8 @@ export default function IdeasPanel() {
   const [modules, setModules] = useState<ModuleItem[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ModuleDetail | null>(null);
+  const [sources, setSources] = useState<string[]>([]);
+  const [title, setTitle] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -22,16 +24,23 @@ export default function IdeasPanel() {
   };
   useEffect(() => { void load(); }, []);
   useEffect(() => {
-    if (!selected) { setDetail(null); return; }
+    setDetail(null); setSources([]); setTitle('');
+    if (!selected) return;
+    let current = true;
     void v2Req<ModuleDetail>('/api/v2/modules/' + encodeURIComponent(selected))
-      .then(setDetail).catch(e => setError(e instanceof Error ? e.message : '详情加载失败'));
+      .then(d => { if (current) setDetail(d); })
+      .catch(e => { if (current) setError(e instanceof Error ? e.message : '详情加载失败'); });
+    return () => { current = false; };
   }, [selected]);
 
   const active = useMemo(() => modules.filter(m => m.status !== 'dismissed'), [modules]);
-  const cur = detail?.module || null;
+  const cur = detail?.module.id === selected ? detail.module : null;
+  const multi = (cur?.member_count || 0) > 1;
+  const taskTitle = multi ? title.trim() : cur?.title;
+  const ready = !!taskTitle && (!multi || sources.length > 0);
 
   const decide = async (doIt: boolean) => {
-    if (!cur || busy) return;
+    if (!cur || busy || (doIt && !ready)) return;
     setBusy(doIt ? 'do' : 'drop'); setError('');
     try {
       if (doIt) {
@@ -42,15 +51,17 @@ export default function IdeasPanel() {
             action: 'create_quests',
             quests: [{
               quest_type: 'side',
-              title: cur.title,
+              title: taskTitle,
+              inspiration_ids: multi ? sources : undefined,
               project: '创业雷达',
-              instruction: `验证点子「${cur.title}」是否值得做。${cur.summary || ''}`,
+              instruction: `验证点子「${taskTitle}」是否值得做。${multi ? '仅依据选中的原始素材。' : cur.summary || ''}`,
               acceptance: '给出做/不做的结论，附可核实的付费或需求证据；无证据标待验证，并给出最小验证动作与止损线。',
               deliverable_type: '决策',
               deliverable_desc: '一页结论：目标人群、真实成交证据、最小验证动作、止损线。',
             }],
           },
         });
+        setSources([]); setTitle('');
         message.success('已决定做，任务已送到任务看板');
       } else {
         await v2Req('/api/v2/modules/status', { method: 'POST', body: { ids: [cur.id], status: 'dismissed' } });
@@ -69,7 +80,7 @@ export default function IdeasPanel() {
         <div className="ip-list">
           {active.map(m => (
             <button key={m.id} type="button" className={'ip-row' + (selected === m.id ? ' is-selected' : '')}
-              onClick={() => setSelected(m.id)}>
+              disabled={!!busy} onClick={() => setSelected(m.id)}>
               <span className="ip-row-top">
                 {m.radar_case_id && <Tag color="purple">雷达点子</Tag>}
                 {m.status === 'processed' && <Tag color="green">已转任务</Tag>}
@@ -95,9 +106,19 @@ export default function IdeasPanel() {
             {detail?.radar_gate?.eligible === false && <div className="ip-warn">证据失效：{detail.radar_gate.reason}，不建议现在做。</div>}
             <div className="ip-members">
               <h4>依据（{detail?.members?.length || 0} 条原始素材）</h4>
-              {(detail?.members || []).slice(0, 8).map(m => (
+              {multi && cur.status !== 'processed' && <>
+                <Input aria-label="任务标题" placeholder="填写本次任务标题" maxLength={200} value={title} onChange={e => setTitle(e.target.value)} />
+                <p>勾选同一想法的素材，已选 {sources.length} 条。其余待处理素材会保留。</p>
+              </>}
+              {(detail?.members || []).map(m => (
                 <div key={m.id} className="ip-member">
+                  {multi && cur.status !== 'processed' && <Checkbox
+                    disabled={!!busy || m.triage_status !== 'unprocessed'} checked={sources.includes(m.id)}
+                    onChange={e => setSources(prev => e.target.checked ? [...prev, m.id] : prev.filter(id => id !== m.id))}>
+                    {m.triage_status === 'unprocessed' ? '选作来源' : '已处理'}
+                  </Checkbox>}
                   <b>{m.title || m.summary || m.detail?.slice(0, 60) || '素材'}</b>
+                  {m.detail && m.detail !== m.title && <p>{m.detail}</p>}
                   {m.image_insight && <p>{m.image_insight}</p>}
                   {m.digest_lesson && <p>{m.digest_lesson}</p>}
                 </div>
@@ -105,9 +126,9 @@ export default function IdeasPanel() {
             </div>
             <div className="ip-decide">
               <Button size="large" danger icon={<CloseOutlined />} loading={busy === 'drop'} disabled={!!busy}
-                onClick={() => void decide(false)}>不做</Button>
+                onClick={() => void decide(false)}>{multi ? '整组不做' : '不做'}</Button>
               <Button size="large" type="primary" icon={<CheckOutlined />} loading={busy === 'do'}
-                disabled={!!busy || cur.status === 'processed'} onClick={() => void decide(true)}>
+                disabled={!ready || !!busy || cur.status === 'processed'} onClick={() => void decide(true)}>
                 {cur.status === 'processed' ? '已转任务' : '做 → 转成任务'}
               </Button>
             </div>

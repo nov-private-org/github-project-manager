@@ -181,7 +181,8 @@ async function syncModuleStatusForMembers(client, moduleId, actor, reason) {
   if (!members.rows.length) return mod.rows[0].status;
   const statuses = members.rows.map(r => r.triage_status);
   let next = null;
-  if (statuses.some(s => s === 'draft_pending' || s === 'in_progress' || s === 'landed')) next = 'processed';
+  if (statuses.includes('unprocessed')) next = 'unprocessed';
+  else if (statuses.some(s => s === 'draft_pending' || s === 'in_progress' || s === 'landed')) next = 'processed';
   else if (statuses.every(s => s === 'dismissed')) next = 'archived';
   else if (statuses.every(s => s === 'collected' || s === 'dismissed')) next = 'processed';
   if (!next) return mod.rows[0].status;
@@ -274,6 +275,7 @@ function normalizeDraft(d, idx) {
     deliverableType, deliverableDesc, arcTitle,
     priority: normalizePriority(d.priority), requireHumanReview: requireHuman,
     prereqRefs, prereqIds,
+    sources: d.inspiration_ids === undefined ? null : idArray(d.inspiration_ids, label + ".inspiration_ids", 500),
     parentRef: d.parent_ref ? str(d.parent_ref, `${label}.parent_ref`, { max: 60 }) : null,
     parentQuestId: d.parent_quest_id ? str(d.parent_quest_id, `${label}.parent_quest_id`, { max: 80 }) : null,
     riskFlags,
@@ -522,6 +524,13 @@ function createService(pool) {
           continue;
         }
 
+        const members = new Set(targetIds);
+        const sourceSets = item.drafts.map(d => {
+          if (!d.sources && members.size > 1) fail('多条灵感须为每个任务指定 inspiration_ids，未覆盖的成员保留待处理');
+          const ids = d.sources || targetIds;
+          if (ids.some(id => !members.has(id))) fail('任务来源超出指定模块或灵感', 409);
+          return ids;
+        });
         const refToId = new Map();
         const createdIds = [];
         const allIds = [];
@@ -615,8 +624,18 @@ function createService(pool) {
           );
           if (cyc.rows.length) fail('前置依赖形成环，已拒绝', 409);
 
-          for (const qid of allIds) {
-            for (const iid of targetIds) {
+          const covered = new Set();
+          for (const [index, qid] of allIds.entries()) {
+            const sources = sourceSets[index];
+            if (!createdIds.includes(qid) || allIds.indexOf(qid) !== index) {
+              const prev = await client.query('SELECT inspiration_id FROM quest_inspirations WHERE quest_id=$1', [qid]);
+              if (prev.rows.length !== sources.length || prev.rows.some(r => !sources.includes(r.inspiration_id))) {
+                fail('幂等键已绑定其他来源，拒绝更改关联', 409);
+              }
+              continue;
+            }
+            for (const iid of sources) {
+              covered.add(iid);
               await client.query(
                 `INSERT INTO quest_inspirations (quest_id, inspiration_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
                 [qid, iid]
@@ -624,10 +643,11 @@ function createService(pool) {
             }
           }
           if (anyNew) {
-            await client.query(`UPDATE inspirations SET triage_status='draft_pending', needs_retry=false, updated_at=now() WHERE id = ANY($1)`, [targetIds]);
+            await client.query(`UPDATE inspirations SET triage_status='draft_pending', needs_retry=false, updated_at=now()
+              WHERE id = ANY($1) AND triage_status NOT IN ('landed','in_progress')`, [[...covered]]);
             await insertEvent(client, allIds[0], actor, item.moduleId ? 'module_triage_quests' : 'triage_create_quests', {
               module_id: moduleId || null, inspiration_id: item.inspirationId || null,
-              item_idempotency_key: item.itemKey, quest_ids: allIds, member_count: targetIds.length, replay: false,
+              item_idempotency_key: item.itemKey, quest_ids: allIds, member_count: covered.size, inspiration_ids: [...covered], replay: false,
             });
           } else if (!item.moduleId && targetIds.length === 1) {
             const cur = await client.query(`SELECT triage_status FROM inspirations WHERE id=$1`, [targetIds[0]]);
