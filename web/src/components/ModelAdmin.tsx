@@ -6,12 +6,13 @@ type Meter = {model:string; hours:number; used:number; limit:number|null; remain
 type Channel = {id:string;vendor:string;model:string;enabled:boolean;limit:number;used:number;until?:number};
 type Receipt = {at:number;kind:string;model:string;status:number;input?:number;output?:number;total?:number;credits?:number};
 type Trend = {
+  cancelled?:number;
   hours:number; used:number; reference:number|null; remaining:number|null; safe:number|null;
   attempts:number; success:number; samples:number; episodes:number; latest?:number; last429?:number;
   reset?:number; expected?:number; recovered?:number; explicit:boolean; unconfirmed:boolean; partial?:boolean; missing:boolean;
 };
 type State = {
-  trends?:{synced:boolean;at?:number;hy:Trend;mira:Trend;cli:Trend;legacy?:number};
+  trends?:{synced:boolean;at?:number;hy:Trend;native?:Trend;mira:Trend;cli:Trend;legacy?:number};
   vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
   cool:Record<string,number>; policy?:{id:string;members:string[];paused?:boolean};
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
@@ -20,10 +21,28 @@ const fmt=(n?:number|null)=>n==null?'未知':n.toLocaleString('zh-CN',{maximumFr
 const time=(t?:number|string)=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'—';
 const short=(m:string)=>m.replace('workbuddy-ai/','');
 
+function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|null;estimate?:boolean}){
+  const known=left!=null&&limit!=null&&limit>0&&left>=0&&left<=limit;
+  const ratio=known?left/limit:0;
+  const pct=ratio>0&&ratio<0.01?'<1':ratio<1&&ratio>0.99?'>99':Math.round(ratio*100);
+  const text=known?(estimate?'约 ':'')+pct+'%':'未知';
+  const color=ratio<=0.2?'#df4545':ratio<=0.5?'#dc941a':'#1aa675';
+  return <span role="img" aria-label={'剩余额度'+text} style={{display:'inline-flex',alignItems:'center',gap:6,
+    verticalAlign:'middle',whiteSpace:'nowrap',fontWeight:600,fontVariantNumeric:'tabular-nums'}}>
+    <svg aria-hidden="true" width="36" height="18" viewBox="0 0 36 18">
+      <rect x="1" y="1" width="30" height="16" rx="4.5" stroke="currentColor" strokeOpacity=".55" strokeWidth="1.5" fill="none"/>
+      <path d="M33 6Q37 9 33 12Z" fill="currentColor" opacity=".6"/>
+      {known?<rect x="3" y="3" width={26*ratio} height="12" rx="2.5" fill={color}/>:
+        <text x="16" y="13" textAnchor="middle" fill="currentColor" fontSize="12">?</text>}
+    </svg>{text}
+  </span>;
+}
+
 function History({trends:t}:{trends:State['trends']}){
   if(!t)return <Alert type="warning" title="历史用量暂不可读，无法估算"/>;
   const sources:[string,Trend,string][]=[
     ['混元 HY4.1 Flash',t.hy,'tokens'],
+    ...(t.native?[['豆包原生 CLI · 所有模型',t.native,'个任务'] as [string,Trend,string]]:[]),
     ['豆包 DeepSeek Flash · Mira ACP',t.mira,'个任务'],
     ['豆包 DeepSeek Flash · GPM / doubao-meter',t.cli,'个任务']
   ];
@@ -31,24 +50,26 @@ function History({trends:t}:{trends:State['trends']}){
     <Space orientation="vertical" size={16} style={{width:'100%'}}>
       <Typography.Text type="secondary">最近 30 天留存记录 · 同步于 {time(t.at)} · 只做用量参考，不触发付费切换。</Typography.Text>
       {sources.map(([name,r,unit])=>{
+        const native=r===t.native;
         const amount=(n?:number|null)=>n==null?'未知':fmt(n)+' '+unit;
         const status=r.partial?'记录不完整':r.missing?'缺少 token 用量':!r.attempts?'尚无记录':
-          r.samples?(r.samples<3?'限流样本少 · 低置信度':'历史限流估算'):'仅有历史峰值';
+          native?'按任务去重':r.samples?(r.samples<3?'限流样本少 · 低置信度':'历史限流估算'):'仅有历史峰值';
         return <div key={name} style={{borderTop:'1px solid var(--ant-color-border-secondary, #eee)',paddingTop:12}}>
-          <Space wrap><b>{name}</b><Tag color={r.partial||r.unconfirmed?'orange':'default'}>{status}</Tag></Space>
+          <Space wrap><b>{name}</b><Battery left={r.samples&&!r.unconfirmed?r.remaining:null} limit={r.reference} estimate/><Tag color={r.partial||r.unconfirmed?'orange':'default'}>{status}</Tag></Space>
           <div style={{margin:'8px 0'}}><Space wrap size={16}>
             <span>近 {r.hours} 小时已用 <b>{amount(r.used)}</b></span>
+            {native?<span>取消 {r.cancelled||0} 个，已排除</span>:<>
             <span>{r.samples?'限流前用量中位数':'同窗口历史峰值'} {amount(r.reference)}</span>
-            <b>{r.samples?'估计剩余':'距峰值'} {amount(r.remaining)}</b>
+            <b>{r.samples?'估计剩余':'距峰值'} {amount(r.remaining)}</b></>}
             {!!r.samples&&<span>保留一半后约 {amount(r.safe)}</span>}
           </Space></div>
-          <div>{r.unconfirmed?
+          <div>{native?(r.last429?'最近一次限流的重置时间 '+time(r.reset):'未观察到限流') : r.unconfirmed?
             (r.expected?(r.explicit?'服务端重置时间 ':'预计恢复 ')+time(r.expected):'尚未观察到恢复，等待后续成功记录'):
             r.recovered?'限流后首次成功 '+time(r.recovered):'未观察到限流，恢复时间未知'}</div>
-          <Typography.Text type="secondary">成功 {r.success} / {r.attempts} · 最近记录 {time(r.latest)} · 限流 {r.episodes} 轮 · 有效用量样本 {r.samples} · 最近限流 {time(r.last429)} · 最近服务端重置 {time(r.reset)}</Typography.Text>
+          <Typography.Text type="secondary">成功 {r.success} / {r.attempts} · 最近记录 {time(r.latest)} · 限流 {r.episodes} {native?'次':'轮 · 有效用量样本 '+r.samples} · 最近限流 {time(r.last429)} · 最近服务端重置 {time(r.reset)}</Typography.Text>
         </div>;
       })}
-      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。豆包只统计上述入口，单个任务可能包含多次请求。{t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
+      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。豆包原生日志未标明模型和额度上限。各入口的任务可能重合，请勿相加。单个任务可能包含多次请求。{t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
     </Space>
   </Card>;
 }
@@ -82,8 +103,8 @@ export default function ModelAdmin(){
       {data&&<>
         <Card title="WorkBuddy AI · 共享额度" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
-            <Space wrap size={20}><b>积分 {fmt(q?.credits.remaining)} / {fmt(q?.credits.limit)}</b>
-              <span>保留 {fmt(q&&q.credits.limit/2)}</span><span>网关今日请求 {data.used} / {data.limit}（UTC）</span>
+            <Space wrap size={20}><Battery left={q?.credits.remaining} limit={q?.credits.limit}/><b>积分 {fmt(q?.credits.remaining)} / {fmt(q?.credits.limit)}</b>
+              <span>保留 {fmt(q&&q.credits.limit/2)}</span><Space wrap><Battery left={Math.max(0,data.limit-data.used)} limit={data.limit}/><span>网关今日剩 {Math.max(0,data.limit-data.used)} / {data.limit} 次（UTC）</span></Space>
               <span>余额更新 {time(q?.asOf)}</span></Space>
             <div>路由组 <b>{data.policy?.id||'未绑定'}</b>　{members.map(short).join(' → ')}</div>
             {(!members.length||!q?.synced)&&<Alert type="warning" title="请检查路由组及共享账本，授权或计量异常时暂停请求。"/>}
@@ -92,7 +113,7 @@ export default function ModelAdmin(){
               {title:'窗口',render:(_,r)=>r.hours+' 小时'},
               {title:'成功 / 请求',render:(_,r)=>r.ok+' / '+r.calls},
               {title:'已用 tokens',render:(_,r)=>fmt(r.used)},
-              {title:'估余 / 上限',render:(_,r)=>fmt(r.remaining)+' / '+fmt(r.limit)},
+              {title:'估余 / 上限',render:(_,r)=><><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>},
               {title:'保留一半后约可调用',render:(_,r)=>fmt(r.availableCalls)},
               {title:'限流与重置',render:(_,r)=>{
                 const until=Math.max(r.until||0,data.cool[r.model]||0);
@@ -114,7 +135,7 @@ export default function ModelAdmin(){
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
             <Typography.Text>仅在免费线路耗尽或限流后调用。每日上限按北京时间计请求，失败也计入。密钥保存后不可回显。</Typography.Text>
             {data.paid.map((p,i)=><Space key={p.id} wrap>
-              <b>{i+1} · {p.vendor} / {p.model}</b><Tag>今日 {p.used} / {p.limit}</Tag>
+              <b>{i+1} · {p.vendor} / {p.model}</b><Battery left={Math.max(0,p.limit-p.used)} limit={p.limit}/><Tag>今日已用 {p.used} / {p.limit}</Tag>
               {!!p.until&&p.until>Date.now()&&<Tag>冷却至 {time(p.until)}</Tag>}
               <Switch disabled={busy} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
               <Button disabled={busy||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
