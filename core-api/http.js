@@ -209,7 +209,7 @@ function createCoreApi(options = {}) {
         needScope('quest:write');
         return sendJson(res, 200, await aiOrganize.organize({
           pool,
-          chatWithFallback: aiDeps.chatWithFallback,
+          chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback,
           parseJsonLoose: aiDeps.parseJsonLoose,
           body, logger,
         }));
@@ -221,7 +221,7 @@ function createCoreApi(options = {}) {
       }
       if (p === '/api/v2/modules/stream-organize' && method === 'POST') {
         needScope('quest:write');
-        const deps = { pool, service, chatWithFallback: aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
+        const deps = { pool, service, chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
         if (body.async === false) return sendJson(res, 200, await streamOrganize.run(deps));
         if (streamOrganize.status().running) return sendJson(res, 200, { ok: true, running: true, skipped: 'already-running' });
         void streamOrganize.run(deps).catch(e => logger.warn('[stream-organize] 后台运行失败:', e.message));
@@ -362,7 +362,7 @@ function createCoreApi(options = {}) {
       // 自动整理：按时间连续想法流做意图识别并沉淀任务，Owner 只看任务看板
       if (process.env.GPM_STREAM_AUTO !== '0') {
         const interval = Math.max(60000, Number(process.env.GPM_STREAM_AUTO_INTERVAL_MS) || 600000);
-        const runAuto = () => streamOrganize.autoTick({ pool, service, aiDeps, logger });
+        const runAuto = () => streamOrganize.autoTick({ pool, service, aiDeps: { ...aiDeps, chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback }, logger });
         timer3 = setInterval(runAuto, interval); timer3.unref();
         const kick = setTimeout(runAuto, 20000); kick.unref();
       }

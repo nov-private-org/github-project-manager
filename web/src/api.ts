@@ -1,5 +1,5 @@
 /* ===== API 客户端：统一 x-repo-board 防伪头，错误即 throw ===== */
-async function req<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function req<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const r = await fetch(path, {
     method: opts.method || 'GET',
     headers: { 'x-repo-board': '1', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
