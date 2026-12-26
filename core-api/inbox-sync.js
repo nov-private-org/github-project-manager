@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { randomUUID } = require('node:crypto');
 const cluster = require('./cluster');
 
+const {mediaEvidence}=require('../video-record');
 const DEFAULT_INBOX_DB = '/home/ubuntu/.local/share/competitor-flow/inbox/inbox.sqlite3';
 const KIND_LABEL = { text: '文字', image: '图片', post: '富文本', file: '文件', video: '视频', video_followup: '视频链接', image_followup: '补充图片' };
 const MAX_SYNC_ROWS = 2000; // 每次全量对账最近 2000 条（远大于当前 ~400 条），彻底避免游标窗口漏历史
@@ -127,10 +128,13 @@ function buildItemContext(row, p, enrichIndex) {
     for (const u of p.links.slice(0, 20)) {
       const m = enrichIndex.media.get(u);
       if (m && (m.summary || m.text || m.title)) {
+        const evidence=mediaEvidence(m);
         vids.push({
           url: u,
           title: clipClean(m.title, 140),
-          summary: clipClean(m.summary || m.text, 700),
+          summary: clipClean(evidence.summary, 700),
+          transcript_available:evidence.transcript_available,
+          summary_available:evidence.summary_available,
           method: clipClean(m.method, 40),
         });
       }
@@ -160,7 +164,7 @@ function mapQueueRow(row, attIndex, inboxDir, enrichIndex = null) {
   const firstLine = text.split('\n').map(s => s.trim()).find(Boolean) || '';
   const fallbackTitle = firstVid?.title || (type === 'image' ? '[图片消息]' : type === 'file' ? '[文件消息]' : links[0] || `[${label}]`);
   const title = (firstLine || fallbackTitle).slice(0, 80);
-  const vidSummary = firstVid ? `${firstVid.title || '视频'} · ${firstVid.summary || ''}` : '';
+  const vidSummary = firstVid?.summary ? `${firstVid.title || '视频'} · ${firstVid.summary}` : '';
   const summary = (text || vidSummary || links.join(' ') || fallbackTitle).slice(0, 500);
   const detail = (text || vidSummary || links.join('\n')).slice(0, 30000);
   const tags = ['飞书收件', label];
@@ -287,7 +291,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
       await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
       // 先读现有指纹，只写真正变化的行：稳定状态下 0 次 UPSERT，事务毫秒级结束，不再阻塞页面查询
       const existingRes = await client.query(
-        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry FROM inspirations WHERE kind<>'radar'`
+        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry, retry_source, triage_status FROM inspirations WHERE kind<>'radar'`
       );
       const existing = new Map(existingRes.rows.map(r => [r.external_key, r]));
       for (let idx = 0; idx < items.length; idx++) {
@@ -295,7 +299,9 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
         const raw = rawRows[idx] || {};
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
         // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
-        const needsRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
+        const queueRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
+        const existingRow=existing.get(item.externalKey);
+        const needsRetry=queueRetry||Boolean(existingRow?.needs_retry&&existingRow.retry_source==='stream'&&existingRow.triage_status==='unprocessed');
         if (unchanged(existing.get(item.externalKey), item, needsRetry)) continue;
         await client.query(
           `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry)
@@ -304,11 +310,11 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
              title=EXCLUDED.title, summary=EXCLUDED.summary, detail=EXCLUDED.detail, urls=EXCLUDED.urls,
              tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments,
              context=CASE WHEN EXCLUDED.context <> '{}'::jsonb THEN (inspirations.context || EXCLUDED.context) ELSE inspirations.context END,
-             needs_retry=EXCLUDED.needs_retry,
-             retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
+             needs_retry=CASE WHEN inspirations.needs_retry AND inspirations.retry_source='stream' AND inspirations.triage_status='unprocessed' THEN true ELSE EXCLUDED.needs_retry END,
+             retry_source=CASE WHEN inspirations.needs_retry AND inspirations.retry_source='stream' AND inspirations.triage_status='unprocessed' THEN 'stream' WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
              WHERE inspirations.kind<>'radar'`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
-           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}), needsRetry]
+           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}), queueRetry]
         );
         written++;
       }

@@ -1,10 +1,11 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {candidates,writer}=require('../video-router');
+const {candidates:pick,writer}=require('../video-router');
+const candidates=(...args)=>pick(...args,{allowWorkBuddy:true});
 const {gatewayModels}=require('../daily-drafts');
 const {sources}=require('../provider-probe');
-const config={free:true,freeModels:gatewayModels};
-const p=sources.slice(0,2).map(s=>({id:s.id,baseUrl:s.base,enabled:true,apiKey:'fixture',models:['m'],freeModels:['m'],free:true}));
-const probes={zhipu:{ok:true,model:'m'},modelscope:{ok:true,model:'m'}};
+const config={free:true,freeModels:gatewayModels,dailyLimit:100};
+const p=sources.slice(0,2).map(s=>({id:s.id,baseUrl:s.base,enabled:true,apiKey:'fixture',dailyLimit:100,models:['m'],freeModels:['m'],free:true}));
+const probes={zhipu:{ok:true,model:'m',delta:0},modelscope:{ok:true,model:'m'}};
 test('只允许已启用、官方地址、白名单且试题通过的直连模型',()=>{
   assert.equal(candidates(config,p,{}).length,2);
   assert.equal(candidates({},p.map(x=>({...x,free:false})),probes).length,0);
@@ -14,7 +15,7 @@ test('只允许已启用、官方地址、白名单且试题通过的直连模�
 test('余额不足跳过，失败再选，只为真正发出的请求记账，每次都查前后',async()=>{
   let wb=0,checks=0;
   const log=[];
-  const run=writer({routes:candidates(config,p,probes),active:new Set(),
+  const run=writer({reserve:()=>true,routes:candidates(config,p,probes),active:new Set(),
     workbuddy:async()=>{wb++;return {tokens:12,balance:10};},wait:async()=>{},
     read:async s=>{checks++;return {balance:s.id==='modelscope'?0:0};},
     chat:async({id})=>{if(id==='workbuddy-ai')throw Error();return {texts:['OK']};}});
@@ -29,7 +30,7 @@ test('余额不足跳过，失败再选，只为真正发出的请求记账，�
 test('积分未用完但 token 窗口耗尽，按实测魔粒流水记账',async()=>{
   const log=[];
   let n=0;
-  const run=writer({routes:candidates(config,p,probes),active:new Set(),wait:async()=>{},
+  const run=writer({reserve:()=>true,routes:candidates(config,p,probes),active:new Set(),wait:async()=>{},
     workbuddy:async()=>({tokens:0,balance:160}),read:async()=>({day:'d',balance:100-n,spent:n,count:n++}),
     chat:async()=>({texts:['ok']})});
   const result=await run([],()=>true,model=>info=>log.push({model,...info}));
@@ -39,7 +40,7 @@ test('积分未用完但 token 窗口耗尽，按实测魔粒流水记账',async
 });
 test('WorkBuddy 保留调用前的窗口上限，刷新后使用实际剩余量',async()=>{
   const log=[];
-  const run=writer({routes:candidates(config,[],{}),active:new Set(),
+  const run=writer({reserve:()=>true,routes:candidates(config,[],{}),active:new Set(),
     workbuddy:async after=>({balance:10,tokens:after?90:100,tokenLimit:after?200:100,creditLimit:20}),
     chat:async()=>({texts:['ok']})});
   await run([],()=>true,()=>info=>log.push(info));
@@ -71,7 +72,7 @@ test('长文备用模型延时，格式失败原段修正一次，各次单独�
   const {gatewayOptions}=require('../video-router');
   assert.equal(gatewayOptions(gatewayModels[1],[{content:'字'.repeat(5000)}]).timeout,90000);
   const calls=[],receipts=[];
-  const run=writer({routes:candidates(config,[],{}),active:new Set(),workbuddy:async()=>({tokens:20,balance:1}),
+  const run=writer({reserve:()=>true,routes:candidates(config,[],{}),active:new Set(),workbuddy:async()=>({tokens:20,balance:1}),
     chat:async(route,messages)=>{calls.push([route.model,messages.length]);return {texts:calls.length===2?'ok':null};}});
   const result=await run([{role:'user',content:'test'}],v=>v==='ok',()=>r=>receipts.push(r));
   assert.equal(result.texts,'ok');

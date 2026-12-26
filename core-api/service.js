@@ -417,7 +417,7 @@ function createService(pool) {
     };
   }
 
-  async function triage(body, actor, isOwner = false) {
+  async function triage(body, actor, isOwner = false, internal = {}) {
     let rawItems;
     const batchKey = body.idempotency_key ? str(body.idempotency_key, 'idempotency_key', { max: 150 }) : null;
     if (Array.isArray(body.items)) rawItems = body.items;
@@ -476,9 +476,28 @@ function createService(pool) {
         let moduleId = item.moduleId;
         let targetIds;
         if (moduleId) {
-          const members = await client.query(`SELECT id, triage_status FROM inspirations WHERE module_id=$1 FOR UPDATE`, [moduleId]);
+          const internalStream=internal.streamSnapshot;
+          const {sourceColumns,sourceFingerprint,moduleFingerprint}=require('./stream-input');
+          const members=internalStream
+            ?await client.query(`SELECT ${sourceColumns} FROM inspirations i WHERE i.module_id=$1 FOR UPDATE OF i`,[moduleId])
+            :await client.query(`SELECT id, triage_status FROM inspirations WHERE module_id=$1 FOR UPDATE`,[moduleId]);
           if (!members.rows.length) fail(`模块 ${moduleId} 没有成员`, 409);
           targetIds = members.rows.map(r => r.id);
+          if (internalStream) {
+            const m = modMap.get(moduleId);
+            const expected=Object.keys(internalStream.members||{}).sort();
+            const actual = [...targetIds].sort();
+            if (actor !== 'system:stream-organize' || !isOwner || !m || m.radar_case_id ||
+                m.clustered_by !== 'stream' || m.status !== 'unprocessed' ||
+                moduleFingerprint(m)!==internalStream.module ||
+                members.rows.some(r=>r.triage_status!=='unprocessed'||r.kind==='radar'||sourceFingerprint(r)!==internalStream.members[r.id]) ||
+                expected.length !== actual.length || expected.some((id,i) => id !== actual[i]))
+              fail('自动整理模块成员或状态已变化，停止自动重复建任务',409);
+            const linked = (await client.query(`SELECT EXISTS (SELECT 1 FROM quests WHERE module_id=$1)
+              OR EXISTS (SELECT 1 FROM quest_inspirations WHERE inspiration_id=ANY($2::text[])) AS found`,
+              [moduleId,targetIds])).rows[0];
+            if (linked?.found) fail('模块已有关联任务，停止自动重复建任务',409);
+          }
         } else {
           targetIds = [item.inspirationId];
           const modOfInsp = inspMap.get(item.inspirationId)?.module_id || null;
@@ -972,7 +991,7 @@ function createService(pool) {
         detail: row.detail, urls: row.urls || [], tags: row.tags || [], attachments: row.attachments || [],
         attachment_urls: (row.attachments || []).map(f => '/inbox-attachment/' + encodeURIComponent(f)),
         image_insight: ctx.image_insight || '',
-        video_summaries: vids.map(v => ({ url: v.url || '', title: v.title || '', summary: String(v.summary || '').slice(0, 400) })),
+        video_summaries: vids.map(v => ({ url: v.url || '', title: v.title || '', summary: v.summary_available===true ? String(v.summary || '').slice(0,400) : '', transcript_available:v.transcript_available===true, summary_available:v.summary_available===true })),
         digest_title: ctx.digest_title || '', digest_lesson: ctx.digest_lesson || '',
         source_created_at: row.source_created_at, triage_status: row.triage_status,
         handling_state: handlingState(row.triage_status, row.module_id), outcomes: row.outcomes || [],

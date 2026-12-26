@@ -1221,13 +1221,13 @@ function usageToday() {
   const day = new Date().toISOString().slice(0, 10);
   return readJson(USAGE_FILE, {})[day] || {};
 }
-function bumpUsage(id) {
-  const day = new Date().toISOString().slice(0, 10);
-  const u = readJson(USAGE_FILE, {});
-  u[day] = u[day] || {};
-  u[day][id] = (u[day][id] || 0) + 1;
-  for (const k of Object.keys(u)) if (k !== day) delete u[k];
-  writeJson(USAGE_FILE, u);
+// Atomic, authoritative admission in the same database as existing usage.json.
+const gatewayState=require('./dbstore').gatewayState();
+const gatewayCooldown=gatewayState.cooldown;
+const reserveStreamUsage=(limits,counters,route)=>gatewayState.reserve(limits,counters,route);
+function bumpUsage(id, cap, extra=[],route=id) {
+  const limits=cap===undefined?{}:{[id]:cap};
+  return reserveStreamUsage(limits,[id,...extra],route);
 }
 function disableProvider(id, reason) {
   const m = models();
@@ -1281,7 +1281,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
   const text = await res.text();
   let d = null;
   try { d = JSON.parse(text); } catch {}
-  if (!res.ok) throw Object.assign(new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status))),{upstream:res.status});
+  if (!res.ok) throw Object.assign(new Error(redact((d && d.error && (d.error.message || d.error)) || text.slice(0, 200) || ('HTTP ' + res.status))),{upstream:res.status,retryAfter:res.headers.get('retry-after')});
   opts.account?.(d);
   const msg = d && d.choices && d.choices[0] && d.choices[0].message;
   if (!msg) throw new Error('模型没有返回内容');
@@ -1306,7 +1306,8 @@ async function chatWithFallback(messages, opts = {}) {
   for (const p of chain) {
     const model = pickModel(p, p.id === opts.providerId ? opts.model : undefined);
     if (!model) continue;
-    bumpUsage(p.id);
+    if(await gatewayCooldown.activeUntil(p.id))continue;
+    if(!await bumpUsage(p.id,p.cli?(p.dailyLimit??9999):(p.dailyLimit??100)))continue;
     if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'try', provider: p.name, model });
     try {
       const text = await chatOnce(p, model, messages, opts);
@@ -1316,7 +1317,8 @@ async function chatWithFallback(messages, opts = {}) {
     catch (e) {
       if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'fail', provider: p.name, model, error: e.message });
       errors.push(p.name + '：' + e.message);
-      if (QUOTA_RE.test(e.message)) disableProvider(p.id, e.message);
+      if(Number(e?.upstream||e?.status)===429)await gatewayCooldown.mark429(p.id,e.retryAfter);
+      else if (QUOTA_RE.test(e.message)) disableProvider(p.id, e.message);
     }
   }
   throw new Error(errors.length ? '所有模型都失败了 → ' + errors.join(' | ') : '没有可调用的模型 → ' + noProviderReason());
@@ -2580,9 +2582,12 @@ async function probeLabProviders() {
   if (labProbing) return;
   labProbing = true;
   try {
-    for (const p of models().providers.filter(x => x.enabled)) {
+    for (const p of models().providers.filter(x => x.enabled&&x.free===true&&x.apiKey&&!x.cli)) {
       const freebie = (p.freeModels || []).includes(p.defaultModel) ? p.defaultModel : (p.freeModels || [])[0];
       if (!freebie) { labProbe[p.id] = { state: 'unknown', note: '无免费模型可探' }; continue; }
+      if(await gatewayCooldown.activeUntil(p.id)||!await bumpUsage(p.id,p.dailyLimit??100)){
+        labProbe[p.id]={state:'unknown',note:'共享免费调用额度不可用或冷却中'};continue;
+      }
       const t0 = Date.now();
       try {
         const r = await fetch(String(p.baseUrl).replace(/\/$/, '') + '/chat/completions', {
@@ -2591,6 +2596,7 @@ async function probeLabProviders() {
           headers: { Authorization: 'Bearer ' + p.apiKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: freebie, messages: [{ role: 'user', content: '好' }], max_tokens: 3 }),
         });
+        if(r.status===429)await gatewayCooldown.mark429(p.id,r.headers.get('retry-after'));
         const d = await r.json().catch(() => null);
         const txt = d && d.choices && d.choices[0] && d.choices[0].message;
         labProbe[p.id] = txt
@@ -2666,21 +2672,54 @@ const draftImages = require('./draft-cloud-image');
 const draftDir = path.join(CONF_DIR, 'drafts');
 const draftFeedback=require('./draft-feedback');
 const draftConfig=()=>readJson(path.join(CONF_DIR,'daily-drafts.json'),{});
+const MAGPIE_GATEWAY = Object.freeze({baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'});
+async function sharedMagpieQuota(config,force=false){
+  const file=path.join(os.homedir(),'.config','magpie','quotas.json');
+  const q=await require('./video-usage').currentQuota(()=>require('./video-summary').quota(config,0,readJson(file,{})),force);
+  // An expired cache returning a number after refresh fails is not current evidence.
+  const age=Date.now()-Number(q.asOf);
+  return q.enabled===true&&Number.isFinite(age)&&age>=0&&age<300000?q:{};
+}
+const streamChat = require('./core-api/stream-gateway').createStreamChat({
+  readConfig: () => ({...draftConfig(), providers: models().providers}),
+  gateway: MAGPIE_GATEWAY, reserve: reserveStreamUsage, chat: chatOnce, cooldown:gatewayCooldown,
+  resolveDoubao: () => { const bin = whichSync('doubao'); if (bin) cliBin.doubao = bin; return bin; },
+  readQuota: config => sharedMagpieQuota(config),
+  // An existing free toggle alone cannot certify current monetary entitlement.
+  // Use the same existing owner-bound model probe and read-only quota endpoints as video.
+  async readAPIQuota({id,provider,model}){
+    try{
+      const {sources,snapshot}=require('./provider-probe'),source=sources.find(s=>s.id===id&&s.url);
+      const owner=await currentLogin();
+      if(!source||!owner)return false;
+      const probe=readJson(probeFile(owner),{})[id];
+      if(!probe?.ok||probe.model!==model||(source.unit==='元'&&probe.delta!==0))return false;
+      const q=await snapshot(source,provider);
+      return Number.isFinite(q.balance)&&q.balance>=0&&(id!=='modelscope'||q.balance>0);
+    }catch{return false;}
+  },
+  // This repository exposes no authoritative leftover quota for a local Doubao
+  // CLI. Keep it fail-closed until an existing trustworthy free quota is available.
+  readCLIQuota: async()=>false,
+});
+
+
 const syncOwner=draftConfig().syncOwner;
 const draftSync=syncOwner?require('./draft-sync').create({
   dir:draftDir,gh,login:currentLogin,repo:ensureSyncRepo,owner:syncOwner,mark:SYNC_MARK
 }):null;
-function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
-  const id=video?'video-magpie':'daily-magpie';
+function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200}={}) {
   return require('./daily-drafts').gatewayWrite({
-    config, video, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
+    config, reserve:reserveStreamUsage, cooldown:gatewayCooldown,
+    async hasQuota(model){
+      try{
+        const q=await sharedMagpieQuota(config);
+        const value=model===require('./daily-drafts').gatewayModels[0]?q.tokens?.remaining:q.credits?.remaining;
+        return Number.isFinite(value)&&value>0;
+      }catch{return false;}
+    },
     async chat(model,input) {
-      const onUsage=onModel?.(model);
-      const started=Date.now();
-      const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-      const options=video?require('./video-router').gatewayOptions(model,input):{timeout:100000};
-      const text=await chatOnce(gateway,model,input,{...options,maxTokens,temperature,
-        account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined});
+      const text=await chatOnce(MAGPIE_GATEWAY,model,input,{timeout:100000,maxTokens,temperature});
       return parseJsonLoose(text);
     }
   },messages,accept);
@@ -2693,8 +2732,9 @@ const videoProbes=require('./provider-probe').createProbe({
   providers:()=>models().providers,
   load:owner=>readJson(probeFile(owner),{}),
   save:(owner,rows)=>writeJson(probeFile(owner),rows),
+  reserve:reserveStreamUsage,cooldown:gatewayCooldown,
 });
-const videoHistory = require('./video-history').createHistory(CONF_DIR);
+const videoHistory = require('./video-history').createHistory(CONF_DIR,{readCommitted:require('./dbstore').readCommittedVideo});
 const videoLedger=require('./video-ledger');
 const videoSync = new Map();
 async function videoRepo(owner){
@@ -2725,24 +2765,23 @@ async function importVideoNotes(owner){
 const videoPanel = require('./video').create({
   history:videoHistory,
   async summarize(title,text,previous,checkpoint,owner) {
+    if(!owner||owner!==await currentLogin())throw Error('账号已切换，保留视频待重试');
     const config=draftConfig().writer;
     const router=require('./video-router'),ledger=require('./video-usage'),summary=require('./video-summary');
-    const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}));
-    const write=router.writer({routes,active:videoProbes.active,
+    const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}),{allowWorkBuddy:true});
+    const write=router.writer({routes,active:videoProbes.active,reserve:reserveStreamUsage,cooldown:gatewayCooldown,
       async workbuddy(force){
-        const file=path.join(os.homedir(),'.config','magpie','quotas.json');
-        const balance=await ledger.currentQuota(()=>summary.quota(config,0,readJson(file,{})),force);
+        const balance=await sharedMagpieQuota(config,force);
         return {balance:balance.credits?.remaining,tokens:balance.tokens?.remaining,
           creditLimit:balance.credits?.limit,tokenLimit:balance.tokens?.limit};
       },
       async chat({id,model,p},messages,account){
-        if(!p)return writeDraft({...config,freeModels:[model]},messages,()=>true,
-          {temperature:0.15,maxTokens:12000,onModel:()=>account,video:true});
-        bumpUsage(id);
         const start=Date.now();
-        const result=await chatOnce({baseUrl:p.baseUrl,apiKey:p.apiKey},model,messages,{
-          noThinking:id==='zhipu',modelscope:id==='modelscope',timeout:messages.some(m=>m.content?.length>4000)?90000:45000,maxTokens:4096,temperature:0.15,
-          account:d=>account(ledger.meter(d,model,start,[])),
+        const options=p?{noThinking:id==='zhipu',modelscope:id==='modelscope',
+          timeout:messages.some(m=>m.content?.length>4000)?90000:45000,maxTokens:4096,temperature:0.15}
+          :{...router.gatewayOptions(model,messages),maxTokens:12000,temperature:0.15};
+        const result=await chatOnce(p?{baseUrl:p.baseUrl,apiKey:p.apiKey}:MAGPIE_GATEWAY,model,messages,{
+          ...options,account:d=>account(ledger.meter(d,model,start,p?[]:undefined)),
         });
         return parseJsonLoose(result);
       }
@@ -2771,7 +2810,7 @@ function imageSettings() {
 const taskPools=require('./task-pool').create({
   gh,home:CONF_DIR,read:readJson,write:writeJson,login:currentLogin,
   providers:()=>models().providers,writer:()=>draftConfig().writer,
-  gateway:{baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'},
+  gateway:MAGPIE_GATEWAY,
   async quota(owner){
     await require('./video-usage').refreshQuota(true);
     return videoLedger.view(owner,videoHistory.index(owner));
@@ -2788,8 +2827,12 @@ async function relayTick(){
   if(process.platform!=='linux')return;
   try{
     const c=videoLedger.settings();
-    if(c.device==='cloud'&&await currentLogin()===c.owner)
-      await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false));
+    const activeOwner=await currentLogin();
+    if(c.device==='cloud'&&activeOwner&&activeOwner===c.owner){
+      const status=videoLedger.inboxStatus(c.owner,false);
+      const merged=require('./idea-library').mergeCloudUnfinished(status,getCoreApi().inboxDbPath,c,activeOwner);
+      await ideaRelay.tick(c.owner,merged);
+    }
   }catch{console.warn('灵感接管暂不可用，保留原队列');}
 }
 const siteGate = require('./site-gate');
@@ -2798,7 +2841,7 @@ function getCoreApi() {
   if (!coreApiShared) {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose });
+    coreApiShared.setAI?.({ chatWithFallback, streamChat, parseJsonLoose });
   }
   return coreApiShared;
 }
@@ -2923,9 +2966,13 @@ const server = http.createServer(async (req, res) => {
               if(body.action==='inboxCheck')await core.syncInbox({limit:200}).catch(()=>{});
               status=core.mergeInboxStatus(status);
               status=await core.enrichInboxStatus(status).catch(()=>status);
+              const binding=videoLedger.settings(owner);
+              if(binding.device==='cloud'){
+                status=require('./idea-library').mergeCloudUnfinished(status,core.inboxDbPath,binding,owner);
+              }
             }
           }catch{}
-          if(body.action==='inboxCheck'&&status.offline)void relayTick();
+          if(body.action==='inboxCheck'&&(status.offline||(status.localScan?.state==='ready'&&status.unfinished?.length)))void relayTick();
           return json(res,{...ideaTags.attach(ideaRelay.view(owner,status)),tracks:ideaTags.TAGS});
         }
         if(body.action==='inboxVideo'||body.action==='inboxProgress'){
@@ -3361,7 +3408,8 @@ const server = http.createServer(async (req, res) => {
         if (e.free !== true) return json(res, { error: '先勾选「只用免费额度」再测试（测试调用同样可能计费）' }, 400);
         const model = String(body.model || e.defaultModel || '');
         if (!allowedModels(e).includes(model)) return json(res, { error: '只能测试「允许调用的免费模型」里的模型' }, 400);
-        bumpUsage(e.id);
+        if(await gatewayCooldown.activeUntil(e.id)||!await bumpUsage(e.id,e.dailyLimit??100))
+          return json(res,{error:'共享免费调用额度不可用或正在冷却'},429);
         const t0 = Date.now();
         try {
           const out = await chatOnce(e, model, [{ role: 'user', content: '只回复 OK' }], { maxTokens: 300 });
@@ -3684,7 +3732,7 @@ server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
   ensureConf();
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
-  draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
+  draftImages.start(draftDir,imageSettings,limit=>bumpUsage('draft-images',limit));
   draftSync?.start();
   videoLedger.start();
   taskPools.start();

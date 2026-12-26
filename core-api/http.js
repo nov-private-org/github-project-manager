@@ -221,7 +221,7 @@ function createCoreApi(options = {}) {
       }
       if (p === '/api/v2/modules/stream-organize' && method === 'POST') {
         needScope('quest:write');
-        const deps = { pool, service, chatWithFallback: aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
+        const deps = { pool, service, streamChat: aiDeps.streamChat, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
         if (body.async === false) return sendJson(res, 200, await streamOrganize.run(deps));
         if (streamOrganize.status().running) return sendJson(res, 200, { ok: true, running: true, skipped: 'already-running' });
         void streamOrganize.run(deps).catch(e => logger.warn('[stream-organize] 后台运行失败:', e.message));

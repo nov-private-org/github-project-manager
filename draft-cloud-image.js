@@ -45,8 +45,7 @@ function start(dir,settings,bump) {
       if(!allowed(config,provider)) return;
       const job=claim(dir,'cloud');
       if(!job) return;
-      if(used<config.dailyLimit){
-        bump();
+      if(used<config.dailyLimit&&await bump(config.dailyLimit)){
         try {job.data=await generate(job.prompt,provider.apiKey);}
         catch {console.warn('免费图生成失败，未切换其他服务');}
       }

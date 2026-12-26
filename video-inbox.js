@@ -16,7 +16,8 @@ function retryInfo(url,index){
   const id=url?.match(/^https:\/\/www\.bilibili\.com\/video\/(BV\w{10})(?:\?p=(\d+))?$/);
   const key=id?id[1]+(id[2]?'-p'+id[2]:''):url?.match(/^https:\/\/www\.douyin\.com\/video\/(\d+)$/)?.[1];
   const record=index?.get(key);
-  if(record?.hasSummary)return record.saved?'已有总结，等待收件箱同步':'已总结，等待私仓归档';
+  if(record?.hasSummary&&record?.hasText)return record.saved?'已有总结，等待收件箱同步':'已总结，等待私仓归档';
+  if(record?.hasSummary)return '已有笔记，原文未确认，等待重新读取';
   if(record?.hasText){
     const reason=record.calls?.at(-1)?.reason;
     const detail=['请求超时','格式未通过复查'].includes(reason)?' · '+reason:'';

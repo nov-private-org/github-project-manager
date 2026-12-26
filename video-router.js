@@ -1,24 +1,28 @@
 const {gatewayModels}=require('./daily-drafts');
 const {sources,snapshot,difference}=require('./provider-probe');
+const positiveLimit=n=>Number.isSafeInteger(n)&&n>0;
+const explicitModel=m=>typeof m==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,120}$/.test(m)&&!/^(?:default|auto|router|group|all|best)$/i.test(m);
 
 function gatewayOptions(model,input=[]){
   // Magpie reads reasoning_effort, and otherwise defaults DeepSeek to high reasoning.
   return model===gatewayModels[0]?{timeout:90000,reasoningEffort:'none'}:{timeout:input.some(m=>m.content?.length>4000)?90000:30000};
 }
 
-function candidates(config,providers,probes){
+function candidates(config,providers,probes,{allowWorkBuddy=false}={}){
   const list=[];
   for(const model of gatewayModels){
-    if(config?.free===true && Array.isArray(config.freeModels)&&config.freeModels.includes(model))
-      list.push({id:'workbuddy-ai',model,unit:'积分'});
+    if(allowWorkBuddy===true && config?.free===true && positiveLimit(config.dailyLimit) && Array.isArray(config.freeModels)&&config.freeModels.includes(model))
+      list.push({id:'workbuddy-ai',model,unit:'积分',budgetId:'daily-magpie',budget:config.dailyLimit,counters:['daily-magpie','video-magpie']});
   }
   for(const id of ['zhipu','modelscope']){
     const source=sources.find(s=>s.id===id),p=providers.find(p=>p.id===id),probe=probes[id];
     // A prepaid balance of zero doesn't rule out a verified free GLM model.
-    if(!p?.enabled||p.free!==true||!p.apiKey||p.baseUrl?.replace(/\/$/,'')!==source.base||
-       !probe?.ok||!Array.isArray(p.freeModels)||!p.freeModels.includes(probe.model)||
+    if(p?.enabled!==true||p.free!==true||!positiveLimit(p.dailyLimit)||typeof p.apiKey!=='string'||!p.apiKey.trim()||p.baseUrl?.replace(/\/$/,'')!==source.base||
+       !probe?.ok||!explicitModel(probe.model)||!Array.isArray(p.freeModels)||!p.freeModels.includes(probe.model)||
        !p.models?.includes(probe.model))continue;
-    list.push({id,source,p,model:probe.model,unit:source.unit});
+    // A successful question is not proof of free monetary usage.
+    if(source.unit==='元'&&probe.delta!==0)continue;
+    list.push({id,source,p,model:probe.model,unit:source.unit,budgetId:id,budget:p.dailyLimit,counters:[id]});
   }
   return list.sort((a,b)=>rank(a)-rank(b));
 }
@@ -27,18 +31,29 @@ function rank(route){
   return route.id==='modelscope'?1:2;
 }
 
-function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise(r=>setTimeout(r,ms))}){
+function writer({routes,workbuddy,chat,active,reserve,read=snapshot,wait=ms=>new Promise(r=>setTimeout(r,ms)),
+  cooldown=require('./core-api/stream-gateway').createCooldownGate()}){
+  // Route selection is not authorization, and a model can consume quota on an
+  // error/invalid response. Charge the shared persisted budget before EVERY
+  // actual request including a repair or fallback. Never refund failed attempts.
   return async(messages,accept,onModel)=>{
+    if(typeof reserve!=='function')return;
     const queue=[...routes];
     for(const route of queue){
       const {id,model,p,source,unit}=route;
       const name=source?id+'/'+model:model;
-      if(active.has(id))continue;
+      if(active.has(id)||await cooldown.activeUntil(id))continue;
       active.add(id);
       try{
-        const before=source?await read(source,p):await workbuddy(false);
-        if(source&&(before.balance==null||id==='modelscope'&&before.balance<=0))continue;
-        if(!source&&(model===gatewayModels[0]?before.tokens===0:before.balance===0))continue;
+        let before;
+        try{before=source?await read(source,p):await workbuddy(false);}catch{continue;}
+        if(source&&(!Number.isFinite(before?.balance)||before.balance<0||id==='modelscope'&&before.balance<=0))continue;
+        if(!source&&!(model===gatewayModels[0]?Number.isFinite(before?.tokens)&&before.tokens>0:Number.isFinite(before?.balance)&&before.balance>0))continue;
+        if(!positiveLimit(route.budget)||!route.budgetId||!Array.isArray(route.counters))continue;
+        if(await cooldown.activeUntil(id))continue; // a concurrent A2 request may have hit 429 during the quota read
+        let reserved=false;
+        try{reserved=(await reserve({[route.budgetId]:route.budget},route.counters,id))===true;}catch{}
+        if(!reserved)continue;
         const finish=onModel(name);
         const at=Date.now();
         const receipt={at,unit,before:before.balance};
@@ -59,6 +74,7 @@ function writer({routes,workbuddy,chat,active,read=snapshot,wait=ms=>new Promise
           }
         }catch(e){
           receipt.reason=e?.name==='TimeoutError'?'请求超时':e?.upstream?'请求失败 HTTP '+e.upstream:'请求失败';
+          if(Number(e?.upstream||e?.status)===429)await cooldown.mark429(id,e.retryAfter);
         }
         receipt.ms=Date.now()-at;
         receipt.ok=!!texts;
