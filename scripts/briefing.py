@@ -25,12 +25,15 @@ SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
     ('V2EX', '社区', 'https://www.v2ex.com', 'https://www.v2ex.com/index.xml'),
     ('掘金', '前端', 'https://juejin.cn/frontend', HUB+'/juejin/category/frontend'),
     ('DEV', '前端', 'https://dev.to/t/frontend', 'https://dev.to/feed/tag/frontend'),
+    ('掘金后端', '后端', 'https://juejin.cn/backend', HUB+'/juejin/category/backend'),
+    ('DEV 后端', '后端', 'https://dev.to/t/backend', 'https://dev.to/feed/tag/backend'),
     ('Hugging Face', 'AI', 'https://huggingface.co/blog', 'https://huggingface.co/blog/feed.xml'),
     ('OpenAI', 'AI', 'https://openai.com/news/', 'https://openai.com/news/rss.xml'),
     ('Reddit', 'AI', 'https://www.reddit.com/r/LocalLLaMA/', 'https://www.reddit.com/r/LocalLLaMA/.rss'),
 ]
 AI = re.compile(r'\bai\b|openai|claude|anthropic|codex|gpt|gemini|grok|llm|agent|deepseek|qwen|cursor|copilot|模型|智能体|推理|额度|重置|reset|token|人工智能|大语言|机器学习|算力|神经网络', re.I)
 WEB = re.compile(r'前端|react|vue|vite|next\.js|typescript|javascript|浏览器|\bcss\b|html|svelte|webgpu', re.I)
+BACKEND = re.compile(r'后端|服务端|数据库|微服务|分布式|消息队列|容器编排|\b(?:backend|back[ -]end|serverless|postgres(?:ql)?|mysql|redis|kubernetes|docker|grpc|kafka|nestjs|django|fastapi|spring boot|node\.js|sql)\b', re.I)
 NOISE = re.compile(r'^RT @|^@|抽奖|求邀请码|求邀请|出号|拼车|互关|giveaway|转发抽', re.I)
 
 
@@ -65,7 +68,7 @@ def parse(data, kind, origin):
             at = stamp(item.findtext('pubDate') or item.findtext('published') or item.findtext('updated') or '')
         except (TypeError, ValueError):
             continue
-        topics = [t for t, rx in [('AI', AI), ('前端', WEB)] if kind == t or rx.search(title)]
+        topics = [t for t, rx in [('AI', AI), ('前端', WEB), ('后端', BACKEND)] if kind == t or rx.search(title)]
         if kind == '社区' and not topics:
             continue
         rows.append(dict(title=title[:280], url=url, at=at, topics=topics))
@@ -140,7 +143,9 @@ def timeline(handle, now):
     # This endpoint also returns other authors' parent posts and conversation replies.
     items = fx(f'profile/{handle}/statuses?with_replies=1&count=20').get('results')
     rows = []
-    for post in items if isinstance(items, list) else []:
+    if not isinstance(items, list) or not items:
+        return None
+    for post in items:
         if not original(post, handle):
             continue
         text, at = post.get('text'), post.get('created_timestamp')
@@ -149,7 +154,7 @@ def timeline(handle, now):
         title = ' '.join(text.split())
         if not title or NOISE.search(title) or re.fullmatch(r'https?://\S+', title):
             continue
-        topics = [t for t, rx in [('AI', AI), ('前端', WEB)] if rx.search(title)]
+        topics = [t for t, rx in [('AI', AI), ('前端', WEB), ('后端', BACKEND)] if rx.search(title)]
         rows.append(dict(title=title[:280], url=f"https://x.com/{handle}/status/{post['id']}",
                          at=at, topics=topics))
     return rows
@@ -169,7 +174,7 @@ def translate(row):
         row['zh'] = text[:280] + ('…' if len(text) > 280 else '')
 
 
-def translate_posts(sources, previous, now):
+def translate_posts(sources, previous, now, batch=24):
     cache = {r['url']: r for s in previous.get('sources', []) if s['kind'] == 'X' for r in s['rows']}
     pending = []
     for source in sources:
@@ -189,10 +194,10 @@ def translate_posts(sources, previous, now):
                 pending.append(row)
     pending.sort(key=lambda r: -r['at'])
     with ThreadPoolExecutor(4) as pool:
-        list(pool.map(translate, pending[:24]))
-    for row in pending[:24]:
+        list(pool.map(translate, pending[:batch]))
+    for row in pending[:batch]:
         if not row.get('zh'):
-            row['retryZh'] = now+3600
+            row['retryZh'] = now+120
 
 
 def collect(previous, now):
@@ -206,7 +211,7 @@ def collect(previous, now):
         if name != 'Tibo' and 0 < checked <= now < checked+600:
             return old
         if kind == 'X':
-            extra = timeline(origin.rsplit('/', 1)[-1], now)
+            extra = timeline(origin.rsplit('/', 1)[-1], now) or []
             if extra:
                 checked = now
                 rows.update({r['url']: r for r in extra})

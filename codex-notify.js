@@ -34,10 +34,31 @@ function valid(q,now){
   return q?.verified===true&&typeof q.plan==='string'&&Number.isFinite(q.used)&&q.used>=0&&q.used<=100&&
     Number.isInteger(q.at)&&q.at<=now+60&&q.at>=now-1800&&Number.isInteger(q.reset)&&q.reset>q.at;
 }
-async function check({load,save,deliver},snapshot,notice,now){
+const authors=new Set(['thsottiaux','poteto','Khazix0918','DarioAmodei','elonmusk']);
+function updates(snapshot,state,now,enqueue){
+  state.xSince??=now;
+  const seen=state.xSent||{};
+  for(const [key,expiry] of Object.entries(seen))if(expiry<=now)delete seen[key];
+  for(const source of snapshot?.sources||[]){
+    if(source.kind!=='X')continue;
+    for(const p of source.rows||[]){
+      const match=/^https:\/\/x\.com\/(\w+)\/status\/(\d{16,21})$/.exec(p.url);
+      if(!match||!authors.has(match[1])||source.origin!=='https://x.com/'+match[1])continue;
+      if(!Number.isInteger(p.at)||p.at<=state.xSince||p.at<=now-86400||p.at>now)continue;
+      const key='post-'+match[2];
+      if(seen[key]||!p.title)continue;
+      const english=!/[一-鿿]/.test(p.title)&&/[a-z]{2}/i.test(p.title);
+      if(english&&!p.zh&&now-p.at<180)continue;
+      const body=p.zh||(english?'译文暂不可用 · ':'')+p.title;
+      enqueue(key,source.name+' · X 新动态\n'+body+'\n'+p.url,p.at+86400);
+    }
+  }
+  state.xSent=seen;
+}
+async function check({load,save,deliver,watch},snapshot,notice,now){
   const state=load()||{since:now,sent:[],pending:[]};
   const enqueue=(id,message,expires)=>{
-    if(!state.sent.includes(id)&&!state.pending.some(x=>x.id===id))
+    if(!state.xSent?.[id]&&!state.sent.includes(id)&&!state.pending.some(x=>x.id===id))
       state.pending.push({id,message,expires});
   };
   const before=JSON.stringify(state);
@@ -50,8 +71,10 @@ async function check({load,save,deliver},snapshot,notice,now){
     if(!id||!(p.published>=state.since&&p.published<=now+60&&p.published>=now-86400))continue;
     if(p.at&&p.at<=now)continue;
     const when=p.at?'预计最晚于北京时间 '+date(p.at)+' 重置。':'请查看原帖核对预计时间。';
-    enqueue('post-'+id,'Tibo 发布 Codex 额度重置预告\n'+when+'个人账号是否到账，稍后单独通知。\n'+p.url,p.at||p.published+86400);
+    const zh=posts.find(row=>row.url===p.url)?.zh;
+    enqueue('post-'+id,'Tibo 发布 Codex 额度重置预告\n'+(zh?zh+'\n':'')+when+'个人账号是否到账，稍后单独通知。\n'+p.url,p.at||p.published+86400);
   }
+  if(watch)updates(snapshot,state,now,enqueue);
   const q=snapshot?.quota;
   if(valid(q,now)&&(!state.last||q.at>state.last.at)){
     if(refill(state.last,q)){
@@ -68,12 +91,25 @@ async function check({load,save,deliver},snapshot,notice,now){
   for(const item of [...state.pending]){
     try{await deliver(item.message,idFor(item.id));}
     catch{console.warn('Codex 额度提醒未确认，将重试');continue;}
+    if(watch&&item.id.startsWith('post-'))state.xSent[item.id]=now+86400;
     state.sent=[...state.sent,item.id].slice(-120);
     state.pending=state.pending.filter(p=>p.id!==item.id);
     save(state);
   }
 }
 function start(options){
+  if(options.watch){
+    let next=0;
+    return options.watch.start({snapshot:options.snapshot,notify:async snapshot=>{
+      const now=Math.floor(Date.now()/1000);
+      let notice;
+      if(now>=next){
+        next=now+115;
+        notice=await readBulletin().catch(()=>null);
+      }
+      await check(options,snapshot,notice,now);
+    }});
+  }
   let busy=false;
   async function tick(){
     if(busy)return;

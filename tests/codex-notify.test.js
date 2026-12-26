@@ -58,3 +58,32 @@ test('distinguish preview from speculation, old jokes and non-Tibo links',()=>{
   assert.equal(bulletin(html).at,1798329600);
   assert.equal(bulletin(html.replace('thsottiaux','someone')),undefined);
 });
+
+test('minute watch skips history, sends translated originals once and shares reset IDs',async()=>{
+  const {messages,opts}=setup();
+  opts.watch=true;
+  const source={name:'Tibo',kind:'X',origin:'https://x.com/thsottiaux',rows:[]};
+  const snapshot={sources:[source]};
+  source.rows.push({url,title:'Old post',at:now-60,zh:'历史'});
+  await check(opts,snapshot,null,now);
+  const fresh={url:url.slice(0,-1)+'5',title:'New release',at:now+1};
+  source.rows.push(fresh,{...fresh,url:'https://x.com/other/status/2136595292728484107',zh:'其他'});
+  await check(opts,snapshot,null,now+60);
+  assert.equal(messages.length,0);
+  fresh.zh='新版本';
+  source.rows.push(fresh);
+  await check(opts,snapshot,null,now+120);
+  await check(opts,snapshot,{...notice,url:fresh.url},now+180);
+  assert.equal(messages.length,1);
+  assert.ok(messages[0].message.includes('新版本\n'+fresh.url));
+});
+
+test('cloud overlay preserves quota and drops stale feeds',()=>{
+  const {merge}=require('../x-watch');
+  const mac={quota,sources:[{kind:'X'},{kind:'社区'}]};
+  const cloud={at:now,sources:[{kind:'X',name:'Tibo'}]};
+  assert.equal(merge(mac,cloud,now+181),mac);
+  const feed=merge(mac,cloud,now);
+  assert.deepEqual(feed.sources,[cloud.sources[0],mac.sources[1]]);
+  assert.equal(feed.quota,quota);
+});

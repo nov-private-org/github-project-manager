@@ -2837,6 +2837,11 @@ const resourceState=path.join(CONF_DIR,'cloud-resource-alerts.json');
 const deliverOwner=(message,key)=>require('./pool-notify').sendOwner(CONF_DIR,message,key,
   path.join(os.homedir(),'.local/feishu-cloud/lark-cli'));
 const briefingFile=path.join(os.homedir(),'.local/share/gpm-briefing/latest.json');
+const xWatch=require('./x-watch');
+function briefingSnapshot(){
+  const base=readJson(briefingFile,null);
+  return xWatch.merge(base,readJson(path.join(path.dirname(briefingFile),'x-watch.json'),null),Math.floor(Date.now()/1000));
+}
 const codexAlerts=path.join(CONF_DIR,'codex-reset-alerts.json');
 const cloudResources=require('./cloud-resources').create({
   load:()=>readJson(resourceState,{}),
@@ -2937,7 +2942,7 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/briefing' && req.method === 'GET') {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
-        const snapshot = readJson(briefingFile,null);
+        const snapshot = briefingSnapshot();
         return snapshot ? json(res, snapshot) : json(res, {error:'快讯尚未同步'}, 503);
       }
       if (p === '/api/drafts/sync') {
@@ -3823,7 +3828,8 @@ server.listen(PORT, BIND_HOST, () => {
     require('./codex-notify').start({
       load:()=>readJson(codexAlerts,null),
       save:state=>writeJson(codexAlerts,state),
-      snapshot:()=>readJson(briefingFile,null),
+      snapshot:briefingSnapshot,
+      watch:xWatch,
       deliver:deliverOwner
     });
   }

@@ -8,12 +8,12 @@ import './briefing.css';
 
 type Post = { title:string; zh?:string; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
-type Feed = { at:number; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
+type Feed = { at:number; xAt?:number; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   quota:null|{plan?:string;used:number;reset:number;at:number} };
 const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const date = (t:number)=>clock.format(t*1000);
-function useFeed(refreshKey=0){
+function useFeed(refreshKey=0, interval=300000){
   const [data,setData]=useState<Feed>();
   const [error,setError]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -35,10 +35,10 @@ function useFeed(refreshKey=0){
     void read();
     const timer=setInterval(()=>tick(Date.now()/1000),60000);
     const check=()=>{if(!document.hidden){tick(Date.now()/1000);void read();}};
-    const poll=setInterval(check,300000);
+    const poll=setInterval(check,interval);
     document.addEventListener('visibilitychange',check);
     return ()=>{clearInterval(timer);clearInterval(poll);document.removeEventListener('visibilitychange',check);abort.abort();};
-  },[revision,refreshKey]);
+  },[revision,refreshKey,interval]);
   return {data,now,busy,error,refresh:()=>refresh(v=>v+1)};
 }
 
@@ -98,7 +98,7 @@ export function BriefingPreview(){
 }
 
 export default function Briefing(){
-  const feed=useFeed();
+  const feed=useFeed(0,60000);
   const {data,now}=feed;
   const [language,setLanguage]=useState('中文优先');
   const [tab,setTab]=useState('精选');
@@ -108,7 +108,10 @@ export default function Briefing(){
   useEffect(()=>{document.title='AI 快讯 · GPM';},[]);
   const rows=posts(data).filter(r=>{
     if(source && r.source.name!==source)return false;
-    if(![r.title,r.zh].join(' ').toLowerCase().includes(query.trim().toLowerCase()))return false;
+    const text=[r.title,r.zh,r.source.name,r.source.origin,...r.topics].join(' ').toLowerCase();
+    if(!query.trim().toLowerCase().split(/\s+/).every(term=>text.includes(term)))return false;
+    if(tab==='搜索')return true;
+    if(tab==='前后端')return r.topics.some(t=>t==='前端'||t==='后端');
     if(tab==='精选')return r.topics.length>0;
     if(tab==='X 原帖')return r.source.kind==='X';
     if(tab==='额度')return /重置|额度|reset|rate limit|quota/i.test(r.title);
@@ -118,17 +121,17 @@ export default function Briefing(){
   return <><GlobalHeader current="briefing"/>
     <main className="bf-page">
       <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
-        <small>{data && '北京时间 '+date(data.at)+' 采集 · 额度每 5 分钟检测 · 社区每 10 分钟同步'}</small>
+        <small>{data && (data.xAt?'X 每分钟检查 · '+date(data.xAt)+' 北京时间':'X 上次同步 '+date(data.at))+' · 社区每 10 分钟同步'}</small>
         <Button icon={<ReloadOutlined/>} loading={feed.busy} onClick={feed.refresh}>刷新</Button></div></header>
       <div className="bf-box"><Summary feed={feed}/></div>
       <div className="bf-layout">
         <section className="bf-box">
-          <div className="bf-tools">{['精选','X 原帖','额度','AI','前端','全部'].map(t=>
+          <div className="bf-tools">{['精选','X 原帖','额度','AI','前后端','搜索','全部'].map(t=>
             <Button key={t} type={tab===t?'primary':'text'} aria-pressed={tab===t} onClick={()=>{setTab(t);setSource('');setLimit(25);}}>{t}</Button>)}</div>
           <div className="bf-tools bf-filter">
             <Select aria-label="来源" value={source} style={{width:155}} onChange={select}
               options={[{label:'全部来源',value:''},...(data?.sources||[]).map(s=>({label:s.name,value:s.name}))]}/>
-            <Input allowClear placeholder="搜索快讯" aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
+            <Input allowClear placeholder={tab==='搜索'?'搜索全部快讯、作者或关键词':'搜索快讯'} aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
             <Segmented aria-label="X 帖子语言" options={['中文优先','原文']} value={language} onChange={setLanguage}/>
             <small>{rows.length} 条</small>
           </div>
@@ -137,13 +140,13 @@ export default function Briefing(){
           {rows.length>limit && <Button block onClick={()=>setLimit(limit+25)}>显示更多</Button>}
         </section>
         <aside className="bf-box"><strong>订阅来源</strong>
-          <p>精选按 AI 和前端关键词过滤。X 英文帖优先显示机器译文，可切换原文。点击快讯查看原帖。</p>
+          <p>搜索覆盖全部已收录快讯。X 英文帖优先显示机器译文，可切换原文。点击快讯查看原帖。</p>
           {data?.sources.map(s=><div className="bf-source" key={s.name}>
             <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='X'?'𝕏 · ':''}{s.name}</button>
             <small>{!s.checked?'未取到':s.checked<data.at||now-s.checked>1800?'缓存':s.rows.length+' 条'}</small>
             <a {...external} aria-label={s.name+' 原站'} href={s.origin}>↗</a></div>)}
           <p><a {...external} href="https://x.com/search?q=Aaron%20AI&f=user">Aaron · 待确认账号 ↗</a></p>
-          <small>FxTwitter 和 RSSHub 定期检查公开原帖，可能遗漏部分动态。保留近 30 天每源最多 30 条。Mac 离线时显示上次同步结果。</small>
+          <small>FxTwitter 和 RSSHub 定期检查公开原帖，可能遗漏部分动态。保留近 30 天每源最多 30 条。云端检查 X，Mac 离线时社区沿用缓存。</small>
         </aside>
       </div>
     </main></>;
