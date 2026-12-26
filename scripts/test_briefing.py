@@ -43,6 +43,20 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(source['checked'], now)
             self.assertFalse(b.collect(data, now+31*86400)['sources'][0]['rows'])
 
+    def test_verified_read_is_account_bound_and_omits_private_fields(self):
+        now = 1798329600
+        meter = dict(limitId='codex', planType='prolite', secondary=dict(
+            usedPercent=15, windowDurationMins=10080, resetsAt=now+3600))
+        data = dict(rateLimits=meter, accountId='first')
+        with tempfile.TemporaryDirectory() as folder:
+            read = lambda: b.codex_usage.verified(data, Path(folder), now)
+            self.assertEqual(read(), dict(at=now, used=15, reset=now+3600, plan='Pro 100', verified=True))
+            data['accountId'] = 'different'
+            self.assertIsNone(read())
+            data['accountId'] = 'first'
+            meter['secondary']['windowDurationMins'] = 300
+            self.assertIsNone(read())
+
     def test_only_weekly_numbers_leave_device(self):
         now = 1798329600
         with tempfile.TemporaryDirectory() as temp, patch.object(b, 'HOME', Path(temp)):

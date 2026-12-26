@@ -1,4 +1,5 @@
 """Owner's Mac: collect public feeds and publish a bounded, read-only snapshot."""
+import codex_usage
 import html
 import json
 import os
@@ -82,9 +83,6 @@ def forecast(data):
 
 def quota(now):
     # Never pass through arbitrary account or session fields.
-    plans = {'prolite': 'Pro 100', 'pro': 'Pro', 'promax': 'Pro 500',
-             'plus': 'Plus', 'free': 'Free', 'team': 'Team', 'business': 'Business',
-             'enterprise': 'Enterprise', 'edu': 'Edu', 'go': 'Go'}
     folder = HOME / '.codex/sessions'
     files = [file for n in range(3) for file in (folder / (datetime.fromtimestamp(now)-timedelta(days=n)).strftime('%Y/%m/%d')).glob('*.jsonl')]
     best = None
@@ -104,7 +102,7 @@ def quota(now):
                     used, reset = float(window['used_percent']), int(window['resets_at'])
                     if 0 <= used <= 100 and at <= now < reset and (not best or at > best['at']):
                         best = dict(at=at, used=used, reset=reset)
-                        plan = plans.get(limit.get('plan_type'))
+                        plan = codex_usage.PLANS.get(limit.get('plan_type'))
                         if plan:
                             best['plan'] = plan
                     break
@@ -152,6 +150,15 @@ def main():
     BASE.mkdir(parents=True, exist_ok=True)
     file = BASE / 'latest.json'
     data = collect(json.loads(file.read_text()) if file.exists() else {}, int(time.time()))
+    binary = os.environ.get('GPM_CODEX_BIN')
+    if binary:
+        try:
+            result = codex_usage.read_limits(binary)
+            live = codex_usage.verified(result, BASE, int(time.time()))
+            if live:
+                data['quota'] = live
+        except (ValueError, OSError, TypeError, subprocess.SubprocessError):
+            pass  # Historical usage remains display-only on a failed live read.
     payload = json.dumps(data, ensure_ascii=False).encode()
     tmp = file.with_suffix('.tmp')
     tmp.write_bytes(payload)

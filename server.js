@@ -2834,11 +2834,14 @@ const modelRouter=routing.create({
   }
 });
 const resourceState=path.join(CONF_DIR,'cloud-resource-alerts.json');
+const deliverOwner=(message,key)=>require('./pool-notify').sendOwner(CONF_DIR,message,key,
+  path.join(os.homedir(),'.local/feishu-cloud/lark-cli'));
+const briefingFile=path.join(os.homedir(),'.local/share/gpm-briefing/latest.json');
+const codexAlerts=path.join(CONF_DIR,'codex-reset-alerts.json');
 const cloudResources=require('./cloud-resources').create({
   load:()=>readJson(resourceState,{}),
   save:state=>writeJson(resourceState,state),
-  deliver:(message,key)=>require('./pool-notify').sendOwner(CONF_DIR,message,key,
-    path.join(os.homedir(),'.local/feishu-cloud/lark-cli'))
+  deliver:deliverOwner
 });
 const quotaOverview=require('./quota-overview').create(async force=>{
   const q=await routeQuota(force).catch(()=>null);
@@ -2934,7 +2937,7 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/briefing' && req.method === 'GET') {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
-        const snapshot = readJson(path.join(os.homedir(), '.local/share/gpm-briefing/latest.json'), null);
+        const snapshot = readJson(briefingFile,null);
         return snapshot ? json(res, snapshot) : json(res, {error:'快讯尚未同步'}, 503);
       }
       if (p === '/api/drafts/sync') {
@@ -3815,7 +3818,15 @@ server.listen(PORT, BIND_HOST, () => {
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();
-  if(process.platform==='linux')cloudResources.start();
+  if(process.platform==='linux'){
+    cloudResources.start();
+    require('./codex-notify').start({
+      load:()=>readJson(codexAlerts,null),
+      save:state=>writeJson(codexAlerts,state),
+      snapshot:()=>readJson(briefingFile,null),
+      deliver:deliverOwner
+    });
+  }
   quotaOverview.start();
   taskPools.start();
   try { if (require('./core-api').shouldAutoStart()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }
