@@ -317,6 +317,14 @@ async function readCommittedVideo(target){
   if(!inDir(target))throw Error('视频归档路径不属于当前工作台');
   const key=toKey(target);
   if(!/^video-history\/[\w-]+\/[\w-]+\.json$/.test(key))throw Error('视频归档路径不合法');
+  return readCommittedMediaBlob(key);
+}
+// Internal relay receipt only, never a general cross-owner file access endpoint.
+async function readCommittedRelay(owner){
+  if(typeof owner!=='string'||!/^[\w-]+$/.test(owner))throw Error('账号无效');
+  return readCommittedMediaBlob('idea-relay-'+owner+'.json');
+}
+async function readCommittedMediaBlob(key){
   const until=Date.now()+3000;
   while(pending.has(key)&&Date.now()<until){
     void flushPending();
@@ -334,4 +342,4 @@ function magpieBindingStore(){
   return require('./magpie-gateway').createBindingStore({pool:sharedPool(),key:'magpie-distill-'+process.platform+'.json',
     onCommitted:(key,buf)=>cache.set(key,buf)});
 }
-module.exports = { attach, psql, gatewayState, readCommittedVideo, magpieBindingStore };
+module.exports = { attach, psql, gatewayState, readCommittedVideo, readCommittedRelay, magpieBindingStore };

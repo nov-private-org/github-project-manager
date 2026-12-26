@@ -36,7 +36,7 @@ function createCoreApi(options = {}) {
   const logger = options.logger || console;
   const enableTimers = !!options.enableTimers;
   const service = createService(pool);
-  const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
+  const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB, resolveVideoEvidence:options.resolveVideoEvidence });
   const rateBuckets = new Map();
   let timer1 = null, timer2 = null, timer3 = null, started = false;
   let aiDeps = options.ai || {};
@@ -221,7 +221,7 @@ function createCoreApi(options = {}) {
       }
       if (p === '/api/v2/modules/stream-organize' && method === 'POST') {
         needScope('quest:write');
-        const deps = { pool, service, streamChat: aiDeps.streamChat, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
+        const deps = { pool, service, syncInbox:inbox.syncOnce, streamChat: aiDeps.streamChat, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
         if (body.async === false) return sendJson(res, 200, await streamOrganize.run(deps));
         if (streamOrganize.status().running) return sendJson(res, 200, { ok: true, running: true, skipped: 'already-running' });
         void streamOrganize.run(deps).catch(e => logger.warn('[stream-organize] 后台运行失败:', e.message));
@@ -380,7 +380,7 @@ function createCoreApi(options = {}) {
       // 自动整理：按时间连续想法流做意图识别并沉淀任务，Owner 只看任务看板
       if (process.env.GPM_STREAM_AUTO !== '0') {
         const interval = Math.max(60000, Number(process.env.GPM_STREAM_AUTO_INTERVAL_MS) || 600000);
-        const runAuto = () => streamOrganize.autoTick({ pool, service, aiDeps, logger });
+        const runAuto = () => streamOrganize.autoTick({ pool, service, syncInbox:inbox.syncOnce, aiDeps, logger });
         timer3 = setInterval(runAuto, interval); timer3.unref();
         const kick = setTimeout(runAuto, 20000); kick.unref();
       }
@@ -399,6 +399,7 @@ function createCoreApi(options = {}) {
   return {
     pool, service, inbox, streamOrganize, handle, start, stop, ensureReady,
     setAI(deps = {}) { aiDeps = { ...aiDeps, ...deps }; },
+    setVideoEvidenceResolver:inbox.setVideoEvidenceResolver,
     mergeInboxStatus: inbox.mergeInboxStatus, resolveAttachment: inbox.resolveAttachment,
     enrichInboxStatus: status => service.enrichInboxStatus(status),
     syncInbox: opts => inbox.syncOnce(opts), inboxDbPath: inbox.inboxDbPath,

@@ -2866,6 +2866,19 @@ function getCoreApi() {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
     coreApiShared.setAI?.({ chatWithFallback, streamChat, parseJsonLoose, distillChat:manualDistillChat });
+    coreApiShared.setVideoEvidenceResolver?.(require('./video-context-bridge').create({
+      history:videoHistory,
+      configuredFile:()=>process.env.GPM_INBOX_DB||require('./core-api/inbox-sync').DEFAULT_INBOX_DB,
+      async activeBinding(){
+        const activeOwner=await currentLogin();
+        if(!activeOwner)return null;
+        return {...videoLedger.settings(activeOwner),activeOwner};
+      },
+      async readRelay(owner){
+        const raw=await require('./dbstore').readCommittedRelay(owner);
+        return raw==null?{}:JSON.parse(String(raw));
+      },
+    }));
   }
   return coreApiShared;
 }
