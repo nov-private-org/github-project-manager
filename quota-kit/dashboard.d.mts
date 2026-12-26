@@ -1,0 +1,19 @@
+export type QuotaItem = {
+  name: string;
+  detail: string;
+  remaining: number | null;
+  limit: number | null;
+  estimate?: boolean;
+};
+type Trend = {
+  hours: number; samples: number; used: number; peak?: number; reference: number | null;
+  remaining: number | null; safe: number | null; attempts: number; missing: boolean;
+  partial?: boolean; unconfirmed: boolean; last429?: number; reset?: number;
+  recovered?: number; expected?: number; explicit: boolean; heavyMinutes?: number;
+};
+export function summary(data: {
+  limit:number; used:number;
+  quota?:{synced:boolean;asOf:number;credits:{remaining:number;limit:number};
+    models:Array<{model:string;hours:number;remaining:number|null;limit:number|null;missing:number;resetsAt?:string}>};
+  trends?:{synced:boolean;hy:Trend;native?:Trend;mira:Trend;cli:Trend};
+}):QuotaItem[];

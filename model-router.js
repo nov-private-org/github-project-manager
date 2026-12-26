@@ -169,7 +169,7 @@ function create(ctx){
 // local CLI history incomplete; no remaining budget or recovery prediction is
 // available until it has been reconciled. HY/Mira have independent histories.
 function legacyForecast(trends,blocked){
-  return blocked&&trends?.cli?{...trends,cli:{...trends.cli,partial:true,remaining:null,safe:null,expected:null}}:trends;
+  return blocked&&trends?.cli?{...trends,cli:{...trends.cli,partial:true,remaining:null,safe:null,expected:null,heavyMinutes:null}}:trends;
 }
 module.exports={create,retryUntil,privateDir,legacyForecast};
 

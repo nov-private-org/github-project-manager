@@ -1,0 +1,47 @@
+// Project only safe summary fields. Never forward a settings response to clients.
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('zh-CN',{maximumFractionDigits:3}):'未知';
+const time=t=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'未知';
+export function summary({quota:q,trends:t,limit,used}){
+  const c=q?.credits;
+  const items=[{name:'WorkBuddy AI · 积分',remaining:c?.remaining,limit:c?.limit,
+    detail:'剩 '+fmt(c?.remaining)+' / '+fmt(c?.limit)+' 积分\n更新 '+time(q?.asOf)},
+    {name:'GPM · 今日共享请求',remaining:limit-used,limit,
+      detail:'已用 '+fmt(used)+' / '+fmt(limit)+' 次 · UTC 日界'}];
+  for(const m of q?.models||[]){
+    if(m.model.endsWith('/hy4.1-flash'))continue;
+    const ok=q.synced&&!m.missing;
+    items.push({name:'WorkBuddy · '+m.model.split('/').pop(),estimate:true,
+      remaining:ok?m.remaining:null,limit:m.limit,
+      detail:ok?'估余 '+fmt(m.remaining)+' / '+fmt(m.limit)+' tokens\n'+m.hours+' 小时窗口 · 重置 '+time(m.resetsAt):'记录不完整，暂停估算'});
+  }
+  function history(name,r,unit,aggregate=false){
+    const ok=t?.synced&&r&&!r.partial&&!r.missing;
+    const estimate=ok&&r.samples>0&&!r.unconfirmed&&!aggregate;
+    const detail=[];
+    if(!ok)detail.push('记录不完整或未同步，暂停估算');
+    if(r){
+      detail.push('近 '+r.hours+' 小时已用 '+fmt(r.used)+' '+unit);
+      if(estimate){
+        detail.push('估余 '+fmt(r.remaining)+' / '+fmt(r.reference)+' '+unit+
+          ' · '+r.samples+' 个限流样本'+(r.samples<3?'，低置信度':''));
+        detail.push('保留一半后约可用 '+fmt(r.safe)+' '+unit);
+        if(r.heavyMinutes!=null)detail.push('按上次限流前负载，约 '+fmt(r.heavyMinutes)+' 分钟到保留线');
+      }else if(aggregate)detail.push('未标注模型，不与下方明细相加');
+      else if(r.peak&&!r.samples)detail.push('历史峰值 '+fmt(r.peak)+'，距峰值 '+fmt(r.remaining)+'，不代表余额');
+      else if(!r.attempts)detail.push('暂无成功样本');
+      if(r.last429)detail.push('最近限流 '+time(r.last429));
+      if(r.expected)detail.push((r.explicit?'服务端重置 ':'预计恢复 ')+time(r.expected));
+      else if(r.recovered)detail.push('限流后首次成功 '+time(r.recovered));
+      else if(r.reset)detail.push('上次重置 '+time(r.reset));
+      else if(!r.samples)detail.push('恢复时间未知');
+    }
+    items.push({name,remaining:estimate?r.remaining:null,limit:estimate?r.reference:null,estimate:true,detail:detail.join('\n')});
+  }
+  history('WorkBuddy · HY4.1 Flash',t?.hy,'tokens');
+  items.push({name:'豆包 AI · 个人账号',remaining:null,limit:null,
+    detail:'没有可核实的账号余额回执。与 CLI 是否共用额度尚未确认。'});
+  history('豆包原生 CLI · 所有模型',t?.native,'个任务',true);
+  history('豆包 CLI · DeepSeek V4.1 Flash · Mira',t?.mira,'个任务');
+  history('豆包 CLI · DeepSeek V4.1 Flash · GPM',t?.cli,'个任务');
+  return items;
+}

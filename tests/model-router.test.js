@@ -100,10 +100,17 @@ test('latest private free-text is blocked by legacy accounting and CLI forecast 
   ctx.free=async()=>assert.fail('legacy gate must block before free model call');
   await assert.rejects(freeText(router.route,'fixture'),{status:429});
   assert.deepEqual(await router.cliHistory(),newHistory); // no old state read or reset
-  const trends={hy:{safe:11},mira:{safe:22},native:{attempts:2,episodes:1,remaining:null,reset:456},cli:{used:7,remaining:30,safe:15,expected:123}};
+  const trends={synced:true,hy:{samples:2,remaining:8,reference:10,safe:11},mira:{safe:22},native:{attempts:2,episodes:1,remaining:null,reset:456},cli:{hours:24,used:7,samples:3,reference:37,remaining:30,safe:15,expected:123,heavyMinutes:4}};
   assert.equal(legacyForecast(trends,null),trends);
   const blocked=legacyForecast(trends,'legacy unavailable');
-  assert.deepEqual(blocked,{hy:{safe:11},mira:{safe:22},native:trends.native,cli:{used:7,remaining:null,safe:null,expected:null,partial:true}});
+  assert.deepEqual(blocked,{...trends,cli:{...trends.cli,remaining:null,safe:null,expected:null,heavyMinutes:null,partial:true}});
+  const {summary}=await import('../quota-kit/dashboard.mjs');
+  const shown=summary({limit:16,used:2,trends:blocked});
+  const cli=shown.find(item=>item.name.endsWith('· GPM')&&item.name.includes('CLI'));
+  assert.equal(cli.remaining,null);assert.equal(cli.limit,null);
+  assert.match(cli.detail,/暂停估算/);assert(!cli.detail.includes('分钟到保留线'));
+  assert.equal(shown.find(item=>item.name.endsWith('HY4.1 Flash')).remaining,8);
+  assert.equal(shown.find(item=>item.name.includes('原生 CLI')).remaining,null);
   assert.equal(blocked.native,trends.native); // native task observations use a different source
   assert.equal(trends.cli.safe,15); // not mutated
 });
