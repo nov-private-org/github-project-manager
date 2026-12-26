@@ -24,6 +24,35 @@ function miraEvent(r){
     limited:limit,reset:limit?resetAt(r.error,r.updatedAt):undefined};
 }
 // Read only completed task metadata. Never send or persist session text or raw errors.
+// A completed CLI response can exist without an im_task_finished event.
+// Session timestamps are coverage evidence only, never a billable request count.
+function sessionEvidence(home,now){
+  const base=path.join(home,'Library','Application Support','doubao_cli','agent_mode');
+  const users=fs.readdirSync(base,{withFileTypes:true}).filter(e=>e.isDirectory()&&/^\d+$/.test(e.name));
+  if(users.length!==1)return;
+  const dir=path.join(base,users[0].name,'workspace','.sessions');
+  let recent=0,latest=0;
+  for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+    if(!entry.isDirectory())continue;
+    const agents=path.join(dir,entry.name,'agents');
+    if(!fs.existsSync(agents))continue;
+    let at=0;
+    for(const a of fs.readdirSync(agents,{withFileTypes:true})){
+      if(!a.isDirectory()||!a.name.startsWith('m_'))continue;
+      const meta=fs.statSync(path.join(agents,a.name,'system','trajectory.jsonl'),{throwIfNoEntry:false});
+      if(meta?.size&&meta.mtimeMs<=now)at=Math.max(at,meta.mtimeMs);
+    }
+    if(at>now-day)recent++;
+    latest=Math.max(latest,at);
+  }
+  return {recent,latest:Math.floor(latest)};
+}
+function verifiedReceipt(home,now){
+  const file=path.join(home,'.repo-board','doubao-receipt.json');
+  const {at,before,after,listed,free}=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(![at,before,after,listed].every(n=>Number.isFinite(n)&&n>=0)||at>now||at<now-30*day||typeof free!=='boolean')return;
+  return {at,before,after,listed,free};
+}
 function desktop(home,now=Date.now()){
   const dir=path.join(home,'.mirasim','sessions','acp-doubao');
   const rows=new Map();
@@ -56,7 +85,10 @@ function desktop(home,now=Date.now()){
   let native;
   try{native=require('./doubao-native').scan(home,now,resetAt);}
   catch{native={partial:true,rows:[]};}
-  return {files,partial,rows:[...rows.values()],direct,native};
+  let receipt,sessions;
+  try{receipt=verifiedReceipt(home,now);}catch{}
+  try{sessions=sessionEvidence(home,now);}catch{}
+  return {files,partial,rows:[...rows.values()],direct,native,receipt,sessions};
 }
 function cliEvents(state){
   return ['gpm','vt'].flatMap(app=>(state?.[app]?.log||[]).flatMap((r,i)=>
@@ -137,7 +169,7 @@ function report(local,peer,cli,now=Date.now()){
   const nativeUsage=project(native?.rows||[],false,!native||native.partial);
   // Multiple models may share a log. A success on B cannot clear A's refusal.
   const refused=(native?.rows||[]).filter(e=>e.limited).sort((a,b)=>b.at-a.at);
-  return {native:{...nativeUsage,episodes:refused.length,cancelled:native?.cancelled,
+  return {receipt:peer?.desktop?.receipt,sessions:peer?.desktop?.sessions,native:{...nativeUsage,episodes:refused.length,cancelled:native?.cancelled,
       remaining:null,safe:null,reference:null,samples:0,unconfirmed:false,
       expected:null,recovered:null,reset:refused[0]?.reset},
     synced,at:peer?.at,files:peer?.desktop?.files,

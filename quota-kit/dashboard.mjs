@@ -40,9 +40,14 @@ export function summary({quota:q,trends:t,limit,used}){
     items.push({group,title,name,remaining:estimate?r.remaining:null,limit:estimate?r.reference:null,estimate:true,detail:detail.join('\n')});
   }
   history('workbuddy','混元 HY4.1 Flash','WorkBuddy · HY4.1 Flash',t?.hy,'tokens');
+  const receipt=t?.receipt;
   items.push({group:'doubao',title:'豆包 AI · 个人账号',name:'豆包 AI · 个人账号',remaining:null,limit:null,
-    detail:'没有可核实的账号余额回执。与 CLI 是否共用额度尚未确认。'});
+    detail:receipt?'官方账单快照 · '+time(receipt.at)+'\n签到赠额 '+fmt(receipt.before)+' → '+fmt(receipt.after)+' 点（非实时）\nDeepSeek V4.1 Flash · '+(receipt.free?'本单免费':'按量扣点')+' · 账单列示 '+fmt(receipt.listed):'暂无已核实的账号余额'});
   history('doubao','原生 CLI · 所有模型','豆包原生 CLI · 所有模型',t?.native,'个任务',true);
+  if(t?.sessions&&t.synced){
+    items.at(-1).detail+='\n最近 24 小时有记录的会话 '+fmt(t.sessions.recent)+' 个（不计入任务）';
+    if(t.sessions.latest>(t.native?.latest||0)+60000)items.at(-1).detail+='\n会话更新晚于任务日志，统计可能遗漏';
+  }
   history('doubao','DeepSeek V4.1 Flash · Mira','豆包 CLI · DeepSeek V4.1 Flash · Mira',t?.mira,'个任务');
   history('doubao','DeepSeek V4.1 Flash · GPM','豆包 CLI · DeepSeek V4.1 Flash · GPM',t?.cli,'个任务');
   return items;

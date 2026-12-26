@@ -31,3 +31,14 @@ test('quota groups follow the provider even for the same model or GPM caller',()
   assert.deepEqual(group('doubao').slice(-2).map(i=>i.title),['DeepSeek V4.1 Flash · Mira','DeepSeek V4.1 Flash · GPM']);
   assert.deepEqual(group('gpm').map(i=>i.remaining),[9]);
 });
+test('official receipt is a dated snapshot and session activity never counts as paid tasks',()=>{
+  const t={receipt:{at:Date.now(),before:500,after:500,listed:0.2,free:true},synced:true,
+    sessions:{recent:6,latest:Date.now()},native:{latest:1,attempts:2,used:2,hours:24}};
+  const rows=summary({trends:t,limit:5,used:1});
+  const account=rows.find(r=>r.name.includes('个人账号'));
+  assert.match(account.detail,/本单免费/);
+  assert.equal(account.remaining,null);
+  const cli=rows.find(r=>r.name.includes('原生 CLI'));
+  assert.match(cli.detail,/已用 2 个任务/);
+  assert.match(cli.detail,/统计可能遗漏/);
+});
