@@ -281,17 +281,17 @@ test('总结用量分阶段记录，换模型失败也记录尝试次数',async(
   assert.equal(r.summaryInfo.usage[3].stage,'对照原文复查');
 });
 
-test('旧 video:true 参数不能绕过共享每日上限或免费白名单',async()=>{
+test('个人视频超过备稿每日上限仍能总结，但不能绕过免费白名单',async()=>{
   const {gatewayWrite,gatewayModels}=require('../daily-drafts');
   let calls=0;
   const options={config:{free:true,dailyLimit:16,freeModels:[gatewayModels[0]]},used:()=>99,
     bump:()=>calls++,chat:async()=>({texts:['ok']})};
   const ask=opts=>gatewayWrite(opts,[],()=>true);
   assert.equal(await ask(options),undefined);
-  assert.equal(await ask({...options,video:true}),undefined);
+  assert.ok(await ask({...options,video:true}));
   assert.equal(await ask({...options,video:true,config:{free:true,freeModels:['paid']}}),undefined);
   assert.equal(await ask({...options,video:true,config:{free:false,freeModels:gatewayModels}}),undefined);
-  assert.equal(calls,0);
+  assert.equal(calls,1);
 });
 
 test('使用记录保留来源和失败请求，按用户过滤、按时间倒序，列表不返回明细',t=>{

@@ -42,7 +42,7 @@ test('背景手册端点：Token 鉴权、按 scopes 裁剪、无明文 Token', 
       calls++;
       assert.equal(opts.external429,true);
       assert.equal(messages[0].content,'test');
-      return {group:'group/test',model:'fixture',reportedModel:'fixture',usage:{total:12,credits:0},text:'ok'};
+      return {group:'group/test',model:'fixture',text:'ok'};
     }});
     const fallback=(token,status,probeGroup)=>fetch(base+'/api/v2/modules/distill/fallback',{
       method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({status,prompt:'test',probeGroup})

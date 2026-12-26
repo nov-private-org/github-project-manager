@@ -1221,13 +1221,13 @@ function usageToday() {
   const day = new Date().toISOString().slice(0, 10);
   return readJson(USAGE_FILE, {})[day] || {};
 }
-// Atomic, authoritative admission in the same database as existing usage.json.
-const gatewayState=require('./dbstore').gatewayState();
-const gatewayCooldown=gatewayState.cooldown;
-const reserveStreamUsage=(limits,counters,route)=>gatewayState.reserve(limits,counters,route);
-function bumpUsage(id, cap, extra=[],route=id) {
-  const limits=cap===undefined?{}:{[id]:cap};
-  return reserveStreamUsage(limits,[id,...extra],route);
+function bumpUsage(id) {
+  const day = new Date().toISOString().slice(0, 10);
+  const u = readJson(USAGE_FILE, {});
+  u[day] = u[day] || {};
+  u[day][id] = (u[day][id] || 0) + 1;
+  for (const k of Object.keys(u)) if (k !== day) delete u[k];
+  writeJson(USAGE_FILE, u);
 }
 function disableProvider(id, reason) {
   const m = models();
@@ -1291,7 +1291,7 @@ async function chatOnce(provider, model, messages, opts = {}) {
 }
 function pickProviders(preferredId) {
   const used = usageToday();
-  const cli = cliProviders().filter(p => (used[p.id] || 0) < (p.dailyLimit || 9999));
+  const cli = cliProviders().filter(p => p.free&&p.freeModels.length&&(used[p.id] || 0) < (p.dailyLimit || 9999));
   const apis = models().providers.filter(p => p.apiKey && p.enabled !== false && p.free === true && (p.dailyLimit ?? 100) > 0 && (used[p.id] || 0) < (p.dailyLimit ?? 100));
   const all = [...cli, ...apis];
   const pref = all.find(p => p.id === preferredId);
@@ -1306,8 +1306,7 @@ async function chatWithFallback(messages, opts = {}) {
   for (const p of chain) {
     const model = pickModel(p, p.id === opts.providerId ? opts.model : undefined);
     if (!model) continue;
-    if(await gatewayCooldown.activeUntil(p.id))continue;
-    if(!await bumpUsage(p.id,p.cli?(p.dailyLimit??9999):(p.dailyLimit??100)))continue;
+    bumpUsage(p.id);
     if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'try', provider: p.name, model });
     try {
       const text = await chatOnce(p, model, messages, opts);
@@ -1317,8 +1316,9 @@ async function chatWithFallback(messages, opts = {}) {
     catch (e) {
       if (typeof opts.onEvent === 'function') opts.onEvent({ type: 'fail', provider: p.name, model, error: e.message });
       errors.push(p.name + '：' + e.message);
-      if(Number(e?.upstream||e?.status)===429)await gatewayCooldown.mark429(p.id,e.retryAfter);
-      else if (QUOTA_RE.test(e.message)) disableProvider(p.id, e.message);
+      if (e.upstream===429&&readBinding()&&!opts.strictProvider&&!opts.visionImages?.length)
+        return routeText(messages,{...opts,external429:true});
+      if (QUOTA_RE.test(e.message)) disableProvider(p.id, e.message);
     }
   }
   throw new Error(errors.length ? '所有模型都失败了 → ' + errors.join(' | ') : '没有可调用的模型 → ' + noProviderReason());
@@ -2372,6 +2372,7 @@ function cliArgs(cli, model, prompt, opts = {}) {
   }
   if (cli === 'doubao') {
     const a = ['-p', prompt];
+    if (opts.metered) a.push('--json');
     if (model && model !== 'default') a.push('--model', model);
     if (opts.imageWorkDir && String(opts.imageWorkDir).startsWith('/')) a.push('-C', String(opts.imageWorkDir));
     return a;
@@ -2399,6 +2400,8 @@ function cliChat(cli, model, messages, opts = {}) {
       maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' },
     }, (err, stdout, stderr) => {
+      if (cli==='doubao'&&err&&/(?:HTTP\s*429|rate.limit|too many requests|请求过于频繁|已限流)/i.test(String(stderr)+' '+String(stdout)))
+        return reject(Object.assign(Error('豆包 CLI 限流'),{upstream:429}));
       if (err) {
         /* stderr 常被 Node 实验警告（UNDICI 代理等）刷屏，真正的报错在后面——先剥噪音再截断 */
         const noise = /UNDICI|trace-warnings|ExperimentalWarning/;
@@ -2444,19 +2447,14 @@ async function probeClis() {
     if (dbBin) cliBin.doubao = dbBin; else delete cliBin.doubao;
     if (clBin) cliBin.claude = clBin; else delete cliBin.claude;
     if (dbBin) {
-      /* doubao model list 输出：每行「id  名称  (default)?  efforts:...」 */
-      const raw = cliExecSync(dbBin, ['model', 'list']) || '';
-      const dmodels = [];
-      let dft = '';
-      for (const line of raw.split('\n')) {
-        const m = line.match(/^\s*(\d+\s+)?([\w.-]+)\s{2,}.*?(\(default\))?\s*efforts:/);
-        if (m) { dmodels.push(m[2]); if (m[3]) dft = m[2]; }
-      }
-      if (!dmodels.length) dmodels.push('default');
+      let rows=[];
+      try{ rows=JSON.parse(cliExecSync(dbBin,['model','list','--json'])).result.models; }catch{}
+      const dmodels=rows.map(m=>m.id).filter(Boolean);
+      const dft=rows.find(m=>m.is_default)?.id;
       out.push({
         id: 'cli-doubao', name: '豆包CLI·本地', cli: 'doubao', baseUrl: 'cli://doubao', apiKey: 'cli',
-        free: true, enabled: true, dailyLimit: 9999,
-        models: dmodels.slice(0, 20), defaultModel: dft || dmodels[0], freeModels: dmodels.slice(0, 20),
+        free: false, enabled: true, dailyLimit: 9999,
+        models: dmodels.slice(0, 30), defaultModel: dft || dmodels[0], freeModels: [],
       });
     }
     if (piBin) {
@@ -2514,8 +2512,8 @@ const labKv = {
 function labCatalog() {
   const cli = cliProviders().map(p => ({
     id: p.id, name: p.name, host: '本地CLI', cli: true,
-    providerFree: true,
-    models: p.models.map(m => ({ id: m, free: true, default: m === p.defaultModel })),
+    providerFree: p.free,
+    models: p.models.map(m => ({ id: m, free: p.freeModels.includes(m), default: m === p.defaultModel })),
   }));
   const apis = models().providers.filter(p => p.enabled).map(p => ({
     id: p.id, name: p.name, host: String(p.baseUrl || '').replace(/https?:\/\//, '').split('/')[0],
@@ -2540,6 +2538,7 @@ function labEnv(body) {
     || ms.providers.find(p => p.enabled && p.apiKey && !(labProbe[p.id] && labProbe[p.id].state === 'dead'))
     || ms.providers.filter(p => p.enabled && p.apiKey)[0];
   if (!prov) throw new Error('没有可用的模型供应商，请先在设置里配置');
+  if(prov.cli==='doubao')throw bad('豆包 CLI 请从额度与付费线路确认免费模型后使用');
   const picked = body.model && (prov.models || []).includes(body.model) ? body.model : prov.defaultModel;
   const freebies = (prov.freeModels || []).filter(m => m !== picked);
   const chain = body.freeFallback === false ? picked : [picked, ...freebies].join(',');
@@ -2582,12 +2581,9 @@ async function probeLabProviders() {
   if (labProbing) return;
   labProbing = true;
   try {
-    for (const p of models().providers.filter(x => x.enabled&&x.free===true&&x.apiKey&&!x.cli)) {
+    for (const p of models().providers.filter(x => x.enabled)) {
       const freebie = (p.freeModels || []).includes(p.defaultModel) ? p.defaultModel : (p.freeModels || [])[0];
       if (!freebie) { labProbe[p.id] = { state: 'unknown', note: '无免费模型可探' }; continue; }
-      if(await gatewayCooldown.activeUntil(p.id)||!await bumpUsage(p.id,p.dailyLimit??100)){
-        labProbe[p.id]={state:'unknown',note:'共享免费调用额度不可用或冷却中'};continue;
-      }
       const t0 = Date.now();
       try {
         const r = await fetch(String(p.baseUrl).replace(/\/$/, '') + '/chat/completions', {
@@ -2596,7 +2592,6 @@ async function probeLabProviders() {
           headers: { Authorization: 'Bearer ' + p.apiKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: freebie, messages: [{ role: 'user', content: '好' }], max_tokens: 3 }),
         });
-        if(r.status===429)await gatewayCooldown.mark429(p.id,r.headers.get('retry-after'));
         const d = await r.json().catch(() => null);
         const txt = d && d.choices && d.choices[0] && d.choices[0].message;
         labProbe[p.id] = txt
@@ -2672,55 +2667,30 @@ const draftImages = require('./draft-cloud-image');
 const draftDir = path.join(CONF_DIR, 'drafts');
 const draftFeedback=require('./draft-feedback');
 const draftConfig=()=>readJson(path.join(CONF_DIR,'daily-drafts.json'),{});
-const MAGPIE_GATEWAY = Object.freeze({baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'});
-async function sharedMagpieQuota(config,force=false){
-  const file=path.join(os.homedir(),'.config','magpie','quotas.json');
-  const q=await require('./video-usage').currentQuota(()=>require('./video-summary').quota(config,0,readJson(file,{})),force);
-  // An expired cache returning a number after refresh fails is not current evidence.
-  const age=Date.now()-Number(q.asOf);
-  return q.enabled===true&&Number.isFinite(age)&&age>=0&&age<300000?q:{};
-}
-const streamChat = require('./core-api/stream-gateway').createStreamChat({
-  readConfig: () => ({...draftConfig(), providers: models().providers}),
-  gateway: MAGPIE_GATEWAY, reserve: reserveStreamUsage, chat: chatOnce, cooldown:gatewayCooldown,
-  prepareBinding: (messages,opts)=>distillGateway.prepare(messages,opts),
-  resolveDoubao: () => { const bin = whichSync('doubao'); if (bin) cliBin.doubao = bin; return bin; },
-  readQuota: config => sharedMagpieQuota(config),
-  // An existing free toggle alone cannot certify current monetary entitlement.
-  // Use the same existing owner-bound model probe and read-only quota endpoints as video.
-  async readAPIQuota({id,provider,model}){
-    try{
-      const {sources,snapshot}=require('./provider-probe'),source=sources.find(s=>s.id===id&&s.url);
-      const owner=await currentLogin();
-      if(!source||!owner)return false;
-      const probe=readJson(probeFile(owner),{})[id];
-      if(!probe?.ok||probe.model!==model||(source.unit==='元'&&probe.delta!==0))return false;
-      const q=await snapshot(source,provider);
-      return Number.isFinite(q.balance)&&q.balance>=0&&(id!=='modelscope'||q.balance>0);
-    }catch{return false;}
-  },
-  // This repository exposes no authoritative leftover quota for a local Doubao
-  // CLI. Keep it fail-closed until an existing trustworthy free quota is available.
-  readCLIQuota: async()=>false,
-});
-
-
 const syncOwner=draftConfig().syncOwner;
 const draftSync=syncOwner?require('./draft-sync').create({
   dir:draftDir,gh,login:currentLogin,repo:ensureSyncRepo,owner:syncOwner,mark:SYNC_MARK
 }):null;
-function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200}={}) {
+function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
+  const id=video?'video-magpie':'daily-magpie';
+  if(readBinding()&&!video){
+    if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
+    return routeText(messages,{temperature,maxTokens}).then(r=>{
+      bumpUsage(id);
+      onModel?.(r.model)?.(r.usage||{});
+      const result=parseJsonLoose(r.text);
+      if(accept(result?.texts))return {model:r.model,texts:result.texts};
+    });
+  }
   return require('./daily-drafts').gatewayWrite({
-    config, reserve:reserveStreamUsage, cooldown:gatewayCooldown,
-    async hasQuota(model){
-      try{
-        const q=await sharedMagpieQuota(config);
-        const value=model===require('./daily-drafts').gatewayModels[0]?q.tokens?.remaining:q.credits?.remaining;
-        return Number.isFinite(value)&&value>0;
-      }catch{return false;}
-    },
+    config, video, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
     async chat(model,input) {
-      const text=await chatOnce(MAGPIE_GATEWAY,model,input,{timeout:100000,maxTokens,temperature});
+      const onUsage=onModel?.(model);
+      const started=Date.now();
+      const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
+      const options=video?require('./video-router').gatewayOptions(model,input):{timeout:100000};
+      const text=await chatOnce(gateway,model,input,{...options,maxTokens,temperature,
+        account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined});
       return parseJsonLoose(text);
     }
   },messages,accept);
@@ -2733,7 +2703,6 @@ const videoProbes=require('./provider-probe').createProbe({
   providers:()=>models().providers,
   load:owner=>readJson(probeFile(owner),{}),
   save:(owner,rows)=>writeJson(probeFile(owner),rows),
-  reserve:reserveStreamUsage,cooldown:gatewayCooldown,
 });
 const videoHistory = require('./video-history').createHistory(CONF_DIR,{readCommitted:require('./dbstore').readCommittedVideo});
 const videoLedger=require('./video-ledger');
@@ -2765,24 +2734,35 @@ async function importVideoNotes(owner){
 }
 const videoPanel = require('./video').create({
   history:videoHistory,
-  async summarize(title,text,previous,checkpoint,owner) {
-    if(!owner||owner!==await currentLogin())throw Error('账号已切换，保留视频待重试');
+  async summarize(title,text,previous,checkpoint,owner,material) {
     const config=draftConfig().writer;
     const router=require('./video-router'),ledger=require('./video-usage'),summary=require('./video-summary');
-    const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}),{allowWorkBuddy:true});
-    const write=router.writer({routes,active:videoProbes.active,reserve:reserveStreamUsage,cooldown:gatewayCooldown,
+    const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}));
+    const autoInbox=material?.origin==='feishu'||material?.fromInbox===true;
+    const write=(autoInbox||readBinding())?async(messages,accept,onModel)=>{
+      const result=autoInbox?await modelRouter.route('gpm',messages,{temperature:0.15,maxTokens:12000,freeOnly:true,requireBound:true}):await routeText(messages,{temperature:0.15,maxTokens:12000});
+      bumpUsage('video-magpie');
+      const finish=onModel(result.model);
+      const value=parseJsonLoose(result.text);
+      const texts=value?.texts??value;
+      const ok=accept(texts);
+      finish({...result.usage,at:Date.now(),ok});
+      if(ok)return {model:result.model,texts};
+    }:router.writer({routes,active:videoProbes.active,
       async workbuddy(force){
-        const balance=await sharedMagpieQuota(config,force);
+        const file=path.join(os.homedir(),'.config','magpie','quotas.json');
+        const balance=await ledger.currentQuota(()=>summary.quota(config,0,readJson(file,{})),force);
         return {balance:balance.credits?.remaining,tokens:balance.tokens?.remaining,
           creditLimit:balance.credits?.limit,tokenLimit:balance.tokens?.limit};
       },
       async chat({id,model,p},messages,account){
+        if(!p)return writeDraft({...config,freeModels:[model]},messages,()=>true,
+          {temperature:0.15,maxTokens:12000,onModel:()=>account,video:true});
+        bumpUsage(id);
         const start=Date.now();
-        const options=p?{noThinking:id==='zhipu',modelscope:id==='modelscope',
-          timeout:messages.some(m=>m.content?.length>4000)?90000:45000,maxTokens:4096,temperature:0.15}
-          :{...router.gatewayOptions(model,messages),maxTokens:12000,temperature:0.15};
-        const result=await chatOnce(p?{baseUrl:p.baseUrl,apiKey:p.apiKey}:MAGPIE_GATEWAY,model,messages,{
-          ...options,account:d=>account(ledger.meter(d,model,start,p?[]:undefined)),
+        const result=await chatOnce({baseUrl:p.baseUrl,apiKey:p.apiKey},model,messages,{
+          noThinking:id==='zhipu',modelscope:id==='modelscope',timeout:messages.some(m=>m.content?.length>4000)?90000:45000,maxTokens:4096,temperature:0.15,
+          account:d=>account(ledger.meter(d,model,start,[])),
         });
         return parseJsonLoose(result);
       }
@@ -2809,7 +2789,8 @@ function imageSettings() {
   };
 }
 const magpie=require('./magpie-gateway');
-const bindingStore=require('./dbstore').magpieBindingStore();
+const bindingFile=path.join(CONF_DIR,'magpie-distill-'+process.platform+'.json');
+const readBinding=()=>readJson(bindingFile,null);
 const magpieConfig=file=>readJson(path.join(os.homedir(),'.config','magpie',file),null);
 const distillGateway=magpie.create({
   groups:()=>magpieConfig('providers.json')?.groups||[],
@@ -2819,27 +2800,53 @@ const distillGateway=magpie.create({
     const fallback=!!plugin?.fallback?.length||!!config?.providers?.some(p=>p.id==='workbuddy-ai'&&p.fallback?.length);
     return {signedIn:plugin?.signedIn===true,safe:!!config&&!fallback};
   },
-  catalog:magpie.catalog,run:magpie.run,read:bindingStore.read,write:bindingStore.write,
-  writer:()=>draftConfig().writer,cooldown:gatewayCooldown,
-  async measure(){
-    const owner=await currentLogin();
-    if(!owner)throw Error('未登录工作台，无法确认免费账本');
-    await require('./video-usage').refreshQuota(true);
-    return require('./pool-budget').workbuddyBalance(videoLedger.distillView(owner,videoHistory.index(owner)));
+  catalog:magpie.catalog,run:magpie.run,read:readBinding,write:value=>writeJson(bindingFile,value),
+  writer:()=>draftConfig().writer,used:()=>usageToday()['distill-magpie']||0,
+  bump:()=>bumpUsage('distill-magpie'),chat:chatOnce,fallback:chatWithFallback,
+  async measure(model){
+    const q=await routeQuota(true);
+    const row=q?.models.find(m=>m.model===model);
+    if(!q?.ledger.synced||q.ledger.partial||!row)throw bad('共享账本不可用，请检查同步');
+    return {window:String(q.credits.limit),limit:row.limit,left:row.remaining,
+      unavailable:!!row.until||!!row.missing,until:row.until,balance:q.credits.remaining,
+      credits:q.credits.limit,unit:'tokens',missing:row.missing,estimate:true};
   }
 });
-// Both bound manual text and A2 use the same reservation/cooldown implementation.
-// Unbound manual vision/text remain on the pre-existing explicitly invoked path.
-const manualDistillChat=(messages,opts={})=>distillGateway.manualChat(messages,opts,streamChat,chatWithFallback);
+async function routeQuota(force=false){
+  const owner=await currentLogin();
+  await require('./video-usage').refreshQuota(force);
+  return videoLedger.distillView(owner,videoHistory.index(owner));
+}
+const routing=require('./model-router');
+const modelRouter=routing.create({
+  home:CONF_DIR,free:distillGateway.chat,chat:chatOnce,hasCli:()=>!!cliBin.doubao,
+  async cli(messages,opts){
+    const model='person-deepseek-v4-1-flash-261017';
+    if(!cliProviders().find(p=>p.cli==='doubao')?.models.includes(model))throw bad('豆包未列出 DeepSeek Flash');
+    const raw=await cliChat('doubao',model,messages,{metered:true,timeout:opts.timeout});
+    const r=JSON.parse(raw);
+    if(r.is_error){
+      if(/429|rate.limit|限流/.test(raw))throw Object.assign(Error('豆包限流'),{upstream:429});
+      throw bad('豆包调用失败');
+    }
+    if(typeof r.result!=='string'||!r.result.trim())throw bad('豆包输出不可用');
+    const u=r.usage||{};
+    return {text:r.result,provider:'doubao',group:'cli/doubao',model,usage:{input:u.input_tokens,output:u.output_tokens,total:u.total_tokens}};
+  }
+});
+function routeText(messages,opts={}){
+  if(!readBinding()&&!opts.external429&&!opts.probeGroup||opts.visionImages?.length)return chatWithFallback(messages,opts);
+  return modelRouter.route('gpm',messages,opts);
+}
 const taskPools=require('./task-pool').create({
   gh,home:CONF_DIR,read:readJson,write:writeJson,login:currentLogin,
   providers:()=>models().providers,writer:()=>draftConfig().writer,
-  gateway:MAGPIE_GATEWAY,
+  gateway:{baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'},
   async quota(owner){
     await require('./video-usage').refreshQuota(true);
     return videoLedger.view(owner,videoHistory.index(owner));
   },
-  bump:bumpUsage,chat:chatOnce
+  bump:bumpUsage,chat:chatOnce,routeText:(messages,opts)=>routeText(messages,opts),bound:()=>!!readBinding()
 });
 const ideaRelay=require('./idea-relay').create({
   panel:videoPanel,pool:taskPools,history:videoHistory,
@@ -2865,7 +2872,8 @@ function getCoreApi() {
   if (!coreApiShared) {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, streamChat, parseJsonLoose, distillChat:manualDistillChat });
+    coreApiShared.setAI?.({chatWithFallback,parseJsonLoose,distillChat:routeText,
+      streamChat:(messages,opts)=>modelRouter.route('gpm',messages,{...opts,freeOnly:true,requireBound:true})});
     coreApiShared.setVideoEvidenceResolver?.(require('./video-context-bridge').create({
       history:videoHistory,
       configuredFile:()=>process.env.GPM_INBOX_DB||require('./core-api/inbox-sync').DEFAULT_INBOX_DB,
@@ -3004,9 +3012,7 @@ const server = http.createServer(async (req, res) => {
               status=core.mergeInboxStatus(status);
               status=await core.enrichInboxStatus(status).catch(()=>status);
               const binding=videoLedger.settings(owner);
-              if(binding.device==='cloud'){
-                status=require('./idea-library').mergeCloudUnfinished(status,core.inboxDbPath,binding,owner);
-              }
+              if(binding.device==='cloud')status=require('./idea-library').mergeCloudUnfinished(status,core.inboxDbPath,binding,owner);
             }
           }catch{}
           if(body.action==='inboxCheck'&&(status.offline||(status.localScan?.state==='ready'&&status.unfinished?.length)))void relayTick();
@@ -3380,6 +3386,27 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
+      if (p === '/api/models/routes' && (POST || req.method==='GET')) {
+        if (hasBearer || req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
+          return json(res,{error:'仅限工作台管理员'},403);
+        const app=url.searchParams.get('app');
+        if(app==='gpm'&&POST&&body.action==='free-text'){
+          if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
+          try{return json(res,await routing.freeText(modelRouter.route,body.prompt));}
+          catch(e){return json(res,{error:'免费文字请求未完成'},e.exhausted?429:e.status===400?400:503);}
+        }
+        if(app==='gpm'&&POST&&body.action==='arm'){
+          if(!siteGate.localBypass(req))return json(res,{error:'仅限服务器本机'},403);
+          return json(res,getCoreApi().probe.arm(body.id));
+        }
+        try{
+          const data=await modelRouter.admin(app,POST?body:null);
+          const q=await routeQuota().catch(()=>null);
+          const policy=readBinding();
+          return json(res,{...data,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+            quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
+        }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
+      }
       if (p === '/api/models/magpie' && (POST || req.method==='GET')) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res,{error:'需要工作台登录'},403);
         try { return json(res,await distillGateway.handle(POST?body:null)); }
@@ -3387,7 +3414,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/models' && !POST) {
         const used = usageToday();
-        const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: true, dailyLimit: 9999, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));
+        const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: pr.free, dailyLimit: pr.dailyLimit, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));
         return json(res, { providers: [...cliPub, ...models().providers.map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: allowedModels(pr), defaultModel: pr.defaultModel || '', enabled: pr.enabled !== false, free: pr.free === true, dailyLimit: pr.dailyLimit ?? 100, usedToday: used[pr.id] || 0, autoOff: pr.autoOff || '', hasKey: !!pr.apiKey, keyHint: pr.apiKey ? pr.apiKey.slice(-4) : '' }))] });
       }
       if (p === '/api/models' && POST) {
@@ -3450,8 +3477,7 @@ const server = http.createServer(async (req, res) => {
         if (e.free !== true) return json(res, { error: '先勾选「只用免费额度」再测试（测试调用同样可能计费）' }, 400);
         const model = String(body.model || e.defaultModel || '');
         if (!allowedModels(e).includes(model)) return json(res, { error: '只能测试「允许调用的免费模型」里的模型' }, 400);
-        if(await gatewayCooldown.activeUntil(e.id)||!await bumpUsage(e.id,e.dailyLimit??100))
-          return json(res,{error:'共享免费调用额度不可用或正在冷却'},429);
+        bumpUsage(e.id);
         const t0 = Date.now();
         try {
           const out = await chatOnce(e, model, [{ role: 'user', content: '只回复 OK' }], { maxTokens: 300 });
@@ -3736,7 +3762,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+    if (p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -3774,7 +3800,9 @@ server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
   ensureConf();
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
-  draftImages.start(draftDir,imageSettings,limit=>bumpUsage('draft-images',limit));
+  if(process.platform==='linux')routing.listenVT(CONF_DIR,modelRouter.route)
+    .catch(()=>console.warn('VT 本机模型接口未启动'));
+  draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();
   taskPools.start();

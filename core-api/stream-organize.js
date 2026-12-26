@@ -264,7 +264,7 @@ async function findMediaWait(pool){
         AND NOT EXISTS(SELECT 1 FROM quests q WHERE q.module_id=m.id)
         AND NOT EXISTS(SELECT 1 FROM inspirations mi JOIN quest_inspirations qi ON qi.inspiration_id=mi.id WHERE mi.module_id=m.id)))
       AND (i.kind IN ('video','video_followup','image','image_followup') OR i.attachments<>'[]'::jsonb OR i.urls<>'[]'::jsonb
-        OR coalesce(nullif(i.detail,''),nullif(i.summary,''),i.title,'') ~* 'https?://' OR i.context ? 'videos')`)).rows;
+        OR coalesce(nullif(i.detail,''),nullif(i.summary,''),i.title,'') ~* 'https?://' OR i.context ? 'videos' OR i.context ? 'image_source' OR (i.kind='post' AND '飞书收件'=ANY(i.tags)) OR i.context ? 'image_insight')`)).rows;
   const ids=new Set(),modules=new Set();
   for(const row of candidates)if(mediaPendingReason(row)){
     ids.add(row.id);if(row.module_id)modules.add(row.module_id);

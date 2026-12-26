@@ -70,7 +70,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     }
     if (questWrite) {
       L.push(`2. 飞书原生蒸馏由你用自己的模型在外部完成，**禁止调用服务端内置 \`POST ${base}/api/v2/modules/ai-organize\`**（它串行多阶段调用模型网关，容易超过 4 分钟客户端超时；该接口只留给网页端手动兜底）。`);
-      if (questRead) L.push(`   - 每个蒸馏阶段先调用自己的免费模型。仅该模型 HTTP 429 时自动向 POST ${base}/api/v2/modules/distill/fallback 发送一次 {"status":429,"prompt":"本阶段原始脱敏文字提示","maxTokens":2048}，沿用 GPM Bearer，禁止发送密钥或原请求头。仅返回实际免费 usage 且 reportedModel 匹配 model 时用 text 继续本阶段，记录 group、model、reportedModel、usage。429 是客户端声明、服务端无法独立验证；单次指每个HTTP请求，不可重复调用。GPM 失败立即暂停报告，不循环、不切换任务范围、不重复提交。`);
+      if (questRead) L.push(`   - 每个蒸馏阶段先调用自己的免费模型。仅该模型 HTTP 429 时自动向 POST ${base}/api/v2/modules/distill/fallback 发送一次 {"status":429,"prompt":"本阶段原始脱敏文字提示","maxTokens":2048}，沿用 GPM Bearer，禁止发送密钥或原请求头。用返回的 text 继续本阶段，记录 group、model、usage。GPM 失败立即暂停报告，不循环、不切换任务范围、不重复提交。`);
       else L.push('   - 自有模型 429 时缺少接管权限，暂停并报告。');
       L.push(`   - 先 \`GET ${base}/api/v2/modules/distill\`：返回 snapshot_id、count、taxonomy、transcript、items（每条的 index/id/原文/图片识别/视频摘要/回复关系/上下文）、existing_modules。count=0 就如实报告 0 并结束；snapshot_id 提交时原样带回。`);
       L.push('   - 完整执行 Prompt v2 三阶段（用你自己的模型，只输出 JSON，不编造原文没有的数字/案例）：');

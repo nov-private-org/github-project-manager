@@ -13,7 +13,7 @@ const classify = require('./classify');
 const cluster = require('./cluster');
 const { DEFAULT_INBOX_DB } = require('./inbox-sync');
 const organizePrompts = require('./organize-prompts');
-const {sourceFingerprint,moduleFingerprint,sourceColumns,mediaPendingReason,protectFromNoise}=require('./stream-input');
+const {sourceFingerprint,moduleFingerprint,sourceColumns,mediaPendingReason,protectFromNoise,verifiedImageInsight}=require('./stream-input');
 
 const MAX_ITEMS = 400;            // 单次送模素材上限
 const MAX_TEXT_LEN = 900;         // 单条原文截断（旧版 300 字会把语音长想法的结论砍掉）
@@ -231,13 +231,14 @@ function buildTranscript(rows,{fullRaw=false,includeVideoTranscript=false}={}) {
     const urls = asArr(r.urls).filter(u => typeof u === 'string' && u.startsWith('http'));
     const hasImg = asArr(r.attachments).length > 0 || r.kind === 'image';
     const lines = [`[${i}] ${fmtTime(r.source_created_at)} 类型:${kindLabel(r)}${urls.length ? ' 链接：' + (includeVideoTranscript?urls:urls.slice(0,6)).join(' ') : ''}`];
-    const hasRich = !!(ctx.image_insight || (Array.isArray(ctx.videos) && ctx.videos.length) || ctx.digest_lesson);
+    const actualImage=verifiedImageInsight(r);
+    const hasRich = !!(actualImage || (Array.isArray(ctx.videos) && ctx.videos.length) || ctx.digest_lesson);
     const rawLimit = hasRich ? 360 : 700;
     const raw = fullRaw?String(r.detail||r.summary||r.title||'').replace(/\s+/g,' ').trim():clip(r.detail || r.summary || r.title || '', rawLimit);
     lines.push(`  原文：${raw || (hasImg ? '（无文字，只有图片）' : '（无文字）')}`);
 
-    if (ctx.image_insight) {
-      lines.push(`  图片识别：${includeVideoTranscript?String(ctx.image_insight).replace(/\s+/g,' ').trim():clip(ctx.image_insight,240)}`);
+    if (actualImage) {
+      lines.push(`  图片识别：${includeVideoTranscript?String(actualImage).replace(/\s+/g,' ').trim():clip(actualImage,240)}`);
     }
     if (Array.isArray(ctx.videos) && ctx.videos.length) {
       for (const v of (includeVideoTranscript?ctx.videos:ctx.videos.slice(0,3))) {
@@ -254,7 +255,7 @@ function buildTranscript(rows,{fullRaw=false,includeVideoTranscript=false}={}) {
     }
     if (ctx.digest_lesson) {
       lines.push(`  已蒸馏要点：${clip(ctx.digest_title, 40) ? '《' + clip(ctx.digest_title, 40) + '》' : ''}${clip(ctx.digest_lesson, 130)}`);
-    } else if (!ctx.image_insight && ctx.digest_evidence && (hasImg || raw.length < 120)) {
+    } else if (!actualImage && ctx.digest_evidence && (hasImg || raw.length < 120)) {
       lines.push(`  上游证据补充：${clip(ctx.digest_evidence, 220)}`);
     }
     return lines.join('\n');

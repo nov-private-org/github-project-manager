@@ -16,7 +16,7 @@ curl -s -H "Authorization: Bearer $GPM_TOKEN" \
 
 **免费模型限流接管**
 
-有 quest:read 和 quest:write 权限的客户端在每个文字蒸馏阶段使用 `scripts/agent-distill.js` 的 `await distill(primary, prompt)`。primary 接收脱敏文字，返回含 text 的对象或抛出带 HTTP status 的错误。仅主模型 429 触发一次 `POST /api/v2/modules/distill/fallback`，请求体为 `{"status":429,"prompt":"本阶段脱敏提示","maxTokens":2048}`，使用 GPM_TOKEN。服务端按绑定组执行，不接受指定供应商。保存返回的 group、model、reportedModel、usage，仅真实计量且返回模型匹配授权时用 text 继续原阶段。429 状态由客户端声明、服务端不能独立核实；单次指每个HTTP请求，不因网络失败重复提交，同一阶段不可重试接管。未绑定、额度不足、GPM 自身限流时暂停，不改调其他任务，不重复提交。
+有 quest:read 和 quest:write 权限的客户端在每个文字蒸馏阶段使用 `scripts/agent-distill.js` 的 `await distill(primary, prompt)`。primary 接收脱敏文字，返回含 text 的对象或抛出带 HTTP status 的错误。仅主模型 429 触发一次 `POST /api/v2/modules/distill/fallback`，请求体为 `{"status":429,"prompt":"本阶段脱敏提示","maxTokens":2048}`，使用 GPM_TOKEN。服务端按绑定组执行，不接受指定供应商。保存返回的 group、model、usage，用 text 继续原阶段。未绑定、额度不足、GPM 自身限流时暂停，不改调其他任务，不重复提交。
 
 **外部蒸馏两步接口**：
 ```bash

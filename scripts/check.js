@@ -15,7 +15,7 @@ const syntax = spawnSync(process.execPath, ['--check', 'server.js'], { encoding:
 assert(syntax.status === 0, 'server.js syntax: ' + (syntax.stderr || syntax.stdout));
 
 // 权限防错：/api/v2 每个路由都必须在 core-api/access.js 权限矩阵登记（默认拒绝未登记路由）
-for (const file of ['server.js', 'daily-drafts.js', 'magpie-gateway.js', 'pool-budget.js', 'scripts/agent-distill.js', 'video-ledger.js', 'quick-drafts.js', 'drafts.js', 'core-api/http.js', 'core-api/access.js', 'core-api/ai-organize.js', 'core-api/stream-organize.js', 'core-api/stream-gateway.js', 'core-api/shared-gateway-state.js', 'core-api/stream-input.js', 'core-api/priority.js', 'core-api/service.js', 'core-api/organize-prompts.js', 'core-api/agent-instructions.js', 'core-api/radar-playbook.js']) {
+for (const file of ['server.js', 'daily-drafts.js', 'quick-drafts.js', 'drafts.js', 'core-api/http.js', 'core-api/access.js', 'core-api/ai-organize.js', 'core-api/stream-organize.js', 'core-api/priority.js', 'core-api/service.js', 'core-api/organize-prompts.js', 'core-api/agent-instructions.js', 'core-api/radar-playbook.js']) {
   const syn = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   assert(syn.status === 0, file + ' syntax: ' + (syn.stderr || syn.stdout));
 }

@@ -11,9 +11,7 @@ const { spawnSync, spawn } = require('child_process');
 
 let confDir = null;
 let url = null;
-let gatewayPool = null;
-const ATOMIC_GATEWAY_KEYS = new Set(['usage.json','stream-gateway-cooldowns.json']);
-const atomicGatewayKey=key=>ATOMIC_GATEWAY_KEYS.has(key)||/^magpie-distill-[a-z0-9-]+\.json$/.test(key);
+let mediaPool=null;
 const SKIP = new Set(['db-conn.json', 'db.json']);
 const MAGPIE_FILES = ['plugin-auth.json', 'quotas.json', 'usage.jsonl'];
 const cache = new Map(); // key -> Buffer
@@ -110,14 +108,12 @@ function getRaw(key) {
   return buf;
 }
 function putRaw(key, buf) {
-  if(atomicGatewayKey(key)) throw new Error('共享网关账本必须经过事务接口');
   cache.set(key, buf);
   if (ASYNC_WRITE) { enqueueWrite(key, buf); return; }
   try { psql(upsertSql(key, buf)); }
   catch (e) { enqueueWrite(key, buf); console.error('[dbstore] 写库失败，暂存待重试:', String(e.message || e).slice(0, 120)); }
 }
 function delRaw(key) {
-  if(atomicGatewayKey(key)) throw new Error('共享网关账本不能从缓存删除');
   cache.delete(key);
   if (ASYNC_WRITE) { enqueueWrite(key, null); return; }
   try { psql(`DELETE FROM blobs WHERE key=${sqlStr(key)};`); }
@@ -304,12 +300,8 @@ function attach(dir, connUrl) {
 
 function sharedPool(){
   if(!url)throw new Error('共享数据库尚未配置');
-  if(!gatewayPool)gatewayPool=require('./core-api/db').createPool(url);
-  return gatewayPool;
-}
-function gatewayState(){
-  return require('./core-api/shared-gateway-state').createGatewayState({pool:sharedPool(),
-    onCommitted:(key,buf)=>cache.set(key,buf)});
+  if(!mediaPool)mediaPool=require('./core-api/db').createPool(url);
+  return mediaPool;
 }
 // Narrow owner/video file read-back only. Never open generic cached files or
 // infer a committed record from a temporary pending cache.
@@ -338,8 +330,4 @@ async function readCommittedMediaBlob(key){
   return Buffer.from(rows[0].content,'base64');
 }
 
-function magpieBindingStore(){
-  return require('./magpie-gateway').createBindingStore({pool:sharedPool(),key:'magpie-distill-'+process.platform+'.json',
-    onCommitted:(key,buf)=>cache.set(key,buf)});
-}
-module.exports = { attach, psql, gatewayState, readCommittedVideo, readCommittedRelay, magpieBindingStore };
+module.exports = { attach, psql, readCommittedVideo, readCommittedRelay };

@@ -159,29 +159,16 @@ async function generate({home,date,readCommits,readChange,write,onSaved}) {
 
 // Exact model IDs only. Routing groups can include paid providers.
 const gatewayModels=['workbuddy-ai/deepseek-v4.1-flash','workbuddy-ai/hy4flash-free'];
-async function gatewayWrite({config,used,bump,chat,reserve,cooldown,hasQuota},messages,accept) {
-  if (config?.free!==true || !Array.isArray(config.freeModels) ||
-      !Number.isSafeInteger(config.dailyLimit) || config.dailyLimit<=0) return;
+async function gatewayWrite({config,used,bump,chat,video=false},messages,accept) {
+  if (config?.free!==true || !Array.isArray(config.freeModels) || (!video && !Number.isInteger(config.dailyLimit))) return;
   for (const model of gatewayModels) {
-    if (!config.freeModels.includes(model) || await cooldown?.activeUntil('magpie')) continue;
-    if(hasQuota&&!await hasQuota(model))continue;
-    if(typeof reserve==='function'){
-      if(!await reserve({'daily-magpie':config.dailyLimit},['daily-magpie'],'magpie'))continue;
-    }else{
-      if(typeof used!=='function'||typeof bump!=='function'||used()>=config.dailyLimit)continue;
-      bump();
-    }
+    if (!config.freeModels.includes(model) || (!video && used()>=config.dailyLimit)) continue;
+    bump();
     try {
       const result=await chat(model,messages);
       if (accept(result?.texts)) return {model,texts:result.texts};
       console.warn('备稿：模型输出未通过校验',model);
-    } catch (error) {
-      if(Number(error?.upstream||error?.status)===429){
-        await cooldown?.mark429('magpie',error.retryAfter);
-        break;
-      }
-      console.warn('备稿：模型暂不可用',model);
-    }
+    } catch (error) { if(video)throw error; console.warn('备稿：模型暂不可用',model); }
   }
 }
 

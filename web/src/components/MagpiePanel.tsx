@@ -5,11 +5,10 @@ import { req } from '../api';
 type Group = { id: string; members: string[]; routing: string };
 type State = {
   groups: Group[];
-  models: { id: string; free: boolean; canDistill?: boolean }[];
+  models: { id: string; free: boolean }[];
   policy: { id?: string; paused?: boolean } | null;
   lastLimit?: { model: string; at: number };
   lastSuccess?: { model: string; at: number };
-  retryAt?: number | null;
   login: string; signedIn: boolean; safe: boolean;
 };
 const endpoint = '/api/models/magpie';
@@ -29,7 +28,6 @@ export default function MagpiePanel() {
   const id = group?.id || name;
   const allowed = (id: string) => data?.models.some(m => m.id === id && m.free);
   const valid = members.length > 0 && members.every(allowed);
-  const executable = members.some(id => data?.models.some(m => m.id === id && m.canDistill));
   const saved = group && JSON.stringify(group.members) === JSON.stringify(members);
   const bound = data?.policy?.id === id;
 
@@ -81,7 +79,6 @@ export default function MagpiePanel() {
           <Tag color={data.policy?.id ? 'blue' : 'default'}>文字蒸馏 · {data.policy?.paused ? '对账异常，已暂停' : data.policy?.id || '沿用原配置'}</Tag>
           {data.policy && <Button size="small" disabled={busy} onClick={() => act('disable')}>恢复原配置</Button>}
         </Space>
-        {data.retryAt && <Alert type="warning" title={'Magpie 共享限流 · '+new Date(data.retryAt).toLocaleString()+' 前暂停全部该端点调用'} />}
         {data.lastLimit && <Typography.Text type="warning">最近 429 · {short(data.lastLimit.model)} · {new Date(data.lastLimit.at).toLocaleString()}</Typography.Text>}
         {data.lastSuccess && <Typography.Text>最近成功 · {short(data.lastSuccess.model)} · {new Date(data.lastSuccess.at).toLocaleString()}</Typography.Text>}
         <Select aria-label="路由组" style={{ width: '100%' }} value={selected}
@@ -91,7 +88,7 @@ export default function MagpiePanel() {
         <Typography.Text>组成员 · 蒸馏按选择顺序调用</Typography.Text>
         <Select mode="multiple" aria-label="WorkBuddy 模型" style={{ width: '100%' }} value={members}
           placeholder="选择免费模型" onChange={setMembers} optionFilterProp="label"
-          options={data.models.map(m => ({ value: m.id, label: short(m.id) + (!m.free ? ' · 非免费或未核实' : !m.canDistill ? ' · 可管理，暂未核实计量' : ''), disabled: !m.free }))} />
+          options={data.models.map(m => ({ value: m.id, label: short(m.id) + (m.free ? '' : ' · 非免费或未核实'), disabled: !m.free }))} />
         {members.filter(m => !allowed(m)).map(m => <Alert key={m} type="warning" title={short(m) + ' 不可用，请移除或新建组'} />)}
         <Space wrap>
           <Popconfirm title={group ? '更新此组会影响使用它的其他客户端，确认保存？' : '在当前服务器创建路由组？'}
@@ -99,12 +96,12 @@ export default function MagpiePanel() {
             <Button disabled={busy || !valid || bound || !!saved}>{group ? '保存组成员' : '创建组'}</Button>
           </Popconfirm>
           <Popconfirm title="允许将手动和定时整理的文字发送给所选 WorkBuddy 模型？"
-            description="仅授权免费且有可核计量的成员。Magpie 遇 429 整端点按 Retry-After 冷却，不切换同端点模型。"
+            description="仅授权当前成员，遇 429 按顺序切换。请先核实免费额度和试跑成本。"
             onConfirm={() => act('enable')}>
-            <Button type="primary" disabled={busy || !valid || !executable || !saved || bound || !data.safe || !data.signedIn}>用于文字蒸馏</Button>
+            <Button type="primary" disabled={busy || !valid || !saved || bound || !data.safe || !data.signedIn}>用于文字蒸馏</Button>
           </Popconfirm>
         </Space>
-        <Typography.Text type="secondary">仅明确免费白名单且账本可核的 DeepSeek 可执行文字蒸馏；其他目录免费成员仍可管理，计量未核实不调用。转写保持原配置，摘要共用免费预算与冷却。</Typography.Text>
+        <Typography.Text type="secondary">免费成员不足或账本异常时暂停。移除后重新选择可调整顺序。转写和视频摘要保持原配置。</Typography.Text>
       </>}
     </Space>
   </Card>;

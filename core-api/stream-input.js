@@ -5,12 +5,13 @@ const canon=v=>v instanceof Date?JSON.stringify(v.toISOString()):Array.isArray(v
 const hash=v=>createHash('sha256').update(canon(v)).digest('hex');
 // Do not use updated_at alone: peer retry status or a harmless refresh may change it.
 // Include all actual material presented to the grouping/task model.
-const sourceFingerprint=r=>hash([r.id,r.title,r.summary,r.detail,r.urls,r.kind,r.attachments,r.context,r.source_created_at,r.module_id]);
+const sourceFingerprint=r=>hash([r.id,r.title,r.summary,r.detail,r.urls,r.kind,r.tags,r.attachments,r.context,r.source_created_at,r.module_id]);
 const moduleFingerprint=m=>hash([m.id,m.title,m.summary,m.status,m.direction,m.category,m.is_project,m.clustered_by,m.radar_case_id,m.updated_at]);
-const sourceColumns='i.id,i.title,i.summary,i.detail,i.urls,i.kind,i.attachments,i.context,i.source_created_at,i.module_id,i.triage_status';
+const sourceColumns='i.id,i.title,i.summary,i.detail,i.urls,i.kind,i.tags,i.attachments,i.context,i.source_created_at,i.module_id,i.triage_status';
 const obj=v=>{if(typeof v==='string'){try{return JSON.parse(v)||{};}catch{return {};}}return v&&typeof v==='object'?v:{};};
 const arr=v=>Array.isArray(v)?v:[];
 const {usableText}=require('../video-record');
+const {imageReady,imageExt,insight:imageInsight}=require('./image-evidence');
 // The data producer already verifies text/summary against the actual upstream
 // media record. Do not treat captions, titles, a generic digest or existence of
 // an attachment as an acknowledgement that visual/audio recognition took place.
@@ -47,8 +48,9 @@ function mediaRequirements(r){
   const keys=[...new Set(links.map(videoKey).filter(Boolean))];
   const videos=arr(ctx.videos);
   const videoNeeded=['video','video_followup'].includes(r.kind)||keys.length>0||videos.length>0;
-  const imageNeeded=['image','image_followup'].includes(r.kind)||arr(r.attachments).some(v=>typeof v==='string'&&/\.(?:jpe?g|png|webp|gif|bmp|heic|avif)$/i.test(v));
-  return {ctx,videos,keys,videoNeeded,imageNeeded};
+  const legacyUnknownPost=r.kind==='post'&&!ctx.image_source&&(arr(r.tags).includes('飞书收件')||Boolean(ctx.image_insight)||arr(r.attachments).some(v=>typeof v==='string'&&imageExt.test(v)));
+  const imageNeeded=legacyUnknownPost||['image','image_followup'].includes(r.kind)||arr(ctx.image_source?.expected).length>0||arr(r.attachments).some(v=>typeof v==='string'&&imageExt.test(v));
+  return {ctx,videos,keys,videoNeeded,imageNeeded,legacyUnknownPost};
 }
 const normalized=v=>typeof v==='string'?v.replace(/\s+/g,' ').trim():'';
 function checkedVideoEvidence(v){
@@ -59,12 +61,12 @@ function checkedVideoEvidence(v){
 }
 const completeVideo=v=>{const e=checkedVideoEvidence(v);return e.transcript_available&&e.summary_available;};
 function mediaPendingReason(r){
-  const {ctx,videos,keys,videoNeeded,imageNeeded}=mediaRequirements(r);
+  const {ctx,videos,keys,videoNeeded,imageNeeded,legacyUnknownPost}=mediaRequirements(r);
   if(videoNeeded){
     if(keys.length&&!keys.every(key=>videos.some(v=>videoKey(v?.url)===key&&completeVideo(v))))return 'video';
     if(!keys.length&&(!videos.length||!videos.every(completeVideo)))return 'video';
   }
-  if(imageNeeded&&!evidenceText(ctx.image_insight))return 'image';
+  if(legacyUnknownPost||imageNeeded&&!imageReady(ctx,evidenceText,arr(r.attachments)))return 'image';
   return '';
 }
 function protectedLongText(r){
@@ -75,4 +77,4 @@ function protectFromNoise(r){
   const m=mediaRequirements(r);
   return protectedLongText(r)||m.videoNeeded||m.imageNeeded;
 }
-module.exports={sourceFingerprint,moduleFingerprint,sourceColumns,mediaPendingReason,protectedLongText,protectFromNoise,checkedVideoEvidence};
+module.exports={sourceFingerprint,moduleFingerprint,sourceColumns,mediaPendingReason,protectedLongText,protectFromNoise,checkedVideoEvidence,evidenceText,verifiedImageInsight:r=>mediaRequirements(r).legacyUnknownPost?'':imageInsight(obj(r.context),evidenceText,arr(r.attachments))};

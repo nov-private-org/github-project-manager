@@ -45,7 +45,7 @@ function difference(a,b){
   return {delta:Number((a.balance-b.balance).toFixed(8)),basis:'余额差'};
 }
 
-function createProbe({providers,load,save,fetcher=fetch,wait=sleep,reserve,cooldown}){
+function createProbe({providers,load,save,fetcher=fetch,wait=sleep}){
   const active=new Set();
   const get=(id)=>providers().find(p=>p.id===id);
   const configured=(source,p)=>p?.enabled&&p.apiKey?.trim()&&source.base&&p.baseUrl?.replace(/\/$/,'')===source.base;
@@ -90,9 +90,6 @@ function createProbe({providers,load,save,fetcher=fetch,wait=sleep,reserve,coold
       const initial=await snapshot(source,p,fetcher);
       const before=initial.balance;
       if(before===null)fail('无法确认起始余额，未发送测试题');
-      if(await cooldown?.activeUntil(id))fail('免费渠道正在冷却，未发测试题');
-      if(reserve&&(!Number.isSafeInteger(p.dailyLimit)||p.dailyLimit<=0||
-         !await reserve({[id]:p.dailyLimit},[id,'provider-probe-'+id],id)))fail('共享免费额度不足，未发测试题');
       const start=Date.now();
       const result={model,before,at:start,ok:false};
       try{
@@ -101,7 +98,6 @@ function createProbe({providers,load,save,fetcher=fetch,wait=sleep,reserve,coold
         const r=await fetcher(source.base+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
           headers:{Authorization:'Bearer '+p.apiKey,'Content-Type':'application/json'},body:JSON.stringify(body)});
         result.status=r.status;
-        if(r.status===429)await cooldown?.mark429(id,r.headers.get('retry-after'));
         const d=await r.json();
         result.ok=r.ok&&d?.choices?.[0]?.message?.content?.trim()==='4';
         if(Number.isFinite(d?.usage?.total_tokens))result.tokens=d.usage.total_tokens;

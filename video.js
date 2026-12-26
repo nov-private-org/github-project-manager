@@ -117,7 +117,7 @@ function create({summarize,archive,history,run=source}) {
               job.summaryDraft=draft;
               job.progress=progress;
               history?.save(owner,job);
-            },owner);
+            },owner,job.item);
             const next=typeof result==='string'?result:result?.summary;
             if(!hasSummary({item:job.item,text:job.text,summary:next})){job.status='总结暂不可用';continue;}
             if(job.summary && !job.summaryInfo){

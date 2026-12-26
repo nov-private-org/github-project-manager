@@ -1015,7 +1015,9 @@ function createService(pool) {
         id: row.id, external_key: row.external_key, kind: row.kind, title: row.title, summary: row.summary,
         detail: row.detail, urls: row.urls || [], tags: row.tags || [], attachments: row.attachments || [],
         attachment_urls: (row.attachments || []).map(f => '/inbox-attachment/' + encodeURIComponent(f)),
-        image_insight: ctx.image_insight || '',
+        image_insight: require('./stream-input').verifiedImageInsight(row),
+        image_expected_count:Array.isArray(ctx.image_source?.expected)?ctx.image_source.expected.length:undefined,
+        image_verified_count:ctx.image_source?require('./image-evidence').receipts(ctx,require('./stream-input').evidenceText).length:undefined,
         video_summaries: vids.map(v => {
           const evidence=require('./stream-input').checkedVideoEvidence(v);
           return {url:v.url||'',title:v.title||'',...evidence};

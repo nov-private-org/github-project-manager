@@ -35,7 +35,7 @@ test('media evidence is precise, not title/caption/digest, and all video URLs mu
   assert.equal(mediaPendingReason(row('text',{videos:[complete(url),complete(other)]},{urls:[url,other]})),'');
   assert.equal(mediaPendingReason(row('image',{digest_evidence:'普通蒸馏'},{detail:'用户写的文字说明',attachments:['file.jpg']})),'image');
   assert.equal(mediaPendingReason(row('image_followup',{image_insight:'无法读取实际图片'})),'image');
-  assert.equal(mediaPendingReason(row('post',{image_insight:'画面展示表格、起止时间和实际金额'},{attachments:['synthetic.png']})),'');
+  assert.equal(mediaPendingReason(row('post',{image_insight:'画面展示表格、起止时间和实际金额'},{attachments:['synthetic.png']})),'image');
   assert.equal(mediaPendingReason(row('text',{}, {detail:'普通网页 https://example.test/info'})),'');
   assert.equal(protectFromNoise(row('post',{}, {detail:'实质项目计划'.repeat(400)})),true);
   assert.equal(protectFromNoise(row('text',{}, {detail:'哈哈'})),false);
@@ -99,7 +99,7 @@ test('A2 actual HTTP: missing media stays pending and whole old groups defer; pr
     await item('raw-video-link','text','合成普通文字附视频链接 '+other,{},[],null,57);
     await item('old-media','video_followup','旧组缺视频',{},[other],'old-m',56);
     await item('old-related','text','旧组同伴',{},[],'old-m',55);
-    await item('checkpoint-image','image_followup','旧任务组未解析图片',{},[],'checkpoint-m',54);
+    await item('checkpoint-image','image_followup','旧任务组未解析图片',{},[],'checkpoint-m',54,['checkpoint.png']);
     await item('checkpoint-related','text','任务组同伴',{},[],'checkpoint-m',53);
     await item('ready-text','text','可独立验证的短需求',{},[],null,1);
     let r=await run({maxItems:1,maxTasks:1});

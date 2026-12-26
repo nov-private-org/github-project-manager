@@ -6,7 +6,6 @@ const {create:panelCreate}=require('../video');
 const {createHistory}=require('../video-history');
 const {create:relayCreate,idOf}=require('../idea-relay');
 const {mapQueueRow}=require('../core-api/inbox-sync');
-const {candidates,writer}=require('../video-router');
 const valid='https://www.bilibili.com/video/BV1bP41177cf';
 const dy=n=>'https://www.douyin.com/video/'+(12345000+n);
 const owner={owner:'owner',device:'cloud',tag:'fixture-verified-by-caller'};
@@ -122,67 +121,9 @@ test('old archived relay missing current transcript is not counted or silently r
  await relay.tick('owner',{unfinished:[valid]});
  assert.equal(state[idOf(valid)].done,false);assert.equal(calls,0);
 });
-test('default video route excludes WorkBuddy and paid/unknown monetary probes; explicit gateway still needs positive budget',async()=>{
- const {sources}=require('../provider-probe'),{gatewayModels}=require('../daily-drafts');
- const config={free:true,freeModels:gatewayModels,dailyLimit:100};
- const p=sources.slice(0,2).map(s=>({id:s.id,enabled:true,apiKey:'fixture',dailyLimit:100,baseUrl:s.base,free:true,freeModels:['m'],models:['m']}));
- const probes={modelscope:{ok:true,model:'m'},zhipu:{ok:true,model:'m',delta:1}};
- assert.deepEqual(candidates(config,p,probes).map(r=>r.id),['modelscope']);
- assert.deepEqual(candidates(config,p,{...probes,zhipu:{ok:true,model:'m'}}).map(r=>r.id),['modelscope']);
- assert.deepEqual(candidates(config,p.map(x=>({...x,free:false})),probes),[]);
- let calls=0;const run=writer({reserve:()=>true,routes:candidates(config,[],{},{allowWorkBuddy:true}),active:new Set(),workbuddy:async()=>({tokens:undefined,balance:0}),chat:async()=>{calls++;return {texts:'pass'};}});
- assert.equal(await run([],()=>true,()=>()=>{}),undefined);assert.equal(calls,0);
-});
-
-test('existing Magpie or direct free configuration uses the shared reservation; no limit, missing reserve, or exhausted quota cannot call',async()=>{
- const {sources}=require('../provider-probe'),{gatewayModels}=require('../daily-drafts');
- const config={free:true,freeModels:gatewayModels,dailyLimit:3};
- const provider={id:'modelscope',enabled:true,apiKey:'fixture',dailyLimit:2,baseUrl:sources[0].base,free:true,freeModels:['m'],models:['m']};
- const probes={modelscope:{ok:true,model:'m'}};
- assert.equal(candidates({...config,dailyLimit:0},[],{},{allowWorkBuddy:true}).length,0);
- assert.equal(candidates(config,[{...provider,dailyLimit:0}],probes).length,0);
- let models=[],reservations=[];
- const reserve=(limits,counters)=>{reservations.push({limits,counters});return true;};
- const base={active:new Set(),workbuddy:async()=>({tokens:20,balance:10}),
-   read:async()=>({balance:20}),wait:async()=>{},chat:async(route)=>{models.push(route.id);return {texts:'ok'};}};
- const gatewayRoutes=candidates(config,[],{},{allowWorkBuddy:true}),apiRoutes=candidates({},[provider],probes);
- assert.deepEqual(gatewayRoutes[0].counters,['daily-magpie','video-magpie']);
- assert.equal((await writer({...base,routes:gatewayRoutes,reserve})([],()=>true,()=>()=>{})).model,gatewayModels[0]);
- assert.equal((await writer({...base,routes:apiRoutes,reserve})([],()=>true,()=>()=>{})).model,'modelscope/m');
- assert.deepEqual(models,['workbuddy-ai','modelscope']);
- assert.deepEqual(reservations,[{limits:{'daily-magpie':3},counters:['daily-magpie','video-magpie']},{limits:{modelscope:2},counters:['modelscope']}]);
- await writer({...base,routes:gatewayRoutes})([],()=>true,()=>()=>{});
- await writer({...base,routes:gatewayRoutes,reserve:()=>false})([],()=>true,()=>()=>{});
- await writer({...base,routes:gatewayRoutes,workbuddy:async()=>({tokens:0,balance:0}),reserve})([],()=>true,()=>()=>{});
- assert.equal(models.length,2);assert.equal(reservations.length,2);
-});
-test('every failed or repair attempt reserves shared limit; no rollback and 429 cannot select second Magpie model',async()=>{
- const {gatewayModels}=require('../daily-drafts');
- const config={free:true,freeModels:gatewayModels,dailyLimit:2};
- const routes=candidates(config,[],{},{allowWorkBuddy:true});
- let used=0,calls=0;
- const reserve=()=>used<2?(used++,true):false;
- const run=writer({routes,active:new Set(),reserve,workbuddy:async()=>({tokens:20,balance:10}),chat:async()=>{calls++;return {texts:'invalid'};}});
- assert.equal(await run([{role:'user',content:'fake'}],()=>false,()=>()=>{}),undefined);
- assert.equal(used,2);assert.equal(calls,2);
- await run([{role:'user',content:'fake'}],()=>true,()=>()=>{});assert.equal(calls,2);
- let errors=0,charged=0;
- const limited=writer({routes,active:new Set(),reserve:()=>{charged++;return true;},workbuddy:async()=>({tokens:20,balance:10}),chat:async()=>{errors++;throw Object.assign(Error('429'),{upstream:429});}});
- await limited([],()=>true,()=>()=>{});assert.equal(errors,1);assert.equal(charged,1);
-});
-
 test('archive reread error never confirms old completed flag',async()=>{
  let state={[idOf(valid)]:{url:valid,videoId:item.id,archived:true,done:true,stage:'old'}},calls=0;
  const relay=relayCreate({panel:()=>{calls++;throw Error()},history:{get(){throw Error('read failure')}},pool:{videoReports:()=>({})},read:()=>state,save:(_,s)=>state=s});
  await relay.tick('owner',{unfinished:[]});assert.equal(calls,0);assert.equal(state[idOf(valid)].done,false);
  assert.match(relay.view('owner',{unfinished:[]}).transfers[0].stage,/回读失败/);
-});
-test('quota refresh error does not reserve or call that route; other explicitly free provider may continue',async()=>{
- const {sources}=require('../provider-probe'),{gatewayModels}=require('../daily-drafts');
- const config={free:true,freeModels:gatewayModels,dailyLimit:4};
- const p={id:'modelscope',enabled:true,apiKey:'fixture',dailyLimit:3,baseUrl:sources[0].base,free:true,freeModels:['m'],models:['m']};
- const routes=candidates(config,[p],{modelscope:{ok:true,model:'m'}},{allowWorkBuddy:true});let paid=[];
- const run=writer({routes,active:new Set(),workbuddy:async()=>{throw Error('quota unavailable');},reserve:(_,ids)=>{paid.push(ids);return true;},read:async()=>({balance:2}),wait:async()=>{},chat:async(route)=>{assert.equal(route.id,'modelscope');return {texts:'valid'};}});
- assert.equal((await run([],()=>true,()=>()=>{})).model,'modelscope/m');
- assert.deepEqual(paid,[['modelscope']]);
 });

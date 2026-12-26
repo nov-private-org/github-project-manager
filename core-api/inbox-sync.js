@@ -6,7 +6,8 @@ const { randomUUID } = require('node:crypto');
 const cluster = require('./cluster');
 
 const {mediaEvidence}=require('../video-record');
-const {checkedVideoEvidence}=require('./stream-input');
+const {checkedVideoEvidence,evidenceText}=require('./stream-input');
+const {planImages,reconcileImages}=require('./image-evidence');
 const DEFAULT_INBOX_DB = '/home/ubuntu/.local/share/competitor-flow/inbox/inbox.sqlite3';
 const KIND_LABEL = { text: '文字', image: '图片', post: '富文本', file: '文件', video: '视频', video_followup: '视频链接', image_followup: '补充图片' };
 const MAX_SYNC_ROWS = 2000; // 每次全量对账最近 2000 条（远大于当前 ~400 条），彻底避免游标窗口漏历史
@@ -61,8 +62,8 @@ function extractEvidenceSection(markdown) {
 function buildEnrichIndex(db) {
   const digests = new Map();
   try {
-    for (const r of db.prepare('SELECT id, title, lesson, markdown FROM digests').all()) digests.set(r.id, r);
-  } catch { /* 无 digests 表（如云端纯采集库）时跳过 */ }
+    for (const r of db.prepare('SELECT id, title, lesson, markdown, refs FROM digests').all()) digests.set(r.id, r);
+  } catch { try{for(const r of db.prepare('SELECT id,title,lesson,markdown FROM digests').all())digests.set(r.id,r);}catch{} }
 
   const media = new Map();
   try {
@@ -73,10 +74,10 @@ function buildEnrichIndex(db) {
 
   const allQ = [];
   try {
-    for (const r of db.prepare('SELECT id, created, payload, digest FROM queue ORDER BY created ASC, id ASC').all()) {
+    for (const r of db.prepare('SELECT id, created, version, payload, digest FROM queue ORDER BY created ASC, id ASC').all()) {
       let p = {}; try { p = JSON.parse(r.payload || '{}'); } catch {}
       const ms = Number(r.created) > 1e11 ? Number(r.created) : Number(r.created) * 1000;
-      allQ.push({ id: String(r.id), created: ms, payload: p, digest: r.digest });
+      allQ.push({ id: String(r.id), created: ms, version:r.version, payload: p, digest: r.digest });
     }
   } catch {}
   const byId = new Map(allQ.map(x => [x.id, x]));
@@ -164,6 +165,7 @@ function mapQueueRow(row, attIndex, inboxDir, enrichIndex = null) {
   }
   const atMs = toMs(row.created);
   const context = buildItemContext(row, p, enrichIndex);
+  context.image_source=planImages(row,p,attIndex,inboxDir);
   const firstVid = Array.isArray(context.videos) ? context.videos[0] : null;
   const firstLine = text.split('\n').map(s => s.trim()).find(Boolean) || '';
   const fallbackTitle = firstVid?.title || (type === 'image' ? '[图片消息]' : type === 'file' ? '[文件消息]' : links[0] || `[${label}]`);
@@ -350,6 +352,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
         // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
         const queueRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
         const existingRow=existing.get(item.externalKey);
+        reconcileImages(item,existingRow,raw,enrichIndex,evidenceText);
         // If the upstream user edited away a URL, never carry our former
         // history-to-message association onto the edited message. Preserve
         // unrelated legacy context and still-matching prior receipts.

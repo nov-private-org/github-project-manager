@@ -1,0 +1,40 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {create}=require('../core-api/agent-probe');
+const client={id:'one',type:'token',scopes:['quest:read','quest:write']};
+test('only intended agent can process one simulated upstream 429 and spend one free request',async()=>{
+  const p=create(),m={instructions:'existing'};
+  p.arm(client.id);
+  p.offer({...client,id:'other'},m);
+  assert(!m.diagnostic);
+  p.offer(client,m);
+  const {challenge}=m.diagnostic;
+  const first={diagnostic:'primary',challenge};
+  assert.equal((await p.run({...client,id:'other'},first))[0],403);
+  const [code,{fallback}]=await p.run(client,first);
+  assert.equal(code,429);
+  let calls=0;
+  const chat=async(messages,opts)=>{
+    assert.equal(opts.freeOnly,true);
+    assert.equal(opts.maxTokens,64);
+    assert.equal(messages[0].content,fallback.prompt);
+    calls++;
+    return {model:'demo',text:'secret prompt'};
+  };
+  const results=await Promise.all([p.run(client,{...fallback,prompt:'override'},chat),p.run(client,fallback,chat)]);
+  assert.deepEqual(results.map(r=>r[0]),[200,409]);
+  assert.equal(calls,1);
+  assert(!JSON.stringify(p.status()).includes('secret'));
+});
+test('challenge expires and unauthorized agent does not see it',async t=>{
+  const p=create(),m={};
+  const now=Date.now();
+  p.arm(client.id);
+  p.offer({...client,scopes:[]},m);
+  assert(!m.diagnostic);
+  p.offer(client,m);
+  t.mock.method(Date,'now',()=>now+21*60000);
+  assert.equal(p.status().state,'expired');
+  assert.equal((await p.run(client,{diagnostic:'primary',challenge:m.diagnostic.challenge}))[0],403);
+});

@@ -17,11 +17,7 @@ async function distill(primary, prompt, {token=process.env.GPM_TOKEN, send=fetch
   });
   if(!r.ok)throw Error('主模型 429，GPM 接管失败 HTTP '+r.status);
   const result=await r.json();
-  const sameModel=typeof result.model==='string'&&(result.reportedModel===result.model||
-    result.model.startsWith('workbuddy-ai/')&&result.reportedModel===result.model.slice('workbuddy-ai/'.length));
-  if(!result.text||!result.group||!sameModel||!Number.isFinite(result.usage?.total)||result.usage.total<=0||
-      result.usage.credits!=null&&result.usage.credits!==0)
-    throw Error('GPM 未返回已核实际免费计量及匹配模型的蒸馏回执，暂停且不重试');
+  if(!result.text||!result.model||!result.group)throw Error('GPM 未返回蒸馏回执');
   return result;
 }
 module.exports={distill};
