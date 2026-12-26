@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Button, Input, Progress, Select, Tag } from 'antd';
+import { Button, Input, Progress, Segmented, Select, Tag } from 'antd';
 import { ArrowRightOutlined, ReloadOutlined } from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
 import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
-type Post = { title:string; url:string; at:number; topics:string[] };
+type Post = { title:string; zh?:string; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
 type Feed = { at:number; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   quota:null|{plan?:string;used:number;reset:number;at:number} };
@@ -81,9 +81,9 @@ function posts(data?:Feed){
   return (data?.sources||[]).flatMap(source=>source.rows.map(row=>({...row,source}))).sort((a,b)=>b.at-a.at);
 }
 type Item = ReturnType<typeof posts>[number];
-function Rows({rows}:{rows:Item[]}){
+function Rows({rows,original=false}:{rows:Item[];original?:boolean}){
   return <div>{rows.map(r=><a key={r.url} className="bf-post" href={r.url} {...external}>
-    <span>{r.source.name}</span><b>{r.title}</b><time>{date(r.at)} ↗</time>
+    <span>{r.source.name}</span><b>{original ? r.title : r.zh || r.title}</b><time>{date(r.at)} ↗</time>
   </a>)}</div>;
 }
 
@@ -100,6 +100,7 @@ export function BriefingPreview(){
 export default function Briefing(){
   const feed=useFeed();
   const {data,now}=feed;
+  const [language,setLanguage]=useState('中文优先');
   const [tab,setTab]=useState('精选');
   const [source,setSource]=useState('');
   const [query,setQuery]=useState('');
@@ -107,7 +108,7 @@ export default function Briefing(){
   useEffect(()=>{document.title='AI 快讯 · GPM';},[]);
   const rows=posts(data).filter(r=>{
     if(source && r.source.name!==source)return false;
-    if(!r.title.toLowerCase().includes(query.trim().toLowerCase()))return false;
+    if(![r.title,r.zh].join(' ').toLowerCase().includes(query.trim().toLowerCase()))return false;
     if(tab==='精选')return r.topics.length>0;
     if(tab==='X 原帖')return r.source.kind==='X';
     if(tab==='额度')return /重置|额度|reset|rate limit|quota/i.test(r.title);
@@ -128,20 +129,21 @@ export default function Briefing(){
             <Select aria-label="来源" value={source} style={{width:155}} onChange={select}
               options={[{label:'全部来源',value:''},...(data?.sources||[]).map(s=>({label:s.name,value:s.name}))]}/>
             <Input allowClear placeholder="搜索快讯" aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
+            <Segmented aria-label="X 帖子语言" options={['中文优先','原文']} value={language} onChange={setLanguage}/>
             <small>{rows.length} 条</small>
           </div>
           {!rows.length && <p>{feed.busy?'读取中…':'没有匹配的快讯，可切换来源或查看原站。'}</p>}
-          <Rows rows={rows.slice(0,limit)}/>
+          <Rows rows={rows.slice(0,limit)} original={language==='原文'}/>
           {rows.length>limit && <Button block onClick={()=>setLimit(limit+25)}>显示更多</Button>}
         </section>
         <aside className="bf-box"><strong>订阅来源</strong>
-          <p>精选按 AI 和前端关键词过滤。点作者看原帖，点箭头去原站。</p>
+          <p>精选按 AI 和前端关键词过滤。X 英文帖优先显示机器译文，可切换原文。点击快讯查看原帖。</p>
           {data?.sources.map(s=><div className="bf-source" key={s.name}>
             <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='X'?'𝕏 · ':''}{s.name}</button>
             <small>{!s.checked?'未取到':s.checked<data.at||now-s.checked>1800?'缓存':s.rows.length+' 条'}</small>
             <a {...external} aria-label={s.name+' 原站'} href={s.origin}>↗</a></div>)}
           <p><a {...external} href="https://x.com/search?q=Aaron%20AI&f=user">Aaron · 待确认账号 ↗</a></p>
-          <small>RSSHub 公开订阅只覆盖部分原帖，保留近 30 天每源最多 30 条。Mac 离线时显示上次同步结果。</small>
+          <small>FxTwitter 和 RSSHub 定期检查公开原帖，可能遗漏部分动态。保留近 30 天每源最多 30 条。Mac 离线时显示上次同步结果。</small>
         </aside>
       </div>
     </main></>;

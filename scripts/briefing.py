@@ -111,6 +111,90 @@ def quota(now):
     return best
 
 
+def fx(route):
+    try:
+        raw = subprocess.check_output(
+            ['curl', '-fsS', '--max-time', '9', '--max-filesize', '3000000',
+             '-A', 'GPM-Briefing/1.0', 'https://api.fxtwitter.com/2/'+route],
+            timeout=11, stderr=subprocess.DEVNULL)
+        data = json.loads(raw)
+        if isinstance(data, dict) and data.get('code') == 200:
+            return data
+    except (ValueError, OSError, subprocess.SubprocessError):
+        pass
+    return {}
+
+
+def original(post, handle):
+    if not isinstance(post, dict) or post.get('type') != 'status':
+        return False
+    author = post.get('author')
+    ident = post.get('id')
+    return (isinstance(author, dict) and str(author.get('screen_name')).lower() == handle.lower()
+            and isinstance(ident, str) and re.fullmatch('[0-9]{1,24}', ident)
+            and str(post.get('url')).lower() == f'https://x.com/{handle}/status/{ident}'.lower()
+            and not post.get('replying_to') and not post.get('reposted_by'))
+
+
+def timeline(handle, now):
+    # This endpoint also returns other authors' parent posts and conversation replies.
+    items = fx(f'profile/{handle}/statuses?with_replies=1&count=20').get('results')
+    rows = []
+    for post in items if isinstance(items, list) else []:
+        if not original(post, handle):
+            continue
+        text, at = post.get('text'), post.get('created_timestamp')
+        if not isinstance(text, str) or not isinstance(at, int) or not now-30*86400 <= at <= now+300:
+            continue
+        title = ' '.join(text.split())
+        if not title or NOISE.search(title) or re.fullmatch(r'https?://\S+', title):
+            continue
+        topics = [t for t, rx in [('AI', AI), ('前端', WEB)] if rx.search(title)]
+        rows.append(dict(title=title[:280], url=f"https://x.com/{handle}/status/{post['id']}",
+                         at=at, topics=topics))
+    return rows
+
+
+def translate(row):
+    handle, _, ident = urlparse(row['url']).path.strip('/').split('/')
+    post = fx(f'status/{ident}?lang=zh-cn').get('status')
+    if not original(post, handle) or post['id'] != ident:
+        return
+    tr = post.get('translation')
+    if not isinstance(tr, dict) or tr.get('source_lang') != 'en' or tr.get('target_lang') not in ('zh', 'zh-cn'):
+        return
+    text = tr.get('text')
+    if isinstance(text, str) and re.search('[一-鿿]', text):
+        text = ' '.join(text.split())
+        row['zh'] = text[:280] + ('…' if len(text) > 280 else '')
+
+
+def translate_posts(sources, previous, now):
+    cache = {r['url']: r for s in previous.get('sources', []) if s['kind'] == 'X' for r in s['rows']}
+    pending = []
+    for source in sources:
+        if source['kind'] != 'X':
+            continue
+        for row in source['rows']:
+            if not re.fullmatch(r'https://x\.com/[A-Za-z0-9_]+/status/[0-9]{1,24}', row['url']):
+                continue
+            old = cache.get(row['url'], {})
+            if old.get('title') == row['title']:
+                if old.get('zh'):
+                    row['zh'] = old['zh']
+                elif old.get('retryZh', 0) > now:
+                    row['retryZh'] = old['retryZh']
+                    continue
+            if not row.get('zh') and re.search('[A-Za-z]{2}', row['title']) and not re.search('[一-鿿]', row['title']):
+                pending.append(row)
+    pending.sort(key=lambda r: -r['at'])
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(translate, pending[:24]))
+    for row in pending[:24]:
+        if not row.get('zh'):
+            row['retryZh'] = now+3600
+
+
 def collect(previous, now):
     cache = {s['name']: s for s in previous.get('sources', [])}
 
@@ -121,6 +205,11 @@ def collect(previous, now):
         checked = old.get('checked', 0)
         if name != 'Tibo' and 0 < checked <= now < checked+600:
             return old
+        if kind == 'X':
+            extra = timeline(origin.rsplit('/', 1)[-1], now)
+            if extra:
+                checked = now
+                rows.update({r['url']: r for r in extra})
         try:
             fresh = parse(get(feed), kind, origin)
             if fresh or kind == '社区':
@@ -149,7 +238,9 @@ def main():
     os.umask(0o077)
     BASE.mkdir(parents=True, exist_ok=True)
     file = BASE / 'latest.json'
-    data = collect(json.loads(file.read_text()) if file.exists() else {}, int(time.time()))
+    previous = json.loads(file.read_text()) if file.exists() else {}
+    data = collect(previous, int(time.time()))
+    translate_posts(data['sources'], previous, data['at'])
     binary = os.environ.get('GPM_CODEX_BIN')
     if binary:
         try:

@@ -23,7 +23,7 @@ class BriefingTest(unittest.TestCase):
                 'Codex reset expected <div class="signal-deadline"><time datetime="2026-12-27T00:00:00Z"></time></div></section>')
         self.assertEqual(b.forecast(text)['at'], 1798329600)
         row = dict(url=b.forecast(text)['url'], at=1798326000, title='reset')
-        with patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'quota', return_value=None), \
+        with patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'fx', return_value={}), patch.object(b, 'quota', return_value=None), \
                 patch.object(b, 'get', return_value=text.encode()) as get, patch.object(b, 'parse', return_value=[row]):
             data = b.collect({}, row['at'])
             get.side_effect = OSError()
@@ -34,7 +34,7 @@ class BriefingTest(unittest.TestCase):
     def test_stale_cache_and_deduplication(self):
         now = 1798329600
         row = dict(url='https://x.com/thsottiaux/status/1', at=now, title='reset')
-        with patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'quota', return_value=None), \
+        with patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'fx', return_value={}), patch.object(b, 'quota', return_value=None), \
                 patch.object(b, 'get', return_value=b'') as get, patch.object(b, 'parse', return_value=[row, row]):
             data = b.collect({}, now)
             get.side_effect = OSError()
@@ -42,6 +42,42 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(source['rows'], [row])
             self.assertEqual(source['checked'], now)
             self.assertFalse(b.collect(data, now+31*86400)['sources'][0]['rows'])
+
+    def test_fx_author_filter_and_merge(self):
+        now = 1798329600
+        url = 'https://x.com/thsottiaux/status/123'
+        post = dict(type='status', id='123', url=url, author=dict(screen_name='thsottiaux'),
+                    text='Codex quota', created_timestamp=now)
+        entries = [post, dict(post, replying_to={'status': '1'}), dict(post, reposted_by='other'),
+                   dict(post, author={'screen_name': 'other'}), dict(post, url=url+'4'),
+                   dict(post, created_timestamp=now-31*86400), None]
+        with patch.object(b, 'fx', return_value={'results': entries}), patch.object(b, 'quota', return_value=None), \
+                patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'get', side_effect=OSError):
+            self.assertEqual(len(b.timeline('thsottiaux', now)), 1)
+            data = b.collect({}, now)
+            self.assertEqual(b.collect(data, now)['sources'][0]['rows'],
+                             [dict(title='Codex quota', url=url, at=now, topics=['AI'])])
+
+    def test_fx_translation_cache_and_fallback(self):
+        url = 'https://x.com/thsottiaux/status/123'
+        post = dict(type='status', id='123', url=url, author=dict(screen_name='thsottiaux'),
+                    translation=dict(text='圣诞快乐', source_lang='en', target_lang='zh-cn'))
+        row = dict(title='Merry Christmas', url=url, at=100)
+        sources = [dict(kind='X', rows=[row, dict(title='中文 Codex', url=url+'1')])]
+        with patch.object(b, 'fx', return_value={'status': post}) as api:
+            b.translate_posts(sources, {}, 100)
+            self.assertEqual(row['zh'], '圣诞快乐')
+            self.assertEqual(row['title'], 'Merry Christmas')
+            previous = json.loads(json.dumps(dict(sources=sources)))
+            del row['zh']
+            b.translate_posts(sources, previous, 200)
+            self.assertEqual(row.pop('zh'), '圣诞快乐')
+            api.assert_called_once_with('status/123?lang=zh-cn')
+            api.return_value = {}
+            b.translate_posts(sources, {}, 300)
+            self.assertNotIn('zh', row)
+            b.translate_posts(sources, dict(sources=sources), 400)
+            self.assertEqual(api.call_count, 2)
 
     def test_verified_read_is_account_bound_and_omits_private_fields(self):
         now = 1798329600
