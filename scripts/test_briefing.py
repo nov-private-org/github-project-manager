@@ -22,6 +22,12 @@ class BriefingTest(unittest.TestCase):
         text = ('<section class="signal-bulletin" data-signal-url="https://x.com/thsottiaux/status/1">'
                 'Codex reset expected <div class="signal-deadline"><time datetime="2026-12-27T00:00:00Z"></time></div></section>')
         self.assertEqual(b.forecast(text)['at'], 1798329600)
+        row = dict(url=b.forecast(text)['url'], at=1798326000, title='reset')
+        with patch.object(b, 'SOURCES', b.SOURCES[:1]), patch.object(b, 'quota', return_value=None), \
+                patch.object(b, 'get', return_value=text.encode()) as get, patch.object(b, 'parse', return_value=[row]):
+            data = b.collect({}, row['at'])
+            get.side_effect = OSError()
+            self.assertEqual(b.collect(data, row['at']+600)['signal']['checked'], row['at'])
         self.assertIsNone(b.forecast(text.replace('thsottiaux', 'random')))
         self.assertIsNone(b.forecast(text.replace('signal-deadline', 'date')))
 

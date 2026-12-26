@@ -129,6 +129,8 @@ def collect(previous, now):
         sources = list(pool.map(read, SOURCES))
     try:
         signal = forecast(get(TRACKER).decode())
+        if signal:
+            signal['checked'] = now
     except (ValueError, OSError, subprocess.SubprocessError):
         signal = previous.get('signal')
     if signal and (signal['at'] < now-86400 or not any(r['url'] == signal['url'] and
