@@ -2940,10 +2940,16 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
-      if (p === '/api/briefing' && req.method === 'GET') {
+      if ((p === '/api/briefing' && req.method === 'GET') || (p === '/api/briefing/search' && POST)) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
         const snapshot = briefingSnapshot();
-        return snapshot ? json(res, snapshot) : json(res, {error:'快讯尚未同步'}, 503);
+        if (!snapshot) return json(res, {error:'快讯尚未同步'}, 503);
+        const insights = require('./briefing-insights');
+        const feed = insights.enrich(snapshot);
+        if (!POST) return json(res, feed);
+        if (typeof body?.q !== 'string' || !body.q.trim() || body.q.length>240)
+          return json(res, {error:'请输入 1 至 240 字的问题'}, 400);
+        return json(res, {rows:insights.search(feed, body.q)});
       }
       if (p === '/api/drafts/sync') {
         if(!draftSync) return json(res,{state:'disabled'});
