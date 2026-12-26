@@ -2768,6 +2768,27 @@ function imageSettings() {
     provider:models().providers.find(p=>p.id==='zhipu'),used:usageToday()['draft-images']||0
   };
 }
+const magpie=require('./magpie-gateway');
+const bindingFile=path.join(CONF_DIR,'magpie-distill-'+process.platform+'.json');
+const readBinding=()=>readJson(bindingFile,null);
+const magpieConfig=file=>readJson(path.join(os.homedir(),'.config','magpie',file),null);
+const distillGateway=magpie.create({
+  groups:()=>magpieConfig('providers.json')?.groups||[],
+  connection(){
+    const config=magpieConfig('providers.json');
+    const plugin=magpieConfig('plugin-providers.json')?.find(p=>p.id==='workbuddy-ai');
+    const fallback=!!plugin?.fallback?.length||!!config?.providers?.some(p=>p.id==='workbuddy-ai'&&p.fallback?.length);
+    return {signedIn:plugin?.signedIn===true,safe:!!config&&!fallback};
+  },
+  catalog:magpie.catalog,run:magpie.run,read:readBinding,write:value=>writeJson(bindingFile,value),
+  writer:()=>draftConfig().writer,used:()=>usageToday()['distill-magpie']||0,
+  bump:()=>bumpUsage('distill-magpie'),chat:chatOnce,fallback:chatWithFallback,
+  async measure(){
+    const owner=await currentLogin();
+    await require('./video-usage').refreshQuota(true);
+    return require('./pool-budget').workbuddyBalance(videoLedger.view(owner,videoHistory.index(owner)));
+  }
+});
 const taskPools=require('./task-pool').create({
   gh,home:CONF_DIR,read:readJson,write:writeJson,login:currentLogin,
   providers:()=>models().providers,writer:()=>draftConfig().writer,
@@ -2798,7 +2819,7 @@ function getCoreApi() {
   if (!coreApiShared) {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose });
+    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, distillChat:distillGateway.chat });
   }
   return coreApiShared;
 }
@@ -3296,6 +3317,11 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
+      if (p === '/api/models/magpie' && (POST || req.method==='GET')) {
+        if (!settings().accessPass && !siteGate.localBypass(req)) return json(res,{error:'需要工作台登录'},403);
+        try { return json(res,await distillGateway.handle(POST?body:null)); }
+        catch(e){ return json(res,{error:e.status===400?e.message:'Magpie 操作失败，请检查本机网关和 WorkBuddy 插件'},e.status||503); }
+      }
       if (p === '/api/models' && !POST) {
         const used = usageToday();
         const cliPub = cliProviders().map(pr => ({ id: pr.id, name: pr.name, baseUrl: pr.baseUrl, models: pr.models || [], freeModels: pr.freeModels || [], defaultModel: pr.defaultModel || '', enabled: true, free: true, dailyLimit: 9999, usedToday: used[pr.id] || 0, autoOff: '', hasKey: true, keyHint: 'cli', cli: true }));

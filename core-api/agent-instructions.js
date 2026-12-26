@@ -70,6 +70,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     }
     if (questWrite) {
       L.push(`2. 飞书原生蒸馏由你用自己的模型在外部完成，**禁止调用服务端内置 \`POST ${base}/api/v2/modules/ai-organize\`**（它串行多阶段调用模型网关，容易超过 4 分钟客户端超时；该接口只留给网页端手动兜底）。`);
+      L.push('   - 自有模型返回 429 时暂停并报告限流和未完成项，禁止静默切换或重复提交。只有 Owner 明确授权改用 GPM 时间流整理时，才按岗位 A2 发起一次异步整理并回读状态，说明处理范围与外部蒸馏不同。');
       L.push(`   - 先 \`GET ${base}/api/v2/modules/distill\`：返回 snapshot_id、count、taxonomy、transcript、items（每条的 index/id/原文/图片识别/视频摘要/回复关系/上下文）、existing_modules。count=0 就如实报告 0 并结束；snapshot_id 提交时原样带回。`);
       L.push('   - 完整执行 Prompt v2 三阶段（用你自己的模型，只输出 JSON，不编造原文没有的数字/案例）：');
       L.push('     A 素材解读卡：逐条输出 index、speech_act（idea/question/evidence/elaboration/reaction/logistics）、core（≤60字）、target_user、problem、solution、entities、secondary、quote（必须是原文逐字片段≤40字）、noise（仅纯情绪感叹/寒暄/纯事务为 true）、confidence（0~1）；每条都要有卡，不合并、不新增、不遗漏。');
