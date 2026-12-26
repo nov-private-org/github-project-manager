@@ -2853,6 +2853,12 @@ const server = http.createServer(async (req, res) => {
         if(!draftSync) return json(res,{state:'disabled'});
         return json(res,POST?await draftSync.run():draftSync.status());
       }
+      if (p === '/api/drafts/quick' && POST) {
+        return json(res, await require('./quick-drafts').generate({
+          topic: body.topic, platforms: body.platforms, home: CONF_DIR,
+          chatWithFallback, parseJsonLoose, logger: console,
+        }));
+      }
       if (p === '/api/drafts/feedback' && POST) {
         const event=await draftFeedback.change(draftDir,body,(messages,accept)=>
           writeDraft(draftConfig().writer,messages,accept));
