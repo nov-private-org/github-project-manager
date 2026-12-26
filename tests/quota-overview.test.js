@@ -46,3 +46,30 @@ test('missing credits do not hide other channels or invent a new verification ti
   assert.equal(result.used,3);
   assert.equal(result.quota,snapshot.quota);
 });
+
+test('cached pre-migration estimates fail closed when legacy metadata is present or unknown',async()=>{
+  const {privateOverview}=require('../model-router');
+  const {channelItems}=await import('../quota-kit/dashboard.mjs');
+  const original={quota:{synced:true,credits:{remaining:5,limit:10}},trends:{synced:true,
+    hy:{hours:24,used:2,samples:3,remaining:8,reference:10,safe:4},
+    native:{hours:24,used:7,attempts:7,remaining:null},mira:{hours:24,used:2,samples:3,remaining:8,reference:10},
+    cli:{hours:24,used:5,samples:3,remaining:15,reference:20,safe:5,expected:100,heavyMinutes:10}},
+    limit:20,used:5};
+  const cache=create(async()=>original,()=>1);
+  const snapshot=await cache.get();
+  assert.equal(channelItems(privateOverview(snapshot,null),'gpm')[0].remaining,15);
+  for(const reason of ['发现旧共享路由记录','无法核实旧路由额度']){
+    const display=privateOverview(await cache.get(),reason);
+    assert.equal(display.privateStoreBlocked,reason);
+    const gpm=channelItems(display,'gpm')[0];
+    assert.equal(gpm.remaining,null);assert.match(gpm.detail,/线路暂停/);
+    const cli=channelItems(display,'doubao').find(r=>r.name.endsWith('· GPM'));
+    assert.equal(cli.remaining,null);assert.equal(cli.limit,null);
+    const uiRacing=channelItems({...snapshot,privateStoreBlocked:reason},'doubao').find(r=>r.name.endsWith('· GPM'));
+    assert.equal(uiRacing.remaining,null);assert(!uiRacing.detail.includes('分钟到保留线'));
+    assert.match(cli.detail,/暂停估算/);assert(!cli.detail.includes('分钟到保留线'));
+    assert.equal(channelItems(display,'doubao').find(r=>r.name.endsWith('· Mira')).remaining,8);
+    assert.equal(channelItems(display,'workbuddy').find(r=>r.name.endsWith('HY4.1 Flash')).remaining,8);
+  }
+  assert.equal(original.trends.cli.remaining,15);
+});

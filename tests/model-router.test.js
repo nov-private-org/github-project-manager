@@ -1,11 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
-const {create,listenVT,retryUntil}=require('../model-router');
+const {create,listenVT,retryUntil,privateDir}=require('../model-router');
 const exhausted=()=>{throw Object.assign(Error('no free'),{exhausted:true});};
 async function setup(t,overrides={}){
   const home=await fs.mkdtemp('/tmp/route-');
-  t.after(()=>fs.rm(home,{recursive:true,force:true}));
+  t.after(()=>Promise.all([fs.rm(home,{recursive:true,force:true}),fs.rm(privateDir(home),{recursive:true,force:true})]));
   const calls=[];
   const ctx={home,free:exhausted,hasCli:()=>false,chat:async(p,m)=>{calls.push(m);return 'done';},...overrides};
   const router=create(ctx);
@@ -16,13 +16,14 @@ test('paid keys are server only, scopes isolated and simultaneous calls cannot e
   const {router,add,home,calls}=await setup(t);
   const s=await add();
   assert(!JSON.stringify(s).includes('fixture-only'));
-  assert.equal((await fs.stat(path.join(home,'model-routes.private.json'))).mode&0o777,0o600);
+  assert.equal((await fs.stat(path.join(privateDir(home),'model-routes.private.json'))).mode&0o777,0o600);
+  assert.equal((await fs.stat(privateDir(home))).mode&0o777,0o700);
   await assert.rejects(router.route('gpm',[]),{status:429});
   const results=await Promise.allSettled([router.route('vt',[]),router.route('vt',[])]);
   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
   assert.deepEqual(calls,['test']);
   await router.admin('vt',{action:'remove',id:s.paid[0].id});
-  assert(!(await fs.readFile(path.join(home,'model-routes.private.json'),'utf8')).includes('fixture-only'));
+  assert(!(await fs.readFile(path.join(privateDir(home),'model-routes.private.json'),'utf8')).includes('fixture-only'));
 });
 test('free before CLI before paid, 429 persists, non-quota errors never charge',async t=>{
   const {router,ctx,calls,add}=await setup(t,{hasCli:()=>true,cli:async()=>({text:'cli'}),free:async()=>({text:'free'})});
@@ -86,4 +87,30 @@ test('private draft client cannot select paid or override routing',async t=>{
   assert.equal(r.before,10);
   assert.equal(r.finish,'stop');
   assert.equal(r.secret,undefined);
+});
+
+test('latest private free-text is blocked by legacy accounting and CLI forecast is honest',async t=>{
+  const {freeText,legacyForecast}=require('../model-router');
+  const {router,home,ctx}=await setup(t,{hasCli:()=>true,cli:async()=>({text:'local',usage:{total:7}})});
+  await router.admin('gpm',{action:'doubao',enabled:true});
+  assert.equal((await router.route('gpm',[])).text,'local');
+  const newHistory=await router.cliHistory();
+  assert.equal(newHistory.length,1);assert.equal(newHistory[0].total,7);
+  await fs.writeFile(path.join(home,'model-routes.private.json'),'synthetic malformed legacy state',{mode:0o600});
+  ctx.free=async()=>assert.fail('legacy gate must block before free model call');
+  await assert.rejects(freeText(router.route,'fixture'),{status:429});
+  assert.deepEqual(await router.cliHistory(),newHistory); // no old state read or reset
+  const trends={synced:true,hy:{samples:2,remaining:8,reference:10,safe:11},mira:{safe:22},native:{attempts:2,episodes:1,remaining:null,reset:456},cli:{hours:24,used:7,samples:3,reference:37,remaining:30,safe:15,expected:123,heavyMinutes:4}};
+  assert.equal(legacyForecast(trends,null),trends);
+  const blocked=legacyForecast(trends,'legacy unavailable');
+  assert.deepEqual(blocked,{...trends,cli:{...trends.cli,remaining:null,safe:null,expected:null,heavyMinutes:null,partial:true}});
+  const {summary}=await import('../quota-kit/dashboard.mjs');
+  const shown=summary({limit:16,used:2,trends:blocked});
+  const cli=shown.find(item=>item.name.endsWith('· GPM')&&item.name.includes('CLI'));
+  assert.equal(cli.remaining,null);assert.equal(cli.limit,null);
+  assert.match(cli.detail,/暂停估算/);assert(!cli.detail.includes('分钟到保留线'));
+  assert.equal(shown.find(item=>item.name.endsWith('HY4.1 Flash')).remaining,8);
+  assert.equal(shown.find(item=>item.name.includes('原生 CLI')).remaining,null);
+  assert.equal(blocked.native,trends.native); // native task observations use a different source
+  assert.equal(trends.cli.safe,15); // not mutated
 });

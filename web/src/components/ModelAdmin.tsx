@@ -24,7 +24,7 @@ type Trend = {
 };
 type State = {
   trends?:{synced:boolean;at?:number;hy:Trend;native?:Trend;mira:Trend;cli:Trend;legacy?:number};
-  vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
+  privateStoreBlocked?:string|null; vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
   cool:Record<string,number>; policy?:{id:string;members:string[];paused?:boolean};
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
 };
@@ -41,7 +41,7 @@ function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|nu
 const channels = {workbuddy:'WorkBuddy',doubao:'豆包 CLI',gpm:'GPM 网关'};
 type ChannelKey = keyof typeof channels;
 
-type Overview=Pick<State,'quota'|'trends'|'limit'|'used'> & {checkedAt:number;stale?:boolean};
+type Overview=Pick<State,'quota'|'trends'|'limit'|'used'|'privateStoreBlocked'> & {checkedAt:number;stale?:boolean};
 function Dashboard({data}:{data:Overview}){
   const root=useRef<HTMLDivElement>(null);
   const [channel,setChannel]=useState<ChannelKey>(() => {
@@ -149,6 +149,7 @@ export default function ModelAdmin(){
   },[vt,standalone]);
   const q=data?.quota;
   const members=data?.policy?.members||[];
+  const blocked=overview?.privateStoreBlocked||data?.privateStoreBlocked;
   return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
@@ -156,8 +157,11 @@ export default function ModelAdmin(){
       <SubscriptionQuota refreshKey={refreshKey}/>
       <CloudResources refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
+      {blocked&&<Alert type="warning" showIcon title={blocked}/>}
       {snapshotError&&<Alert type="warning" showIcon title={overview?'暂时无法更新，保留上次额度快照':'额度快照暂不可用，请稍后刷新'}/>}
-      {overview&&<Dashboard data={overview}/>}
+      {overview&&<Dashboard data={{...overview,privateStoreBlocked:blocked,
+        trends:blocked&&overview.trends?.cli?{...overview.trends,cli:{...overview.trends.cli,
+          partial:true,remaining:null,safe:null,expected:undefined}}:overview.trends}}/>}
       {data&&!standalone&&<>
         <h2>{vt?'Video Transcriber · 摘要':'GPM'}线路管理</h2>
         <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
@@ -182,29 +186,29 @@ export default function ModelAdmin(){
           </Space>
         </Card>
         <Card title="豆包 CLI · DeepSeek V4.1 Flash" extra={<Tag>{data.installed?'本机已安装':'当前服务器未安装'}</Tag>}>
-          <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao}
+          <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao||!!blocked}
             onConfirm={()=>load({action:'doubao',enabled:true})}>
-            <Switch checked={data.doubao} disabled={busy||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
+            <Switch checked={data.doubao} disabled={busy||!!blocked||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
           </Popconfirm><span>上限未知，按已接入的任务统计。收到 429 后进入冷却。</span></Space>
         </Card>
         <Card title="付费 API · 按顺序兜底">
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
-            <Typography.Text>仅在免费线路耗尽或限流后调用。每日上限按北京时间计请求，失败也计入。密钥保存后不可回显。</Typography.Text>
+            <Typography.Text>仅在免费线路耗尽或限流后调用。每日上限按北京时间计请求，失败也计入。密钥仅存当前主机、不会跨设备同步，保存后不可回显。</Typography.Text>
             {data.paid.map((p,i)=><Space key={p.id} wrap>
-              <b>{i+1} · {p.vendor} / {p.model}</b><Battery left={Math.max(0,p.limit-p.used)} limit={p.limit}/><Tag>今日已用 {p.used} / {p.limit}</Tag>
+              <b>{i+1} · {p.vendor} / {p.model}</b><Battery left={blocked?null:Math.max(0,p.limit-p.used)} limit={p.limit}/><Tag>{blocked?'本机新账本已用':'今日已用'} {p.used} / {p.limit}</Tag>
               {!!p.until&&p.until>Date.now()&&<Tag>冷却至 {time(p.until)}</Tag>}
-              <Switch disabled={busy} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
-              <Button disabled={busy||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
-              <Popconfirm title="删除此线路及保存的密钥？" onConfirm={()=>load({action:'remove',id:p.id})}><Button disabled={busy} danger>删除</Button></Popconfirm>
+              <Switch disabled={busy||!!blocked} checked={p.enabled} onChange={enabled=>load({action:'toggle',id:p.id,enabled})}/>
+              <Button disabled={busy||!!blocked||!i} onClick={()=>load({action:'up',id:p.id})}>上移</Button>
+              <Popconfirm title="删除此线路及保存的密钥？" onConfirm={()=>load({action:'remove',id:p.id})}><Button disabled={busy||!!blocked} danger>删除</Button></Popconfirm>
             </Space>)}
-            <Form layout="vertical" form={form} autoComplete="off" onFinish={values=>load({...values,action:'add'})}>
+            <Form layout="vertical" form={form} autoComplete="off" disabled={busy||!!blocked} onFinish={values=>load({...values,action:'add'})}>
               <Space wrap align="start">
                 <Form.Item name="vendor" label="供应商" rules={[{required:true}]}><Select style={{width:155}} options={data.vendors.map(value=>({label:value,value}))}/></Form.Item>
                 <Form.Item name="model" label="模型 ID" rules={[{required:true}]}><Input /></Form.Item>
                 <Form.Item name="key" label="API Key" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>
                 <Form.Item name="limit" label="每日请求上限" rules={[{required:true}]}><InputNumber min={1} max={1000000} precision={0}/></Form.Item>
               </Space>
-              <Button type="primary" htmlType="submit" loading={busy}>添加并启用付费兜底</Button>
+              <Button type="primary" htmlType="submit" loading={busy} disabled={!!blocked}>添加并启用付费兜底</Button>
             </Form>
           </Space>
         </Card>

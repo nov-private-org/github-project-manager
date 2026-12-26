@@ -15,7 +15,7 @@ type Trend = {
   recovered?: number; expected?: number; explicit: boolean; heavyMinutes?: number;
 };
 export function summary(data: {
-  limit:number; used:number;
+  limit:number; used:number; privateStoreBlocked?:string|null;
   quota?:{synced:boolean;asOf:number;credits:{remaining:number;limit:number};
     models:Array<{model:string;hours:number;remaining:number|null;limit:number|null;missing:number;resetsAt?:string}>};
   trends?:{receipt?:{at:number;before:number;after:number;listed:number;free:boolean};sessions?:{latest:number;recent:number};synced:boolean;hy:Trend;native?:Trend;mira:Trend;cli:Trend};

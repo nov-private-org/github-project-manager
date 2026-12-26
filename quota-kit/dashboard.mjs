@@ -1,12 +1,12 @@
 // Project only safe summary fields. Never forward a settings response to clients.
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('zh-CN',{maximumFractionDigits:3}):'未知';
 const time=t=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'未知';
-export function summary({quota:q,trends:t,limit,used}){
+export function summary({quota:q,trends:t,limit,used,privateStoreBlocked}){
   const c=q?.credits;
   const items=[{group:'workbuddy',title:'账号积分',name:'WorkBuddy AI · 积分',remaining:c?.remaining,limit:c?.limit,
     detail:'剩 '+fmt(c?.remaining)+' / '+fmt(c?.limit)+' 积分\n更新 '+time(q?.asOf)},
-    {group:'gpm',name:'GPM · 今日共享请求',remaining:limit-used,limit,
-      detail:'已用 '+fmt(used)+' / '+fmt(limit)+' 次 · UTC 日界'}];
+    {group:'gpm',name:'GPM · 今日共享请求',remaining:privateStoreBlocked?null:limit-used,limit,
+      detail:'已用 '+fmt(used)+' / '+fmt(limit)+' 次 · UTC 日界'+(privateStoreBlocked?'\n线路暂停，旧额度未核实':'')}];
   for(const m of q?.models||[]){
     if(m.model.endsWith('/hy4.1-flash'))continue;
     const ok=q.synced&&!m.missing;
@@ -51,7 +51,8 @@ export function summary({quota:q,trends:t,limit,used}){
     if(t.sessions.latest>(t.native?.latest||0)+60000)items.at(-1).detail+='\n会话更新晚于任务日志，统计可能遗漏';
   }
   history('doubao','DeepSeek V4.1 Flash · Mira','豆包 CLI · DeepSeek V4.1 Flash · Mira',t?.mira,'个任务');
-  history('doubao','DeepSeek V4.1 Flash · GPM','豆包 CLI · DeepSeek V4.1 Flash · GPM',t?.cli,'个任务');
+  history('doubao','DeepSeek V4.1 Flash · GPM','豆包 CLI · DeepSeek V4.1 Flash · GPM',
+    privateStoreBlocked&&t?.cli?{...t.cli,partial:true,remaining:null,safe:null,expected:null,heavyMinutes:null}:t?.cli,'个任务');
   return items;
 }
 

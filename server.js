@@ -3398,7 +3398,8 @@ const server = http.createServer(async (req, res) => {
           return json(res,{error:'仅限工作台管理员'},403);
         const app=url.searchParams.get('app');
         if(!POST && url.searchParams.has('overview') && ['gpm','vt'].includes(app)){
-          try{return json(res,await quotaOverview.get(url.searchParams.get('overview')==='refresh'));}
+          try{const snapshot=await quotaOverview.get(url.searchParams.get('overview')==='refresh');
+            return json(res,routing.privateOverview(snapshot,await modelRouter.privateStatus()));}
           catch{return json(res,{error:'额度快照暂不可用'},503);}
         }
         if(app==='gpm'&&POST&&body.action==='free-text'){
@@ -3415,7 +3416,7 @@ const server = http.createServer(async (req, res) => {
           const q=await routeQuota().catch(()=>null);
           const policy=readBinding();
           let trends;
-          try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
+          try{trends=routing.legacyForecast(videoLedger.trends(await currentLogin(),await modelRouter.cliHistory()),data.privateStoreBlocked);}catch{}
           return json(res,{...data,trends,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
             quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
         }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
