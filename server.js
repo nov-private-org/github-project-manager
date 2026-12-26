@@ -2833,6 +2833,13 @@ const modelRouter=routing.create({
     return {text:r.result,provider:'doubao',group:'cli/doubao',model,usage:{input:u.input_tokens,output:u.output_tokens,total:u.total_tokens}};
   }
 });
+const resourceState=path.join(CONF_DIR,'cloud-resource-alerts.json');
+const cloudResources=require('./cloud-resources').create({
+  load:()=>readJson(resourceState,{}),
+  save:state=>writeJson(resourceState,state),
+  deliver:(message,key)=>require('./pool-notify').sendOwner(CONF_DIR,message,key,
+    path.join(os.homedir(),'.local/feishu-cloud/lark-cli'))
+});
 const quotaOverview=require('./quota-overview').create(async force=>{
   const q=await routeQuota(force).catch(()=>null);
   let trends;
@@ -3377,6 +3384,12 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return json(res, { error: e.message }, e.status || 500); }
       }
 
+      if (p === '/api/models/resources' && req.method==='GET') {
+        if(req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
+          return json(res,{error:'仅限工作台管理员'},403);
+        const resources=cloudResources.current();
+        return resources?json(res,resources):json(res,{error:'暂无云服务器采样'},503);
+      }
       if (p === '/api/models/routes' && (POST || req.method==='GET')) {
         if (hasBearer || req.headers.authorization?.startsWith('Bearer ') || (!settings().accessPass&&!siteGate.localBypass(req)))
           return json(res,{error:'仅限工作台管理员'},403);
@@ -3802,6 +3815,7 @@ server.listen(PORT, BIND_HOST, () => {
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();
   videoLedger.start();
+  if(process.platform==='linux')cloudResources.start();
   quotaOverview.start();
   taskPools.start();
   try { if (require('./core-api').shouldAutoStart()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }

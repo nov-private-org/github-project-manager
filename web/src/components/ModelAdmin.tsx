@@ -10,6 +10,7 @@ declare global {
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { req } from '../api';
+import CloudResources from './CloudResources';
 import { SubscriptionQuota } from './Briefing';
 
 type Meter = {model:string; hours:number; used:number; limit:number|null; remaining:number|null; calls:number; ok:number; missing:number; headroom:number|null; availableCalls:number|null; last429?:number; until?:number; resetsAt?:string};
@@ -153,6 +154,7 @@ export default function ModelAdmin(){
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
         <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);if(!standalone)void load();}} loading={busy||checking}>刷新额度</Button></Space>
       <SubscriptionQuota refreshKey={refreshKey}/>
+      <CloudResources refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
       {snapshotError&&<Alert type="warning" showIcon title={overview?'暂时无法更新，保留上次额度快照':'额度快照暂不可用，请稍后刷新'}/>}
       {overview&&<Dashboard data={overview}/>}
