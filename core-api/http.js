@@ -227,6 +227,24 @@ function createCoreApi(options = {}) {
         void streamOrganize.run(deps).catch(e => logger.warn('[stream-organize] 后台运行失败:', e.message));
         return sendJson(res, 200, { ok: true, running: true });
       }
+      if (p === '/api/v2/modules/distill/fallback' && method === 'POST') {
+        needScope('quest:read');
+        needScope('quest:write');
+        const {status, prompt, maxTokens = 2048} = body || {};
+        if (status !== 429 || typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > 65536 ||
+            !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 8192) {
+          return sendJson(res, 400, {error: '仅接受限流后的单条文字蒸馏请求'});
+        }
+        if (!aiDeps.distillChat) return sendJson(res, 503, {error: '未配置蒸馏网关'});
+        const {probeGroup} = body;
+        if (probeGroup !== undefined) {
+          needOwner();
+          if (typeof probeGroup !== 'string' || !probeGroup || maxTokens > 128 || Buffer.byteLength(prompt) > 512)
+            return sendJson(res, 400, {error: '单次试跑仅限小样本'});
+        }
+        const result = await aiDeps.distillChat([{role: 'user', content: prompt}], {external429: true, probeGroup, maxTokens, temperature: 0});
+        return sendJson(res, 200, result);
+      }
       if (p === '/api/v2/modules/distill' && method === 'GET') {
         const canRead = principal.type === 'owner' || ['inspiration:read', 'quest:read', 'quest:write'].some(s => principal.scopes.includes(s));
         if (!canRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read 或 quest:write'); e.status = 403; throw e; }

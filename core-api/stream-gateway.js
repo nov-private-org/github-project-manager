@@ -127,13 +127,13 @@ function routesFor(config, gateway, resolveDoubao = () => null) {
 
 function createStreamChat({readConfig, gateway, reserve, chat, readQuota = () => ({}),
   readCooldowns = () => ({}), saveCooldowns = () => {}, resolveDoubao = () => null, now = Date.now,
-  cooldown = createCooldownGate({read:readCooldowns,write:saveCooldowns,now}), readAPIQuota = async()=>false, readCLIQuota=async()=>false, prepareBinding=async()=>null} = {}) {
+  cooldown = createCooldownGate({read:readCooldowns,write:saveCooldowns,now}), readAPIQuota = async()=>false, readCLIQuota=async()=>false, prepareBinding=async()=>null, meterUsage=require('../video-usage').meter} = {}) {
   const reason = (id, msg) => id + '：' + msg;
   return async function streamChat(messages, opts = {}) {
     const config = readConfig() || {};
     const binding=await prepareBinding(messages,opts);
     try{
-    if(opts.boundManual&&!binding)throw unavailable(['文字蒸馏绑定已变化，请刷新']);
+    if((opts.boundManual||opts.external429)&&!binding)throw unavailable(['文字蒸馏绑定已变化，请刷新']);
     const defaults=routesFor(config,gateway,resolveDoubao);
     // The approved bound members pin the endpoint/model list. Never silently
     // escape a bound group or use an alternate Magpie alias after its 429.
@@ -172,10 +172,15 @@ function createStreamChat({readConfig, gateway, reserve, chat, readQuota = () =>
       if (!await reserve(limits,counters,id)) {
         reasons.push(reason(id, '共享或独立调用额度已达上限')); continue;
       }
-      let text,error,rateLimited=false;
+      let text,error,rateLimited=false,usage,reportedModel,after;
+      const started=Date.now();
+      const account=response=>{
+        usage=meterUsage(response,model,started);
+        if(typeof response?.model==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(response.model))reportedModel=response.model;
+      };
       try {
         text = await chat(provider, model, messages, {
-          ...options, temperature: 0, maxTokens: opts.maxTokens, timeout: opts.timeout,
+          ...options, temperature: 0, maxTokens: opts.maxTokens, timeout: opts.timeout, ...(binding?{account}:{}),
         });
       }catch(e){error=e;}
       if(error){
@@ -189,15 +194,21 @@ function createStreamChat({readConfig, gateway, reserve, chat, readQuota = () =>
           error?.name === 'TimeoutError' ? '请求超时' : '网关暂不可连接'));
       }
       if(binding){
-        try{await binding.after(model,before,{rateLimited});}
+        try{after=await binding.after(model,before,{rateLimited,usage,failed:!!error});}
         catch(e){if(earliestRetry)e.retryAt=earliestRetry;throw e;}
       }
       if(error){if(binding)break;continue;}
       if(typeof text !== 'string' || !text.trim() || (opts.acceptText && !opts.acceptText(text))){
         reasons.push(reason(id,'模型输出未通过结构校验'));continue;
       }
+      if(opts.external429){
+        const equivalent=reportedModel===model||model.startsWith('workbuddy-ai/')&&reportedModel===model.slice('workbuddy-ai/'.length);
+        if(!equivalent||!Number.isFinite(usage?.total)||usage.total<=0||usage.credits!=null&&usage.credits!==0)
+          throw unavailable(['单次接管缺少实际免费计量或返回模型与授权不一致，暂停且不重试']);
+      }
       binding?.succeeded(model);
-      return {text,provider:id,model};
+      return {text,provider:id,model,...(binding?{group:binding.group,usage,
+        ...(binding.trial?{trial:true,before,after}:{}),...(reportedModel?{reportedModel}:{})}:{})};
     }
     throw unavailable([...new Set(reasons)], earliestRetry);
     }finally{binding?.close();}

@@ -32,6 +32,7 @@ const ROUTES = Object.freeze([
   {id: 'modules.stream-organize', methods: ['GET'], path: '/api/v2/modules/stream-organize', anyOf: ['inspiration:read', 'quest:read']},
   {id: 'modules.stream-organize.run', methods: ['POST'], path: '/api/v2/modules/stream-organize', anyOf: ['quest:write']},
   {id: 'modules.distill.input', methods: ['GET'], path: '/api/v2/modules/distill', anyOf: ['inspiration:read', 'quest:read', 'quest:write']},
+  {id: 'modules.distill.fallback', methods: ['POST'], path: '/api/v2/modules/distill/fallback', allOf: ['quest:read', 'quest:write']},
   {id: 'modules.distill.submit', methods: ['POST'], path: '/api/v2/modules/distill', anyOf: ['quest:write']},
   {id: 'modules.group', methods: ['POST'], path: '/api/v2/modules/group', anyOf: ['quest:write']},
   {id: 'modules.classify', methods: ['POST'], path: '/api/v2/modules/classify', anyOf: ['quest:write']},

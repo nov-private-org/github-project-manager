@@ -14,6 +14,10 @@ curl -s -H "Authorization: Bearer $GPM_TOKEN" \
 
 返回 JSON 的 `instructions` 是 Markdown 版长期工作手册，服务端已按当前 Token 的 scopes 动态裁剪，内置：**工作流 A · 飞书原生收件箱 → 灵感模块自动蒸馏**（外部 Agent 自己用模型跑 Prompt v2 三阶段：`GET /api/v2/modules/distill` 取输入快照 → 生成 groups → `POST /api/v2/modules/distill` 提交落库；禁止再调服务端内置 `POST /api/v2/modules/ai-organize`，避免 4 分钟超时；附回读验收/失败判定与汇报模板）、**工作流 B · 创业雷达**（`radar/plan` 取证计划、公开来源与真实成交门槛、`radar/inbox` 入箱、人工审核边界）、任务草稿/执行边界与不可信资料安全红线。把这段 `instructions` 放进 Agent 的长期配置/系统背景后，Owner 每次只需说“跑蒸馏”“跑雷达”或“两个都跑”，不再复制规范（“两个都跑”支持并行则并行，否则 A→B，最后合并汇报）；手册更新后 Agent 重新 GET 即可。任何有效 Token 都可访问本端点（不含明文 Token）。
 
+**免费模型限流接管**
+
+有 quest:read 和 quest:write 权限的客户端在每个文字蒸馏阶段使用 `scripts/agent-distill.js` 的 `await distill(primary, prompt)`。primary 接收脱敏文字，返回含 text 的对象或抛出带 HTTP status 的错误。仅主模型 429 触发一次 `POST /api/v2/modules/distill/fallback`，请求体为 `{"status":429,"prompt":"本阶段脱敏提示","maxTokens":2048}`，使用 GPM_TOKEN。服务端按绑定组执行，不接受指定供应商。保存返回的 group、model、reportedModel、usage，仅真实计量且返回模型匹配授权时用 text 继续原阶段。429 状态由客户端声明、服务端不能独立核实；单次指每个HTTP请求，不因网络失败重复提交，同一阶段不可重试接管。未绑定、额度不足、GPM 自身限流时暂停，不改调其他任务，不重复提交。
+
 **外部蒸馏两步接口**：
 ```bash
 # 1. 获取输入快照：snapshot_id / count / taxonomy / transcript / items / existing_modules

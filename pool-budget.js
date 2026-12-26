@@ -51,7 +51,7 @@ function workbuddyBalance(q,now=Date.now()){
     q.credits?.limit>0&&Number.isFinite(q.credits.remaining)&&q.asOf<=now&&q.asOf>now-300000,'WorkBuddy 共享账本未同步或过期');
   const expires=Date.parse(new Date(now+28800000).toISOString().slice(0,10)+'T00:00:00+08:00')+86400000;
   return {window:String(expires),limit:q.tokens.limit,left:q.tokens.remaining,unit:'tokens',at:now,
-    balance:q.credits.remaining,credits:q.credits.limit,estimate:true,missing:q.ledger.missing,expires};
+    balance:q.credits.remaining,credits:q.credits.limit,estimate:true,estimatedWindow:q.tokens.estimated===true,missing:q.ledger.missing,expires};
 }
 function gate(m,permit,now=Date.now()){
   if(!m||m.expires<=now||!(m.limit>0)||!Number.isFinite(m.left)||m.left<=0)return '不可用';

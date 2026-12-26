@@ -2825,7 +2825,7 @@ const distillGateway=magpie.create({
     const owner=await currentLogin();
     if(!owner)throw Error('未登录工作台，无法确认免费账本');
     await require('./video-usage').refreshQuota(true);
-    return require('./pool-budget').workbuddyBalance(videoLedger.view(owner,videoHistory.index(owner)));
+    return require('./pool-budget').workbuddyBalance(videoLedger.distillView(owner,videoHistory.index(owner)));
   }
 });
 // Both bound manual text and A2 use the same reservation/cooldown implementation.

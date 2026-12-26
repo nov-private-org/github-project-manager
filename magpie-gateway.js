@@ -103,7 +103,18 @@ function create(ctx){
   // Control/verification only: actual model calls, quota counters and 429
   // persistence are exclusively performed by createStreamChat.
   async function prepare(messages,opts={}){
-    const policy=await ctx.read();
+    const stored=await ctx.read();
+    let policy=stored;
+    const trial=opts.probeGroup!==undefined;
+    if(trial){
+      check(opts.external429===true&&validId(opts.probeGroup)&&!stored,'仅未绑定或暂停记录为空时允许Owner单次试跑');
+      check(Array.isArray(messages)&&messages.length===1&&messages[0].role==='user'&&typeof messages[0].content==='string'&&
+        Buffer.byteLength(messages[0].content)<=512&&Number.isInteger(opts.maxTokens)&&opts.maxTokens>0&&opts.maxTokens<=128,'单次试跑仅限小样本');
+      const g=groups().find(g=>g.id===opts.probeGroup);
+      check(g?.members?.includes(budget.wbModel),'试跑组缺少 DeepSeek 免费成员');
+      policy={free:true,id:g.id,members:g.members};
+    }
+    if(opts.external429)check(policy?.free===true&&policy.id&&!policy.paused,'尚未绑定可用的 Magpie 蒸馏组');
     if(!policy)return null;
     check(!policy.paused,'对账异常，需重新授权');
     check(!busy&&!calling&&!['starting','waiting'].includes(login),'Magpie 忙，请稍后重试');
@@ -112,7 +123,7 @@ function create(ctx){
     verifyConnection();
     calling=true;
     async function assertCurrent(model){
-      check(same(await ctx.read(),policy)&&same(groups().find(g=>g.id===id)?.members,members),'绑定已变化，请重新授权');
+      check(same(await ctx.read(),stored)&&same(groups().find(g=>g.id===id)?.members,members),'绑定已变化，请重新授权');
       verifyConnection();
       const w=ctx.writer();
       check(w?.free===true&&Number.isSafeInteger(w.dailyLimit)&&w.dailyLimit>0&&w.freeModels?.includes(model),'免费开关、日限额或白名单已变化');
@@ -120,21 +131,25 @@ function create(ctx){
     return {
       // Current shared ledger proves DeepSeek token entitlement only. Other
       // free catalog rows remain configurable, but are not executable yet.
-      models:members.filter(m=>m===budget.wbModel),
+      models:members.filter(m=>m===budget.wbModel),group:'group/'+id,trial,
       async before(model){
         await assertCurrent(model);
         const models=await ctx.catalog();
         if(!models.some(m=>m.id===model&&m.free))return null;
         const before=await ctx.measure();
         await assertCurrent(model);
-        check(before.missing===0&&budget.gate(before)==='可用'&&before.left-before.limit/2>
+        // The newest main can estimate a reset window from complete paired
+        // logs. Only the Owner's explicit bounded trial may use this estimate;
+        // automated or normal bound inference requires measured entitlement.
+        check((!before.estimatedWindow&&before.missing===0||trial&&before.estimatedWindow===true)&&budget.gate(before)==='可用'&&before.left-before.limit/2>
           Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048),'额度不足或接近保留线');
         return before;
       },
-      async after(model,before,{rateLimited=false}={}){
+      async after(model,before,{rateLimited=false,usage,failed=false}={}){
         const pause=async()=>{
+          if(trial)return;
           const current=await ctx.read();
-          if(same(current,policy))await ctx.write({...policy,paused:true},policy);
+          if(same(current,stored))await ctx.write({...policy,paused:true},policy);
         };
         let after;
         try{after=await ctx.measure();}
@@ -142,12 +157,19 @@ function create(ctx){
           if(rateLimited)throw Object.assign(Error('HTTP 429 已冷却，调用后账本暂不可读；待回读后再试'),{status:503});
           await pause();throw Error('调用后账本不可用，已暂停');
         }
-        const mismatch=before.window!==after.window||!budget.accounted('workbuddy',before,after)||after.left>before.left;
-        if(mismatch||!rateLimited&&after.missing!==0){
-          await pause();throw Error('WorkBuddy 对账异常，已暂停蒸馏绑定');
+        const estimatedTrial=trial&&before.estimatedWindow===true;
+        const mismatch=before.window!==after.window||!budget.accounted('workbuddy',before,after)||(!estimatedTrial&&after.left>before.left);
+        const badMissing=estimatedTrial?after.missing>before.missing:after.missing!==0;
+        if(mismatch||!rateLimited&&badMissing){
+          await pause();throw Error(trial?'WorkBuddy 试跑对账异常，未绑定':'WorkBuddy 对账异常，已暂停蒸馏绑定');
         }
-        // A rejected 429 may not have a token meter; the persistent endpoint
-        // cooldown is sufficient. Next attempt still requires a complete fresh ledger.
+        // The trial is one small measurement, never a binding mutation. It
+        // succeeds only with an actual metered receipt and observed (not estimated)
+        // after-window. A transient 429 still uses shared cooling, no retry.
+        if(trial&&!failed&&(!Number.isFinite(usage?.total)||usage.total<=0||
+          usage.credits!=null&&usage.credits!==0||after.estimatedWindow===true))
+          throw Error('试跑未获得实际免费计量回执，未绑定');
+        return after;
       },
       limited(model,retryAt){lastLimit={model,at:Date.now(),retryAt};},
       succeeded(model){lastSuccess={model,at:Date.now()};},
@@ -155,6 +177,8 @@ function create(ctx){
     };
   }
   async function manualChat(messages,opts,stream,fallback){
+    if(opts?.external429||opts?.probeGroup!==undefined)
+      return stream(messages,{...opts,boundManual:true});
     if(opts?.visionImages?.length)return fallback(messages,opts);
     return await ctx.read()?stream(messages,{...opts,boundManual:true}):fallback(messages,opts);
   }
