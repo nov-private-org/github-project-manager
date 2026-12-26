@@ -2918,6 +2918,11 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
+      if (p === '/api/briefing' && req.method === 'GET') {
+        if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
+        const snapshot = readJson(path.join(os.homedir(), '.local/share/gpm-briefing/latest.json'), null);
+        return snapshot ? json(res, snapshot) : json(res, {error:'快讯尚未同步'}, 503);
+      }
       if (p === '/api/drafts/sync') {
         if(!draftSync) return json(res,{state:'disabled'});
         return json(res,POST?await draftSync.run():draftSync.status());
@@ -3382,7 +3387,9 @@ const server = http.createServer(async (req, res) => {
           const data=await modelRouter.admin(app,POST?body:null);
           const q=await routeQuota().catch(()=>null);
           const policy=readBinding();
-          return json(res,{...data,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+          let trends;
+          try{trends=routing.legacyForecast(videoLedger.trends(await currentLogin(),await modelRouter.cliHistory()),data.privateStoreBlocked);}catch{}
+          return json(res,{...data,trends,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
             quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
         }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
       }
@@ -3741,7 +3748,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

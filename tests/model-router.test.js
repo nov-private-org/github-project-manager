@@ -88,3 +88,21 @@ test('private draft client cannot select paid or override routing',async t=>{
   assert.equal(r.finish,'stop');
   assert.equal(r.secret,undefined);
 });
+
+test('latest private free-text is blocked by legacy accounting and CLI forecast is honest',async t=>{
+  const {freeText,legacyForecast}=require('../model-router');
+  const {router,home,ctx}=await setup(t,{hasCli:()=>true,cli:async()=>({text:'local',usage:{total:7}})});
+  await router.admin('gpm',{action:'doubao',enabled:true});
+  assert.equal((await router.route('gpm',[])).text,'local');
+  const newHistory=await router.cliHistory();
+  assert.equal(newHistory.length,1);assert.equal(newHistory[0].total,7);
+  await fs.writeFile(path.join(home,'model-routes.private.json'),'synthetic malformed legacy state',{mode:0o600});
+  ctx.free=async()=>assert.fail('legacy gate must block before free model call');
+  await assert.rejects(freeText(router.route,'fixture'),{status:429});
+  assert.deepEqual(await router.cliHistory(),newHistory); // no old state read or reset
+  const trends={hy:{safe:11},mira:{safe:22},cli:{used:7,remaining:30,safe:15,expected:123}};
+  assert.equal(legacyForecast(trends,null),trends);
+  const blocked=legacyForecast(trends,'legacy unavailable');
+  assert.deepEqual(blocked,{hy:{safe:11},mira:{safe:22},cli:{used:7,remaining:null,safe:null,expected:null,partial:true}});
+  assert.equal(trends.cli.safe,15); // not mutated
+});

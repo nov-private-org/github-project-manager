@@ -3,7 +3,7 @@ import { Dropdown, App } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import GlobalSearch from './GlobalSearch';
 import {
-  AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
+  ReadOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
   EditOutlined, RadarChartOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
@@ -13,6 +13,7 @@ export type NavKey = 'home' | 'board' | 'video' | 'radar' | 'flow' | 'drafts' | 
 
 const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof AppstoreOutlined }[] = [
   { key: 'home', label: '工作台', href: '/', icon: AppstoreOutlined },
+  { key: 'briefing', label: 'AI 快讯', href: '/briefing', icon: ReadOutlined },
   { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
   { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
   { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },

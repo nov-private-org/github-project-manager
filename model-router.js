@@ -162,9 +162,16 @@ function create(ctx){
       }finally{await save(state);}
     });
   }
-  return {admin,route};
+  const cliHistory=async()=>require('./usage-forecast').cliEvents(await load());
+  return {admin,route,cliHistory};
 }
-module.exports={create,retryUntil,privateDir};
+// Existing forecast inputs stay intact. A blocked legacy ledger makes the
+// local CLI history incomplete; no remaining budget or recovery prediction is
+// available until it has been reconciled. HY/Mira have independent histories.
+function legacyForecast(trends,blocked){
+  return blocked&&trends?.cli?{...trends,cli:{...trends.cli,partial:true,remaining:null,safe:null,expected:null}}:trends;
+}
+module.exports={create,retryUntil,privateDir,legacyForecast};
 
 // VT and the dashboard run under the same Unix account. No network listener
 // and no owner session or API key are ever passed to the public service.

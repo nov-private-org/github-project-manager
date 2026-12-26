@@ -5,7 +5,13 @@ import { req } from '../api';
 type Meter = {model:string; hours:number; used:number; limit:number|null; remaining:number|null; calls:number; ok:number; missing:number; headroom:number|null; availableCalls:number|null; last429?:number; until?:number; resetsAt?:string};
 type Channel = {id:string;vendor:string;model:string;enabled:boolean;limit:number;used:number;until?:number};
 type Receipt = {at:number;kind:string;model:string;status:number;input?:number;output?:number;total?:number;credits?:number};
+type Trend = {
+  hours:number; used:number; reference:number|null; remaining:number|null; safe:number|null;
+  attempts:number; success:number; samples:number; episodes:number; latest?:number; last429?:number;
+  reset?:number; expected?:number; recovered?:number; explicit:boolean; unconfirmed:boolean; partial?:boolean; missing:boolean;
+};
 type State = {
+  trends?:{synced:boolean;at?:number;hy:Trend;mira:Trend;cli:Trend;legacy?:number};
   privateStoreBlocked?:string|null; vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
   cool:Record<string,number>; policy?:{id:string;members:string[];paused?:boolean};
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
@@ -13,6 +19,39 @@ type State = {
 const fmt=(n?:number|null)=>n==null?'未知':n.toLocaleString('zh-CN',{maximumFractionDigits:3});
 const time=(t?:number|string)=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'—';
 const short=(m:string)=>m.replace('workbuddy-ai/','');
+
+function History({trends:t}:{trends:State['trends']}){
+  if(!t)return <Alert type="warning" title="历史用量暂不可读，无法估算"/>;
+  const sources:[string,Trend,string][]=[
+    ['混元 HY4.1 Flash',t.hy,'tokens'],
+    ['豆包 DeepSeek Flash · Mira ACP',t.mira,'个任务'],
+    ['豆包 DeepSeek Flash · GPM / doubao-meter',t.cli,'个任务']
+  ];
+  return <Card title="历史用量与恢复时间" extra={<Tag color={t.synced?'green':'orange'}>{t.synced?'已同步':'同步过期'}</Tag>}>
+    <Space orientation="vertical" size={16} style={{width:'100%'}}>
+      <Typography.Text type="secondary">最近 30 天留存记录 · 同步于 {time(t.at)} · 只做用量参考，不触发付费切换。</Typography.Text>
+      {sources.map(([name,r,unit])=>{
+        const amount=(n?:number|null)=>n==null?'未知':fmt(n)+' '+unit;
+        const status=r.partial?'记录不完整':r.missing?'缺少 token 用量':!r.attempts?'尚无记录':
+          r.samples?(r.samples<3?'限流样本少 · 低置信度':'历史限流估算'):'仅有历史峰值';
+        return <div key={name} style={{borderTop:'1px solid var(--ant-color-border-secondary, #eee)',paddingTop:12}}>
+          <Space wrap><b>{name}</b><Tag color={r.partial||r.unconfirmed?'orange':'default'}>{status}</Tag></Space>
+          <div style={{margin:'8px 0'}}><Space wrap size={16}>
+            <span>近 {r.hours} 小时已用 <b>{amount(r.used)}</b></span>
+            <span>{r.samples?'限流前用量中位数':'同窗口历史峰值'} {amount(r.reference)}</span>
+            <b>{r.samples?'估计剩余':'距峰值'} {amount(r.remaining)}</b>
+            {!!r.samples&&<span>保留一半后约 {amount(r.safe)}</span>}
+          </Space></div>
+          <div>{r.unconfirmed?
+            (r.expected?(r.explicit?'服务端重置时间 ':'预计恢复 ')+time(r.expected):'尚未观察到恢复，等待后续成功记录'):
+            r.recovered?'限流后首次成功 '+time(r.recovered):'未观察到限流，恢复时间未知'}</div>
+          <Typography.Text type="secondary">成功 {r.success} / {r.attempts} · 最近记录 {time(r.latest)} · 限流 {r.episodes} 轮 · 有效用量样本 {r.samples} · 最近限流 {time(r.last429)} · 最近服务端重置 {time(r.reset)}</Typography.Text>
+        </div>;
+      })}
+      <Typography.Text type="secondary">优先采用服务端重置时间，否则参考历次等待时长。首次成功只能说明当时已恢复。按历史重置推测窗口，缺少依据时按 24 小时滚动统计。峰值差额不代表剩余额度。豆包只统计上述入口，单个任务可能包含多次请求。{t.legacy?'旧版 hy4flash-free 的限流记录已单独排除。':''}</Typography.Text>
+    </Space>
+  </Card>;
+}
 
 export default function ModelAdmin(){
   const vt=location.pathname==='/admin/vt';
@@ -62,14 +101,15 @@ export default function ModelAdmin(){
                   <div>最近 429　{time(r.last429)}</div><div>重置　{time(r.resetsAt)}</div></>;
               }}
             ]}/>
-            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。混元未公布上限，按最近 24 小时计量。额度充足仍可能触发频率限制。</Typography.Text>
+            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。混元另见下方历史窗口估算。额度充足仍可能触发频率限制。</Typography.Text>
           </Space>
         </Card>
+        <History trends={data.trends}/>
         <Card title="豆包 CLI · DeepSeek V4.1 Flash" extra={<Tag>{data.installed?'本机已安装':'当前服务器未安装'}</Tag>}>
           <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao}
             onConfirm={()=>load({action:'doubao',enabled:true})}>
             <Switch checked={data.doubao} disabled={busy||!!data.privateStoreBlocked||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
-          </Popconfirm><span>上限未知，按实际请求统计。收到 429 后进入冷却。</span></Space>
+          </Popconfirm><span>上限未知，按已接入的任务统计。收到 429 后进入冷却。</span></Space>
         </Card>
         <Card title="付费 API · 按顺序兜底">
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
