@@ -19,6 +19,10 @@ HUB = 'http://127.0.0.1:12890'
 TRACKER = 'https://codex-reset.com.cn/en'
 AUTHORS = {'thsottiaux': 'Tibo', 'poteto': '土豆姐', 'Khazix0918': '数字生命卡兹克',
            'DarioAmodei': 'Dario Amodei', 'elonmusk': '马斯克'}
+# Public profile IDs returned by FxTwitter. Always re-check the author handle.
+PROFILE_IDS = {'thsottiaux': '1953337039510003712', 'poteto': '2832427459',
+               'Khazix0918': '1492195583699951620', 'DarioAmodei': '874126509245476864',
+               'elonmusk': '44196397'}
 SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
            for uid, name in AUTHORS.items()] + [
     ('Linux DO', '社区', 'https://linux.do', 'https://linux.do/latest.rss'),
@@ -129,10 +133,13 @@ def quota(now):
 def fx(route):
     try:
         raw = subprocess.check_output(
-            ['curl', '-fsS', '--max-time', '9', '--max-filesize', '3000000',
+            ['curl', '-sS', '--write-out', '%{http_code}', '--max-time', '9', '--max-filesize', '3000000',
              '-A', 'GPM-Briefing/1.0', 'https://api.fxtwitter.com/2/'+route],
             timeout=11, stderr=subprocess.DEVNULL)
-        data = json.loads(raw)
+        status = int(raw[-3:])
+        if status != 200:
+            return {'code': status}
+        data = json.loads(raw[:-3])
         if isinstance(data, dict) and data.get('code') == 200:
             return data
     except (ValueError, OSError, subprocess.SubprocessError):
@@ -153,7 +160,11 @@ def original(post, handle):
 
 def timeline(handle, now):
     # This endpoint also returns other authors' parent posts and conversation replies.
-    items = fx(f'profile/{handle}/statuses?with_replies=1&count=20').get('results')
+    suffix = '/statuses?with_replies=1&count=20'
+    data = fx('profile/'+handle+suffix)
+    if data.get('code') in (404, 500, 502, 504) and handle in PROFILE_IDS:
+        data = fx('profile/id:'+PROFILE_IDS[handle]+suffix)
+    items = data.get('results')
     rows = []
     if not isinstance(items, list) or not items:
         return None

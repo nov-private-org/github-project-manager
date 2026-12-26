@@ -40,7 +40,7 @@ def refresh(base, now):
 
     with ThreadPoolExecutor(5) as pool:
         sources = list(pool.map(author, AUTHORS))
-    translate_posts(sources, {'sources': list(mac.values()) + list(old.values())}, now, batch=12)
+    translate_posts(sources, {'sources': list(mac.values()) + list(old.values())}, now, batch=8)
     community = [s for s in desktop.get('sources', []) if s['kind'] != 'X']
     data = dict(at=now, sources=sources, hot=hot(sources+community, now))
     tmp = target.with_suffix('.tmp')

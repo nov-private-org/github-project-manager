@@ -43,6 +43,15 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(source['checked'], now)
             self.assertFalse(b.collect(data, now+31*86400)['sources'][0]['rows'])
 
+    def test_profile_retry_is_bounded_and_respects_throttling(self):
+        with patch.object(b, 'fx', side_effect=[{'code': 404}, {'code': 500}]) as api:
+            self.assertIsNone(b.timeline('poteto', 10))
+            self.assertEqual(api.call_count, 2)
+            self.assertIn('profile/id:2832427459/', api.call_args.args[0])
+        with patch.object(b, 'fx', return_value={'code': 429}) as api:
+            self.assertIsNone(b.timeline('poteto', 10))
+            api.assert_called_once()
+
     def test_fx_author_filter_and_merge(self):
         now = 1798329600
         url = 'https://x.com/thsottiaux/status/123'
