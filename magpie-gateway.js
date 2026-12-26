@@ -101,8 +101,11 @@ function create(ctx){
       check(g?.members?.includes(budget.wbModel),'试跑组缺少 DeepSeek 免费成员');
       policy={free:true,id:g.id,members:g.members};
     }
-    if(opts.external429)check(policy?.free===true&&policy.id&&!policy.paused,'尚未绑定可用的 Magpie 蒸馏组');
-    if(!policy||opts.visionImages?.length)return ctx.fallback(messages,opts);
+    if(opts.external429||opts.requireBound)check(policy?.free===true&&policy.id&&!policy.paused,'尚未绑定可用的 Magpie 蒸馏组');
+    if(!policy||opts.visionImages?.length){
+      check(!opts.requireBound,'自动蒸馏未获免费文字线路授权');
+      return ctx.fallback(messages,opts);
+    }
     check(!policy.paused,'对账异常，需重新授权');
     check(!busy&&!calling&&!['starting','waiting'].includes(login),'Magpie 忙，请稍后重试');
     calling=true;
@@ -120,7 +123,9 @@ function create(ctx){
           Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048)))continue;
         const w=ctx.writer();
         check(w?.free===true,'免费开关关闭');
-        if(ctx.used()>=w.dailyLimit)break;
+        const used=ctx.used();
+        if(opts.requireBound&&(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<=0||!Number.isSafeInteger(used)||used<0))break;
+        if(used>=w.dailyLimit)break;
         verifyConnection();
         ctx.bump();
         let text,err,usage,returned,finish;

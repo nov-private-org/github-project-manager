@@ -11,6 +11,7 @@ const { spawnSync, spawn } = require('child_process');
 
 let confDir = null;
 let url = null;
+let mediaPool=null;
 const SKIP = new Set(['db-conn.json', 'db.json']);
 const MAGPIE_FILES = ['plugin-auth.json', 'quotas.json', 'usage.jsonl'];
 const cache = new Map(); // key -> Buffer
@@ -297,4 +298,36 @@ function attach(dir, connUrl) {
   return { refresh, ping: () => psql('SELECT 1;'), count: () => cache.size };
 }
 
-module.exports = { attach, psql };
+function sharedPool(){
+  if(!url)throw new Error('共享数据库尚未配置');
+  if(!mediaPool)mediaPool=require('./core-api/db').createPool(url);
+  return mediaPool;
+}
+// Narrow owner/video file read-back only. Never open generic cached files or
+// infer a committed record from a temporary pending cache.
+async function readCommittedVideo(target){
+  if(!inDir(target))throw Error('视频归档路径不属于当前工作台');
+  const key=toKey(target);
+  if(!/^video-history\/[\w-]+\/[\w-]+\.json$/.test(key))throw Error('视频归档路径不合法');
+  return readCommittedMediaBlob(key);
+}
+// Internal relay receipt only, never a general cross-owner file access endpoint.
+async function readCommittedRelay(owner){
+  if(typeof owner!=='string'||!/^[\w-]+$/.test(owner))throw Error('账号无效');
+  return readCommittedMediaBlob('idea-relay-'+owner+'.json');
+}
+async function readCommittedMediaBlob(key){
+  const until=Date.now()+3000;
+  while(pending.has(key)&&Date.now()<until){
+    void flushPending();
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  if(pending.has(key))throw Error('视频归档仍待提交');
+  const rows=(await sharedPool().query('SELECT content,encoding FROM blobs WHERE key=$1',[key])).rows;
+  if(pending.has(key))throw Error('视频归档仍待提交');
+  if(!rows.length)return null;
+  if(rows[0].encoding!=='base64'||typeof rows[0].content!=='string')throw Error('视频归档读回编码异常');
+  return Buffer.from(rows[0].content,'base64');
+}
+
+module.exports = { attach, psql, readCommittedVideo, readCommittedRelay };

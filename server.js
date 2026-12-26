@@ -2704,7 +2704,7 @@ const videoProbes=require('./provider-probe').createProbe({
   load:owner=>readJson(probeFile(owner),{}),
   save:(owner,rows)=>writeJson(probeFile(owner),rows),
 });
-const videoHistory = require('./video-history').createHistory(CONF_DIR);
+const videoHistory = require('./video-history').createHistory(CONF_DIR,{readCommitted:require('./dbstore').readCommittedVideo});
 const videoLedger=require('./video-ledger');
 const videoSync = new Map();
 async function videoRepo(owner){
@@ -2734,12 +2734,13 @@ async function importVideoNotes(owner){
 }
 const videoPanel = require('./video').create({
   history:videoHistory,
-  async summarize(title,text,previous,checkpoint,owner) {
+  async summarize(title,text,previous,checkpoint,owner,material) {
     const config=draftConfig().writer;
     const router=require('./video-router'),ledger=require('./video-usage'),summary=require('./video-summary');
     const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}));
-    const write=readBinding()?async(messages,accept,onModel)=>{
-      const result=await routeText(messages,{temperature:0.15,maxTokens:12000});
+    const autoInbox=material?.origin==='feishu'||material?.fromInbox===true;
+    const write=(autoInbox||readBinding())?async(messages,accept,onModel)=>{
+      const result=autoInbox?await modelRouter.route('gpm',messages,{temperature:0.15,maxTokens:12000,freeOnly:true,requireBound:true}):await routeText(messages,{temperature:0.15,maxTokens:12000});
       bumpUsage('video-magpie');
       const finish=onModel(result.model);
       const value=parseJsonLoose(result.text);
@@ -2879,8 +2880,12 @@ async function relayTick(){
   if(process.platform!=='linux')return;
   try{
     const c=videoLedger.settings();
-    if(c.device==='cloud'&&await currentLogin()===c.owner)
-      await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false));
+    const activeOwner=await currentLogin();
+    if(c.device==='cloud'&&activeOwner&&activeOwner===c.owner){
+      const status=videoLedger.inboxStatus(c.owner,false);
+      const merged=require('./idea-library').mergeCloudUnfinished(status,getCoreApi().inboxDbPath,c,activeOwner);
+      await ideaRelay.tick(c.owner,merged);
+    }
   }catch{console.warn('灵感接管暂不可用，保留原队列');}
 }
 const siteGate = require('./site-gate');
@@ -2889,7 +2894,21 @@ function getCoreApi() {
   if (!coreApiShared) {
     coreApiShared = require('./core-api').getShared();
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, distillChat:routeText });
+    coreApiShared.setAI?.({chatWithFallback,parseJsonLoose,distillChat:routeText,
+      streamChat:(messages,opts)=>modelRouter.route('gpm',messages,{...opts,freeOnly:true,requireBound:true})});
+    coreApiShared.setVideoEvidenceResolver?.(require('./video-context-bridge').create({
+      history:videoHistory,
+      configuredFile:()=>process.env.GPM_INBOX_DB||require('./core-api/inbox-sync').DEFAULT_INBOX_DB,
+      async activeBinding(){
+        const activeOwner=await currentLogin();
+        if(!activeOwner)return null;
+        return {...videoLedger.settings(activeOwner),activeOwner};
+      },
+      async readRelay(owner){
+        const raw=await require('./dbstore').readCommittedRelay(owner);
+        return raw==null?{}:JSON.parse(String(raw));
+      },
+    }));
   }
   return coreApiShared;
 }
@@ -3025,9 +3044,11 @@ const server = http.createServer(async (req, res) => {
               if(body.action==='inboxCheck')await core.syncInbox({limit:200}).catch(()=>{});
               status=core.mergeInboxStatus(status);
               status=await core.enrichInboxStatus(status).catch(()=>status);
+              const binding=videoLedger.settings(owner);
+              if(binding.device==='cloud')status=require('./idea-library').mergeCloudUnfinished(status,core.inboxDbPath,binding,owner);
             }
           }catch{}
-          if(body.action==='inboxCheck'&&status.offline)void relayTick();
+          if(body.action==='inboxCheck'&&(status.offline||(status.localScan?.state==='ready'&&status.unfinished?.length)))void relayTick();
           return json(res,{...ideaTags.attach(ideaRelay.view(owner,status)),tracks:ideaTags.TAGS});
         }
         if(body.action==='inboxVideo'||body.action==='inboxProgress'){
