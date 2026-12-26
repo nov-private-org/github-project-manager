@@ -5,7 +5,7 @@ const run=require('node:util').promisify(execFile);
 function merge(desktop,watch,now){
   if(!watch?.sources?.length || watch.at<now-180)return desktop;
   const others=(desktop?.sources||[]).filter(s=>s.kind!=='X');
-  return {...desktop,xAt:watch.at,sources:[...watch.sources,...others]};
+  return {...desktop,xAt:watch.at,hot:watch.hot,sources:[...watch.sources,...others]};
 }
 
 function start({snapshot,notify,refresh=()=>run('python3',['-B',path.join(__dirname,'scripts/x_watch.py')],{timeout:52000})}){

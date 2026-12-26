@@ -4,6 +4,7 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from signal_rank import hot, sample
 from briefing import AUTHORS, BASE, timeline, translate_posts
 
 
@@ -29,6 +30,9 @@ def refresh(base, now):
         for post in fallback.get('rows', []) + cache.get('rows', []) + (fresh or []):
             if now-30*86400 <= post['at'] <= now+60 and post['url'].startswith(origin+'/status/'):
                 rows[post['url']] = post
+        prior = {r['url']: r for r in cache.get('rows', [])}
+        for post in fresh or []:
+            sample(post, prior.get(post['url'], {}), now)
         checked = now if fresh is not None else max(cache.get('checked', 0), fallback.get('checked', 0))
         return dict(name=AUTHORS[handle], kind='X', origin=origin, checked=checked,
                     fxAt=now if fresh is not None else cache.get('fxAt', 0),
@@ -37,7 +41,8 @@ def refresh(base, now):
     with ThreadPoolExecutor(5) as pool:
         sources = list(pool.map(author, AUTHORS))
     translate_posts(sources, {'sources': list(mac.values()) + list(old.values())}, now, batch=12)
-    data = dict(at=now, sources=sources)
+    community = [s for s in desktop.get('sources', []) if s['kind'] != 'X']
+    data = dict(at=now, sources=sources, hot=hot(sources+community, now))
     tmp = target.with_suffix('.tmp')
     tmp.write_text(json.dumps(data, ensure_ascii=False))
     tmp.replace(target)

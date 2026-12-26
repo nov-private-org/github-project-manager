@@ -56,7 +56,7 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(len(b.timeline('thsottiaux', now)), 1)
             data = b.collect({}, now)
             self.assertEqual(b.collect(data, now)['sources'][0]['rows'],
-                             [dict(title='Codex quota', url=url, at=now, topics=['AI'])])
+                             [dict(title='Codex quota', url=url, at=now, topics=['AI'], actions=0)])
 
     def test_fx_translation_cache_and_fallback(self):
         url = 'https://x.com/thsottiaux/status/123'

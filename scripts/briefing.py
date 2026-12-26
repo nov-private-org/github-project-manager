@@ -29,6 +29,7 @@ SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
     ('DEV 后端', '后端', 'https://dev.to/t/backend', 'https://dev.to/feed/tag/backend'),
     ('Hugging Face', 'AI', 'https://huggingface.co/blog', 'https://huggingface.co/blog/feed.xml'),
     ('OpenAI', 'AI', 'https://openai.com/news/', 'https://openai.com/news/rss.xml'),
+    ('Hacker News', 'HN', 'https://news.ycombinator.com', 'https://hnrss.org/frontpage?count=30'),
     ('Reddit', 'AI', 'https://www.reddit.com/r/LocalLLaMA/', 'https://www.reddit.com/r/LocalLLaMA/.rss'),
 ]
 AI = re.compile(r'\bai\b|openai|claude|anthropic|codex|gpt|gemini|grok|llm|agent|deepseek|qwen|cursor|copilot|模型|智能体|推理|额度|重置|reset|token|人工智能|大语言|机器学习|算力|神经网络', re.I)
@@ -60,6 +61,10 @@ def parse(data, kind, origin):
         if link is None or not title or NOISE.search(title):
             continue
         url = (link.get('href') or link.text or '').strip()
+        if kind == 'HN':
+            url = item.findtext('comments') or ''
+            if not re.fullmatch(r'https://news\.ycombinator\.com/item\?id=\d+', url):
+                continue
         if urlparse(url).scheme != 'https' or urlparse(url).hostname != urlparse(origin).hostname:
             continue
         if kind == 'X' and not re.fullmatch(re.escape(origin)+r'/status/\d+', url, re.I):
@@ -71,7 +76,14 @@ def parse(data, kind, origin):
         topics = [t for t, rx in [('AI', AI), ('前端', WEB), ('后端', BACKEND)] if kind == t or rx.search(title)]
         if kind == '社区' and not topics:
             continue
-        rows.append(dict(title=title[:280], url=url, at=at, topics=topics))
+        row = dict(title=title[:280], url=url, at=at, topics=topics)
+        if kind == 'HN':
+            description = item.findtext('description') or ''
+            points = re.search(r'Points: (\d{1,9})', description)
+            comments = re.search(r'Comments: (\d{1,9})', description)
+            if points and comments:
+                row['actions'] = int(points[1])+2*int(comments[1])
+        rows.append(row)
     return rows
 
 
@@ -155,7 +167,9 @@ def timeline(handle, now):
         if not title or NOISE.search(title) or re.fullmatch(r'https?://\S+', title):
             continue
         topics = [t for t, rx in [('AI', AI), ('前端', WEB), ('后端', BACKEND)] if rx.search(title)]
-        rows.append(dict(title=title[:280], url=f"https://x.com/{handle}/status/{post['id']}",
+        weights = {'likes': 1, 'reposts': 3, 'quotes': 3, 'replies': 2, 'bookmarks': 2}
+        actions = sum(post[k]*v for k,v in weights.items() if isinstance(post.get(k), int) and 0 <= post[k] < 10**10)
+        rows.append(dict(title=title[:280], actions=actions, url=f"https://x.com/{handle}/status/{post['id']}",
                          at=at, topics=topics))
     return rows
 
@@ -219,6 +233,10 @@ def collect(previous, now):
             fresh = parse(get(feed), kind, origin)
             if fresh or kind == '社区':
                 checked = now
+            if kind == 'HN':
+                from signal_rank import sample
+                for row in fresh:
+                    sample(row, rows.get(row['url'], {}), now)
             rows.update({r['url']: r for r in fresh if now-30*86400 <= r['at'] <= now+300})
         except (ValueError, ET.ParseError, OSError, subprocess.SubprocessError):
             pass

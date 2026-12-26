@@ -5,7 +5,7 @@ base="$HOME/.local/share/gpm-briefing"
 label=local.gpm.briefing
 plist="$HOME/Library/LaunchAgents/$label.plist"
 mkdir -p "$base" "$HOME/Library/LaunchAgents"
-install -m 700 briefing.py codex_usage.py "$base/"
+install -m 700 briefing.py codex_usage.py signal_rank.py "$base/"
 # RSSHub only listens on loopback. Use the Mac's existing HTTP proxy when configured.
 proxy=()
 if [ -n "${BRIEFING_PROXY_PORT:-}" ]; then

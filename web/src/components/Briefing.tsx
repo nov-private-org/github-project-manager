@@ -6,9 +6,9 @@ import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
-type Post = { title:string; zh?:string; url:string; at:number; topics:string[] };
+type Post = { title:string; zh?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
-type Feed = { at:number; xAt?:number; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
+type Feed = { at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   quota:null|{plan?:string;used:number;reset:number;at:number} };
 const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -81,9 +81,9 @@ function posts(data?:Feed){
   return (data?.sources||[]).flatMap(source=>source.rows.map(row=>({...row,source}))).sort((a,b)=>b.at-a.at);
 }
 type Item = ReturnType<typeof posts>[number];
-function Rows({rows,original=false}:{rows:Item[];original?:boolean}){
+function Rows({rows,original=false,hot=false}:{rows:Item[];original?:boolean;hot?:boolean}){
   return <div>{rows.map(r=><a key={r.url} className="bf-post" href={r.url} {...external}>
-    <span>{r.source.name}</span><b>{original ? r.title : r.zh || r.title}</b><time>{date(r.at)} ↗</time>
+    <span>{r.source.name}{hot && !!r.growth && <small style={{display:'block'}}>+{r.growth} 分/时</small>}</span><b>{original ? r.title : r.zh || r.title}</b><time>{date(r.at)} ↗</time>
   </a>)}</div>;
 }
 
@@ -101,23 +101,26 @@ export default function Briefing(){
   const feed=useFeed(0,60000);
   const {data,now}=feed;
   const [language,setLanguage]=useState('中文优先');
-  const [tab,setTab]=useState('精选');
+  const [tab,setTab]=useState('热门');
   const [source,setSource]=useState('');
   const [query,setQuery]=useState('');
   const [limit,setLimit]=useState(25);
   useEffect(()=>{document.title='AI 快讯 · GPM';},[]);
-  const rows=posts(data).filter(r=>{
+  const order=new Map(data?.hot?.map((url,i)=>[url,i]));
+  const matching=posts(data).filter(r=>{
     if(source && r.source.name!==source)return false;
     const text=[r.title,r.zh,r.source.name,r.source.origin,...r.topics].join(' ').toLowerCase();
     if(!query.trim().toLowerCase().split(/\s+/).every(term=>text.includes(term)))return false;
-    if(tab==='搜索')return true;
+    if(tab==='热门')return order.size?order.has(r.url):r.topics.length>0;
+    if(tab==='全部搜索')return true;
     if(tab==='前后端')return r.topics.some(t=>t==='前端'||t==='后端');
-    if(tab==='精选')return r.topics.length>0;
     if(tab==='X 原帖')return r.source.kind==='X';
     if(tab==='额度')return /重置|额度|reset|rate limit|quota/i.test(r.title);
-    return tab==='全部'||r.topics.includes(tab);
+    return r.topics.includes(tab);
   });
-  function select(name:string){setSource(name);setTab(name?'全部':'精选');setLimit(25);}
+  const rows=Array.from(new Map(matching.map(item=>[item.url,item])).values());
+  if(tab==='热门'&&order.size)rows.sort((a,b)=>order.get(a.url)!-order.get(b.url)!);
+  function select(name:string){setSource(name);setTab('全部搜索');setLimit(25);}
   return <><GlobalHeader current="briefing"/>
     <main className="bf-page">
       <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
@@ -126,21 +129,22 @@ export default function Briefing(){
       <div className="bf-box"><Summary feed={feed}/></div>
       <div className="bf-layout">
         <section className="bf-box">
-          <div className="bf-tools">{['精选','X 原帖','额度','AI','前后端','搜索','全部'].map(t=>
+          <div className="bf-tools">{['热门','X 原帖','AI','前后端','额度','全部搜索'].map(t=>
             <Button key={t} type={tab===t?'primary':'text'} aria-pressed={tab===t} onClick={()=>{setTab(t);setSource('');setLimit(25);}}>{t}</Button>)}</div>
           <div className="bf-tools bf-filter">
             <Select aria-label="来源" value={source} style={{width:155}} onChange={select}
               options={[{label:'全部来源',value:''},...(data?.sources||[]).map(s=>({label:s.name,value:s.name}))]}/>
-            <Input allowClear placeholder={tab==='搜索'?'搜索全部快讯、作者或关键词':'搜索快讯'} aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
+            <Input allowClear placeholder={tab==='全部搜索'?'搜索全部快讯、作者或关键词':'搜索快讯'} aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
             <Segmented aria-label="X 帖子语言" options={['中文优先','原文']} value={language} onChange={setLanguage}/>
             <small>{rows.length} 条</small>
           </div>
+          {tab==='热门' && <p className="bf-hint">{order.size?'近 72 小时 · 综合技术相关性、互动量、近期增速和时效，分散同一来源。仅限已订阅内容。':'暂无热度数据，按发布时间展示技术快讯。'}</p>}
           {!rows.length && <p>{feed.busy?'读取中…':'没有匹配的快讯，可切换来源或查看原站。'}</p>}
-          <Rows rows={rows.slice(0,limit)} original={language==='原文'}/>
+          <Rows rows={rows.slice(0,limit)} hot={tab==='热门'} original={language==='原文'}/>
           {rows.length>limit && <Button block onClick={()=>setLimit(limit+25)}>显示更多</Button>}
         </section>
         <aside className="bf-box"><strong>订阅来源</strong>
-          <p>搜索覆盖全部已收录快讯。X 英文帖优先显示机器译文，可切换原文。点击快讯查看原帖。</p>
+          <p>增速按近期加权互动折算，每小时计分。全部搜索覆盖已收录快讯。X 英文帖优先显示机器译文，可切换原文。点击快讯查看原帖。</p>
           {data?.sources.map(s=><div className="bf-source" key={s.name}>
             <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='X'?'𝕏 · ':''}{s.name}</button>
             <small>{!s.checked?'未取到':s.checked<data.at||now-s.checked>1800?'缓存':s.rows.length+' 条'}</small>
