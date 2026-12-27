@@ -1,0 +1,140 @@
+.na-board{--row:clamp(34px,calc((100dvh - 375px)/10),68px);padding-bottom:66px}
+.na-board .na-heading,.na-board .na-signal,.na-signal>div,.na-tabs{display:flex;align-items:center}
+.na-board .na-heading{gap:12px;min-height:64px}
+.na-board .b20-search{margin-left:auto}
+.na-tabs{background:#f1f4f8;border-radius:8px;padding:3px;gap:2px;width:fit-content}
+.na-tabs button,.na-board .na-tabs button,.na-board button.na-primary{color:#45536b;border:none;background:transparent;font:inherit;border-radius:6px;height:30px;padding:0 15px;cursor:pointer}
+.na-tabs button[aria-pressed=true],.na-board .na-tabs button[aria-pressed=true]{color:#185bdd;background:#fff;box-shadow:0 1px 4px #16243d19;font-weight:600}
+.na-board button.na-primary{gap:6px;padding:0 10px;height:34px;margin-left:6px;background:#f2f4f8}
+.na-board button.na-primary[aria-pressed=true]{color:var(--blue);background:#eaf2ff;font-weight:600}
+.na-board .na-help{color:#536481;font-size:13px;min-height:34px}
+.na-board .na-signal{color:#5c6980;font-size:13px;justify-content:space-between;gap:6px;padding-bottom:10px;min-height:39px}
+.na-signal b{margin-right:5px;font-weight:600;color:#293950}
+.na-advice{border-left:1px solid #d4dbe7;margin:0 10px 0 15px;padding-left:15px;color:#293950}
+.na-board .na-signal button{min-height:28px;gap:3px;color:var(--blue)}
+.na-board .na-signal>button{color:#50617a}
+.na-board .na-signal>button[aria-pressed=true]{color:#9d4700;background:#fff3df;padding-inline:8px;border-radius:6px}
+.na-board button:hover{color:var(--blue)}
+.na-board .na-rank{width:5%}
+.na-board .na-name{width:24%}
+.na-board .na-proof{width:19%}
+.na-board .na-first{width:10.5%}
+.na-board .na-money{width:13%}
+.na-board .na-effort{width:11%}
+.na-board .na-open{width:6%}
+.na-board th button small{font-size:12px;font-weight:400}
+.na-board .na-narrow{display:none}
+.na-board .na-wrap{max-height:max(180px,calc(100dvh - 285px))}
+.na-board .na-wrap tr:last-child td{border-bottom:0}
+
+.na-board td em,.na-board td .b20-name em{color:#657288;font-size:13px;margin-left:9px}
+.na-board td .b20-name em{margin-left:0}
+.na-board .na-level{font-weight:500;font-size:13px;color:#64728a}
+.na-board .l2{color:#415574}
+.na-board :is(.l3,.l4){color:#027352}
+.na-board footer{height:54px}
+.na-board footer em{color:#657288}
+.na-board th:first-child{min-width:40px}
+.na-board .b20-name b{flex:none}
+.na-board .b20-name span{border-radius:7px}
+.na-detail details{margin-top:12px}
+.na-detail .na-tabs{margin:12px 0}
+.na-detail ol{padding-inline-start:22px;margin-top:4px}
+.na-detail li{margin-bottom:5px}
+.na-detail .na-costs{border-spacing:0;width:100%;text-align:right;margin-block:10px}
+.na-detail .na-costs :is(th,td){padding:6px 7px;border-bottom:1px solid #eef1f6}
+.na-detail .na-costs th{color:#56637b;background:#f6f8fb;font-weight:500}
+.na-detail .na-costs :is(th,td):first-child{text-align:left}
+.na-detail :is(a,summary,button):focus-visible{outline:2px solid #185bdd;outline-offset:2px}
+@media(max-width:1250px){
+  .na-board .na-proof{width:17%}
+  .na-board .na-name{width:23%}
+  .na-board .na-effort{width:12%}
+  .na-board .na-open{width:7%}
+  .na-board .na-money{width:14%}
+  .na-board .na-first{width:11%}
+  .na-board td em,.na-board td .b20-name em{font-size:12px}
+  .na-board td em{margin-left:7px}
+  .na-board .b20-name span{width:26px;height:26px}
+}
+@media(max-width:1080px){
+  .na-board .na-proof{width:14%}
+  .na-board .na-name{width:22%}
+  .na-board .na-first{width:12%}
+  .na-board .na-money{width:15%}
+  .na-board .na-effort{width:13%}
+  .na-board .na-open{width:8%}
+  .na-board td:nth-child(3) em{display:block;font-size:11px;line-height:1.1;margin:0}
+  .na-board .b20-name em{display:none}
+  .na-board .b20-name b small{display:block;color:#62708a;font-size:11px;line-height:1.12}
+  .na-board th button{gap:3px}
+}
+@media(max-width:920px){
+  .na-board .na-wrap{overflow-x:auto}
+  .na-board table{min-width:755px}
+  .na-board .na-proof{width:13%}
+  .na-board .na-name{width:19%}
+  .na-board .na-rank{width:6%}
+  .na-board .na-first{width:12%}
+  .na-board .na-money{width:16%}
+  .na-board .na-effort{width:13%}
+  .na-board .na-open{width:8%}
+  .na-board :is(th,td){padding-inline:5px}
+  .na-board :is(td,th):nth-child(6){display:table-cell}
+  .na-board footer em{display:none}
+}
+@media(max-width:800px){
+  .na-board{--row:clamp(41px,calc((100dvh - 376px)/10),65px)}
+  .na-board .na-heading{gap:7px;padding-block:10px;flex-wrap:wrap}
+  .na-board .na-tabs button,.na-board button.na-primary{padding-inline:9px;font-size:13px}
+  .na-board .na-signal{font-size:12px;align-items:flex-start;flex-wrap:wrap;line-height:28px;padding-bottom:6px}
+  .na-board .na-advice{display:none}
+  .na-board .na-signal>div{gap:6px}
+  .na-board .b20-search{width:168px}
+  .na-board table{min-width:0}
+  .na-board .na-rank{width:7%}
+  .na-board .na-name{width:25%}
+  .na-board .na-money{width:16%}
+  .na-board .na-first,.na-board .na-effort{width:13%}
+  .na-board .na-proof{width:14%}
+  .na-board .na-open,.na-board table :is(td,th):last-child,.na-board .na-wide,.na-board .b20-name span{display:none}
+  .na-board .na-narrow{display:inline}
+  .na-board .b20-name b{font-size:14px}
+  .na-board footer{font-size:12px}
+}
+@media(max-width:590px){
+  .na-board{--row:clamp(40px,calc((100dvh - 420px)/10),61px)}
+  .na-board .na-heading{justify-content:space-between;min-height:0}
+  .na-board .b20-search{width:100%}
+  .na-board .na-signal{gap:0}
+  .na-board .na-signal button{font-size:12px}
+  .na-board .na-signal>button{width:100%}
+  .na-board .na-signal>div{flex:1;white-space:nowrap;gap:2px}
+  .na-board .na-signal>div b{margin-right:1px}
+  .na-board .na-signal>div button{margin-inline-start:auto}
+  .na-board .na-wrap{max-height:max(164px,calc(100dvh - 341px))}
+  .na-board .na-proof,.na-board table :is(td,th):nth-child(3){display:none}
+  .na-board .na-name{width:27%}
+  .na-board .na-rank{width:8%}
+  .na-board .na-first{width:13%}
+  .na-board .na-effort{width:16%}
+  .na-board .na-money{width:18%}
+  .na-board table :is(td,th):first-child{display:table-cell;min-width:0}
+  .na-board table :is(td,th):nth-child(2){padding-left:5px}
+  .na-board table :is(td,th){font-size:12px;padding-inline:2px}
+  .na-board .b20-name b{font-size:13px;min-width:0;max-width:100%}
+  .na-board .b20-name b small{font-size:10px;overflow:hidden;text-overflow:ellipsis}
+  .na-board footer span{font-size:11px}
+  .na-board footer nav{gap:0}
+  .na-detail .na-costs :is(th,td){padding:5px 2px;font-size:13px}
+}
+@media(max-width:365px){
+  .na-board .na-tabs button,.na-board button.na-primary{padding-inline:6px}
+  .na-board .na-tabs button,.na-board .na-help,.na-board button.na-primary{font-size:12px}
+  .na-board table th button{font-size:11px;gap:0}
+  .na-board .na-money{width:18%}
+  .na-board .na-effort{width:17%}
+  .na-board .na-first{width:13%}
+  .na-board .na-name{width:26%}
+  .na-board .na-signal>div,.na-board .na-signal>div button{font-size:11px}
+}

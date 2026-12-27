@@ -6,6 +6,7 @@ import OpportunityDetail from './OpportunityDetail';
 import {accountKey,byEfficiency,metrics,readLedger,scenarios,yuan,type Ledger,type Actual} from './opportunity';
 import './home.css';
 import './opportunities.css';
+import MarketRanking from './MarketRanking';
 
 const BlueRuns=lazy(()=>import('../../components/BlueRuns'));
 const Ranking=lazy(()=>import('./Ranking'));
@@ -13,7 +14,7 @@ const Markets=lazy(()=>import('./Markets'));
 const Trials=lazy(()=>import('./Trials.tsx'));
 const Practice=lazy(()=>import('./Practice'));
 const Transfer=lazy(()=>import('./Transfer'));
-const extras=[['#/trials','试单记录'],['#/markets','海外市场资料'],['#/ranking','同类成交案例'],['#/practice','面试复盘'],['/drafts/tech','技术口播'],['#/transfer','数据迁移']];
+const extras=[['#/ledger','原人民币测算与记录'],['#/trials','试单记录'],['#/markets','海外市场资料'],['#/ranking','同类成交案例'],['#/practice','面试复盘'],['/drafts/tech','技术口播'],['#/transfer','数据迁移']];
 type Entry=typeof tools[number];
 function AppIcon({entry}:{entry:Entry}){
  const Icon=entry.icon;
@@ -79,7 +80,7 @@ function Products(){
         <button type="button" className="b20-ratio" aria-pressed={key==='efficiency'}
           onClick={()=>update({key:'efficiency',dir:-1,page:1,query})}>性价比优先<ArrowDown size={14}/></button>
         <span>{key==='efficiency'?'（月收入上限 − 月现金成本）÷ 首单月数':'当前按'+headers.find(h=>h[0]===key)?.[1]+(dir===1?'升序':'降序')}</span>
-        <button type="button" onClick={()=>select('resume')}>先试简历人工单<ChevronRight size={13}/></button>
+        <button type="button" onClick={()=>select('resume')}>原简历服务假设<ChevronRight size={13}/></button>
       </p>
       <label className="b20-search"><Search size={16}/><input type="search" placeholder="搜产品或国家" aria-label="搜产品或国家"
         value={query} onChange={e=>update({key,dir,page:1,query:e.target.value})}/></label>
@@ -144,9 +145,9 @@ export default function Home({route}:{route:string}){
     </div>
     <Suspense fallback={<p className="bol-fallback" role="status">加载中…</p>}>
       {runs?<div className="b20-monitor"><BlueRuns embedded initial={query.get('target')||undefined} run={query.get('run')||undefined}/></div>:
-        extra?<div className="bl-shell"><section className="bl-body">
+        page==='ledger'?<Products/>:extra?<div className="bl-shell"><section className="bl-body">
           {path?<Path id={path.id}/>:page==='practice'?<Practice/>:page==='transfer'?<Transfer/>:page==='trials'?<Trials route={route}/>:page==='markets'?<Markets route={route}/>:<Ranking/>}
-        </section></div>:<Products/>}
+        </section></div>:<MarketRanking initial={query.get('item')||''}/>}
     </Suspense>
   </div>
 }

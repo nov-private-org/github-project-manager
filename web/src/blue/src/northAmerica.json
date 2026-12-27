@@ -1,0 +1,877 @@
+{
+  "asOf": "2026-12-27",
+  "confirmedGrowth": {
+    "us": [],
+    "ca": []
+  },
+  "rows": [
+    {
+      "slug": "jobs",
+      "headline": "多渠道求职者",
+      "buyer": "同时跟多名猎头沟通、常收到同一岗位的技术求职者。",
+      "channel": "让一名招聘顾问介绍反复撞岗的求职者，先确认愿不愿意为本人节省时间付钱。",
+      "limit": "以脱敏职位描述合并重复邀约，列出岗位要求差异。",
+      "price": 12,
+      "prep": 25,
+      "leads": 16,
+      "support": 14,
+      "decision": 4,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 1,
+      "usText": "Huntr 收个人和机构订阅。美国波士顿学院学生可免费使用，不能据此确认个人为合并猎头岗位付费。",
+      "caText": "有加拿大 Huntr 评论提到简历功能，加拿大 Teal 用户也明确自述免费。未确认当地为岗位去重购入。",
+      "trend": "整包历史",
+      "growth": "Baremetrics 报道 Huntr 曾连续四年收入翻倍，其间多次转型。没有近一年按国家拆开的岗位去重实收。",
+      "counter": "Teal 有免费投递记录。猎头能带来受访者，本人是否愿付是另一件事。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "Huntr 收费对象",
+          "url": "https://stripe.com/customers/huntr"
+        },
+        {
+          "name": "整包历史",
+          "url": "https://baremetrics.com/customers/how-huntr-doubled-revenue-4-years-straight-while-pivoting-twice"
+        },
+        {
+          "name": "美国 · 学校服务",
+          "url": "https://www.bc.edu/bc-web/offices/studentaffairs/sites/careers/find-apply/jobs.html"
+        },
+        {
+          "name": "加拿大 · 用户反馈",
+          "url": "https://ca.trustpilot.com/review/huntr.co"
+        },
+        {
+          "name": "加拿大 · 免费用户",
+          "url": "https://www.trustpilot.com/review/tealhq.com?page=5"
+        },
+        {
+          "name": "免费跟踪",
+          "url": "https://www.tealhq.com/tools/job-tracker"
+        }
+      ]
+    },
+    {
+      "slug": "resume",
+      "headline": "投英文岗的求职者",
+      "buyer": "正在投美加英文数据分析岗，却很少约到面试的求职者本人。先找会中文、能提供两个真实岗位的人。",
+      "channel": "请就业顾问或招聘同行做介绍，另从允许发试用的求职社区找陌生人。两种来源分开记。",
+      "limit": "同一段真实经历按两个岗位的要求重排，保留原文，标出没写清的技能。请本人独立完成第二份。",
+      "price": 19,
+      "prep": 24,
+      "leads": 10,
+      "support": 12,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 3,
+      "ca": 3,
+      "usText": "Jobscan 美国用户 2026 年 11 月自述经就业顾问介绍，一直付订阅费来按职位改简历。",
+      "caText": "加拿大用户 2026 年 8 月自述买了三个月。另一位被扣 CA$130 后申请退款，不能把扣款都算收入。",
+      "trend": "同行回落",
+      "growth": "Jobscan 没有两地可比收入。另一家 Rezi 全球月收入 2026 年 4 月约 27.56 万美元，9 月约 22.52 万，下降约 18%。",
+      "counter": "Teal 可免费跟踪投递。TryApplyNow 作者自报 548 人上传，累计净收入仅 US$39.98。当前原型一条英文样例只提准 2/3 个目标技能，演示时须手校。",
+      "domestic": {
+        "price": 99,
+        "prep": 12,
+        "note": "超级简历有 ¥99 会员退款诉求，无法当成留存。先看能否经招聘同行找到真正自费的求职者，时间优势要靠实测。"
+      },
+      "sources": [
+        {
+          "name": "美国 · 持续订阅",
+          "url": "https://www.trustpilot.com/review/jobscan.co"
+        },
+        {
+          "name": "加拿大 · 三个月",
+          "url": "https://ca.trustpilot.com/review/jobscan.co?page=2"
+        },
+        {
+          "name": "Rezi 收入变动",
+          "url": "https://theaireceipts.beehiiv.com/p/rezi-241k-a-month"
+        },
+        {
+          "name": "同类小团队流水",
+          "url": "https://trustmrr.com/startup/resumehog-com"
+        },
+        {
+          "name": "未转化案例",
+          "url": "https://www.reddit.com/r/saasforsale/comments/1veqc4j"
+        },
+        {
+          "name": "免费投递记录",
+          "url": "https://www.tealhq.com/tools/job-tracker"
+        },
+        {
+          "name": "大陆 · 购买后投诉",
+          "url": "https://tousu.sina.com.cn/complaint/view/17371456355"
+        },
+        {
+          "name": "国内替代",
+          "url": "https://v2ex.com/t/1192539"
+        },
+        {
+          "name": "Jobscan 公开标价",
+          "url": "https://app.jobscan.co/plan"
+        },
+        {
+          "name": "美国 · 校园需求",
+          "url": "https://www.tacoma.uw.edu/sites/default/files/2026-01/26a0528-jobscan.pdf"
+        },
+        {
+          "name": "2026 年新工具流水",
+          "url": "https://trustmrr.com/startup/atsprep"
+        }
+      ]
+    },
+    {
+      "slug": "campaign",
+      "headline": "投放代理商",
+      "buyer": "为本地服务商做广告、需要解释每条有效咨询成本的小代理公司。",
+      "channel": "从已有营销伙伴转介开始，问对方能否导出广告支出与有效咨询表。",
+      "limit": "按渠道扣掉无效咨询，比较实际获客成本。不含电话追踪或平台数据接口。",
+      "price": 29,
+      "prep": 40,
+      "leads": 26,
+      "support": 28,
+      "decision": 7,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 2,
+      "usText": "Cochlear 美洲团队使用 Rebrandly。美国众议院 2026 年前三季为 Bitly 花了 US$1,053.64，不能把短链费用算成咨询归因费。",
+      "caText": "BC 省议会 2025/26 财年前半年采购卡汇总列有 Bitly 4 笔共 CA$664.27，未拆用途。",
+      "trend": "相邻工具",
+      "growth": "美国样本今年第三季未见匹配项，去年第二季净额为零。没有有效咨询核算软件的可比序列。",
+      "counter": "目标客户还得愿意提供有效咨询数据，表格已能手算。短链、电话归因的使用和购买都不能替代这一点。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · 机构支出",
+          "url": "https://www.house.gov/the-house-explained/open-government/statement-of-disbursements/archive"
+        },
+        {
+          "name": "加拿大 · 采购卡",
+          "url": "https://lims.leg.bc.ca/pdms/file/content-committees/AccountabilityDocuments/accountability/docs/2025-26/Q2/Summary-Rpts/Purchase-Card-Summary-Q2-FY2025-26.pdf#page=4"
+        },
+        {
+          "name": "推广案例",
+          "url": "https://www.rebrandly.com/case-studies/cochlear"
+        },
+        {
+          "name": "团队所在地",
+          "url": "https://www.cochlear.com/us/en/connect/contact-us"
+        },
+        {
+          "name": "电话归因方案",
+          "url": "https://www.callrail.com/blog/bing-adwords-salesx-case-study"
+        }
+      ]
+    },
+    {
+      "slug": "transcript",
+      "headline": "播客剪辑师",
+      "buyer": "每周要交双语字幕、对人名和时间轴负责的播客剪辑师与小型后期工作室。",
+      "channel": "从接单剪辑师社区找已用自动转写的买家，用同一份字幕比较返工时间。",
+      "limit": "只卖已有字幕的校对和导出。网页端转写依赖本机服务，云转写未计入交付。",
+      "price": 15,
+      "prep": 26,
+      "leads": 16,
+      "support": 13,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 2,
+      "usText": "美国众议院 2026 年前三季向 Descript 付 46 笔共 US$5,255.71。美区 MacWhisper 评价中有人为大模型买 Pro。",
+      "caText": "加区 MacWhisper 用户自述购买后才发现缺少所需的会议功能。商店地区不能确认持卡人所在地。",
+      "trend": "样本回落",
+      "growth": "美国众议院 Descript 2025、2026 年前三季分别 US$5,363.67、5,255.71，下降 2.0%。加拿大没有同口径序列。",
+      "counter": "已有免费 Subtitle Edit。英文 SRT 转 VTT 小样 4/4 保留时间和文本，未验证转写准确率，也没证明有人为校对单付。",
+      "domestic": {
+        "price": 69,
+        "prep": 15,
+        "note": "剪映用户自述为识别字幕充了 ¥188 并就权限变化投诉。能证明识别需求，校对须另外证明能少返工。"
+      },
+      "sources": [
+        {
+          "name": "美国 · 支出档案",
+          "url": "https://www.house.gov/the-house-explained/open-government/statement-of-disbursements/archive"
+        },
+        {
+          "name": "美区 · 买 Pro",
+          "url": "https://apps.apple.com/us/app/whisper-transcription/id1668083311?platform=mac&see-all=reviews"
+        },
+        {
+          "name": "加区 · 已购买",
+          "url": "https://apps.apple.com/ca/app/whisper-transcription/id1668083311?platform=mac&see-all=reviews"
+        },
+        {
+          "name": "免费字幕软件",
+          "url": "https://github.com/SubtitleEdit/subtitleedit/blob/main/docs/overview.md"
+        },
+        {
+          "name": "创作者换用",
+          "url": "https://maxfrequency.net/2023/07/27/behind-the-scenes-season-5/"
+        },
+        {
+          "name": "新人首单",
+          "url": "https://www.reddit.com/r/microsaas/comments/1qobe3v/we_hit_3k_views_1300_signups_and_our_first_paying/"
+        },
+        {
+          "name": "大陆 · 字幕投诉",
+          "url": "https://tousu.sina.com.cn/complaint/view/17376979252"
+        },
+        {
+          "name": "大陆 · 免费替代",
+          "url": "https://www.v2ex.com/amp/t/1061256"
+        }
+      ]
+    },
+    {
+      "slug": "vote",
+      "headline": "有社群的商家",
+      "buyer": "有自己客户群、想在进货前先核对意向的小型独立站商家。",
+      "channel": "找愿意从预选到成交都记录的商户。没有现成受众时不能承诺样本。",
+      "limit": "对照投票意向和实际购买，标出高票低转化的选品。",
+      "price": 19,
+      "prep": 32,
+      "leads": 24,
+      "support": 23,
+      "decision": 8,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 1,
+      "usText": "PickFu 有面向美国站商品图的测试案例。Shopify 用户有问卷使用反馈，尚无单独核对购买意向的账单。",
+      "caText": "加拿大 Fable 在 Shopify 评价 KNO 问卷，主要做客户洞察。未确认给投票与订单比对单独付费。",
+      "trend": "用途不同",
+      "growth": "有样本服务的产品测试、购买后的归因问卷都不能推算选品投票收入。",
+      "counter": "免费表单即可投票。闭环依赖商家已有受众及可核对的订单。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国站 · 图片测试",
+          "url": "https://www.pickfu.com/blog/electronics-manufacturer-case-study"
+        },
+        {
+          "name": "美加 · 商家反馈",
+          "url": "https://apps.shopify.com/knocommerce/reviews?page=2&ratings%5B%5D=5"
+        },
+        {
+          "name": "反馈替代",
+          "url": "https://canny.io/pricing"
+        }
+      ]
+    },
+    {
+      "slug": "prompt",
+      "headline": "高频口播讲师",
+      "buyer": "每周录多条双语课程或房源介绍、反复重录卡壳的讲师和经纪人。",
+      "channel": "在讲师和短视频制作者群体里，展示同一段文案分段与滚动对照。",
+      "limit": "按自然停顿分段，提示段落和滚动速度。先拿同一段稿看重录次数是否减少。",
+      "price": 12,
+      "prep": 15,
+      "leads": 14,
+      "support": 8,
+      "decision": 2,
+      "fixed": 0,
+      "api": 0,
+      "us": 3,
+      "ca": 3,
+      "usText": "美区 Floating Notes 评价有付费订阅者。另在美国众议院 2026 年前三季查到 PromptSmart 8 笔正项，共 US$631.36。",
+      "caText": "加区 Instant Prompter 评价中有用户称为录广告购买，又被要求付款。商店地区是线索，不能确认银行卡所在国。",
+      "trend": "小样本上升",
+      "growth": "美国众议院前三季同期由 US$326.60 增至 US$631.36，增长 93.3%。第二季同比下降 40.0%，第三季去年基数为零，今年只有 3 个单位代码。",
+      "counter": "滚动很容易被免费工具替代。有开发者自述六周仅收约 US$17。保留为备选，先不投入。",
+      "domestic": {
+        "price": 49,
+        "prep": 10,
+        "note": "中国区有买 ¥188 年卡后投诉的自述。年卡跟单月使用权不同，先看同一个人是否会连续用两次。"
+      },
+      "sources": [
+        {
+          "name": "美区 · 付费用户",
+          "url": "https://apps.apple.com/us/app/teleprompter-floating-notes/id1559566851?platform=watch&see-all=reviews"
+        },
+        {
+          "name": "加区 · 购买争议",
+          "url": "https://apps.apple.com/ca/app/instant-prompter-teleprompter/id1502181268?platform=iphone&see-all=reviews"
+        },
+        {
+          "name": "美国 · 2026 第三季",
+          "url": "https://www.house.gov/sites/default/files/2026-11/grids/JULY-SEPT-2026-SOD-DETAIL-GRID-FINAL.csv"
+        },
+        {
+          "name": "美国 · 历年支出",
+          "url": "https://www.house.gov/the-house-explained/open-government/statement-of-disbursements/archive"
+        },
+        {
+          "name": "同类作者流水",
+          "url": "https://www.reddit.com/r/AppBusiness/comments/1pccsbq"
+        },
+        {
+          "name": "中国区 · 购买评价",
+          "url": "https://apps.apple.com/cn/app/%E5%B0%8F%E7%99%BD%E6%8F%90%E8%AF%8D%E5%99%A8-ai%E6%82%AC%E6%B5%AE%E6%8F%90%E8%AF%8D%E6%8B%8D%E6%91%84%E5%BD%95%E5%88%B6/id6739793635?platform=iphone&see-all=reviews"
+        }
+      ]
+    },
+    {
+      "slug": "flashcards",
+      "headline": "备考医护学生",
+      "buyer": "准备护理或医学资格考试、有英文讲义、愿意反复做错题的学生。",
+      "channel": "在相应考试学习群里演示一页自有笔记，测学生能否自己导入下一章。",
+      "limit": "从有问答结构的讲义生成复习卡，回看错题，不承诺自动核实医学知识。",
+      "price": 12,
+      "prep": 31,
+      "leads": 17,
+      "support": 10,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 2,
+      "usText": "YipitData 美国样本中 2026 年仍有 525 名 Quizlet 订户付款。另有校方 Quizlet Plus Teacher 续费 US$35.99。",
+      "caText": "加区 AnkiMobile 用户自述花 $34 方便移动复习，同时抱怨导入问题。并非单买讲义转卡。",
+      "trend": "无分期数据",
+      "growth": "525 是存量样本。Noji 收购公告披露全球 10 万以上活跃订阅和约 400 万美元年经常性收入，没有美加讲义转卡的两期数据。",
+      "counter": "Anki 桌面版可免费用。样例两行明确问答能转 2 张卡，普通段落提取为零。要看学生是否真的节省制卡时间。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · 电子收据",
+          "url": "https://ask.yipitdata.com/insights/quizlet-retained-subscribers-chatgpt-overlap"
+        },
+        {
+          "name": "美国 · 教师续费",
+          "url": "https://meetings.boardbook.org/Public/DownloadAgenda/1332?meeting=664550#page=27"
+        },
+        {
+          "name": "加区 · 付费评价",
+          "url": "https://apps.apple.com/ca/app/ankimobile-flashcards/id373493387?platform=iphone&see-all=reviews"
+        },
+        {
+          "name": "Noji 收购公告",
+          "url": "https://www.prnewswire.com/news-releases/alarmy-maker-delightroom-acquires-profitable-4m-arr-learning-app-noji-302765018.html"
+        },
+        {
+          "name": "免费替代",
+          "url": "https://www.hmc.edu/cis/services/anki-flash-cards/"
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "headline": "要交截图的客服",
+      "buyer": "需将聊天记录匿名后交给外部门店或客服质检的人。",
+      "channel": "找愿意用合成对话试用的培训或质检负责人，先过数据权限和误漏检要求。",
+      "limit": "在本机遮盖姓名和号码，逐处复核，导出脱敏记录。",
+      "price": 19,
+      "prep": 47,
+      "leads": 25,
+      "support": 25,
+      "decision": 8,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 0,
+      "usText": "美区 DAMA 用户提到家人购买 Pro 及内购失效。美国辩护机构另有本地消息导出使用案例。",
+      "caText": "没有查实加拿大客户为聊天归档脱敏单独付费。",
+      "trend": "相邻工具",
+      "growth": "相邻的 Redact PDF AI 截至 2026 年 10 月累计约 US$1,919，报道的最好月份 US$553。文档遮盖与聊天归档不同。",
+      "counter": "已有截图涂抹工具，漏一处的代价可能很高。当前无法证明相对手工逐条复核的优势。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美区 · 家庭购买",
+          "url": "https://apps.apple.com/us/app/dama-auto-redact-privacy/id1534690075"
+        },
+        {
+          "name": "美国 · 导出案例",
+          "url": "https://imazing.com/uploads/case-studies/imazing-case-study-federal-defender.pdf#page=2"
+        },
+        {
+          "name": "PDF 工具流水",
+          "url": "https://aiolum.com/story/redact-pdf-ai/"
+        }
+      ]
+    },
+    {
+      "slug": "speech",
+      "headline": "已拿到面试的人",
+      "buyer": "有英语技术面试日期、需要对照两次录答改进表达的候选人本人。",
+      "channel": "经就业辅导者找一周内有面试的人，先看是否愿意独立重录。",
+      "limit": "同题回答两次，对照时长、要点和自己的录音。",
+      "price": 15,
+      "prep": 34,
+      "leads": 19,
+      "support": 18,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 1,
+      "usText": "美国有企业采购 AI 销售培训的报道。James Madison 大学提供面试训练资源，学生端并非此项自费证据。",
+      "caText": "约克大学为学生提供模拟面试资源。没有查实当地求职者付钱只做两次录答对照。",
+      "trend": "客群不同",
+      "growth": "Yoodli 报道中的增长来自企业客户，训练目的、预算和付费人都不同。",
+      "counter": "免费录音和高校系统已能满足基础练习。需要证明反馈比自己回听多解决了什么。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · 校园资源",
+          "url": "https://www.jmu.edu/career/tools/biginterview/index.shtml"
+        },
+        {
+          "name": "加拿大 · 校园资源",
+          "url": "https://www.yorku.ca/career-ready/resources/interview-preparation/"
+        },
+        {
+          "name": "企业培训案例",
+          "url": "https://www.theinformation.com/newsletters/applied-ai/databricks-paying-ai-sales-coach"
+        },
+        {
+          "name": "增长范围",
+          "url": "https://techcrunch.com/2025/12/05/ex-googlers-yoodli-triples-valuation-to-300m-with-ai-built-to-assist-not-replace-people/"
+        }
+      ]
+    },
+    {
+      "slug": "compare",
+      "headline": "视频频道运营",
+      "buyer": "管理多个 YouTube 栏目、每周排选题的小型频道团队。",
+      "channel": "联系对外接单的频道运营人员，让其导入已授权的播放和点赞数据。",
+      "limit": "比较作品表现，筛出值得进一步复盘的选题。",
+      "price": 19,
+      "prep": 31,
+      "leads": 21,
+      "support": 16,
+      "decision": 5,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 1,
+      "usText": "美国 FEC 公开支出表中 2024 年 6 月两笔 vidIQ 各 US$199，名目为搜索营销。另有美国用户订阅自述。",
+      "caText": "加拿大用户自述用来运营频道，没提是否付钱。加区商店内购价也不等于成交。",
+      "trend": "无分期数据",
+      "growth": "两笔支出不构成趋势。其他创作软件的买断预售不代表作品对比有经常收入。",
+      "counter": "YouTube 自带数据。只比较手填数据，难替代能直接接入平台的工具。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · FEC 支出",
+          "url": "https://docquery.fec.gov/pdf/496/202505079760052496/202505079760052496.pdf#page=46"
+        },
+        {
+          "name": "美国和加拿大 · 评价",
+          "url": "https://ca.trustpilot.com/review/vidiq.com?page=6"
+        },
+        {
+          "name": "加区 · 内购报价",
+          "url": "https://apps.apple.com/ca/app/vidiq-for-youtube-instagram/id1458235345?platform=mac"
+        },
+        {
+          "name": "相邻预售",
+          "url": "https://andrew.ooo/posts/subscribr-youtube-ai-solo-founder/"
+        }
+      ]
+    },
+    {
+      "slug": "minutes",
+      "headline": "小型咨询团队",
+      "buyer": "每周开客户会、会后要把交付承诺分到人的小型代理公司或顾问团队负责人。",
+      "channel": "找给客户按月交付的顾问团队，拿已脱敏的旧纪要演示。能接触团队不代表有采购权限。",
+      "limit": "从已有文本提取决定、负责人和期限，交回原文位置。暂不卖录音入会机器人。",
+      "price": 29,
+      "prep": 46,
+      "leads": 20,
+      "support": 22,
+      "decision": 7,
+      "fixed": 5,
+      "api": 0,
+      "us": 2,
+      "ca": 2,
+      "usText": "美国消费收据样本截至 2026 年 8 月有 Granola 直接付款人 260 名。众议院今年前三季另有 Otter 正项 65 笔、负项 1 笔。",
+      "caText": "BC 省公开收据显示 2024 年 2 月实付 Otter Pro 年费 US$119.99。两地买的是整套会议助手。",
+      "trend": "套件增长",
+      "growth": "YipitData 的企业样本中，Granola 支出到 2026 年 2 月约为半年前的 3 倍。Ramp 12 月品类购买占比同比高 37 个百分点。美国众议院 Otter 前三季金额仅增 7.6%。未拆出决议提取。",
+      "counter": "已有摘要配提示词或 Granola 免费版能替代。中文样例识别 1 个决定、3 条行动，同义英文 4 句全漏。先搁置。",
+      "domestic": {
+        "price": 149,
+        "prep": 22,
+        "note": "中文解析样例可跑通，飞书已能提炼待办。没核到团队为单独抽取责任人持续付费的证据。"
+      },
+      "sources": [
+        {
+          "name": "美国 · 收据面板",
+          "url": "https://ask.yipitdata.com/insights/granola-direct-receipt-payers-ai-notetaker-rivals"
+        },
+        {
+          "name": "加拿大 · 年付发票",
+          "url": "https://lims.leg.bc.ca/pdms/file/content-committees/AccountabilityDocuments/MLAs/2023-24/Q4/Ind-Current-MLA/Constituency-Office-Expenses-Receipts/Stone-Office-Expense-Receipts-Q4-FY2023-24.pdf#page=45"
+        },
+        {
+          "name": "企业支出变化",
+          "url": "https://www.yipitdata.com/resources/granola-vs-fathom-otter-fireflies-ai-notetaking"
+        },
+        {
+          "name": "Ramp 购买占比",
+          "url": "https://ramp.com/vendors/granola"
+        },
+        {
+          "name": "美国 · 公开支出",
+          "url": "https://www.house.gov/the-house-explained/open-government/statement-of-disbursements"
+        },
+        {
+          "name": "Granola 免费版",
+          "url": "https://www.granola.ai/pricing"
+        },
+        {
+          "name": "替代做法",
+          "url": "https://www.ajccompany.com/blog/how-i-ai-part-1-ai-tools-i-use"
+        },
+        {
+          "name": "国内替代",
+          "url": "https://www.feishu.cn/content/article/7577317993749269689"
+        }
+      ]
+    },
+    {
+      "slug": "budget",
+      "headline": "小型 AI 开发团队",
+      "buyer": "按调用量付费、同时跑多条任务、怕预算失控的开发者或小团队负责人。",
+      "channel": "找能提供去标识用量清单的独立开发者。验证提醒能否在超额前触达并实际停止。",
+      "limit": "按真实单价和使用量拆分任务预算，明确何时需要人工叫停。",
+      "price": 24,
+      "prep": 38,
+      "leads": 28,
+      "support": 24,
+      "decision": 7,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 0,
+      "usText": "美国 Paradigm 用 LangSmith 跟踪智能体。平台有报价，未确认本项目这种独立监控与停机提醒另有收费。",
+      "caText": "未取得加拿大团队为这个用途单独付费的记录。",
+      "trend": "无分期数据",
+      "growth": "未核实两个市场独立预算提醒的实收。AI 平台整体用量增长不代表该工具涨单。",
+      "counter": "Langfuse 已能提醒支出，开发者还能写自己的规则。如果读不到准确用量，提醒价值有限。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · 团队案例",
+          "url": "https://www.langchain.com/blog/customers-paradigm"
+        },
+        {
+          "name": "团队所在地",
+          "url": "https://www.ycombinator.com/companies/paradigm"
+        },
+        {
+          "name": "支出提醒",
+          "url": "https://langfuse.com/docs/administration/spend-alerts"
+        },
+        {
+          "name": "开发者方案",
+          "url": "https://www.langchain.com/blog/how-we-made-coding-agent-spend-predictable"
+        },
+        {
+          "name": "监测平台定价",
+          "url": "https://www.langchain.com/pricing"
+        }
+      ]
+    },
+    {
+      "slug": "greeting",
+      "headline": "办公室活动负责人",
+      "buyer": "要做离职、退休或周年纪念贺卡的小团队行政人员。",
+      "channel": "找近期办送别活动的小团队，以一张自有素材样卡和他们现用的群签工具比较。",
+      "limit": "制作照片故事卡并分享，不含礼物和实体印刷。",
+      "price": 10,
+      "prep": 18,
+      "leads": 15,
+      "support": 16,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 2,
+      "usText": "美国基诺沙学区 2021 年付款单列出 GroupGreeting US$4.99，未披露张数。",
+      "caText": "加拿大 BC 省议会采购卡报告中，2025/26 财年前三季 GroupGreeting 6 笔合计 CA$40.26。",
+      "trend": "样本持平",
+      "growth": "BC 省议会 2024/25 和 2025/26 财年截至 12 月末累计均为 6 笔 CA$40.26。不可相加，不能外推个人贺卡。",
+      "counter": "群体签名、送礼与个人照片卡用途有差距。Thankbox 创始人自述的收入也伴随投放和团队支出。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · 学区单据",
+          "url": "https://www.kusd.edu/wp-content/uploads/2021/06/062221rbmagenda.pdf#page=31"
+        },
+        {
+          "name": "BC · 2024/25",
+          "url": "https://lims.leg.bc.ca/pdms/file/content-committees/AccountabilityDocuments/accountability/docs/2024-25/Q3/Summary-Rpts/Purchase-Card-Summary-Q3-FY2024-25.pdf#page=11"
+        },
+        {
+          "name": "BC · 2025/26",
+          "url": "https://lims.leg.bc.ca/pdms/file/content-committees/AccountabilityDocuments/accountability/docs/2025-26/Q3/Summary-Rpts/Purchase-Card-Summary-Q3-FY2025-26.pdf#page=14"
+        },
+        {
+          "name": "同类经营者",
+          "url": "https://www.starterstory.com/stories/thankbox"
+        }
+      ]
+    },
+    {
+      "slug": "inbox",
+      "headline": "个人内容创作者",
+      "buyer": "每天记录多条选题、每周要把素材变成执行清单的独立创作者。",
+      "channel": "从内容创作者的工具交流渠道触达，比较一次真实选题的整理时间。",
+      "limit": "从收集的文字分组、拆任务，导回现有清单。",
+      "price": 10,
+      "prep": 18,
+      "leads": 24,
+      "support": 9,
+      "decision": 4,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 1,
+      "usText": "美区 Drafts 评价有从免费转成付费的自述。订阅同时提供动作编辑和其他高级能力。",
+      "caText": "加区有用户表示不值得重复付费；没有核实为灵感转任务成交。",
+      "trend": "无分期数据",
+      "growth": "没有对应地区、使用目的和连续实收的组合数据。",
+      "counter": "备忘录和现成自动化工具能满足基础收集。还要说服创作者换掉现有流程。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美区 · 付费自述",
+          "url": "https://apps.apple.com/us/app/drafts/id1236254471"
+        },
+        {
+          "name": "加区 · 订阅疑虑",
+          "url": "https://apps.apple.com/ca/app/drafts/id1236254471?platform=ipad&see-all=reviews"
+        },
+        {
+          "name": "相邻订阅",
+          "url": "https://readwise.io/pricing/"
+        }
+      ]
+    },
+    {
+      "slug": "breakeven",
+      "headline": "小批量手作卖家",
+      "buyer": "小批量做手作、在决定是否接单的独立卖家。",
+      "channel": "从有明确材料和人工投入的手作小店入手，对比当前用的表格。",
+      "limit": "输入售价、材料、耗时，算要卖多少件才不亏。",
+      "price": 10,
+      "prep": 14,
+      "leads": 22,
+      "support": 10,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 0,
+      "usText": "Etsy 有定价表商品评价，买家国家未知。美国 SBA 也提供免费计算器。",
+      "caText": "没有加拿大客户为该简化计算功能付费的独立材料。",
+      "trend": "买家地不明",
+      "growth": "找不到可比的美加销量。商品评价不等于销售额。",
+      "counter": "免费工具能算保本点，现有产品没有替商家持续更新材料和人工账。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "商品评价",
+          "url": "https://www.etsy.com/dk-en/listing/4358115324/pricing-calculator-for-small-business"
+        },
+        {
+          "name": "美国 · 免费计算",
+          "url": "https://legacy.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs/break-even-point/calculate"
+        }
+      ]
+    },
+    {
+      "slug": "quiz",
+      "headline": "异地情侣",
+      "buyer": "每周安排线上约会、愿意各自完成问题再对照的情侣，按一对计。",
+      "channel": "从双人互动内容找愿意一起试的两人，单人点击不算激活。",
+      "limit": "双人独立答题、揭晓差异，验证双方是否主动再玩。",
+      "price": 10,
+      "prep": 23,
+      "leads": 19,
+      "support": 10,
+      "decision": 4,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 2,
+      "usText": "Paired 美区评价提到为一整年付约 $70 并认可价值。套餐同时包含练习和课程。",
+      "caText": "加区用户 2023 年 11 月自述买过 Premium，还指出免费版可答每日一题。",
+      "trend": "无分期数据",
+      "growth": "两区评价能支持付费套餐存在，无法核实双人问答单项的连续销量或续费。",
+      "counter": "需要两人同时参与，基础题库免费。采纳一次并不说明会付钱持续玩。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美区 · 年付评价",
+          "url": "https://apps.apple.com/us/app/paired-couples-relationship/id1469609343?see-all=reviews"
+        },
+        {
+          "name": "加区 · 会员评价",
+          "url": "https://apps.apple.com/ca/app/paired-couples-relationship/id1469609343?platform=iphone&see-all=reviews"
+        },
+        {
+          "name": "套餐说明",
+          "url": "https://www.paired.com/frequently-asked-questions"
+        }
+      ]
+    },
+    {
+      "slug": "valuation",
+      "headline": "准备出售软件的作者",
+      "buyer": "有可核对收入、准备评估副业项目的独立开发者。",
+      "channel": "从小型产品交易社区找真实有出售意向的作者，先确认能提供经营历史。",
+      "limit": "比较不同收入假设的结果，供内部讨论。",
+      "price": 19,
+      "prep": 28,
+      "leads": 29,
+      "support": 26,
+      "decision": 8,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 0,
+      "usText": "美国 SCORE 有估值资料，Equidam 展示客户案例和报告套餐。未核到美国个人单买这个简化工具的支付单。",
+      "caText": "没有查实加拿大个人为简化估值比较付款。",
+      "trend": "无分期数据",
+      "growth": "没有按买家国家拆分的同类工具收入，报告服务的标价不足以证明需求。",
+      "counter": "免费表格已能做简单运算，用户可能真正需要的是核对收入、风险和渠道。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "免费资料",
+          "url": "https://www.score.org/business-valuation/"
+        },
+        {
+          "name": "估值客户",
+          "url": "https://www.equidam.com/customers/"
+        },
+        {
+          "name": "套餐标价",
+          "url": "https://www.equidam.com/pricing/"
+        }
+      ]
+    },
+    {
+      "slug": "choice",
+      "headline": "手握多个录用的人",
+      "buyer": "正在比较全职录用和自己创业、需要跟家人商量的求职者。",
+      "channel": "在拿到书面录用的短窗口触达。征求匿名示例，核对用户愿意长期保留的因素。",
+      "limit": "将薪酬、现金投入和时间放在同一张选择表里比较。",
+      "price": 10,
+      "prep": 15,
+      "leads": 26,
+      "support": 15,
+      "decision": 3,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 0,
+      "usText": "Etsy 有比较不同工作邀约的表格评价，买家地域未知。科罗拉多州立大学也有免费指导。",
+      "caText": "未查实加拿大客户愿为比较工作和创业单独付费。",
+      "trend": "买家地不明",
+      "growth": "没有按国家拆分的成交，更没有近期复购趋势。",
+      "counter": "需求低频，免费表格已经能解决多数选择。不能按全年订阅推算。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "商品评价",
+          "url": "https://www.etsy.com/in-en/listing/1428139476/job-offer-comparison-worksheet"
+        },
+        {
+          "name": "美国 · 免费指导",
+          "url": "https://career.colostate.edu/evaluating-offers/"
+        }
+      ]
+    },
+    {
+      "slug": "portfolio",
+      "headline": "转岗设计师",
+      "buyer": "需要用项目证明经验、正在投特定职位的初级设计师。",
+      "channel": "在作品点评活动中，让对方从一个已有项目独立制作第二个岗位版本。",
+      "limit": "调整项目展示顺序，突出可公开核实的贡献和结果。",
+      "price": 15,
+      "prep": 26,
+      "leads": 18,
+      "support": 16,
+      "decision": 4,
+      "fixed": 0,
+      "api": 0,
+      "us": 2,
+      "ca": 0,
+      "usText": "美国用户 2020 年自述购买 Carbonmade 月计划并投诉重复扣款。这能说明托管有人付费。",
+      "caText": "申请作品托管的付费自述未标国家。没有加拿大按岗位改作品集的付款依据。",
+      "trend": "无分期数据",
+      "growth": "未找到按岗位定制作品集的当地持续实收。平台月费另含建站和托管。",
+      "counter": "院校提供免费作品集，用户也可用现成网站。必须验证愿意为针对岗位重排案例单独出钱。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "美国 · 月费争议",
+          "url": "https://ca.trustpilot.com/review/joshbanddesigns.carbonmade.com"
+        },
+        {
+          "name": "美国 · 校园替代",
+          "url": "https://www.csustan.edu/office-academic-technology/canvas-lms/portfolium-eportfolios"
+        },
+        {
+          "name": "托管付费反例",
+          "url": "https://www.reddit.com/r/UXDesign/comments/1bq59m8"
+        },
+        {
+          "name": "标价",
+          "url": "https://carbonmade.com/pricing"
+        }
+      ]
+    },
+    {
+      "slug": "live",
+      "headline": "多场直播运营",
+      "buyer": "经常直播、能取得逐场观看和互动数据的 Twitch 运营。",
+      "channel": "向已有多场存档的主播展示和自带报表的差异。先验证手工导入是否会重复。",
+      "limit": "按同一标准比较多场有效互动和流失。",
+      "price": 19,
+      "prep": 33,
+      "leads": 25,
+      "support": 22,
+      "decision": 5,
+      "fixed": 0,
+      "api": 0,
+      "us": 1,
+      "ca": 0,
+      "usText": "Twitch 有直播摘要，Streams Charts 提供频道比较和套餐。未核实美国主播为手填复盘表成交。",
+      "caText": "没有加拿大主播为多场手工复盘单独付费的记录。",
+      "trend": "无分期数据",
+      "growth": "未取到分国订单时间序列。国内抖音直播的付费体系不能移植到 Twitch。",
+      "counter": "平台内置摘要更省事。没有稳定的数据来源就很难让主播每场手动录入。",
+      "domestic": null,
+      "sources": [
+        {
+          "name": "Twitch 自带分析",
+          "url": "https://help.twitch.tv/s/article/stream-summary?language=en_US"
+        },
+        {
+          "name": "频道比较",
+          "url": "https://streamscharts.com/tools/compare-streamers"
+        },
+        {
+          "name": "数据套餐",
+          "url": "https://streamscharts.com/pricing/streamer/"
+        },
+        {
+          "name": "国内参照",
+          "url": "https://www.chanmama.com/yunyingquan/article/2007.html"
+        }
+      ]
+    }
+  ]
+}
