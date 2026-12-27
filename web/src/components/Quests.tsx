@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, App, Button, Card, Checkbox, Descriptions, Drawer, Empty, Input, InputNumber, Modal, Progress, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Tooltip,
+  Alert, App, Button, Pagination, Descriptions, Drawer, Input, InputNumber, Modal, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Tooltip,
 } from 'antd';
 import { LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import QuestEditor, { canEdit } from './QuestEditor';
 import GlobalHeader from './GlobalHeader';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
+import { allQuests, hourly, rankQuests, type Order } from '../questRanking';
 import './Quests.css';
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -56,7 +57,10 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<QuestDetail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tab, setTab] = useState('main');
+  const [tab, setTab] = useState('all');
+  const [page, setPage] = useState(1);
+  const [order, setOrder] = useState<Order>('value');
+  const [search, setSearch] = useState('');
   const [inspFilter, setInspFilter] = useState<string | undefined>();
   const [inspTasks, setInspTasks] = useState<Quest[] | null>(null);
   const [inspDetail, setInspDetail] = useState<Record<string, unknown> | null>(null);
@@ -72,13 +76,10 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     if (!silent) setLoading(true);
     try {
       const [q, ins] = await Promise.all([
-        v2Req<{ quests: Quest[] }>('/api/v2/quests?limit=200'),
+        allQuests(v2Req),
         v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100'),
       ]);
-      const sorted = [...(q.quests || [])].sort((a, b) =>
-        (Number(b.priority_eval?.score) || 0) - (Number(a.priority_eval?.score) || 0) || a.priority - b.priority
-      );
-      setQuests(sorted);
+      setQuests(q);
       setInspirations(ins.items || []);
       setError('');
     } catch (e) {
@@ -146,7 +147,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     try {
       await v2Req('/api/v2/quests/create', { method: 'POST', body: manual });
       setManualOpen(false);
-      setApproval('approved');
+      setApproval('approved'); setPage(1); setSelected([]); setSearch(''); setTab('all');
       message.success('主线任务已入池');
       await load(true);
     } catch (e) { message.error(e instanceof Error ? e.message : '创建失败'); }
@@ -164,7 +165,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
           if (!s.running) {
             window.clearInterval(timer);
             setResearchBusy(false);
-            setResearchTip(s.error ? `调研中断：${s.error}` : `已完成 ${s.done}/${s.total} 条，按优先级重排`);
+            setResearchTip(s.error ? `调研中断：${s.error}` : `已完成 ${s.done}/${s.total} 条，已更新优先分`);
             await load(true);
           } else setResearchTip(`调研中 ${s.done}/${s.total}…`);
         } catch { window.clearInterval(timer); setResearchBusy(false); setResearchTip('调研状态读取失败'); }
@@ -193,15 +194,15 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const mainList = useMemo(() => scopeQuests.filter(q => q.quest_type === 'main'), [scopeQuests]);
   const sideList = useMemo(() => scopeQuests.filter(q => q.quest_type === 'side'), [scopeQuests]);
 
-  const groups = useMemo(() => {
-    const map = new Map<string, { title: string; items: Quest[] }>();
-    for (const q of mainList) {
-      const key = q.arc_id || '__none';
-      if (!map.has(key)) map.set(key, { title: q.arc_title || '未分篇章', items: [] });
-      map.get(key)!.items.push(q);
-    }
-    return [...map.values()];
-  }, [mainList]);
+  const source = tab === 'main' ? mainList : tab === 'side' ? sideList : scopeQuests;
+  const ranked = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return rankQuests(source.filter(q =>
+      [q.title, q.project, q.arc_title, q.economics?.verdict].some(s => s?.toLowerCase().includes(term))
+    ), order);
+  }, [source, search, order]);
+  const current = Math.min(page, Math.ceil(ranked.length / 10) || 1);
+  const start = (current - 1) * 10;
 
   const priorityCell = (q: Quest) => {
     const e: PriorityEval = q.priority_eval || {};
@@ -209,9 +210,9 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     const tip = [e.rationale, ...(e.evidence || []).slice(0, 2)].filter(Boolean).join('\n');
     return (
       <Tooltip title={tip || '按收入天花板 / 耗时 / 竞争适合度计算'}>
-        <span style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+        <span style={{ fontSize: 12 }}>
           <b style={{ color: e.score >= 70 ? '#cf1322' : e.score >= 50 ? '#d46b08' : '#4e5969' }}>P{e.score}</b>
-          <span style={{ color: '#4e5969' }}> · ¥{e.ceiling_monthly || '?'}/月 · {e.effort_days || '?'}天 · {e.competition || '待验证'}</span>
+          <span style={{ color: '#4e5969' }}> · {e.ceiling_monthly ? '月流水假设 ¥' + e.ceiling_monthly : '月流水未估算'} · {e.effort_days || '?'}天 · {e.competition || '待验证'}</span>
         </span>
       </Tooltip>
     );
@@ -222,25 +223,32 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   );
 
   const questCols = [
-    { title: '任务标题', dataIndex: 'title', render: (v: string, r: Quest) => <a onClick={() => void openDetail(r.id)}><Tag>{r.codex_prefix}</Tag><b>{v}</b></a> },
-    { title: '优先级', width: 210, render: (_: unknown, r: Quest) => priorityCell(r) },
-    { title: '类型', dataIndex: 'quest_type', width: 72, render: (v: string) => <Tag color={v === 'main' ? 'blue' : 'default'}>{v === 'main' ? '主线' : '支线'}</Tag> },
-    { title: '项目 / 篇章', width: 150, render: (_: unknown, r: Quest) => <div><div>{r.project}</div><small style={{ color: '#4e5969' }}>{r.arc_title || '未分篇章'}</small></div> },
-    { title: '状态', dataIndex: 'status', width: 100, render: (s: string, r: Quest) => (
-      <Space size={4}><StatusTag status={s} />{r.unmet_prereq_count > 0 && r.status === 'available' && <Tag><LockOutlined /> 锁定</Tag>}</Space>
-    ) },
-    { title: '交付物', width: 180, render: (_: unknown, r: Quest) => <div><Tag>{r.deliverable_type}</Tag><div style={{ fontSize: 12, color: '#4e5969' }}>{r.deliverable_desc.slice(0, 60)}</div></div> },
-    { title: '四要素与风险', render: (_: unknown, r: Quest) => (
-      <div style={{ fontSize: 12 }}>
-        <div>动作：{r.instruction.slice(0, 60)}{r.instruction.length > 60 ? '…' : ''}</div>
-        <div style={{ color: '#4e5969' }}>验收：{r.acceptance.slice(0, 60)}</div>
-        {r.risk_flags.length > 0 && <div style={{ marginTop: 4 }}>{r.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</div>}
+    { title: '任务', ellipsis: true, render: (_: unknown, r: Quest) => (
+      <div className="qb-title">
+        <Tag color={r.quest_type === 'main' ? 'blue' : undefined}>{r.quest_type === 'main' ? '主线' : '支线'}</Tag>
+        <small className="qb-prefix">{r.codex_prefix}</small>
+        {r.risk_flags.length > 0 && <Tooltip title={r.risk_flags.join('、')}><Tag color="red">风险</Tag></Tooltip>}
+        <Tooltip title={[r.title, r.project, r.arc_title, r.deliverable_desc].filter(Boolean).join(' · ')}>
+          <button onClick={() => void openDetail(r.id)}>{r.title}</button>
+        </Tooltip>
       </div>
     ) },
-    { title: '领取人', dataIndex: 'claimed_by', width: 120, render: (v?: string | null) => v || '—' },
+    { title: <Tooltip title="首年模拟现金结余 ÷ 全程工时，未扣本人薪酬和税费。偏好排除项后置，缺测算项不排名。">性价比 (元/h)</Tooltip>, width: 104,
+      render: (_: unknown, r: Quest) => {
+        const value = hourly(r);
+        return value == null ? '—' : <b className={value > 0 ? 'qb-positive' : 'qb-loss'}>{value.toFixed(2)}</b>;
+      } },
+    { title: '首年结余', width: 96, render: (_: unknown, r: Quest) => r.economics ? '¥' + Math.round(r.economics.net).toLocaleString('zh-CN') : '—' },
+    { title: '年工时', width: 70, render: (_: unknown, r: Quest) => r.economics ? Math.round(r.economics.hours) + 'h' : '—' },
+    { title: '市场复筛', width: 108, render: (_: unknown, r: Quest) => r.economics ?
+      <Tooltip title={r.economics.reason}><Tag color={r.economics.verdict === '仅验证' ? 'blue' : undefined}>{r.economics.verdict}</Tag></Tooltip> : '未测算' },
+    { title: '优先分', width: 72, render: (_: unknown, r: Quest) => <Tooltip title={r.priority_eval?.rationale || '原优先分，与性价比分开计算'}>{r.priority_eval?.score || '—'}</Tooltip> },
+    { title: '状态', width: 96, render: (_: unknown, r: Quest) => (
+      <Space size={0}><StatusTag status={r.status} />{r.unmet_prereq_count > 0 && r.status === 'available' && <Tooltip title={r.locked_reason}><LockOutlined /></Tooltip>}</Space>
+    ) },
     {
-      title: '操作', width: 220, render: (_: unknown, r: Quest) => (
-        <Space size={4} wrap>
+      title: '操作', width: 211, render: (_: unknown, r: Quest) => (
+        <Space size={0}>
           <Button size="small" type="link" onClick={() => void openDetail(r.id)}>详情</Button>
           {editButton(r)}
           {r.status === 'pending_approval' ? (
@@ -274,43 +282,29 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     { title: '来源时间', dataIndex: 'source_created_at', width: 180, render: (v: string) => new Date(v).toLocaleString('zh-CN', { hour12: false }) },
   ];
 
-  const renderCard = (q: Quest) => {
-    const locked = q.status === 'available' && q.unmet_prereq_count > 0;
-    return (
-      <Card key={q.id} size="small" className={'qb-card' + (locked ? ' is-locked' : '')} onClick={() => void openDetail(q.id)}
-        title={<span className="qb-card-title"><Tag>{q.codex_prefix}</Tag>{q.title}</span>}
-        extra={<Space onClick={e => e.stopPropagation()}>
-          <StatusTag status={q.status} />
-          {canEdit(q) && <Checkbox aria-label={'选择' + q.title} checked={selected.includes(q.id)}
-            onChange={e => setSelected(ids => e.target.checked ? [...ids, q.id] : ids.filter(id => id !== q.id))} />}
-        </Space>}>
-        <div className="qb-meta">{priorityCell(q)}<Tag>{q.project}</Tag><span>交付：{q.deliverable_type}</span>{q.require_human_review && <Tag color="purple">人工验收</Tag>}</div>
-        <p className="qb-desc">{q.deliverable_desc}</p>
-        <div className="qb-flags">
-          {locked && <Tag><LockOutlined /> {q.locked_reason}</Tag>}
-          {q.claimed_by && <Tag color="processing">领取：{q.claimed_by}</Tag>}
-          {q.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}
-        </div>
-        <div className="qb-card-actions" onClick={e => e.stopPropagation()}>
-          <Button size="small" type="link" onClick={() => void openDetail(q.id)}>详情</Button>
-          {editButton(q)}
-          {q.status === 'pending_approval' ? (
-            <>
-              <Button size="small" type="link" onClick={() => void runApprove([q.id], 'approve')}>批准</Button>
-              <Button size="small" type="link" danger onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: [q.id], decision: 'reject' }); }}>驳回</Button>
-            </>
-          ) : (
-            <>
-              {q.status === 'submitted' && <Button size="small" type="primary" onClick={() => { setActionNote(''); setActionModal({ kind: 'review', ids: [q.id], decision: 'approve' }); }}>去验收</Button>}
-              {!['completed', 'rejected', 'cancelled'].includes(q.status) && (
-                <Button size="small" type="link" danger onClick={() => modal.confirm({ title: '确认取消该任务？', content: q.title, onOk: () => runManage(q.id, 'cancel') })}>取消</Button>
-              )}
-            </>
-          )}
-        </div>
-      </Card>
-    );
-  };
+  const ranking = (
+    <div className="qb-ranking">
+      <div className="qb-scroll" key={[tab, approval, current, order].join('-')}>
+        <Table<Quest> rowKey="id" size="small" tableLayout="fixed" pagination={false}
+          dataSource={ranked.slice(start, start + 10)} loading={loading}
+          columns={[
+            { title: '排名', width: 54, render: (_, r, i) => {
+              const n = start + i + 1;
+              if (order === 'score' ? !r.priority_eval?.score : !r.economics) return '—';
+              return <span className={n <= 3 ? 'qb-top' : undefined}>{n}</span>;
+            } }, ...questCols,
+          ]}
+          rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true,
+            getCheckboxProps: q => ({ disabled: !canEdit(q), 'aria-label': '选择' + q.title }),
+            onChange: keys => setSelected(keys.map(String)) }} />
+      </div>
+      <div className="qb-footer">
+        <span>首年模拟 · 2026-12-27 · 共 {ranked.length} 项</span>
+        <Pagination size="small" showLessItems current={current} total={ranked.length} pageSize={10}
+          showSizeChanger={false} onChange={setPage} />
+      </div>
+    </div>
+  );
 
   const detailInsp = (inspDetail?.inspiration || null) as Record<string, unknown> | null;
   const detailQuests = (inspDetail?.quests || []) as Quest[];
@@ -324,7 +318,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
           <div className="qb-approval-bar">
             <Radio.Group
               value={approval}
-              onChange={e => { setApproval(e.target.value as 'pending' | 'approved'); setSelected([]); }}
+              onChange={e => { setApproval(e.target.value as 'pending' | 'approved'); setSelected([]); setPage(1); }}
               optionType="button"
               buttonStyle="solid"
               aria-label="按审批状态筛选任务"
@@ -341,7 +335,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                 <>
                   <Button type="primary" disabled={!selected.length} loading={busy} onClick={() => void runApprove(selected, 'approve')}>批准入池{selected.length ? ` (${selected.length})` : ''}</Button>
                   <Button danger disabled={!selected.length} onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: selected, decision: 'reject' }); }}>批量驳回</Button>
-                  <Button loading={researchBusy} onClick={() => void runPriorityResearch()}>按优先级调研排序</Button>
+                  <Button loading={researchBusy} onClick={() => void runPriorityResearch()}>更新优先分</Button>
                 </>
               )}
               <Button icon={<PlusOutlined />} type="dashed" onClick={() => setManualOpen(true)}>新建主线</Button>
@@ -349,29 +343,19 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
             </Space>
           </div>
           {researchTip && <div className="qb-research-tip">{researchTip}</div>}
-          <Tabs activeKey={tab} onChange={setTab} items={[
-            {
-              key: 'main', label: `主线 (${mainList.length})`,
-              children: (
-                <div>
-                  {!groups.length && <Empty description="暂无主线任务" />}
-                  {groups.map(g => {
-                    const done = g.items.filter(x => x.status === 'completed').length;
-                    const pct = g.items.length ? Math.round(done * 100 / g.items.length) : 0;
-                    return (
-                      <div className="qb-arc" key={g.title}>
-                        <div className="qb-arc-head">
-                          <h3>{g.title} <span>{done}/{g.items.length} 已完成</span></h3>
-                          <Progress percent={pct} size="small" style={{ maxWidth: 280 }} />
-                        </div>
-                        <div className="qb-cards">{g.items.map(renderCard)}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ),
-            },
-            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={questCols} loading={loading} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, getCheckboxProps: q => ({ disabled: !canEdit(q) }), onChange: keys => setSelected(keys.map(String)) }} /> },
+          <Tabs destroyOnHidden className={tab === 'inspirations' ? '' : 'qb-tabs'} activeKey={tab}
+            onChange={key => { setTab(key); setPage(1); setSelected([]); setSearch(''); }}
+            tabBarExtraContent={tab !== 'inspirations' && <Space size={8}>
+              <Input.Search allowClear placeholder="搜索任务或项目" aria-label="搜索任务或项目" size="small"
+                value={search} onChange={e => { setSearch(e.target.value); setPage(1); setSelected([]); }} />
+              <Select size="small" aria-label="排序方式" value={order} style={{ width: 124 }}
+                onChange={v => { setOrder(v); setPage(1); }}
+                options={[{value:'value',label:'性价比优先'}, {value:'net',label:'结余从高到低'},
+                  {value:'hours',label:'工时从少到多'}, {value:'score',label:'优先分从高到低'}]} />
+            </Space>} items={[
+            { key: 'all', label: `全部 (${scopeQuests.length})` },
+            { key: 'main', label: `主线 (${mainList.length})` },
+            { key: 'side', label: `支线 (${sideList.length})` },
             {
               key: 'inspirations', label: '按灵感查看',
               children: (
@@ -388,11 +372,12 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                     {inspFilter && <Button type="link" onClick={() => void showInspDetail(inspFilter)}>查看灵感原文</Button>}
                   </div>
                   <Table rowKey="id" size="small" dataSource={inspirations} columns={inspCols} scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
-                  {inspTasks && <div style={{ marginTop: 20 }}><h3>关联任务（{inspTasks.filter(q => approval === 'pending' ? q.status === 'pending_approval' : q.status !== 'pending_approval').length}）</h3><Table rowKey="id" size="small" dataSource={inspTasks.filter(q => approval === 'pending' ? q.status === 'pending_approval' : q.status !== 'pending_approval')} columns={questCols} scroll={{ x: 'max-content' }} pagination={false} /></div>}
+                  {inspTasks && <div style={{ marginTop: 20 }}><h3>关联任务（{inspTasks.filter(q => approval === 'pending' ? q.status === 'pending_approval' : q.status !== 'pending_approval').length}）</h3><Table rowKey="id" size="small" dataSource={inspTasks.filter(q => approval === 'pending' ? q.status === 'pending_approval' : q.status !== 'pending_approval')} columns={questCols} scroll={{ x: 1120 }} pagination={false} /></div>}
                 </div>
               ),
             },
           ]} />
+          {tab !== 'inspirations' && ranking}
         </section>
       </main>
 
@@ -420,6 +405,10 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
               <Alert type="warning" showIcon message="风险特征扫描命中" description={<Space wrap>{detail.quest.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</Space>} />
             )}
             <Descriptions column={2} size="small" bordered items={[
+              { key: 'prefix', label: '任务前缀', children: detail.quest.codex_prefix }, { key: 'lock', label: '限制', children: detail.quest.locked_reason || '无' },
+              { key: 'priority', label: '优先级', span: 2, children: priorityCell(detail.quest) },
+              ...(detail.quest.economics ? [{ key: 'market', label: '首年模拟', span: 2, children:
+                <div>2026-12-27 · {detail.quest.economics.verdict} · 结余 ¥{detail.quest.economics.net} · {detail.quest.economics.hours} 小时 · 备款 ¥{detail.quest.economics.reserve}<br />{detail.quest.economics.reason}</div> }] : []),
               { key: 'type', label: '类型', children: detail.quest.quest_type === 'main' ? '主线' : '支线' },
               { key: 'project', label: '项目', children: detail.quest.project },
               { key: 'arc', label: '所属篇章', children: detail.quest.arc_title || '未分篇章' },
@@ -535,7 +524,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
             <h4 style={{ marginTop: 16 }}>Outcomes（交付汇总 {((inspDetail.outcomes || []) as unknown[]).length}）</h4>
             <pre className="qb-pre">{JSON.stringify(inspDetail.outcomes || [], null, 2)}</pre>
             <h4>关联任务 ({detailQuests.length})</h4>
-            <Table rowKey="id" size="small" dataSource={detailQuests} columns={questCols} scroll={{ x: 'max-content' }} pagination={false} />
+            <Table rowKey="id" size="small" dataSource={detailQuests} columns={questCols} scroll={{ x: 1120 }} pagination={false} />
           </Spin>
         )}
       </Modal>

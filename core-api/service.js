@@ -66,6 +66,9 @@ function tokenView(r) {
   };
 }
 
+// 2026-12-27 复筛快照。仅按原任务 ID 关联，避免同名任务继承估算。
+const economics = require('./quest-economics.json');
+
 function questRowView(r) {
   const unmet = Number(r.unmet_prereq_count || 0);
   let lockedReason = null;
@@ -78,6 +81,7 @@ function questRowView(r) {
     quest_type: r.quest_type, arc_id: r.arc_id, arc_title: r.arc_title || null, module_id: r.module_id || null,
     project: r.project, deliverable_type: r.deliverable_type, deliverable_desc: r.deliverable_desc,
     priority: r.priority, status: r.status, require_human_review: r.require_human_review,
+    economics: Object.hasOwn(economics, r.id) ? economics[r.id] : undefined,
     priority_eval: r.priority_eval && typeof r.priority_eval === 'object' ? r.priority_eval : {},
     claimed_by: r.claimed_by, lease_expires_at: r.lease_expires_at,
     result_summary: r.result_summary, result_urls: r.result_urls || [], pr_urls: r.pr_urls || [],

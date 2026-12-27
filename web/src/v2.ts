@@ -20,6 +20,7 @@ export interface PriorityEval {
 }
 
 export interface Quest {
+  economics?: { hours: number; net: number; reserve: number; verdict: string; reason: string };
   codex_prefix?: string; codex_thread?: string | null;
   id: string; title: string; instruction: string; acceptance: string;
   quest_type: 'main' | 'side'; arc_id?: string | null; arc_title?: string | null;
