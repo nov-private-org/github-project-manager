@@ -333,6 +333,32 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     return { synced: items.length, written, maxCreated, clustered, retrySynced };
   }
 
+  // 成功读完飞书分页才推进 source.cursor。页面刷新时间和入库时间都不能代替它。
+  async function receipt(now = Date.now()) {
+    if (!fs.existsSync(inboxDbPath)) return null;
+    let db, checkedAt, ids;
+    try {
+      db = openReadOnlySqlite(inboxDbPath);
+      db.exec('PRAGMA busy_timeout=100; BEGIN');
+      const src = db.prepare('SELECT cursor FROM source WHERE id=1 AND cursor > start').get();
+      checkedAt = Number(src?.cursor) * 1000;
+      if (!Number.isSafeInteger(checkedAt) || checkedAt <= 0 || checkedAt > now + 60000) return null;
+      ids = db.prepare("SELECT id FROM queue WHERE id GLOB 'om_*' AND created BETWEEN ? AND ?")
+        .all(now - 86400000, now).map(r => r.id);
+    } catch { return null; }
+    finally { db?.close(); }
+
+    const { rows: [row] } = await pool.query(`
+      SELECT (SELECT count(*)::int FROM inspirations WHERE external_key=ANY($1::text[]) AND kind<>'radar') AS received,
+        (SELECT id FROM inspirations WHERE left(external_key,3)='om_' AND kind<>'radar'
+         ORDER BY source_created_at DESC,id DESC LIMIT 1) AS latest`, [ids]);
+    return {
+      source: process.platform === 'darwin' ? 'mac' : 'cloud', checkedAt,
+      delayed: now - checkedAt > 15 * 60000,
+      captured: ids.length, received: row.received, latestId: row.latest,
+    };
+  }
+
   function resolveAttachment(fileName) {
     if (typeof fileName !== 'string' || !/^[a-f0-9]{24}\.(jpg|jpeg|png|webp)$/i.test(fileName)) return null;
     const inboxDir = path.dirname(inboxDbPath);
@@ -347,7 +373,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     }
   }
 
-  return { syncOnce, syncRetryFlags, resolveAttachment, mergeInboxStatus: status => mergeInboxStatus(status, inboxDbPath), inboxDbPath };
+  return { syncOnce, syncRetryFlags, resolveAttachment, receipt, mergeInboxStatus: status => mergeInboxStatus(status, inboxDbPath), inboxDbPath };
 }
 
 /* 把 Mac 快照里的「待重试」消息同步到 inspirations.needs_retry，保证收件箱「待重试」与列表同源 */

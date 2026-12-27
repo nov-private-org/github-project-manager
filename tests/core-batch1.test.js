@@ -11,7 +11,7 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const PG_BIN = '/usr/lib/postgresql/14/bin';
+const PG_BIN = process.env.TEST_PG_BIN || '/usr/lib/postgresql/14/bin';
 let tmpRoot, pgDir, sockDir, pgPort, dbName, testUrl;
 let pool, core, httpServer, baseUrl, inboxDbPath, inboxDir;
 const { Pool, Client } = require('../core-api/node_modules/pg');
@@ -114,6 +114,44 @@ test('收件同步：只读增量同步、幂等、附件路径与 inboxStatus �
   assert.ok(core.resolveAttachment(path.basename(merged.recent[0].images[0])));
   assert.equal(core.resolveAttachment('../../etc/passwd'), null);
   assert.equal(core.resolveAttachment('a.jpg'), null);
+});
+
+test('飞书对账只计算真实消息，区分未入库和未处理，页面访问不会推进采集时间', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(inboxDbPath);
+  const checked = Date.UTC(2026, 11, 24, 8, 5);
+  const query = '/api/v2/inspirations/unprocessed?triage_status=all&receipt=1';
+  const owner = { session: true, headers: { 'x-repo-board': '1' } };
+  try {
+    assert.equal((await apiFetch(query, owner)).json.receipt, null, '无采集表时不误报成功');
+    db.exec('CREATE TABLE source (id INTEGER PRIMARY KEY, start INTEGER, cursor INTEGER)');
+    db.prepare('INSERT INTO source VALUES(1,?,?)').run(checked/1000, checked/1000);
+    assert.equal(await core.inbox.receipt(checked), null, '只有绑定未成功拉取');
+    db.prepare('UPDATE source SET start=start-86400').run();
+    const insert = db.prepare('INSERT INTO queue(id,created,payload) VALUES(?,?,?)');
+    insert.run('video-derived', checked, '{}');
+    insert.run('om_old', checked - 86400001, '{}');
+    insert.run('om_waiting', checked - 10, '{}');
+    const receipt = await core.inbox.receipt(checked);
+    assert.equal(receipt.captured, 3);
+    assert.equal(receipt.received, 2);
+    assert.equal(receipt.delayed, false);
+    assert.equal(receipt.checkedAt, checked);
+    assert.equal((await core.inbox.receipt(checked + 900001)).delayed, true);
+    const current = Math.floor(Date.now() / 1000);
+    db.prepare('UPDATE source SET start=?,cursor=?').run(current - 3600, current);
+    const page = await apiFetch(query, owner);
+    assert.equal(page.status, 200);
+    assert.equal(page.json.receipt.latestId, page.json.items[0].id);
+    assert.equal(page.json.receipt.checkedAt, current * 1000);
+    assert.ok(!JSON.stringify(page.json.receipt).includes('om_'));
+    const reader = await core.service.createToken({ name: 'read inbox only', scopes: ['inspiration:read'], expiresDays: 1 });
+    assert.ok(!Object.hasOwn((await apiFetch(query, { token: reader.token })).json, 'receipt'));
+    await core.service.revokeToken(reader.token_record.id);
+  } finally {
+    db.exec("DELETE FROM queue WHERE id IN ('om_waiting','video-derived','om_old'); DROP TABLE IF EXISTS source");
+    db.close();
+  }
 });
 
 test('Token：只存 SHA-256、过期/吊销/缺 scope 拒绝与 60/min 限流', async () => {

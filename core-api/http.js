@@ -211,10 +211,15 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/inspirations/unprocessed' && method === 'GET') {
         needScope('inspiration:read');
         const q = url.searchParams;
-        return sendJson(res, 200, await service.listInspirations({
-          limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
-          ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'), isOwner: principal.type==='owner',
-        }));
+        const withReceipt = principal.type === 'owner' && q.get('receipt') === '1' && !q.get('cursor');
+        const [page, receipt] = await Promise.all([
+          service.listInspirations({
+            limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
+            ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'), isOwner: principal.type==='owner',
+          }),
+          withReceipt ? inbox.receipt().catch(() => null) : undefined,
+        ]);
+        return sendJson(res, 200, withReceipt ? { ...page, receipt } : page);
       }
       const inspMatch = p.match(/^\/api\/v2\/inspirations\/([^/]+)$/);
       if (inspMatch && method === 'GET') {

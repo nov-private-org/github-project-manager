@@ -1,10 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Button } from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Image } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { v2Req, type InspirationItem } from '../v2';
 import './RadarInbox.css';
 
 type Bucket = 'unprocessed' | 'retry' | 'processed';
+type Receipt = {
+  source: 'mac' | 'cloud'; checkedAt: number; delayed: boolean;
+  captured: number; received: number; latestId: string | null;
+};
+const clock = new Intl.DateTimeFormat('zh-CN', {
+  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+function receiptText(r: Receipt) {
+  const last = (r.source === 'mac' ? '本机飞书' : '飞书') + '检查至 ' + clock.format(r.checkedAt);
+  if (r.delayed) return last + ' · 已超过 15 分钟未更新';
+  if (!r.captured) return last + ' · 近 24 小时未采集到新消息';
+  const gap = r.captured - r.received;
+  return last + ' · 近 24 小时入库 ' + r.received + '/' + r.captured + (gap > 0 ? `，还有 ${gap} 条待入库` : '');
+}
 const BASE = '/api/v2/inspirations/unprocessed?triage_status=all&limit=100';
 const DONE: Record<string, string> = {
   draft_pending: '已转成待审任务', in_progress: '进行中', landed: '已落地',
@@ -15,14 +29,18 @@ const bucketOf = (i: InspirationItem): Bucket =>
 
 /* 系统给原因，不让人填 */
 function systemReason(i: InspirationItem): string {
-  if (i.triage_status === 'draft_pending') return '内置岗位已读完并转成待审任务，去「任务看板」决定做不做。';
+  if (i.triage_status === 'draft_pending') return '这条消息已转成待审任务，可在「任务看板」查看。';
   if (i.triage_status !== 'unprocessed') return `${DONE[i.triage_status] || i.triage_status}，无需再处理。`;
   if (i.needs_retry) return '后台蒸馏未成功（本地 CLI 用量上限或外链暂不可读）；自动整理会按时间连续想法把它归入模块并沉淀任务，无需你给原因或重试。';
-  if (i.module_id) return `内置岗位已读完并归入点子「${i.module_title || '见创业雷达'}」，等点子王筛选。`;
+  if (i.module_id) return `消息已归入点子「${i.module_title || '见创业雷达'}」，等点子王筛选。`;
   return '新到素材，等内置阅读岗位归入点子；无需人工逐条处理。';
 }
 
 export default function InboxPanel() {
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [failed, setFailed] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLElement>(null);
   const [items, setItems] = useState<InspirationItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -44,10 +62,12 @@ export default function InboxPanel() {
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const r: { items: InspirationItem[]; next_cursor: string | null } = await v2Req(BASE);
+      const r: { items: InspirationItem[]; next_cursor: string | null; receipt?: Receipt | null } = await v2Req(BASE + '&receipt=1');
+      setFailed(false);
+      setReceipt(r.receipt ?? null);
       setItems(r.items || []);
       setCursor(r.next_cursor);
-    } catch { /* 保留上次结果 */ }
+    } catch { setFailed(true); }
     finally { setLoading(false); }
     void loadStats();
   };
@@ -69,6 +89,7 @@ export default function InboxPanel() {
   };
 
   const rows = useMemo(() => items.filter(i => bucketOf(i) === bucket), [items, bucket]);
+  const latest = items.find(i => i.id === receipt?.latestId);
   const cur = items.find(i => i.id === selected) || null;
 
   const retryNow = async () => {
@@ -83,9 +104,9 @@ export default function InboxPanel() {
   };
 
   return (
-    <main className="ri">
+    <div className="ri">
       <div className="ri-split">
-        <div className="ri-list">
+        <div className="ri-list" ref={list}>
           <div className="ri-filters">
             {([['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([k, label]) => (
               <button key={k} type="button" className={'ri-bucket' + (bucket === k ? ' is-active' : '')}
@@ -97,7 +118,16 @@ export default function InboxPanel() {
               <ReloadOutlined spin={loading} />
             </button>
           </div>
-          <div className="ri-scope">已加载 {items.length} 条{total !== null && items.length < total ? ` / 共 ${total} 条，点「加载更多」补齐` : ''} · 连续想法自动归类并沉淀任务，无需你逐条给原因</div>
+          <div className="ri-scope" title="按飞书收件队列与 GPM 中的原消息逐条核对。只统计绑定群中本人的有效消息，附件处理进度另计。">
+            <div role="status" aria-atomic="true" className={failed || !receipt || receipt.delayed || receipt.received < receipt.captured ? 'ri-warn' : ''}>
+              {failed ? '收件箱刷新失败，暂时无法核对' : receipt ? receiptText(receipt) : loading ? '正在读取收件记录…' : '暂时无法确认飞书检查时间'}
+            </div>
+            {latest && <button className="ri-latest" type="button" onClick={() => {
+              setBucket(bucketOf(latest)); setSelected(latest.id); setNotice('');
+              list.current?.scrollTo({ top: 0 }); detail.current?.scrollTo({ top: 0 });
+            }}>查看最新消息 {clock.format(new Date(latest.source_created_at))} · {DONE[latest.triage_status] || (latest.needs_retry ? '待重试' : '未处理')}</button>}
+            <div>已加载 {items.length} 条{total !== null && items.length < total ? ` / 共 ${total} 条` : ''}，含视频处理记录</div>
+          </div>
           {rows.map(i => (
             <button key={i.id} type="button" className={'ri-row' + (selected === i.id ? ' is-selected' : '')}
               onClick={() => { setSelected(i.id); setNotice(''); }}>
@@ -113,7 +143,7 @@ export default function InboxPanel() {
             {moreBusy ? '加载中…' : `加载更多（已显示 ${items.length}${total !== null ? ' / ' + total : ''} 条）`}
           </button>}
         </div>
-        <section className="ri-detail">
+        <section className="ri-detail" ref={detail}>
           {!cur ? <p className="ri-empty">点左边一条，看系统给出的原因</p> : <>
             <div className="ri-why">
               <span className="ri-why-label">系统给出的原因</span>
@@ -122,6 +152,12 @@ export default function InboxPanel() {
             </div>
             <div className="ri-content">
               {(cur.title || cur.summary) && <h3>{cur.title || cur.summary}</h3>}
+              {(cur.kind === 'file' || cur.kind === 'media') && <p>消息已入库，原件可在飞书群里查看。</p>}
+              {cur.kind === 'image' && !cur.attachment_urls?.length && <p>图片消息已入库，预览暂时不可用。</p>}
+              {!!cur.attachment_urls?.length && <div className="ri-imgs"><Image.PreviewGroup>
+                {cur.attachment_urls.map((url, i) => <Image key={url} src={url} width={144} height={120}
+                  style={{ objectFit: 'contain' }} alt={`飞书消息图片 ${i + 1}`} />)}
+              </Image.PreviewGroup></div>}
               {cur.urls?.map((u, idx) => <a key={idx} className="ri-url" href={u} target="_blank" rel="noreferrer">{u}</a>)}
             </div>
             <div className="ri-act">
@@ -132,6 +168,6 @@ export default function InboxPanel() {
           </>}
         </section>
       </div>
-    </main>
+    </div>
   );
 }
