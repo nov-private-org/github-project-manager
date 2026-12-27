@@ -1,6 +1,7 @@
 /* /api/v2 浏览器会话请求：统一携带 x-repo-board 防伪头（服务端同时校验站点 Cookie 会话） */
-export async function v2Req<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function v2Req<T = unknown>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const r = await fetch(path, {
+    signal: opts.signal,
     method: opts.method || 'GET',
     headers: { 'x-repo-board': '1', ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

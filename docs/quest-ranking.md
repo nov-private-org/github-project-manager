@@ -15,3 +15,7 @@
 quest-products.json 以任务 ID 关联，inputs 顺序为单价、启动、月固定含推广、贡献率百分数、月流失百分数（0 表示按次）、月基础小时、每单或户月小时、首次收款月份、每月新增量。保守推迟两个月且新增减半向下取整，乐观提前一个月且新增翻倍。12 个月均扣固定费，启动费一次扣除，月初支付固定费用后取最大缺口，月末收款。本人时薪与税未扣。复用此假设时须重估客源和交付成本。
 
 公开检索 X 和 Twitter 的 Ant Design table sorting controlled sortOrder pagination，有效原帖 0，不含登录区。GitHub 同词，参考 [受控排序](https://github.com/ant-design/ant-design/blob/master/components/table/index.en-US.md) 与 [分页处理](https://github.com/ant-design/ant-design/blob/master/components/table/InternalTable.tsx) 两处。使用已有 AntD 的表头操作，先对完整结果排序再切页。
+
+## 2026-12-27 · 抽屉延迟
+
+点击后先使用当前行数据，后台一次查询取得依赖、模块、事件与灵感。切换或关闭中止旧请求，操作区等待详情确认。故障可在抽屉内重试。X 公开索引查 react drawer opening slow network loading 无有效原帖，GitHub 查 ant-design drawer loading skeleton，参考 [Drawer 打开时抖动反馈](https://github.com/ant-design/ant-design/issues/53474) 1 项，沿用已有组件。实测本机旧接口单次 2372ms，合并后直查服务 311ms，链路不同，仅作诊断。Playwright 强制延迟1800ms时，标题和详情两次到内容可见分别78和33ms，旧响应隔离及重试通过。

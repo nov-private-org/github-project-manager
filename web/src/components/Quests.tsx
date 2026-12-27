@@ -56,7 +56,9 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [editing, setEditing] = useState<Quest[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<QuestDetail | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [detailId, setDetailId] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const request = useRef<AbortController | null>(null);
   const [tab, setTab] = useState('all');
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<Order>('rank');
@@ -89,13 +91,28 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     } finally { setLoading(false); }
   }, []);
 
-  async function openDetail(id: string) {
-    try {
-      const d = await v2Req<QuestDetail>(`/api/v2/quests/${encodeURIComponent(id)}`);
-      setDetail(d);
-      setDrawerOpen(true);
-    } catch (e) { message.error(e instanceof Error ? e.message : '任务详情加载失败'); }
+  function closeDetail() {
+    request.current?.abort();
+    request.current = null;
+    setDetailId('');
   }
+
+  async function openDetail(id: string) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setDetailId(id);
+    setDetailError('');
+    setDetail(null);
+    try {
+      const d = await v2Req<QuestDetail>(`/api/v2/quests/${encodeURIComponent(id)}`, { signal: controller.signal });
+      if (!controller.signal.aborted) setDetail(d);
+    } catch (e) {
+      if (!controller.signal.aborted) setDetailError(e instanceof Error ? e.message : '任务详情加载失败');
+    }
+  }
+
+  useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
     document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
@@ -124,23 +141,25 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   };
 
   const runReview = async (ids: string[], decision: 'approve' | 'reject', note = '') => {
+    const active = request.current;
     setBusy(true);
     try {
       await v2Req('/api/v2/quests/review', { method: 'POST', body: { ids, decision, note } });
       message.success(decision === 'approve' ? '验收通过，任务已完成并触发联动' : '已退回重做，任务回到可领取池');
       setActionModal(null);
-      if (detail) await openDetail(detail.quest.id);
+      if (active && active === request.current && ids.includes(detailId)) void openDetail(detailId);
       await load(true);
     } catch (e) { message.error(e instanceof Error ? e.message : '验收失败'); }
     finally { setBusy(false); }
   };
 
   const runManage = async (id: string, decision: 'pause' | 'cancel' | 'resume') => {
+    const active = request.current;
     try {
       await v2Req('/api/v2/quests/manage', { method: 'POST', body: { ids: [id], decision } });
       message.success('状态已更新');
       await load(true);
-      if (detail && detail.quest.id === id) await openDetail(id);
+      if (active && active === request.current && detailId === id) void openDetail(id);
     } catch (e) { message.error(e instanceof Error ? e.message : '操作失败'); }
   };
 
@@ -329,8 +348,9 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     </div>
   );
 
-  const projection = detail?.quest.economics;
-  const parent = quests.find(q => q.id === detail?.quest.screening?.parent);
+  const task = detail?.quest ?? (detailId ? [...quests, ...(inspTasks || [])].find(q => q.id === detailId) : undefined);
+  const projection = task?.economics;
+  const parent = quests.find(q => q.id === task?.screening?.parent);
   const detailInsp = (inspDetail?.inspiration || null) as Record<string, unknown> | null;
   const detailQuests = (inspDetail?.quests || []) as Quest[];
 
@@ -413,23 +433,23 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
           setSelected(ids => ids.filter(x => x !== id));
           if (saved) {
             void load(true);
-            if (drawerOpen && detail?.quest.id === id) void openDetail(id);
+            if (detailId === id && request.current) void openDetail(id);
           }
         }} />}
       <Drawer
-        title={detail ? detail.quest.title : '任务详情'}
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        title={task?.title || '任务详情'}
+        open={!!detailId}
+        onClose={closeDetail}
         width={700}
         extra={detail && <Space>{editButton(detail.quest)}<StatusTag status={detail.quest.status} /></Space>}
       >
-        {detail && (
+        {task && (
           <div className="qb-drawer">
-            {detail.quest.codex_thread && <a href={'codex://threads/' + encodeURIComponent(detail.quest.codex_thread)}>打开本机 Codex 会话 · {detail.quest.codex_prefix} {detail.quest.title}</a>}
-            {detail.quest.risk_flags.length > 0 && (
-              <Alert type="warning" showIcon message="风险特征扫描命中" description={<Space wrap>{detail.quest.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</Space>} />
+            {task.codex_thread && <a href={'codex://threads/' + encodeURIComponent(task.codex_thread)}>打开本机 Codex 会话 · {task.codex_prefix} {task.title}</a>}
+            {task.risk_flags.length > 0 && (
+              <Alert type="warning" showIcon message="风险特征扫描命中" description={<Space wrap>{task.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</Space>} />
             )}
-            {detail.quest.screening && <p>{detail.quest.screening.label} · 不单独计收入
+            {task.screening && <p>{task.screening.label} · 不单独计收入
               {parent && <Button type="link" onClick={() => void openDetail(parent.id)}>{productTitle(parent)}</Button>}</p>}
             {projection?.inputs && <div className="qb-mod-summary">
               <strong>{projection.product} · 未经验证的产品假设</strong>
@@ -441,34 +461,40 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
               <a href={projection.source} target="_blank" rel="noreferrer">同类参考</a>
             </div>}
             <Descriptions column={2} size="small" bordered items={[
-              { key: 'prefix', label: '任务前缀', children: detail.quest.codex_prefix }, { key: 'lock', label: '限制', children: detail.quest.locked_reason || '无' },
-              { key: 'priority', label: '优先级', span: 2, children: priorityCell(detail.quest) },
-              ...(detail.quest.economics ? [{ key: 'market', label: '首年模拟', span: 2, children:
-                <div>2026-12-27 · {detail.quest.economics.verdict} · 结余 ¥{detail.quest.economics.net} · {detail.quest.economics.hours} 小时 · 备款 ¥{detail.quest.economics.reserve}<br />{detail.quest.economics.reason}</div> }] : []),
-              { key: 'type', label: '类型', children: detail.quest.quest_type === 'main' ? '主线' : '支线' },
-              { key: 'project', label: '项目', children: detail.quest.project },
-              { key: 'arc', label: '所属篇章', children: detail.quest.arc_title || '未分篇章' },
-              { key: 'human', label: '人工验收', children: detail.quest.require_human_review ? '需要（主线默认）' : '不需要（提交即完成）' },
-              { key: 'claim', label: '领取 Agent', children: detail.quest.claimed_by || '尚未领取' },
-              { key: 'lease', label: '租约到期', children: detail.quest.lease_expires_at ? new Date(detail.quest.lease_expires_at).toLocaleString('zh-CN') : '—' },
+              { key: 'prefix', label: '任务前缀', children: task.codex_prefix }, { key: 'lock', label: '限制', children: task.locked_reason || '无' },
+              { key: 'priority', label: '优先级', span: 2, children: priorityCell(task) },
+              ...(task.economics ? [{ key: 'market', label: '首年模拟', span: 2, children:
+                <div>2026-12-27 · {task.economics.verdict} · 结余 ¥{task.economics.net} · {task.economics.hours} 小时 · 备款 ¥{task.economics.reserve}<br />{task.economics.reason}</div> }] : []),
+              { key: 'type', label: '类型', children: task.quest_type === 'main' ? '主线' : '支线' },
+              { key: 'project', label: '项目', children: task.project },
+              { key: 'arc', label: '所属篇章', children: task.arc_title || '未分篇章' },
+              { key: 'human', label: '人工验收', children: task.require_human_review ? '需要（主线默认）' : '不需要（提交即完成）' },
+              { key: 'claim', label: '领取 Agent', children: task.claimed_by || '尚未领取' },
+              { key: 'lease', label: '租约到期', children: task.lease_expires_at ? new Date(task.lease_expires_at).toLocaleString('zh-CN') : '—' },
             ]} />
             <h4>执行指令 instruction</h4>
-            <pre className="qb-pre">{detail.quest.instruction}</pre>
+            <pre className="qb-pre">{task.instruction}</pre>
             <h4>验收标准 acceptance</h4>
-            <pre className="qb-pre">{detail.quest.acceptance}</pre>
+            <pre className="qb-pre">{task.acceptance}</pre>
             <h4>交付物要求</h4>
-            <p><Tag>{detail.quest.deliverable_type}</Tag>{detail.quest.deliverable_desc}</p>
+            <p><Tag>{task.deliverable_type}</Tag>{task.deliverable_desc}</p>
 
-            {detail.quest.result_summary && (
+            {task.result_summary && (
               <>
                 <h4>提交结果</h4>
-                <pre className="qb-pre">{detail.quest.result_summary}</pre>
+                <pre className="qb-pre">{task.result_summary}</pre>
                 <Space direction="vertical" size={4}>
-                  {[...detail.quest.pr_urls, ...detail.quest.result_urls].map(u => <a key={u} href={u} target="_blank" rel="noreferrer">{u} ↗</a>)}
+                  {[...task.pr_urls, ...task.result_urls].map(u => <a key={u} href={u} target="_blank" rel="noreferrer">{u} ↗</a>)}
                 </Space>
               </>
             )}
 
+          </div>
+        )}
+        {detailError ? <Alert type="warning" message={detailError} action={<Button onClick={() => void openDetail(detailId)}>重试</Button>} />
+          : !detail && detailId ? <Space role="status"><Spin size="small" />正在加载关联信息…</Space> : null}
+        {detail && (
+          <div className="qb-drawer">
             {detail.quest.status === 'submitted' && (
               <Space style={{ marginTop: 16 }}>
                 <Button type="primary" loading={busy} onClick={() => void runReview([detail.quest.id], 'approve')}>验收通过</Button>
