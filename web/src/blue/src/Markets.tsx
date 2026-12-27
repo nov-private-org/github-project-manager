@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, ExternalLink, FilePlus2, MessageSquareText, Search, X } from '../icons';
 import { tools } from './catalog';
 import { sendTo } from './bridge';
+import { marketBrief } from './marketBrief';
 import regions from './regions.json';
 import './research.css';
 import './markets.css';
@@ -13,12 +14,8 @@ const stageNotes:Record<string,string>={
  CN:'含成交公告',US:'历史审批事项',UK:'曾公开征集投标',JP:'供应商披露',SG:'校方披露',NZ:'官方工作坊',IN:'校方活动',AU:'校方免费提供',KR:'公共免费服务'
 };
 const proof=regions.flatMap(r=>r.sources).length;
-function brief(m:Market){
- return [m.country+' · '+m.title,'潜在买方　'+m.buyer,'事实　'+m.evidence,'边界　'+m.risk,'分工　'+m.resources,'开场　'+m.opening,
- '交付　'+m.result,'继续条件　'+m.pass,'暂停条件　'+m.stop,'演示工具',...m.slugs.map(s=>tools.find(t=>t.slug===s)!.name+'　'+location.origin+'/#/app/'+s),'公开来源 · 2026-12-27', ...m.sources.map(x=>x.label+'　'+x.url)].join('\n\n');
-}
 function download(m:Market){
- const url=URL.createObjectURL(new Blob([brief(m)],{type:'text/plain;charset=utf-8'}));
+ const url=URL.createObjectURL(new Blob([marketBrief(m,tools,location.origin)],{type:'text/plain;charset=utf-8'}));
  const a=document.createElement('a');
  a.href=url;
  a.download=m.country+'-'+m.title+'.txt';

@@ -32,3 +32,14 @@
 - site:github.com vite react nested applications host path from monorepo plugin merge same origin iframe css isolate modules hash routes
 - site:vite.dev guide building multi page app relative base paths nested index.html vite build process.env.BASE_URL
 - site:developer.mozilla.org browser storage origin data isolation localStorage iframe same origin permissions mediaDevices camera microphone
+
+### 2026-12-27 · 试单提纲的演示链接
+
+合并后从提纲导出的旧链接会丢失 /blue。现在保留当前站点的协议、主机及端口，固定指向 /blue#/app/ 对应工具，不携带账号信息、输入内容或查询参数。提纲标明演示工具限本人登录使用。技术资料仅供参考，沿用浏览器 URL 与现有 GPM 路由，无新增依赖。
+
+- GitHub 有效资料 2 份，含 [HashRouter 的基路径问题](https://github.com/remix-run/react-router/issues/9800) 和 [Vite 的 base 设置](https://github.com/vitejs/vite/blob/main/docs/config/shared-options.md)。X 公开索引没有符合条件的开发帖，未核登录后搜索结果。
+- site:x.com Vite React hash router deploy subpath export link base path wrong route
+- site:x.com localStorage migration export import app origin browser port data localhost
+- site:github.com vitejs vite hash router subpath base path location.hash wrong URL deployment link
+- site:github.com react router hash router relative path subdirectory base basename href link issue
+- 针对两类地址验证全部 20 份导出。Chrome 实际下载 1 份并读取其余 19 份导出内容，核对 63 条工具路径和全部材料链接，逐一打开 15 个不同工具并核对名字。未对外发送。软件测试 147 项通过。
