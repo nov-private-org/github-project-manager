@@ -331,3 +331,56 @@ test('租约过期回收：重置 available 后旧 claim_token 提交被拒，�
   const ev = await pool.query(`SELECT count(*)::int AS n FROM quest_events WHERE quest_id=$1 AND event_type='lease_expire'`, [q.id]);
   assert.ok(ev.rows[0].n >= 1);
 });
+
+test('欲望雷达：重放不重复，关联不改审批，原始证据不能脱钩', async () => {
+  const { importReport } = require('../scripts/import-desire');
+  const first = { id: 'ex1', date: '2026-12-01', product: '示例产品', behavior: '已有再买',
+    kind: '付费自述', compare: '本人已有工具', observation: '仍然购买', alternative: '原工具', limit: '未核实', refs: [1] };
+  const report = { date: '2026-12-27', sources: [['https://example.org/r', '测试来源']],
+    desire: [first, { ...first, id: 'ex2', kind: '反例', observation: '选择离开' }] };
+  assert.deepEqual(await importReport(pool, report), { inserted: 2, unchanged: 0 });
+  assert.deepEqual(await importReport(pool, report), { inserted: 0, unchanged: 2 });
+  await assert.rejects(importReport(pool, { ...report, desire: [{ ...first, id: 'ex3' }, { ...first, product: '覆盖' }] }), /不同内容/);
+  const owner = { session: true, headers: { 'x-repo-board': '1' } };
+  const api = '/api/v2/desire';
+  const post = body => apiFetch(api, { ...owner, body });
+  const draft = { evidence_id: 'ex1', action: 'draft', title: '核实已有再买', status: 'available', instruction: 'ignored' };
+  const { token } = await core.service.createToken({ name: 'test evidence', scopes: ['quest:read', 'quest:write', 'radar:write'], expiresDays: 1 });
+  assert.equal((await apiFetch(api, { token })).status, 403);
+  assert.equal((await apiFetch(api, { token, body: draft })).status, 403);
+  assert.equal((await apiFetch(api, { session: true, body: draft })).status, 403);
+  assert.equal((await apiFetch(api, owner)).json.items.length, 2);
+  assert.equal((await post({ ...draft, evidence_id: 'ex3' })).status, 404);
+  assert.equal((await post({ ...draft, action: 'approve' })).status, 400);
+  const results = await Promise.all([post(draft), post(draft), post(draft)]);
+  assert.deepEqual(results.map(r => r.status), [200, 200, 200]);
+  assert.equal(results.filter(r => r.json.changed).length, 1);
+  const questId = results[0].json.quest_id;
+  assert.ok(results.every(r => r.json.quest_id === questId));
+  const questPath = '/api/v2/quests/' + questId;
+  const { quest, desire } = (await apiFetch(questPath, owner)).json;
+  assert.equal(quest.status, 'pending_approval');
+  assert.equal(quest.require_human_review, true);
+  assert.equal(quest.desire_count, 1);
+  assert.match(quest.instruction, /example.org/);
+  assert.doesNotMatch(quest.instruction, /ignored/);
+  assert.equal(desire[0].id, 'ex1');
+  assert.equal((await apiFetch(questPath, { token })).json.desire, undefined);
+  const attach = { action: 'attach', evidence_id: 'ex2', quest_id: questId };
+  assert.equal((await post({ ...attach, quest_id: 'missing' })).status, 404);
+  assert.equal((await post(attach)).json.changed, true);
+  assert.equal((await post(attach)).json.changed, false);
+  assert.equal((await post({ ...draft, evidence_id: 'ex2' })).json.quest_id, questId);
+  const linked = (await apiFetch(questPath, owner)).json;
+  assert.deepEqual(linked.quest, { ...quest, desire_count: 2 });
+  assert.deepEqual(linked.desire.map(e => e.id), ['ex1', 'ex2']);
+  assert.equal(linked.events.filter(e => e.event_type === 'desire_attach').length, 1);
+  assert.equal((await post({ ...attach, action: 'detach', evidence_id: 'ex1' })).status, 409);
+  assert.equal((await post({ ...attach, action: 'detach' })).json.changed, true);
+  assert.equal((await post({ ...attach, action: 'detach' })).json.changed, false);
+  assert.equal((await apiFetch('/api/v2/quests/approve', { ...owner, body: { ids: [questId], decision: 'approve' } })).status, 200);
+  const view = (await apiFetch(api, owner)).json.items;
+  assert.equal(view[0].tasks[0].status, 'available');
+  assert.equal(view[0].tasks[0].origin, true);
+  assert.deepEqual(view[1].tasks, []);
+});

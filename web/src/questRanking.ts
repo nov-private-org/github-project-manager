@@ -15,6 +15,7 @@ export function market(q: Quest) {
 
 export function matchesMarket(q: Quest, filter: string) {
   if (!filter) return true;
+  if (filter === 'desire') return (q.desire_count || 0) > 0;
   return filter === 'products' ? !!q.economics : q.economics?.evidence?.kind === filter;
 }
 export const productTitle = (q: Quest) => q.economics?.product || q.title;

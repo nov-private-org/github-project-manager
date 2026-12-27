@@ -1,3 +1,5 @@
+import type { Observation } from './desire';
+
 /* /api/v2 浏览器会话请求：统一携带 x-repo-board 防伪头（服务端同时校验站点 Cookie 会话） */
 export async function v2Req<T = unknown>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const r = await fetch(path, {
@@ -21,6 +23,7 @@ export interface PriorityEval {
 }
 
 export interface Quest {
+  desire_count?: number;
   screening?: { label: string; parent?: string };
   economics?: { evidence?: {
     date: string; kind: '成交' | '众筹' | '相邻' | '报价' | '替代'; headline: string; fact: string;
@@ -40,6 +43,7 @@ export interface Quest {
 
 export interface QuestEvent { id: string; actor: string; event_type: string; payload: Record<string, unknown>; created_at: string }
 export interface QuestDetail {
+  desire?: Observation[];
   quest: Quest;
   prereqs: { id: string; title: string; status: string; quest_type: string }[];
   dependents: { id: string; title: string; status: string; quest_type: string }[];
@@ -62,7 +66,7 @@ export interface Stats {
   modules: { unprocessed: number; processed: number; archived: number; dismissed: number; total: number };
   categories?: { direction: string; category: string; count: number }[];
   quests: { pending_approval: number; available: number; claimed: number; submitted: number; completed: number; rejected: number; cancelled: number; paused: number; total: number };
-  radar?: { total: number; unprocessed: number; processed: number; archived: number; dismissed: number };
+  radar?: { total: number; unprocessed: number; processed: number; archived: number; dismissed: number; desire?: number };
 }
 
 export interface ModuleItem {

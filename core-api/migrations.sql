@@ -92,6 +92,23 @@ CREATE TABLE IF NOT EXISTS quest_inspirations (
 );
 CREATE INDEX IF NOT EXISTS quest_inspirations_insp_idx ON quest_inspirations (inspiration_id);
 
+-- Reviewed observations are independent of the inbox and its approval state.
+CREATE TABLE IF NOT EXISTS desire_evidence (
+  id text PRIMARY KEY,
+  report_day date NOT NULL,
+  position integer NOT NULL,
+  record jsonb NOT NULL CHECK (record->>'id' = id)
+);
+
+CREATE TABLE IF NOT EXISTS quest_desire_links (
+  quest_id text NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+  evidence_id text NOT NULL REFERENCES desire_evidence(id),
+  origin boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (quest_id, evidence_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS quest_desire_origin_idx ON quest_desire_links(evidence_id) WHERE origin;
+CREATE INDEX IF NOT EXISTS quest_desire_evidence_idx ON quest_desire_links(evidence_id);
+
 CREATE TABLE IF NOT EXISTS quest_events (
   id text PRIMARY KEY,
   quest_id text REFERENCES quests(id) ON DELETE CASCADE,

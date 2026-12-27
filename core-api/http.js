@@ -327,6 +327,10 @@ function createCoreApi(options = {}) {
         needScope('quest:write');
         return sendJson(res, 200, await service.triage(body, principal.name, principal.type === 'owner'));
       }
+      if (p === '/api/v2/desire' && (method === 'GET' || method === 'POST')) {
+        needOwner();
+        return sendJson(res, 200, method === 'GET' ? await service.listDesire() : await service.linkDesire(body, principal.name));
+      }
       if (p === '/api/v2/quests/create' && method === 'POST') {
         needOwner();
         return sendJson(res, 200, { ok: true, quest: await service.createManualQuest(body, principal.name) });
@@ -407,7 +411,7 @@ function createCoreApi(options = {}) {
       const questMatch = p.match(/^\/api\/v2\/quests\/([^/]+)$/);
       if (questMatch && method === 'GET') {
         needScope('quest:read');
-        return sendJson(res, 200, await service.getQuestDetail(decodeURIComponent(questMatch[1])));
+        return sendJson(res, 200, await service.getQuestDetail(decodeURIComponent(questMatch[1]), principal.type === 'owner'));
       }
 
       return sendJson(res, 404, { error: '接口不存在' });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Checkbox, Input, Tag } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
+import { questHref } from '../desire';
 import './IdeasPanel.css';
 
 /* 灵感模块与创业雷达点子合并：这里只决定「做 / 不做」，不在这里改模块 */
@@ -103,6 +104,8 @@ export default function IdeasPanel() {
               </div>
             </div>
             {cur.summary && <p className="ip-summary">{cur.summary}</p>}
+            {detail?.quests.filter(q => q.desire_count).map(q =>
+              <a key={q.id} href={questHref(q.id)}>欲望雷达 · {q.desire_count} 条买家证据　{q.title}</a>)}
             {detail?.radar_gate?.eligible === false && <div className="ip-warn">证据失效：{detail.radar_gate.reason}，不建议现在做。</div>}
             <div className="ip-members">
               <h4>依据（{detail?.members?.length || 0} 条原始素材）</h4>

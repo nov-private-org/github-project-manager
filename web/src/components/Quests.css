@@ -66,6 +66,8 @@
 .qb-loss { color: #b43932; }
 .qb-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding-top: 8px; font-size: 12px; color: #4e5969; }
 @media (max-width: 760px) {
+  .qb-approval-bar .qb-desire-count { display: none; }
+  .qb-approval-bar .ant-space .ant-btn { padding-inline: 8px; min-height: 44px; min-width: 44px; }
   .qb:has(.qb-ranking) { padding-inline: 6px; }
   .qb-scroll .ant-table-wrapper { min-width: calc(791px + 100cqw); }
   .qb-prefix { display: none; }
@@ -77,6 +79,7 @@
   .qb-tabs .ant-tabs-tab + .ant-tabs-tab { margin-inline-start: 14px; }
 }
 .qb-drawer h4 { margin: 18px 0 8px; font-size: 14px; }
+.qb-desire { margin-bottom: 12px; overflow-wrap: anywhere; }
 .qb-pre { white-space: pre-wrap; word-break: break-word; background: #f8f9fb; border: 1px solid #eef0f3; border-radius: 6px; padding: 10px 12px; font-size: 12.5px; line-height: 1.6; margin: 0 0 8px; max-height: 360px; overflow: auto; font-family: inherit; }
 .qb-dep-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f2f3f5; font-size: 13px; }
 .qb-insp-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }

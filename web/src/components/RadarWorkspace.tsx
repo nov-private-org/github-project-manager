@@ -4,9 +4,11 @@ import InboxPanel from './RadarInbox';
 import IdeasPanel from './IdeasPanel';
 import Quests from './Quests';
 import { v2Req, type Stats } from '../v2';
+import { desireHref } from '../desire';
 import './RadarWorkspace.css';
 
 const BlueRuns = lazy(() => import('./BlueRuns'));
+const DesirePanel = lazy(() => import('./DesirePanel'));
 type Tab = 'inbox' | 'radar' | 'quests' | 'runs';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'inbox', label: '收件箱' },
@@ -15,36 +17,38 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'runs', label: '执行监控' },
 ];
 
+function readRoute() {
+  const h = location.hash.slice(1);
+  const search = location.search;
+  const desire = new URLSearchParams(search).get('view') === 'desire';
+  const tab: Tab = h === 'inbox' || h === 'radar' || h === 'runs' ? h : !h && desire ? 'radar' : 'quests';
+  return { tab, search, desire: tab === 'radar' && desire };
+}
+
 export default function RadarWorkspace() {
-  const [tab, setTab] = useState<Tab>(() => {
-    const h = location.hash.replace(/^#/, '');
-    return h === 'inbox' || h === 'radar' || h === 'runs' ? h : 'quests';
-  });
+  const [{ tab, search, desire }, setRoute] = useState(readRoute);
   const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
-    document.title = '创业雷达 · GitHub Project Manager';
-    if (location.pathname !== '/radar' || !location.hash) history.replaceState(null, '', '/radar#' + tab);
-    const sync = () => {
-      const h = location.hash.replace(/^#/, '');
-      setTab(h === 'inbox' || h === 'radar' || h === 'runs' ? h : 'quests');
-    };
+    document.title = (desire ? '欲望雷达 · ' : '') + '创业雷达 · GitHub Project Manager';
+    if (location.pathname !== '/radar' || !location.hash) history.replaceState(null, '', '/radar' + location.search + '#' + tab);
+    const sync = () => setRoute(readRoute());
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
-  }, [tab]);
+  }, [tab, desire]);
 
   useEffect(() => {
     const load = () => v2Req<Stats>('/api/v2/stats').then(setStats).catch(() => {});
     void load();
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 60000);
     return () => clearInterval(timer);
-  }, []);
+  }, [tab]);
 
   const go = (next: Tab) => {
     if (next === tab) return;
     history.pushState(null, '', '/radar#' + next);
-    setTab(next);
+    setRoute(readRoute());
   };
   const count = (t: Tab): number | null => {
     if (!stats || t === 'runs') return null;
@@ -67,8 +71,16 @@ export default function RadarWorkspace() {
       </div>
       <main className="rw-main">
         {tab === 'inbox' && <InboxPanel />}
-        {tab === 'radar' && <IdeasPanel />}
-        {tab === 'quests' && <Quests embedded />}
+        {tab === 'radar' && <div className="rw-research">
+          <nav className="rw-views" aria-label="创业雷达视图">
+            <a href="/radar#radar" aria-current={!desire ? 'page' : undefined}>创业点子</a>
+            <a href={desireHref()} aria-current={desire ? 'page' : undefined}>欲望雷达
+              {stats?.radar?.desire != null && <span>{stats.radar.desire}</span>}</a>
+            {desire && <small>有更便宜的选择，为什么还愿意付钱？</small>}
+          </nav>
+          {desire ? <Suspense fallback={<p>正在读取买家证据…</p>}><DesirePanel search={search} /></Suspense> : <IdeasPanel />}
+        </div>}
+        {tab === 'quests' && <Quests embedded desireCount={stats?.radar?.desire} />}
         {tab === 'runs' && <Suspense fallback={<p>正在读取执行记录…</p>}><BlueRuns /></Suspense>}
       </main>
     </>

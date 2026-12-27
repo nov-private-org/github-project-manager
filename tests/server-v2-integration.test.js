@@ -11,7 +11,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
 
-const PG_BIN = '/usr/lib/postgresql/14/bin';
+const PG_BIN = process.env.TEST_PG_BIN || '/usr/lib/postgresql/14/bin';
 const { Pool, Client } = require('../core-api/node_modules/pg');
 const { migrate } = require('../core-api/db');
 

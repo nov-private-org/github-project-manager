@@ -8,6 +8,7 @@ import GlobalHeader from './GlobalHeader';
 import blueSoftware from '../blue/docs/board.json';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
 import { allQuests, defaultDirection, hourly, market, matchesMarket, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
+import { desireHref } from '../desire';
 import './Quests.css';
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -36,7 +37,7 @@ const MODULE_STATUS_LABEL: Record<string, { text: string; color: string }> = {
   archived: { text: '已归档', color: 'default' },
 };
 
-function StatusTag({ status }: { status: string }) {
+export function StatusTag({ status }: { status: string }) {
   const s = STATUS_LABEL[status] || { text: status, color: 'default' };
   return <Tag color={s.color}>{s.text}</Tag>;
 }
@@ -46,7 +47,7 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
-export default function Quests({ embedded = false }: { embedded?: boolean }) {
+export default function Quests({ embedded = false, desireCount }: { embedded?: boolean; desireCount?: number }) {
   const { message, modal } = App.useApp();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [approval, setApproval] = useState<'all' | 'pending' | 'approved'>('all');
@@ -64,7 +65,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<Order>('rank');
   const [direction, setDirection] = useState<Direction>('ascend');
-  const [marketFilter, setMarketFilter] = useState('');
+  const [marketFilter, setMarketFilter] = useState(() => new URLSearchParams(location.search).get('market') === 'desire' ? 'desire' : '');
   const [search, setSearch] = useState('');
   const [inspFilter, setInspFilter] = useState<string | undefined>();
   const [inspTasks, setInspTasks] = useState<Quest[] | null>(null);
@@ -75,7 +76,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [manual, setManual] = useState({ title: '', project: '创业雷达', instruction: '', deliverable_type: 'doc', deliverable_desc: '', acceptance: '', priority: 1 });
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchTip, setResearchTip] = useState('');
-  const autoQuestRef = useRef<string | null>(new URLSearchParams(location.search).get('quest'));
+
+  const remember = useCallback((key: string, value: string) => {
+    if (!embedded || location.hash !== '#quests') return;
+    const url = new URL(location.href);
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+    history.replaceState(history.state, '', url);
+  }, [embedded]);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -93,12 +101,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   }, []);
 
   function closeDetail() {
+    remember('quest', '');
     request.current?.abort();
     request.current = null;
     setDetailId('');
   }
 
-  async function openDetail(id: string) {
+  const openDetail = useCallback(async (id: string) => {
+    remember('quest', id);
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -111,14 +121,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     } catch (e) {
       if (!controller.signal.aborted) setDetailError(e instanceof Error ? e.message : '任务详情加载失败');
     }
-  }
+  }, [remember]);
 
   useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
     document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
-    const qid = autoQuestRef.current;
-    if (qid) { autoQuestRef.current = null; void openDetail(qid); }
+    const qid = new URLSearchParams(location.search).get('quest');
+    if (qid) void openDetail(qid);
     void load();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
@@ -126,7 +136,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     const onVis = () => { if (document.visibilityState === 'visible') void load(true); };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); };
-  }, [load, embedded]);
+  }, [load, embedded, openDetail]);
 
   const runApprove = async (ids: string[], decision: 'approve' | 'reject', reason = '') => {
     setBusy(true);
@@ -257,6 +267,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
       <div className="qb-title">
         <Tag color={r.quest_type === 'main' ? 'blue' : undefined}>{r.quest_type === 'main' ? '主线' : '支线'}</Tag>
         <small className="qb-prefix">{r.codex_prefix}</small>
+        {!!r.desire_count && !!market(r) && <Tag color="blue">动机 {r.desire_count}</Tag>}
         {r.risk_flags.length > 0 && <Tooltip title={r.risk_flags.join('、')}><Tag color="red">风险</Tag></Tooltip>}
         <Tooltip title={[r.title, r.project, r.arc_title, r.deliverable_desc].filter(Boolean).join(' · ')}>
           <button onClick={() => void openDetail(r.id)}>{productTitle(r)}</button>
@@ -272,6 +283,8 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     { key: 'hours', title: '年工时', width: 80, render: (_: unknown, r: Quest) => r.economics ? Math.round(r.economics.hours) + 'h' : '—' },
     { key: 'market', title: '市场证据', width: 208, render: (_: unknown, r: Quest) => {
       const e = r.economics?.evidence;
+      if (!market(r) && r.desire_count) return <button className="qb-evidence" onClick={() => void openDetail(r.id)}>
+        <Tag color="blue">欲望雷达</Tag> {r.desire_count} 条证据</button>;
       if (!e) return market(r) || '未测算';
       return <Tooltip title={[e.fact, e.growth, e.entry].join(' ')}>
         <button className="qb-evidence" onClick={() => void openDetail(r.id)}>
@@ -393,6 +406,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                   <Button loading={researchBusy} onClick={() => void runPriorityResearch()}>更新优先分</Button>
                 </>
               )}
+              <Button href={desireHref()}>欲望雷达{desireCount != null && <span className="qb-desire-count">· {desireCount}</span>}</Button>
               <Button icon={<PlusOutlined />} type="dashed" onClick={() => setManualOpen(true)}>新建主线</Button>
               <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading} aria-label="刷新" />
             </Space>
@@ -404,8 +418,8 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
               <Input.Search allowClear placeholder="搜索任务或项目" aria-label="搜索任务或项目" size="small"
                 value={search} onChange={e => { setSearch(e.target.value); setPage(1); setSelected([]); }} />
               <Select size="small" aria-label="市场证据筛选" style={{ width: 116 }} value={marketFilter}
-                onChange={value => { setMarketFilter(value); setPage(1); setSelected([]); }}
-                options={[['', '全部证据'], ['products', '仅已测算'], ['成交', '成交案例'], ['众筹', '众筹认购'],
+                onChange={value => { setMarketFilter(value); remember('market', value === 'desire' ? value : ''); setPage(1); setSelected([]); }}
+                options={[['', '全部证据'], ['desire', '欲望雷达'], ['products', '仅已测算'], ['成交', '成交案例'], ['众筹', '众筹认购'],
                   ['相邻', '相邻市场'], ['报价', '报价与上架'], ['替代', '免费替代']].map(([value, label]) =>
                     ({ value, label: label + ' ' + baseline.filter(q => matchesMarket(q, value)).length }))} />
               <Button size="small" onClick={() => sortBy('rank')}>恢复排名</Button>
@@ -461,6 +475,18 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
               <Button type="primary" href={'/blue#/app/'+product.slug}>试用软件</Button>
               <Button target="_blank" href={'/radar?run='+product.slug+'#runs'}>查看执行记录 ↗</Button>
             </Space>}
+            <div className="qb-desire">
+              <a href={desireHref({ task: task.id })}>从欲望雷达关联证据</a>
+              {detail?.desire?.map(e => <section className="qb-mod-summary" key={e.id}>
+                <strong>{e.product} · {e.behavior} · {e.kind}</strong>
+                <div>{e.observation}</div>
+                <div>替代选择　{e.alternative}</div>
+                <Space wrap>
+                  <a href={desireHref({ item: e.id })}>查看证据和对照</a>
+                  <a href={e.sources[0][0]} target="_blank" rel="noreferrer">原文 ↗</a>
+                </Space>
+              </section>)}
+            </div>
             {proof && <section className="qb-mod-summary">
               <strong>{proof.kind} · {proof.headline}</strong>　{proof.date}
               <div>{proof.fact}</div>
@@ -492,7 +518,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
               { key: 'type', label: '类型', children: task.quest_type === 'main' ? '主线' : '支线' },
               { key: 'project', label: '项目', children: task.project },
               { key: 'arc', label: '所属篇章', children: task.arc_title || '未分篇章' },
-              { key: 'human', label: '人工验收', children: task.require_human_review ? '需要（主线默认）' : '不需要（提交即完成）' },
+              { key: 'human', label: '人工验收', children: task.require_human_review ? '需要' : '不需要（提交即完成）' },
               { key: 'claim', label: '领取 Agent', children: task.claimed_by || '尚未领取' },
               { key: 'lease', label: '租约到期', children: task.lease_expires_at ? new Date(task.lease_expires_at).toLocaleString('zh-CN') : '—' },
             ]} />

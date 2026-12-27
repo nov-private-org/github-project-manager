@@ -43,6 +43,14 @@ function PageFor({ pathname }: { pathname: string }) {
 
 export default function Root() {
   const [pathname, setPathname] = useState(location.pathname);
+  const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduceMotion(media.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     applyLocationView();
@@ -93,6 +101,8 @@ export default function Root() {
       theme={{
         algorithm: theme.defaultAlgorithm,
         token: {
+          // Instant CSS transitions can end before AntD has positioned its popup.
+          motion: !reduceMotion,
           colorPrimary: '#3370ff',
           colorInfo: '#3370ff',
           colorLink: '#3370ff',
