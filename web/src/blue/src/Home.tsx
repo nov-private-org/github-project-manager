@@ -3,7 +3,7 @@ import {App,Dropdown} from 'antd';
 import {ChevronRight,ChevronLeft,ChevronDown,ArrowUpRight,Search,ArrowUp,ArrowDown,ArrowUpDown} from '../icons';
 import {tools,workflows} from './catalog';
 import OpportunityDetail from './OpportunityDetail';
-import {accountKey,metrics,readLedger,scenarios,yuan,type Ledger,type Actual} from './opportunity';
+import {accountKey,byEfficiency,metrics,readLedger,scenarios,yuan,type Ledger,type Actual} from './opportunity';
 import './home.css';
 import './opportunities.css';
 
@@ -35,9 +35,9 @@ function Path({id}:{id:string}){
 
 const products=scenarios.map(p=>({...tools.find(t=>t.slug===p.slug)!,...p}));
 const headers=[['name','产品'],['income','月收入上限'],['first','首单回款'],['cost','月现金成本'],['market','潜在市场']] as const;
-type SortKey=typeof headers[number][0];
+type SortKey=typeof headers[number][0]|'efficiency';
 const pageSize=10;
-let view={key:'income' as SortKey,dir:-1,page:1,query:''};
+let view={key:'efficiency' as SortKey,dir:-1,page:1,query:''};
 function read(){
   try{return readLedger(localStorage.getItem(accountKey))}catch{return {}}
 }
@@ -65,8 +65,9 @@ function Products(){
   }
   const rows=products.filter(r=>[r.name,r.market,r.strength,r.offer,r.description,r.scene,r.slug,r.original].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
     .map(r=>({...r,...metrics(r,accounts[r.slug])})).sort((a,b)=>{
+      if(key==='efficiency')return byEfficiency(a,b)||a.idx-b.idx;
       const x=a[key],y=b[key];
-      return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'zh-CN'))*dir||b.income-a.income||a.idx-b.idx;
+      return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'zh-CN'))*dir||byEfficiency(a,b)||a.idx-b.idx;
     });
   const current=products.find(p=>p.slug===selected);
   const pages=Math.ceil(rows.length/pageSize);
@@ -74,17 +75,22 @@ function Products(){
   const go=(page:number)=>update({key,dir,page,query});
   return <main className="b20-body">
     <div className="b20-line">
-      <p>首年单月峰值估算<span> · 首单从开工算到首次到账</span><button type="button" onClick={()=>select('resume')}>先试简历人工单<ChevronRight size={13}/></button></p>
+      <p>
+        <button type="button" className="b20-ratio" aria-pressed={key==='efficiency'}
+          onClick={()=>update({key:'efficiency',dir:-1,page:1,query})}>性价比优先<ArrowDown size={14}/></button>
+        <span>{key==='efficiency'?'（月收入上限 − 月现金成本）÷ 首单月数':'当前按'+headers.find(h=>h[0]===key)?.[1]+(dir===1?'升序':'降序')}</span>
+        <button type="button" onClick={()=>select('resume')}>先试简历人工单<ChevronRight size={13}/></button>
+      </p>
       <label className="b20-search"><Search size={16}/><input type="search" placeholder="搜产品或国家" aria-label="搜产品或国家"
         value={query} onChange={e=>update({key,dir,page:1,query:e.target.value})}/></label>
     </div>
     <div className="b20-scroll">
       <table aria-label="产品排行">
         <colgroup><col className="b20-rank"/><col/>{headers.slice(1).map(([k])=><col key={k} className={'b20-'+k}/>)}<col className="b20-try"/></colgroup>
-        <thead><tr><th>排名</th>
+        <thead><tr><th aria-sort={key==='efficiency'?'other':undefined} aria-label={key==='efficiency'?'综合性价比从高到低':'排名'}>排名</th>
         {headers.map(([k,label])=>{
           const Icon=key===k?dir===1?ArrowUp:ArrowDown:ArrowUpDown;
-          return <th key={k} aria-sort={key!==k?'none':dir===1?'ascending':'descending'}>
+          return <th key={k} aria-sort={key!==k?undefined:dir===1?'ascending':'descending'}>
             <button type="button" onClick={()=>update({key:k,dir:key===k?-dir:k==='income'?-1:1,page:1,query})}>
               {label}<Icon size={13}/>
             </button></th>
@@ -98,8 +104,9 @@ function Products(){
               <b>{r.name}<small>{r.market}</small></b><em>{r.offer}</em>
             </button></td>
             <td><strong>{yuan(r.income)}</strong></td>
-            <td>{r.days===undefined?'第 '+r.model.first+' 个月':<>{r.days?r.days+' 天':'当天'}<small>{a?.kind}实收</small></>}</td>
-            <td>{yuan(r.bill??Math.round(r.cost))}{r.bill!==undefined&&<small>{a?.month} 实付</small>}</td>
+            <td>{r.softwareDays===undefined?'第 '+r.model.first+' 个月':<>{r.softwareDays?r.softwareDays+' 天':'当天'}<small>软件实收</small></>}
+              {a?.kind==='人工'&&r.days!==undefined&&<small>人工 {r.days} 天</small>}</td>
+            <td>{yuan(r.comparable?r.cost:Math.round(r.cost))}{r.bill!==undefined&&<small>{r.comparable?a?.month+' 实付':'实付 '+yuan(r.bill)}</small>}</td>
             <td>{r.market}<em>{r.strength}</em></td>
             <td><a href={'#/app/'+r.slug} aria-label={'试用'+r.name} onClick={e=>e.stopPropagation()}>试用<ChevronRight size={14}/></a></td>
           </tr>
@@ -108,7 +115,7 @@ function Products(){
       {!rows.length&&<p role="status">没有匹配的产品或国家</p>}
     </div>
     <footer>
-      <span>共 {rows.length} 款 <em>· 本机试用可不增加服务器和 API 费用 · 表内月成本按峰值月估算，实付另标</em></span>
+      <span>共 {rows.length} 款 <em>· 收入和成本按首年峰值月估算 · 首单从开工算到软件首次到账</em></span>
       {pages>1&&<nav aria-label="翻页">
         <button aria-label="上一页" disabled={page<=1} onClick={()=>go(page-1)}><ChevronLeft size={16}/></button>
         {Array.from({length:pages},(_,i)=><button key={i} aria-current={i+1===page?'page':undefined} onClick={()=>go(i+1)}>{i+1}</button>)}

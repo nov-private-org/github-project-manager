@@ -72,3 +72,20 @@
 - 单元测试包括 20 个原任务的对应关系、首款与月账、订阅续费和容量、拆单、同源所有者、低额度、数据库并发占用、撤回和超时。数据库验证只写临时表。
 - 本机 CLI 0.180.0-alpha.5.1 生成实验协议。用隔离的 HOME 和 CODEX_HOME，两个独立 app-server，只允许临时本机 HTTP 回环响应模拟，未配置登录凭据。第一进程创建一个用例线程，第二进程用 GPM 的 processOne 注入模拟余额和测试身份，真实调用 thread/queue/add。原会话共完成两轮，队列余 0，GPM 回读到同一任务编号。另一用例核过专属撤回。此验证不代表 20 个生产会话均已实际接单。
 - Chrome 隔离上下文逐一试开、返回 20 个产品，核过排序、国家筛选、实收与实付保存和刷新、产品直达正确会话以及旧入口切换。1440×900、1366×768、1280×720、800×820、600×750、390×844、360×736 可见十行，320×640 可滚动。表格底距均超过 64 像素。确认页验证了 50% 禁止派发以及模拟充足时三改二、单批次、两条不同任务，未向真实会话发送。
+
+## 2026-12-27 修正 · 默认按性价比排序
+
+原版默认按月流水单列降序。现在综合排序采用（首年乐观月收入上限 − 同规模月现金成本）÷ 开工到首笔软件付款的月数。便于比较现金结余和等待时间，没有满分，也不能当作回报率或净利润。一次投入、劳动成本、达量概率和市场证据不计入这三项，需另查。先按未四舍五入的结果降序，再按更短首款时间、更低现金成本、原编号排序。月收入未覆盖成本的靠后，按亏损额从小到大排，等待更久不会因此加分。点表头仍可单项排序，点「性价比优先」恢复组合顺序。
+
+实收按每 30 天向上取整，不足一月按一月，人工首款保留但不影响软件排序。未确认与峰值可比的账单单独标注，避免将试用期的低成本套给峰值客户量。旧账不默认认作峰值。换月份需要重新标明。无实账时声声探、知识闪卡、简历工坊居前三。时光贺卡由收入第 2 降至综合第 7。沿用原有三档销量假设，真实订单及费用未核定。口径改变不构成商业立项。
+
+技术检索于 2026-12-27 完成。GitHub 5 条有效资料，包括[价值与成本排序](https://github.com/arafatomer66/jira-for-developers/blob/main/08-project-management/03-building-the-plan-epics-stories.md)、[价值与工作量矩阵](https://github.com/SENTHAMILAN27/Strategic-Prioritization-Matrix-Tool)、[初始排序](https://github.com/TanStack/table/blob/main/docs/framework/octane/guide/sorting.md)、[表头无障碍](https://github.com/mgifford/ACCESSIBILITY.md/blob/main/examples/TABLES_ACCESSIBILITY_BEST_PRACTICES.md)及[数据更新丢失排序的反馈](https://github.com/TanStack/table/issues/1949)。X/Twitter 公开索引未取得可引用的直接样本，未查登录态内容。复用现有 React 表格和排序状态。已有排序方法的分子、分母与本任务不同，这里只参考交互、边界与测试思路，三项计算为专用比较规则。
+
+- `site:x.com SaaS feature prioritization cost of delay divided by duration value effort WSJF cash profitability`
+- `site:twitter.com prioritize product ideas first revenue cost duration effort value ranking bootstrapped founders`
+- `site:github.com WSJF cost of delay divided by duration ranking backlog prioritization examples zero size tests issues`
+- `site:github.com profitability idea prioritization calculator impact effort sort prioritization free rank cost in time`
+- `site:github.com table aria-sort numeric sorting accessible buttons example columnheader W3C sorting`
+- `site:github.com TanStack table sort default initialState sorting reset sorting state issues`
+
+验证涵盖 20 行的计算、三项分别改变、同日首款、人工单、低开销试用期、可比账单、亏损与同分。Chrome 从收入排序切回综合排序，查验分页、搜索、三项数字、实付保存刷新和从详情进入原会话。常用电脑和手机首屏十行，320×640 支持内滚。静态检查、前端构建和 156 项用例通过。

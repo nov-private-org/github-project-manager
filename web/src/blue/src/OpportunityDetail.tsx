@@ -2,19 +2,20 @@ import {useState} from 'react';
 import {Button, Drawer} from 'antd';
 import {blank,checkActual,maxHours,metrics,today,yuan,type Projection,type Actual} from './opportunity';
 
+type InputKey=Exclude<keyof Actual,'peakBill'>;
 type Save=(a:Actual)=>string;
 type Entry=Projection&{name:string;idx:number;link:string};
 function Account({current,save}:{current?:Actual;save:Save}){
   const [value,set]=useState(current||blank);
   const [error,warn]=useState('');
-  const change=(key:keyof Actual,s:string)=>{set({...value,[key]:s});warn('')};
-  function field(k:keyof Actual,label:string,type='text'){
+  const change=(key:InputKey,s:string)=>{set({...value,[key]:s,peakBill:key==='month'?false:value.peakBill});warn('')};
+  function field(k:InputKey,label:string,type='text'){
     return <label>{label}<input type={type} value={value[k]} inputMode={type==='text'?'decimal':undefined}
       max={type==='month'?today().slice(0,7):type==='date'?today():undefined}
       onChange={e=>change(k,e.target.value)}/></label>
   }
   function submit(a:Actual){
-    const err=checkActual(a)||save(a);
+    const err=checkActual(a)||save({...a,peakBill:!!a.month&&!!a.peakBill});
     if(!err)set(a);
     warn(err);
   }
@@ -30,6 +31,8 @@ function Account({current,save}:{current?:Actual;save:Save}){
       <div className="b20-fields">
         {field('month','账单月份','month')}{field('server','服务器')}{field('api','API')}{field('other','其他现金支出')}
       </div>
+      {value.month&&<label><input type="checkbox" checked={!!value.peakBill}
+        onChange={e=>set({...value,peakBill:e.target.checked})}/> 这份账单能代表峰值月成本，用于排名</label>}
       <p>本机保存一笔首款与一个月的账单。填写新月份会替换旧月份，免费填 0。</p>
       {error&&<p role="alert">{error}</p>}
       <div className="b20-actions"><Button type="primary" htmlType="submit">保存实账</Button>
@@ -39,12 +42,18 @@ function Account({current,save}:{current?:Actual;save:Save}){
 }
 const external={target:'_blank',rel:'noreferrer'};
 export default function OpportunityDetail({row:r,current,close,save}:{row:Entry;current?:Actual;close:()=>void;save:Save}){
-  const m=r.model,{days,bill}=metrics(r,current);
+  const m=r.model,{days,bill,months,cost,efficiency,surplus,comparable}=metrics(r,current);
   return <Drawer open onClose={close} size="min(510px,100vw)" title={r.name+' · '+r.offer}
     footer={<div className="b20-actions"><Button type="primary" href={'#/app/'+r.slug}>试用产品</Button>
       <Button href={'#/runs?target='+r.slug}>给这个会话派任务</Button>
       <a href={r.link} {...external}>原任务</a></div>}>
     <div className="b20-detail">
+      <div className="b20-formula">
+        <h3>综合性价比 <strong>{surplus>0?efficiency.toFixed(1):'未覆盖成本'}</strong></h3>
+        <p>{surplus>0?'（'+yuan(r.income)+' − '+yuan(cost)+'）÷ '+months+' 个月':'月收入上限未超过成本，排在有结余的项目之后。'}</p>
+        <small>只用于比较项目。按开工到首笔软件回款计时，实收每 30 天算一个月，不足一个月按一个月。未扣个人工时和一次性投入。</small>
+        {bill!==undefined&&!comparable&&<small>这份实付账单未标为峰值月，排名仍用峰值预算。</small>}
+      </div>
       <h3>{r.market} · {r.strength}</h3>
       <p>{r.signal}</p>
       <p>{r.risk}</p>
