@@ -79,6 +79,12 @@ function project(state,entry){
     return;
   }
   if(t.status!=='running')return;
+  // Only project the receipt ID. A user's message must never enter the monitoring snapshot.
+  if(!event&&p.type==='message'&&p.role==='user'&&Array.isArray(p.content)){
+    const marker=p.content.find(c=>c.type==='input_text')?.text?.match?.(/^【GPM 派单 ([0-9a-f-]{36})】\n/);
+    if(marker&&uuid.test(marker[1]))t.deliveryId=marker[1];
+    return;
+  }
   if(event&&(p.type==='task_complete'||p.type==='turn_aborted')){
     t.status=p.type==='turn_aborted'?'interrupted':(p.error?'failed':'completed');
     t.completedAt=p.completed_at||at;
@@ -153,4 +159,4 @@ async function verifyTurn(pair,turnId){
     return data[0]?.id===turnId&&data[0].completedAt==null;
   }finally{rpc.close();}
 }
-module.exports={clock,home,registry,registration,validate,uuid,quota,clean,project,initial,reader,openReaders,verifyTurn,workspace};
+module.exports={clock,home,registry,registration,validate,uuid,quota,clean,project,initial,reader,openReaders,verifyTurn,resolveRecord,workspace};

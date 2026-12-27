@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const {clock,uuid}=require('./blue-history');
+const {receipt}=require('./blue-delivery');
 const defaults={minutes:15,actions:80,reserve:50};
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const alive=({heartbeat},now)=>!!heartbeat&&Math.abs(now-new Date(heartbeat).getTime()/1000)<35;
@@ -29,8 +30,8 @@ function commandState(item,command,now){
 function response(row,now=clock()){
   const {items=[],quota=null,desktop='offline'}=row.snapshot;
   const online=alive(row,now);
-  return {now,online,desktop,heartbeat:row.heartbeat,limits:row.limits,quota,
-    items:items.map(item=>({...item,command:commandState(item,row.commands[item.questId],now)}))};
+  return {now,online,desktop,heartbeat:row.heartbeat,limits:row.limits,quota,dispatch:row.snapshot.dispatch===1,
+    items:items.map(item=>({...item,delivery:receipt(item,row.deliveries?.[item.questId],now),command:commandState(item,row.commands[item.questId],now)}))};
 }
 function requestStops(row,targets,now=clock()){
   if(!Array.isArray(targets)||!targets.length||targets.length>20)fail('请选择要停止的执行轮次');

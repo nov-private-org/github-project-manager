@@ -195,3 +195,4 @@ CREATE TABLE IF NOT EXISTS blue_run_board (
   commands jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 INSERT INTO blue_run_board(id) VALUES (1) ON CONFLICT DO NOTHING;
+ALTER TABLE blue_run_board ADD COLUMN IF NOT EXISTS deliveries jsonb NOT NULL DEFAULT '{}'::jsonb;

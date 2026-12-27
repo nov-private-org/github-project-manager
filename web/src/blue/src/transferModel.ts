@@ -1,4 +1,7 @@
+import {accountKey,readLedger} from './opportunity.ts';
+
 export const keys:Record<string,string>={
+ [accountKey]:'首款与月账',
  'bol:library:stars':'收藏','bol:trials:v1':'试单记录','bol:jobs:v1':'岗位雷达','bol:resume:v1':'简历工坊',
  'bol:campaign:saved':'推广归因','bol:campaign:noDemo':'推广设置','bol:transcript:empty':'声声探设置',
  'bol:vote:v1':'选品投票','bol:prompt:document':'随行提词','bol:flashcards:v1':'知识闪卡','bol:minutes:draft-v1':'文档整理',
@@ -21,6 +24,7 @@ export function parseArchive(raw:string):Row[]{
  return data.entries.map((r:Row)=>{
    if(typeof r?.key!=='string'||!Object.hasOwn(keys,r.key)||typeof r.value!=='string'||unique.has(r.key))throw Error('文件含未知或重复的数据项，已取消。');
    unique.add(r.key);
+   if(r.key===accountKey)readLedger(r.value);
    const parsed=JSON.parse(r.value);
    if(['bol:campaign:noDemo','bol:transcript:empty'].includes(r.key)?parsed!==1:(!parsed||typeof parsed!=='object'))throw Error('记录格式不符，未导入。');
    return {key:r.key,value:r.value};

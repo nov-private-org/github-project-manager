@@ -16,7 +16,7 @@ function allowed(req) {
     /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h.host) && h.origin === 'http://' + h.host;
 }
 
-function session(dir) {
+function session(dir, { experimentalApi = false } = {}) {
   const env = {};
   for (const key of ['HOME', 'PATH', 'TMPDIR', 'LANG', 'USER', 'SHELL', 'CODEX_HOME']) {
     if (process.env[key]) env[key] = process.env[key];
@@ -63,7 +63,7 @@ function session(dir) {
     });
   }
   async function init() {
-    await call('initialize', { clientInfo: { name: 'gpm', version: '1.0.0' } });
+    await call('initialize', { clientInfo: { name: 'gpm', version: '1.0.0' }, ...(experimentalApi ? { capabilities: { experimentalApi: true } } : {}) });
     child.stdin.write('{"method":"initialized","params":{}}\n');
   }
   return { call, init, done, close };

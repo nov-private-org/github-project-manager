@@ -1,0 +1,714 @@
+[
+  {
+    "slug": "jobs",
+    "market": "中国、美国",
+    "strength": "同类付费",
+    "offer": "合并猎头重复岗位",
+    "signal": "阜阳师范大学公开采购需求包括投递状态跟踪。Stripe 记录了 Huntr 向个人和机构收费，美国波士顿学院学生可免费使用。",
+    "risk": "求职套件有人付费，单独为去重续费的证据仍缺。",
+    "sources": [
+      {
+        "name": "阜阳师大需求",
+        "url": "https://www.fynu.edu.cn/jyxxw/info/1002/11705.htm"
+      },
+      {
+        "name": "Stripe 案例",
+        "url": "https://stripe.com/customers/huntr"
+      },
+      {
+        "name": "波士顿学院",
+        "url": "https://www.bc.edu/bc-web/offices/studentaffairs/sites/careers/find-apply/jobs.html"
+      }
+    ],
+    "model": {
+      "price": 29,
+      "startup": 600,
+      "fixed": 220,
+      "margin": 80,
+      "churn": 30,
+      "hours": 45,
+      "service": 0.1,
+      "first": 3,
+      "monthly": 14,
+      "early": 2,
+      "high": 28,
+      "late": 5,
+      "low": 7
+    }
+  },
+  {
+    "slug": "resume",
+    "market": "中国",
+    "strength": "人工成交",
+    "offer": "按岗位改简历",
+    "signal": "南方周末报道，国内求职者经朋友介绍，花 139 元买过简历修改和面试指导。另有工具作者自述上线一周获首位付费用户，未披露完整获客成本。",
+    "risk": "只建议用现成样稿试一笔人工改稿。市场有免费工具，也有改稿后退款的案例。人工成交不计软件销量。",
+    "sources": [
+      {
+        "name": "南方周末",
+        "url": "https://www.infzm.com/contents/347649"
+      },
+      {
+        "name": "免费体验",
+        "url": "https://www.pandaresume.cn/resume-service"
+      },
+      {
+        "name": "退款案例",
+        "url": "https://m.bjnews.com.cn/detail/165823930414768.html"
+      },
+      {
+        "name": "工具作者自述",
+        "url": "https://www.reddit.com/r/SideProject/comments/1m4ninm"
+      }
+    ],
+    "model": {
+      "price": 99,
+      "startup": 500,
+      "fixed": 300,
+      "margin": 85,
+      "churn": 0,
+      "hours": 50,
+      "service": 1,
+      "first": 3,
+      "monthly": 12,
+      "early": 2,
+      "high": 35,
+      "late": 5,
+      "low": 3
+    }
+  },
+  {
+    "slug": "campaign",
+    "market": "美国",
+    "strength": "同类在用",
+    "offer": "核算每次有效咨询的成本",
+    "signal": "Cochlear 美洲团队用 Rebrandly 跟踪不同推广渠道，团队联系地址在美国。",
+    "risk": "短链平台已有免费档。未查到商家单独为咨询成本台账付款。",
+    "sources": [
+      {
+        "name": "Rebrandly 案例",
+        "url": "https://www.rebrandly.com/case-studies/cochlear"
+      },
+      {
+        "name": "美洲团队",
+        "url": "https://www.cochlear.com/us/en/connect/contact-us"
+      },
+      {
+        "name": "同类报价",
+        "url": "https://getapproute.com/"
+      }
+    ],
+    "model": {
+      "price": 39,
+      "startup": 600,
+      "fixed": 200,
+      "margin": 80,
+      "churn": 16,
+      "hours": 45,
+      "service": 0.12,
+      "first": 4,
+      "monthly": 8,
+      "early": 3,
+      "high": 16,
+      "late": 6,
+      "low": 4
+    }
+  },
+  {
+    "slug": "transcript",
+    "market": "中国",
+    "strength": "机构成交",
+    "offer": "校对录音与字幕",
+    "signal": "湖北工业大学采购公告的公开检索摘要显示，团委购买讯飞录音转写软件会员，成交 249 元。直达页面有限制，未核到服务时长。",
+    "risk": "学校采购与个人订阅不同。另有转写工具作者自述，首周 1,300 人注册仅 1 人付费。免费转写也在分流。",
+    "sources": [
+      {
+        "name": "采购公告（访问受限）",
+        "url": "https://tend.hbut.edu.cn/zbgglxcg/33668.chtml"
+      },
+      {
+        "name": "作者自述",
+        "url": "https://www.reddit.com/r/microsaas/comments/1qobe3v/we_hit_3k_views_1300_signups_and_our_first_paying/"
+      },
+      {
+        "name": "腾讯会议权益",
+        "url": "https://meeting.tencent.com/support/topic/2242/index.html"
+      }
+    ],
+    "model": {
+      "price": 39,
+      "startup": 1500,
+      "fixed": 600,
+      "margin": 60,
+      "churn": 12,
+      "hours": 80,
+      "service": 0.15,
+      "first": 4,
+      "monthly": 20,
+      "early": 3,
+      "high": 42,
+      "late": 6,
+      "low": 4
+    }
+  },
+  {
+    "slug": "vote",
+    "market": "美国",
+    "strength": "同类在用",
+    "offer": "投票后核对实际购买",
+    "signal": "PickFu 展示了卖家在亚马逊美国站测试商品主图的案例。",
+    "risk": "对方提供受访者样本。只有投票页面、没有受众时，商家可能直接用免费表单。",
+    "sources": [
+      {
+        "name": "PickFu 案例",
+        "url": "https://www.pickfu.com/blog/electronics-manufacturer-case-study"
+      },
+      {
+        "name": "免费替代",
+        "url": "https://canny.io/pricing"
+      }
+    ],
+    "model": {
+      "price": 19,
+      "startup": 500,
+      "fixed": 150,
+      "margin": 85,
+      "churn": 22,
+      "hours": 40,
+      "service": 0.1,
+      "first": 3,
+      "monthly": 9,
+      "early": 2,
+      "high": 18,
+      "late": 5,
+      "low": 4
+    }
+  },
+  {
+    "slug": "prompt",
+    "market": "中国、美国",
+    "strength": "作者自述",
+    "offer": "滚动提词和分段提示",
+    "signal": "中国区用户自述买过 188 元年卡，美国区也有付费功能评价。另有独立作者自述六周收入约 17 美元，含一笔 9.99 美元买断。",
+    "risk": "买家评价包括付费后权益丢失的投诉。作者未披露买家国家，基础滚动易替代，少量买断很难持续。",
+    "sources": [
+      {
+        "name": "美国商店评价",
+        "url": "https://apps.apple.com/us/app/teleprompter-floating-notes/id1559566851?platform=watch&see-all=reviews"
+      },
+      {
+        "name": "作者自述",
+        "url": "https://www.reddit.com/r/AppBusiness/comments/1pccsbq"
+      },
+      {
+        "name": "中国商店评价",
+        "url": "https://apps.apple.com/cn/app/%E5%B0%8F%E7%99%BD%E6%8F%90%E8%AF%8D%E5%99%A8-ai%E6%82%AC%E6%B5%AE%E6%8F%90%E8%AF%8D%E6%8B%8D%E6%91%84%E5%BD%95%E5%88%B6/id6739793635?platform=iphone&see-all=reviews"
+      }
+    ],
+    "model": {
+      "price": 99,
+      "startup": 1100,
+      "fixed": 250,
+      "margin": 85,
+      "churn": 0,
+      "hours": 55,
+      "service": 0.3,
+      "first": 4,
+      "monthly": 9,
+      "early": 3,
+      "high": 32,
+      "late": 6,
+      "low": 2
+    }
+  },
+  {
+    "slug": "flashcards",
+    "market": "中国、美国",
+    "strength": "同类付费",
+    "offer": "把讲义变成复习卡",
+    "signal": "Noji 收购方披露超 10 万活跃订阅，年经常性收入 400 万美元。国内医学生分享过用 Anki 备考的经验，美国商店 AnkiMobile 标价 24.99 美元。",
+    "risk": "Noji 收入是全球产品口径。Anki 桌面版可免费用，尚未证实有人会为我们的讲义转卡单独付费。",
+    "sources": [
+      {
+        "name": "收购方公告",
+        "url": "https://www.prnewswire.com/news-releases/alarmy-maker-delightroom-acquires-profitable-4m-arr-learning-app-noji-302765018.html"
+      },
+      {
+        "name": "美国院校",
+        "url": "https://www.hmc.edu/cis/services/anki-flash-cards/"
+      },
+      {
+        "name": "中国医学院分享",
+        "url": "https://lcyxy.bbmu.edu.cn/info/1233/11474.htm"
+      },
+      {
+        "name": "美国定价",
+        "url": "https://apps.apple.com/us/app/ankimobile-flashcards/id373493387"
+      }
+    ],
+    "model": {
+      "price": 29,
+      "startup": 1300,
+      "fixed": 400,
+      "margin": 70,
+      "churn": 18,
+      "hours": 70,
+      "service": 0.12,
+      "first": 4,
+      "monthly": 15,
+      "early": 3,
+      "high": 55,
+      "late": 7,
+      "low": 3
+    }
+  },
+  {
+    "slug": "privacy",
+    "market": "美国",
+    "strength": "同类在用",
+    "offer": "本机遮盖聊天隐私",
+    "signal": "iMazing 案例记录美国联邦辩护机构本地提取和导出短信。也有同类聊天导出工具公开报价。",
+    "risk": "证据导出与隐私遮盖是两种需求。没找到单独支付脱敏费的记录，处理真实聊天还需授权。",
+    "sources": [
+      {
+        "name": "辩护机构案例",
+        "url": "https://imazing.com/uploads/case-studies/imazing-case-study-federal-defender.pdf#page=2"
+      },
+      {
+        "name": "导出工具报价",
+        "url": "https://whatsapptranscriptor.com/pricing/"
+      }
+    ],
+    "model": {
+      "price": 69,
+      "startup": 800,
+      "fixed": 180,
+      "margin": 85,
+      "churn": 0,
+      "hours": 50,
+      "service": 0.35,
+      "first": 4,
+      "monthly": 9,
+      "early": 3,
+      "high": 18,
+      "late": 6,
+      "low": 4
+    }
+  },
+  {
+    "slug": "speech",
+    "market": "中国、美国",
+    "strength": "机构采购",
+    "offer": "对比两次面试回答",
+    "signal": "央视报道国内高校学生用 AI 模拟面试。美国华盛顿大学给学生免费提供 Yoodli。另有媒体报道 Databricks 采购 AI 销售教练。",
+    "risk": "企业培训预算不能套给个人求职者。需要验证是否有人单独买两次练习的反馈。",
+    "sources": [
+      {
+        "name": "采购报道",
+        "url": "https://www.theinformation.com/newsletters/applied-ai/databricks-paying-ai-sales-coach"
+      },
+      {
+        "name": "华盛顿大学",
+        "url": "https://it.uw.edu/uware/yoodli-ai-interview-coach/"
+      },
+      {
+        "name": "央视高校报道",
+        "url": "https://news.nankai.edu.cn/mtnk/system/2025/04/10/030066369.shtml"
+      }
+    ],
+    "model": {
+      "price": 29,
+      "startup": 850,
+      "fixed": 300,
+      "margin": 65,
+      "churn": 20,
+      "hours": 50,
+      "service": 0.12,
+      "first": 4,
+      "monthly": 12,
+      "early": 3,
+      "high": 24,
+      "late": 6,
+      "low": 6
+    }
+  },
+  {
+    "slug": "compare",
+    "market": "美国",
+    "strength": "相邻预售",
+    "offer": "对比热门作品数据",
+    "signal": "美国商店列有 vidIQ 创作者工具。Subscribr 创始人访谈记录了 50 份创作工具终身授权预售。",
+    "risk": "预售包含整套内容生产能力，未分出播放量对比功能的购买金额或买家国家。",
+    "sources": [
+      {
+        "name": "美国商店",
+        "url": "https://apps.apple.com/us/app/vidiq-for-youtube/id1458235345"
+      },
+      {
+        "name": "预售访谈",
+        "url": "https://andrew.ooo/posts/subscribr-youtube-ai-solo-founder/"
+      }
+    ],
+    "model": {
+      "price": 39,
+      "startup": 900,
+      "fixed": 350,
+      "margin": 70,
+      "churn": 20,
+      "hours": 55,
+      "service": 0.15,
+      "first": 4,
+      "monthly": 9,
+      "early": 3,
+      "high": 18,
+      "late": 6,
+      "low": 4
+    }
+  },
+  {
+    "slug": "minutes",
+    "market": "美国",
+    "strength": "机构订阅",
+    "offer": "提炼决议与待办",
+    "signal": "美国加州大学校长办公室公布 Otter.ai 年度付费订阅申请流程，由部门承担费用。",
+    "risk": "学校买的是含转录的整套服务。只从已有文稿提取行动项还要与免费纪要功能竞争。",
+    "sources": [
+      {
+        "name": "加州大学",
+        "url": "https://www.ucop.edu/information-technology-services/services/ucop-it-services/software/otterai.html"
+      },
+      {
+        "name": "免费纪要权益",
+        "url": "https://meeting.tencent.com/support/topic/2242/index.html"
+      }
+    ],
+    "model": {
+      "price": 99,
+      "startup": 300,
+      "fixed": 250,
+      "margin": 85,
+      "churn": 0,
+      "hours": 50,
+      "service": 2,
+      "first": 3,
+      "monthly": 6,
+      "early": 2,
+      "high": 18,
+      "late": 5,
+      "low": 1
+    }
+  },
+  {
+    "slug": "budget",
+    "market": "美国",
+    "strength": "同类在用",
+    "offer": "监测用量和超支",
+    "signal": "美国旧金山团队 Paradigm 用 LangSmith 跟踪智能体执行和成本，平台有收费方案。",
+    "risk": "已有监控平台和账单页。没有证据说明团队会为独立的停止提醒再买一份工具。",
+    "sources": [
+      {
+        "name": "客户案例",
+        "url": "https://www.langchain.com/blog/customers-paradigm"
+      },
+      {
+        "name": "团队所在地",
+        "url": "https://www.ycombinator.com/companies/paradigm"
+      },
+      {
+        "name": "平台报价",
+        "url": "https://www.langchain.com/pricing"
+      }
+    ],
+    "model": {
+      "price": 49,
+      "startup": 900,
+      "fixed": 360,
+      "margin": 75,
+      "churn": 15,
+      "hours": 60,
+      "service": 0.2,
+      "first": 4,
+      "monthly": 6,
+      "early": 3,
+      "high": 12,
+      "late": 6,
+      "low": 3
+    }
+  },
+  {
+    "slug": "greeting",
+    "market": "美国、英国、荷兰",
+    "strength": "机构实付",
+    "offer": "制作照片故事贺卡",
+    "signal": "美国基诺沙学区 2021 年公开付款清单第 31 页列有一笔 GroupGreeting 4.99 美元支出。Moonpig 在英国、荷兰经营贺卡与礼物。",
+    "risk": "学区付款较早，未列单卡数量。集团财报还含实体卡和礼物。旺季 400 单只是乐观假设，淡季可能零单。",
+    "sources": [
+      {
+        "name": "学区账目第 31 页",
+        "url": "https://www.kusd.edu/wp-content/uploads/2021/06/062221rbmagenda.pdf#page=31"
+      },
+      {
+        "name": "经营地区",
+        "url": "https://www.moonpig.group/about-us/at-a-glance/"
+      },
+      {
+        "name": "集团年报",
+        "url": "https://www.moonpig.group/media/kydnyjui/moonpig-group-plc-annual-report-2026-full-version.pdf#page=14"
+      }
+    ],
+    "model": {
+      "price": 19.9,
+      "startup": 500,
+      "fixed": 150,
+      "margin": 80,
+      "churn": 0,
+      "hours": 35,
+      "service": 0.1,
+      "first": 11,
+      "monthly": 100,
+      "early": 10,
+      "high": 400,
+      "late": 12,
+      "low": 15
+    }
+  },
+  {
+    "slug": "inbox",
+    "market": "美国",
+    "strength": "同类报价",
+    "offer": "把灵感分到任务里",
+    "signal": "美国应用商店的 Drafts 支持快速记录，订阅版可以编辑自动化动作。",
+    "risk": "基础记录免费。没有找到为灵感分派这一个功能单独付费的账单。",
+    "sources": [
+      {
+        "name": "美国商店",
+        "url": "https://apps.apple.com/us/app/drafts/id1236254471"
+      },
+      {
+        "name": "同类订阅",
+        "url": "https://readwise.io/pricing/"
+      }
+    ],
+    "model": {
+      "price": 19,
+      "startup": 700,
+      "fixed": 200,
+      "margin": 75,
+      "churn": 18,
+      "hours": 45,
+      "service": 0.09,
+      "first": 4,
+      "monthly": 10,
+      "early": 3,
+      "high": 20,
+      "late": 6,
+      "low": 5
+    }
+  },
+  {
+    "slug": "breakeven",
+    "market": "美国",
+    "strength": "商品评价",
+    "offer": "计算副业保本销量",
+    "signal": "Etsy 有定价和利润计算表，商品页能看到买家评价。美国小企业管理局也提供保本计算器。",
+    "risk": "评价数不能当销量，且买家所在地未知。若只算保本点，免费工具就能完成。",
+    "sources": [
+      {
+        "name": "商品评价",
+        "url": "https://www.etsy.com/dk-en/listing/4358115324/pricing-calculator-for-small-business"
+      },
+      {
+        "name": "美国免费工具",
+        "url": "https://legacy.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs/break-even-point/calculate"
+      }
+    ],
+    "model": {
+      "price": 29,
+      "startup": 200,
+      "fixed": 70,
+      "margin": 90,
+      "churn": 0,
+      "hours": 18,
+      "service": 0.12,
+      "first": 2,
+      "monthly": 5,
+      "early": 1,
+      "high": 10,
+      "late": 4,
+      "low": 2
+    }
+  },
+  {
+    "slug": "quiz",
+    "market": "美国",
+    "strength": "同类报价",
+    "offer": "两人独立答题再对照",
+    "signal": "美国商店提供 Paired，官网把情侣问答等内容放在会员套餐中。",
+    "risk": "只查到订阅方案，单次娱乐测试的付费和复购未获证实。",
+    "sources": [
+      {
+        "name": "美国商店",
+        "url": "https://apps.apple.com/us/app/paired-couples-relationship/id1469609343"
+      },
+      {
+        "name": "订阅说明",
+        "url": "https://www.paired.com/frequently-asked-questions"
+      }
+    ],
+    "model": {
+      "price": 9.9,
+      "startup": 400,
+      "fixed": 200,
+      "margin": 75,
+      "churn": 0,
+      "hours": 50,
+      "service": 0.05,
+      "first": 3,
+      "monthly": 50,
+      "early": 2,
+      "high": 240,
+      "late": 6,
+      "low": 8
+    }
+  },
+  {
+    "slug": "valuation",
+    "market": "美国",
+    "strength": "同类报价",
+    "offer": "比较不同收入假设",
+    "signal": "美国 SCORE 提供估值资源。Etsy 和 Equidam 都列有估值工具或报告。",
+    "risk": "公开标价无法证明成交。通用表格也无法替代对真实收入和成本的核实。",
+    "sources": [
+      {
+        "name": "美国小企业资源",
+        "url": "https://www.score.org/business-valuation/"
+      },
+      {
+        "name": "估值模板",
+        "url": "https://www.etsy.com/listing/4454320085/startup-valuation-calculator-5-method"
+      },
+      {
+        "name": "报告套餐",
+        "url": "https://www.equidam.com/pricing/"
+      }
+    ],
+    "model": {
+      "price": 39,
+      "startup": 250,
+      "fixed": 90,
+      "margin": 85,
+      "churn": 0,
+      "hours": 20,
+      "service": 0.2,
+      "first": 3,
+      "monthly": 5,
+      "early": 2,
+      "high": 10,
+      "late": 5,
+      "low": 2
+    }
+  },
+  {
+    "slug": "choice",
+    "market": "美国",
+    "strength": "商品评价",
+    "offer": "核算上班与创业的回报",
+    "signal": "Etsy 的工作邀约比较表有商品评价。美国科罗拉多州立大学提供比较录用条件的指导。",
+    "risk": "买家国家未知。求职者可用免费资源，换工作频率也限制了复购。",
+    "sources": [
+      {
+        "name": "商品评价",
+        "url": "https://www.etsy.com/in-en/listing/1428139476/job-offer-comparison-worksheet"
+      },
+      {
+        "name": "美国院校",
+        "url": "https://career.colostate.edu/evaluating-offers/"
+      }
+    ],
+    "model": {
+      "price": 19,
+      "startup": 160,
+      "fixed": 60,
+      "margin": 90,
+      "churn": 0,
+      "hours": 16,
+      "service": 0.1,
+      "first": 2,
+      "monthly": 6,
+      "early": 1,
+      "high": 12,
+      "late": 4,
+      "low": 3
+    }
+  },
+  {
+    "slug": "portfolio",
+    "market": "美国",
+    "strength": "同类报价",
+    "offer": "按岗位展示项目证据",
+    "signal": "美国加州州立大学斯坦尼斯劳斯分校为学生和校友提供免费作品集。Carbonmade 也有付费套餐。",
+    "risk": "个人网站有人付费，不代表求职者会再为按岗位生成作品集付费。",
+    "sources": [
+      {
+        "name": "加州州立大学",
+        "url": "https://www.csustan.edu/office-academic-technology/canvas-lms/portfolium-eportfolios"
+      },
+      {
+        "name": "同类报价",
+        "url": "https://carbonmade.com/pricing"
+      }
+    ],
+    "model": {
+      "price": 49,
+      "startup": 650,
+      "fixed": 220,
+      "margin": 80,
+      "churn": 0,
+      "hours": 45,
+      "service": 0.22,
+      "first": 3,
+      "monthly": 10,
+      "early": 2,
+      "high": 20,
+      "late": 5,
+      "low": 5
+    }
+  },
+  {
+    "slug": "live",
+    "market": "中国",
+    "strength": "同类报价",
+    "offer": "对比直播场次和互动",
+    "signal": "蝉妈妈介绍了抖音直播流量和多场对比方法，会员套餐按数据权限分档。",
+    "risk": "会员费包含数据来源。单独出售依赖用户自己填数据的表格，付费意愿未确认。",
+    "sources": [
+      {
+        "name": "直播分析",
+        "url": "https://www.chanmama.com/yunyingquan/article/2007.html"
+      },
+      {
+        "name": "会员说明",
+        "url": "https://www.chanmama.com/yunyingquan/article/3431.html"
+      },
+      {
+        "name": "平台套餐",
+        "url": "https://www.chanmama.com/yunyingquan/article/1601.html"
+      }
+    ],
+    "model": {
+      "price": 29,
+      "startup": 400,
+      "fixed": 100,
+      "margin": 85,
+      "churn": 0,
+      "hours": 30,
+      "service": 0.15,
+      "first": 3,
+      "monthly": 8,
+      "early": 2,
+      "high": 16,
+      "late": 5,
+      "low": 4
+    }
+  }
+]

@@ -97,3 +97,19 @@
  .brun-detail .brun-flex{gap:7px}
 }
 @media(max-width:380px){.brun-filters button{padding:4px}.brun-filters{gap:0}.brun-title .brun-flex>a{font-size:12px}}
+
+.brun-compose{display:flex;gap:10px;align-items:center}
+.brun-compose textarea.ant-input{min-width:0;padding:9px 12px;font-size:14px;line-height:20px;border-color:#bfccde}
+.brun-compose .ant-btn{height:40px;min-width:108px}
+.brun-sent{display:flex;align-items:center;gap:6px;overflow-x:auto;flex:none}
+.brun-sent button{border:none;border-radius:6px;white-space:nowrap;padding:6px 10px;background:#eaf2ff;color:#184da9;cursor:pointer}
+.brun-sent button:last-child{margin-left:auto;background:none}
+.brun-preview .ant-modal-body{max-height:62dvh;overflow:auto;padding:0 6px 0 1px}
+.brun-preview p{color:#586578;font-size:13px;line-height:1.7;margin:10px 0}
+.brun-editor{border-top:1px solid #e9ecf2;padding:9px 0 12px}
+.brun-editor>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.brun-editor small{color:#b42318}
+.brun-unclear{color:#905613;background:#fff8e7;border-radius:6px;padding:10px;margin:10px 0;overflow-wrap:anywhere}
+.brun-preview .ant-select{margin-top:5px}
+.brun-compose textarea.ant-input{flex:1}
+@media(max-width:720px){.brun-compose{gap:7px}.brun-compose .ant-btn{min-width:78px;padding-inline:9px}.brun-compose .ant-btn-icon{display:none}.brun-compose textarea.ant-input{padding-inline:8px}.brun-guard .brun-flex{flex:1}}

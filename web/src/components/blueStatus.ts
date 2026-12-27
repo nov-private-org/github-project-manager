@@ -4,14 +4,15 @@ export type Turn={
   actions:number;steps:{at:number;message:string}[];result:string;
 };
 type Command={id:string;turnId:string;state:string;reason:string;outcome?:string;created:number;expires:number};
+type Delivery={id:string;created:number;expires:number;batch:string;state:string;reason?:string;turnId?:string};
 export type Run={
   questId:string;threadId:string;verificationTurn?:string;slot:number;slug:string;title:string;brief:string;
   status:Turn['status'];stalled?:boolean;total:number;turns:Turn[];
-  tokens:{input:number;cached:number;output:number}|null;command:Command|null;
+  tokens:{input:number;cached:number;output:number}|null;command:Command|null;delivery?:Delivery|null;
 };
 export type Limits={minutes:number;actions:number;reserve:number};
 export type Board={
-  heartbeat:string|null;online:boolean;desktop:string;now:number;limits:Limits;items:Run[];
+  dispatch?:boolean;heartbeat:string|null;online:boolean;desktop:string;now:number;limits:Limits;items:Run[];
   quota:{at:number;periods:{minutes:number;remaining:number;reset?:number}[]}|null;
 };
 export const endpoint='/api/v2/blue-runs';
@@ -38,7 +39,21 @@ export function verifiedStop(r:Run){
 export function pending(r:Run){
   return r.command?.turnId===latest(r)?.id&&['queued','sending','requested'].includes(r.command?.state||'');
 }
+const deliveryStates:Record<string,string>={waiting:'待接收',offering:'核对中',queued:'已排队',received:'已接收',withdrawing:'撤回中',withdrawn:'已撤回',expired:'已过期',unknown:'待核对',blocked:'未分发'};
+const deliveryDetails:Record<string,string>={
+  waiting:'等本机接收，尚未启动',offering:'正在核对目标与额度',queued:'已写入原会话队列，正在等 Codex 开始',
+  received:'原会话已收到这条任务',withdrawing:'正在确认是否可以撤回',withdrawn:'已撤回，未启动',expired:'未按时启动，任务已过期',
+  unknown:'未确认送达，请核对原会话，避免重复分发',changed:'会话或本机状态已变，未发送',busy:'该会话已有排队的消息，未插队',
+  quota:'已到额度保留线，未分发',account:'未确认 ChatGPT 登录和可用额度，未分发',unavailable:'未确认原会话或本机队列不可用，未分发',
+};
+export function deliveryNotice(r:Run){
+  const d=r.delivery;
+  return d?(deliveryDetails[d.reason||'']||deliveryDetails[d.state]||'等待确认'):'';
+}
+export function waiting(r:Run){return ['waiting','offering','queued','withdrawing'].includes(r.delivery?.state||'')}
 export function status(r:Run,online=true){
+  if(r.status!=='running'&&r.delivery&&r.delivery.state!=='received'&&r.delivery.created>=(latest(r)?.completedAt||0))
+    return deliveryStates[r.delivery.state]||'待核对';
   if(verifiedStop(r))return '验停通过';
   if(r.status==='running'){
     if(!online)return '需核对';
@@ -54,6 +69,7 @@ export function receipt(c:Command){
 }
 export function detail(r:Run){
   const t=latest(r);
+  if(r.status!=='running'&&r.delivery&&r.delivery.state!=='received'&&r.delivery.created>=(t?.completedAt||0))return deliveryNotice(r);
   if(!t)return '暂未读到这条会话的执行记录';
   if(verifiedStop(r))return '网页验停已确认中断，前轮交付保留。'+(r.turns.filter(v=>v.status==='completed').at(-1)?.result||'');
   if(r.status==='interrupted')return '本轮已中断。'+(t.steps.at(-1)?.message||'上一轮交付仍可查看。');

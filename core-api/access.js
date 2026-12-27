@@ -9,6 +9,8 @@ const ANY_ORDINARY = ['inspiration:read', 'quest:read', 'quest:write', 'quest:ex
 // path 以 :param 结尾的条目由 pathToRegExp 生成精确段落匹配。
 const ROUTES = Object.freeze([
   {id: 'blue.runs', methods: ['GET'], path: '/api/v2/blue-runs', ownerOnly: true},
+  {id: 'blue.assign', methods: ['POST'], path: '/api/v2/blue-runs/assign', ownerOnly: true},
+  {id: 'blue.withdraw', methods: ['POST'], path: '/api/v2/blue-runs/withdraw', ownerOnly: true},
   {id: 'blue.stop', methods: ['POST'], path: '/api/v2/blue-runs/stop', ownerOnly: true},
   {id: 'blue.limits', methods: ['POST'], path: '/api/v2/blue-runs/limits', ownerOnly: true},
   {id: 'tech.cues', methods: ['GET','POST'], path: '/api/v2/tech-cues', ownerOnly: true},

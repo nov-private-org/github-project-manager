@@ -7,6 +7,8 @@ const board=require('./blue-board');
 const {session}=require('./local-codex');
 const {desktop,interrupt}=require('./desktop-stop');
 const {clock}=history;
+const relay=require('./blue-delivery');
+const {processOne}=require('./blue-queue');
 
 async function balance(){
   const rpc=session(history.workspace);
@@ -26,7 +28,9 @@ function start(pool,logger=console){
   let readers=new Map(),items=[],limits=board.defaults,commands={},localNotes={};
   let desktopState='checking',quota=null,lastBalance=0,opening=false,refreshing=false;
   let lastOpen=0,lastSync=0,lastProbe=0,closed=false,busy=false,syncing=false,scanning=false;
-  let previous='',checked=0;
+  let previous='',checked=0,deliveries={},draining=false;
+  const pendingJobs=()=>Object.values(deliveries).some(job=>relay.pending.has(job.state));
+  function acceptQuota(q){if(q&&(!quota||q.at>=quota.at))quota=q;}
   function measure(){
     if(refreshing)return;
     refreshing=true;lastBalance=clock();
@@ -66,23 +70,24 @@ function start(pool,logger=console){
       checked=clock();
       const active=items.some(i=>i.status==='running');
       if(!lastProbe||checked-lastProbe>(active?30:300))probe();
-      if(!lastBalance||(active&&checked-Math.max(lastBalance,quota?.at||0)>60))measure();
+      if(!lastBalance||((active||pendingJobs())&&checked-Math.max(lastBalance,quota?.at||0)>60))measure();
       if(!busy)void dispatch();
-      if(!lastSync||checked-lastSync>=(active||busy||Object.keys(localNotes).length?2:12))void sync();
+      if(!lastSync||checked-lastSync>=(active||busy||pendingJobs()||Object.keys(localNotes).length?2:8))void sync();
     }finally{scanning=false;}
   }
   async function sync(){
     if(closed||syncing||!checked||clock()-checked>10)return;
     syncing=true;
     try{
-      const data=JSON.stringify({items,desktop:desktopState,quota});
+      const data=JSON.stringify({items,desktop:desktopState,quota,dispatch:1});
       const result=await pool.query({
-        text:'UPDATE blue_run_board SET heartbeat=now()'+(data===previous?'':',snapshot=$1::jsonb')+' WHERE id=1 RETURNING limits,commands',
+        text:'UPDATE blue_run_board SET heartbeat=now()'+(data===previous?'':',snapshot=$1::jsonb')+' WHERE id=1 RETURNING limits,commands,deliveries',
         values:data===previous?[]:[data],query_timeout:5000,
       });
       const row=result.rows[0];
       previous=data;lastSync=clock();
-      limits=board.limitsOf(row.limits);commands=row.commands;
+      limits=board.limitsOf(row.limits);commands=row.commands;deliveries=row.deliveries||{};
+      if(!draining&&pendingJobs())void drain().catch(()=>logger.warn('蓝海派单状态待核对'));
       for(const [key,note] of Object.entries(localNotes)){
         if(commands[key]?.id===note.id&&commands[key].state===note.state){delete localNotes[key];continue;}
         const current=items.find(i=>i.questId===key)?.turns.at(-1)?.id;
@@ -92,6 +97,23 @@ function start(pool,logger=console){
       if(!busy)void dispatch();
     }catch{ /* Never advance the last successful sync on an outage. */ }
     finally{syncing=false;}
+  }
+  async function drain(){
+    if(draining||closed)return;
+    draining=true;
+    try{
+      for(const pair of pairs){
+        if(closed)return;
+        const key=pair.questId,job=deliveries[key],item=items.find(i=>i.questId===key);
+        if(!item||!job||!relay.pending.has(job.state))continue;
+        const save=async(before,state,details)=>{
+          const after=await relay.transition(pool,key,before,state,details);
+          if(after&&deliveries[key]?.id===before.id)deliveries[key]=after;
+          return after;
+        };
+        await processOne({job,pair,item,limits,save,read,onQuota:acceptQuota,closed:()=>closed,desktop:desktopState});
+      }
+    }finally{draining=false;}
   }
   async function dispatch(){
     if(closed||busy||!checked)return;
@@ -137,7 +159,7 @@ function start(pool,logger=console){
       for(const [id,note] of Object.entries(localNotes)){
         if(!effective[id]||effective[id].created<=note.created) effective[id]=note;
       }
-      return board.response({heartbeat:new Date(checked*1000),limits,commands:effective,snapshot:{items,desktop:desktopState,quota}});
+      return board.response({heartbeat:new Date(checked*1000),limits,deliveries,commands:effective,snapshot:{items,desktop:desktopState,quota,dispatch:1}});
     },
   };
 }

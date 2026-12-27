@@ -93,7 +93,7 @@ export default function Practice(){
  const [demo,isDemo]=useState(false);
  const [stage,turn]=useState(0);
  const [version,reset]=useState(0);
- useEffect(()=>window.scrollTo(0,0),[stage]);
+ useEffect(()=>{window.scrollTo(0,0)},[stage]);
  function start(item:Example,show=false){
   if(!demo&&stage>0&&!confirm('清空当前标注并重新开始？'))return;
   select(item);isDemo(show);fill(show?sampleRatings(item):[]);turn(show?3:0);reset(x=>x+1)

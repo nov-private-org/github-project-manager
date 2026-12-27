@@ -2,14 +2,19 @@ import { useEffect, useState } from 'react';
 import { Alert, App, Button, Empty, Input, InputNumber, Modal, Spin } from 'antd';
 import { ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import { v2Req } from '../v2';
+import BlueComposer from './BlueComposer';
 import BlueRunDetail from './BlueRunDetail';
-import { detail, duration, elapsed, endpoint, faults, lab, latest, pending, receipt, stamp, status, verifiedStop, type Board, type Limits, type Run } from './blueStatus';
+import { detail, duration, elapsed, endpoint, faults, lab, latest, pending, receipt, stamp, status, verifiedStop, waiting, type Board, type Limits, type Run } from './blueStatus';
 import './BlueRuns.css';
 
-const filters=['全部','运行中','待验收','需处理'];
+const filters=['全部','进行中','待验收','需处理'];
 const external={target:'_blank',rel:'noreferrer'};
-const columns=[['slot','序号'],['name','软件 / 会话'],['state','状态'],['summary','最近一次汇报'],['total','轮次'],['time','本轮耗时'],['actions','工具次数'],['updated','更新于']];
+const columns=[['slot','编号'],['name','软件 / 会话'],['state','状态'],['summary','最近一次汇报'],['total','轮次'],['time','本轮耗时'],['actions','工具次数'],['updated','更新于']];
 function match(r:Run,i:number){
+  if(r.status!=='running'&&r.delivery&&r.delivery.created>=(latest(r)?.completedAt||0)){
+    if(waiting(r))return i===0||i===1;
+    if(['blocked','unknown','expired'].includes(r.delivery.state))return i===0||i===3;
+  }
   return i===0 || (i===1&&r.status==='running') || (i===2&&(r.status==='completed'||verifiedStop(r))) ||
     (i===3&&!verifiedStop(r)&&(!['running','completed'].includes(r.status)||r.stalled||['failed','expired'].includes(r.command?.state||'')));
 }
@@ -24,7 +29,7 @@ function metric(r:Run,key:string,now:number){
     case 'actions': return t?.actions||0;
     case 'updated': return t?.updatedAt||0;
     case 'slot': return r.slot;
-    default: return (r.status==='running'?0:100)+r.slot;
+    default: return (r.status==='running'||waiting(r)?0:100)+r.slot;
   }
 }
 const reason=(err:unknown)=>err instanceof Error?err.message:'暂时无法读取监控数据';
@@ -45,7 +50,7 @@ function useRuns(reload:number){
         const board=await v2Req<Board>(endpoint,{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(12000)])});
         if(!active)return;
         setData(board);report('');setTime(Date.now());
-        if(board.items.some(i=>i.status==='running'))delay=2000;
+        if(board.items.some(i=>i.status==='running'||waiting(i)))delay=2000;
         else if(['127.0.0.1','localhost'].includes(location.hostname))delay=4500;
       }catch(err){if(active)report(reason(err));}
       finally{
@@ -60,7 +65,7 @@ function useRuns(reload:number){
   return {data,error,reading,fetched};
 }
 
-export default function BlueRuns(){
+export default function BlueRuns({embedded=false,initial,run}:{embedded?:boolean;initial?:string;run?:string}){
   const {modal,message}=App.useApp();
   const [reload,refresh]=useState(0);
   const {data,error,reading,fetched}=useRuns(reload);
@@ -73,14 +78,17 @@ export default function BlueRuns(){
   const [sort,order]=useState({key:'',dir:1});
   const items=data?.items||[];
   useEffect(()=>{
-    const slug=new URLSearchParams(location.search).get('run');
+    const slug=embedded?run:new URLSearchParams(location.search).get('run');
     const match=slug&&data?.items.find(r=>r.slug===slug);
     if(match){
       select(match.questId);
-      history.replaceState(null,'','/radar#runs');
+      if(embedded)location.replace('#/runs');
+      else history.replaceState(null,'','/radar#runs');
     }
-  },[data]);
+  },[data,embedded,run]);
   const focused=items.find(r=>r.questId===selected);
+  const [batch,setBatch]=useState('');
+  const assigned=items.filter(i=>batch&&i.delivery?.batch===batch);
   const active=items.filter(r=>r.status==='running');
   const ready=active.filter(r=>!pending(r));
   const seconds=Math.max(0,Math.floor((tick-fetched)/1000));
@@ -121,15 +129,22 @@ export default function BlueRuns(){
       onOk:async()=>{if(await write('stop',{targets}))message.info('已提交停止请求，等待 Codex 回执');},
     });
   }
+  function tone(r:Run){
+    if(r.status!=='running'&&r.delivery&&r.delivery.created>=(latest(r)?.completedAt||0)){
+      if(waiting(r))return 'running';
+      if(['unknown','blocked','expired'].includes(r.delivery.state))return 'failed';
+      if(r.delivery.state==='withdrawn')return 'interrupted';
+    }
+    return live||r.status!=='running'?r.status:'unknown';
+  }
   return <section className="brun">
     <header className="brun-title">
-      <div className="brun-flex"><h1>蓝海执行监控</h1>
+      <div className="brun-flex">{!embedded&&<h1>蓝海执行监控</h1>}
         <span role="status" className={'brun-live'+(live?' up':'')}>{reading?'正在连接':live?'本机在线':'离线快照'}</span>
         <span>{tcount} 轮 · {data?.heartbeat?stamp(Date.parse(data.heartbeat)/1000)+' 同步':'尚未同步'}</span>
       </div>
       <div className="brun-flex">
-        <a href={lab} {...external}>蓝海工作台 ↗</a><a href={lab+'ranking'} {...external}>成交排行 ↗</a>
-        <a href={lab+'markets'} {...external}>全球机会 ↗</a>
+        {!embedded&&<a href={lab}>产品排行</a>}
         <Button icon={<ReloadOutlined/>} aria-label="刷新状态" title="刷新状态" onClick={()=>refresh(n=>n+1)}/>
       </div>
     </header>
@@ -138,6 +153,7 @@ export default function BlueRuns(){
     {data&&<div className="brun-guard">
       <div className="brun-flex">
         <span title={'最近一次 Codex 读数 '+stamp(data.quota?.at)}>
+          {data.quota&&now-data.quota.at>120&&<small>上次读数　</small>}
           {data.quota?data.quota.periods.map(w=><span key={w.minutes}>
             {w.minutes===10080?'周':w.minutes+' 分钟'}额度剩 <strong>{w.remaining}%</strong>　
           </span>):'额度未读到'}
@@ -146,6 +162,15 @@ export default function BlueRuns(){
         <span>每轮 {data.limits.minutes} 分钟 / {data.limits.actions} 次工具调用 · 保留 {data.limits.reserve}% · 不自动续跑</span>
       </div>
       <Button type="link" size="small" disabled={!live} icon={<SettingOutlined/>} onClick={()=>change({...data.limits})}>停止条件</Button>
+    </div>}
+    {!!data?.items.length&&<BlueComposer key={initial} initial={initial} data={data} now={now} enabled={canStop} busy={busy}
+      dispatch={async(id,tasks)=>{
+        if(!await write('assign',{batch:id,tasks}))return false;
+        setBatch(id);chooseFilter(0);search('');refresh(n=>n+1);message.info('已提交 '+tasks.length+' 项，等待本机核对');return true;
+      }}/>}
+    {!!assigned.length&&<div className="brun-sent" role="status">
+      {assigned.map(r=><button type="button" key={r.questId} onClick={()=>select(r.questId)}>{r.title.split(' · ')[0]} · {status(r,live)}</button>)}
+      <button type="button" onClick={()=>setBatch('')}>收起</button>
     </div>}
     <div className="brun-controls">
       <div className="brun-filters">{filters.map((s,i)=><button type="button" aria-pressed={filter===i} key={s} onClick={()=>chooseFilter(i)}>{s} <span>{items.filter(r=>match(r,i)).length}</span></button>)}</div>
@@ -167,12 +192,14 @@ export default function BlueRuns(){
           return <tr key={r.questId} data-state={r.status} onClick={()=>select(r.questId)}>
             <td>{String(r.slot).padStart(2,'0')}</td>
             <td><button className="brun-name-btn" type="button" title={r.title} onClick={()=>select(r.questId)}>{r.title.slice(3)}</button></td>
-            <td><span className={'brun-state-tag '+(live||!running?r.status:'unknown')}>{status(r,live)}</span></td>
+            <td><span className={'brun-state-tag '+tone(r)}>{status(r,live)}</span></td>
             <td title={summary}>{summary}</td><td>{r.total}</td>
             <td>{t?duration(elapsed(t,clock)):'—'}</td><td>{t?.actions??'—'}</td><td>{stamp(t?.updatedAt).slice(-8)}</td>
             <td onClick={e=>e.stopPropagation()}><div className="brun-row-actions">
               <button type="button" onClick={()=>select(r.questId)}>详情</button>
               {running?<button className="brun-stop" type="button" disabled={!canStop||pending(r)} onClick={()=>stop([r])}>{pending(r)?'等待':'停止'}</button>:
+                r.delivery&&['waiting','queued'].includes(r.delivery.state)?<button className="brun-stop" type="button" disabled={busy||!live}
+                  onClick={()=>void write('withdraw',{questId:r.questId,id:r.delivery?.id})}>撤回</button>:
                 <a href={lab+'app/'+r.slug} title="在 GPM 打开" {...external}>试用</a>}
             </div></td>
           </tr>;

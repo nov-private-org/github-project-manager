@@ -101,7 +101,8 @@ function createCoreApi(options = {}) {
       if (!decision.ok) return sendJson(res, decision.status, { error: decision.error });
       const body = isWrite ? await readJsonBody(req) : {};
 
-      if (p === '/api/v2/blue-runs' || p === '/api/v2/blue-runs/stop' || p === '/api/v2/blue-runs/limits') {
+      if (p === '/api/v2/blue-runs' || p === '/api/v2/blue-runs/stop' || p === '/api/v2/blue-runs/limits' ||
+          p === '/api/v2/blue-runs/assign' || p === '/api/v2/blue-runs/withdraw') {
         needOwner();
         const board = require('./blue-board');
         if (!access.trustedBoard) return sendJson(res, 403, {error:'需登录工作台或从本机访问'});
@@ -116,7 +117,10 @@ function createCoreApi(options = {}) {
             !/^application\/json\b/i.test(req.headers['content-type'] || '')) {
           return sendJson(res, 403, {error:'请在工作台页面内操作'});
         }
-        const result = p.endsWith('/stop') ? await board.stop(pool, body) : await board.limits(pool, body);
+        const delivery = require('./blue-delivery');
+        const result = p.endsWith('/assign') ? await delivery.assign(pool,body) :
+          p.endsWith('/withdraw') ? await delivery.withdraw(pool,body) :
+          p.endsWith('/stop') ? await board.stop(pool, body) : await board.limits(pool, body);
         blueMonitor?.refresh();
         return sendJson(res, 200, result);
       }

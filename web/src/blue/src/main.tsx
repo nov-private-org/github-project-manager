@@ -1,9 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import GlobalHeader from '../../components/GlobalHeader';
-import { ChevronLeft, ExternalLink, Star } from '../icons';
+import { ChevronLeft, ExternalLink } from '../icons';
 import { currentApp, clearUnrelatedHandoff } from './bridge';
 import {tools as board} from './catalog';
-import { readStars, toggleStar } from './stars';
 
 import './shell.css';
 const apps:Record<string,ComponentType> = {
@@ -34,37 +33,32 @@ class Boundary extends Component<{children:ReactNode},{error:boolean}> {
   state={error:false};
   static getDerivedStateFromError(){return {error:true}}
   render(){return this.state.error ? <section className="bol-fallback"><h2>这个页面暂时无法打开</h2>
-    <button onClick={()=>location.reload()}>重新载入</button>　<a href="#/">返回产品库</a></section> : this.props.children}
+    <button onClick={()=>location.reload()}>重新载入</button>　<a href="#/">返回产品排行</a></section> : this.props.children}
 }
 let returnTo='#/';
 function Shell(){
  const [route,setRoute]=useState(location.hash);
- const [stars,setStars]=useState(readStars);
  const slug=currentApp();
  const entry=board.find(x=>x.slug===slug);
  const Product=entry && apps[slug];
  if(!entry)returnTo=route||'#/';
- const lastLabel=returnTo.startsWith('#/sessions')?'会话列表':returnTo.startsWith('#/markets')?'生意机会':returnTo.startsWith('#/path/')?'工作流程':returnTo.startsWith('#/practice')?'面试复盘':returnTo.startsWith('#/ranking')?'成交排行':returnTo.startsWith('#/stars')?'收藏':'产品库';
+ const lastLabel=/^#\/(runs|sessions)/.test(returnTo)?'执行监控':returnTo.startsWith('#/markets')?'生意机会':returnTo.startsWith('#/path/')?'工作流程':returnTo.startsWith('#/practice')?'面试复盘':returnTo.startsWith('#/ranking')?'成交排行':'产品排行';
  useEffect(()=>{
    const onHash=()=>{ clearUnrelatedHandoff();setRoute(location.hash);window.scrollTo(0,0); };
-   const onStorage=()=>setStars(readStars());
    window.addEventListener('hashchange',onHash);
-   window.addEventListener('storage',onStorage);
-   return ()=>{window.removeEventListener('hashchange',onHash);window.removeEventListener('storage',onStorage)};
+   return ()=>{window.removeEventListener('hashchange',onHash)};
  },[]);
  useEffect(()=>{document.title=entry ? entry.name+' · 蓝海工作台 · GPM':'蓝海工作台 · GPM'},[entry]);
- const star=(s:string)=>setStars(toggleStar(stars,s));
  return <Boundary key={entry?.slug || 'library'}><Suspense fallback={<div className="bol-fallback" role="status">正在打开…</div>}>
    {entry ? <>
     <nav className="bol-top" aria-label="工作台导航">
      <a href={returnTo} className="bol-back"><ChevronLeft size={18}/>{lastLabel}</a>
      <span>{entry.name}</span>
-     <a className="bol-origin" href={'/radar?run='+entry.slug+'#runs'}>执行详情 <ExternalLink size={14}/></a>
+     <a className="bol-origin" href={'#/runs?run='+entry.slug}>执行详情</a>
      <a className="bol-origin bol-source"  href={entry.link} target="_blank" rel="noreferrer">看板原任务 <ExternalLink size={14}/></a>
-     <button aria-label={stars.includes(slug)?'取消收藏':'收藏'} aria-pressed={stars.includes(slug)} onClick={()=>star(slug)}><Star size={18} fill={stars.includes(slug)?'currentColor':'none'}/></button>
     </nav>
     {Product ? <Product/> : <section className="bol-fallback"><h2>{entry.name}</h2>{entry.brief}<p>正在开发中</p></section>}
-   </> : <Home route={route} stars={stars} star={star} available={Object.keys(apps)}/>}
+   </> : <Home route={route}/>}
  </Suspense></Boundary>
 }
 export default function BlueWorkspace(){

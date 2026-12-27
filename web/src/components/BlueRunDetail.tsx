@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Drawer, Input, Tag } from 'antd';
-import { answer, duration, elapsed, lab, latest, pending, receipt, stamp, states, status, type Run } from './blueStatus';
+import { answer, deliveryNotice, duration, elapsed, lab, latest, pending, receipt, stamp, states, status, type Run } from './blueStatus';
 
 const questions=['做到哪了','怎么做的','交付成果','卡在哪里','花了多少'];
 const external={target:'_blank',rel:'noreferrer'};
@@ -20,6 +20,7 @@ export default function BlueRunDetail({item,close,now,online,canStop,stop}:{
         <a href={'/radar?quest='+item.questId+'#quests'} {...external}>原任务 ↗</a>
         <a href={'codex://threads/'+item.threadId}>在 Codex 中打开</a>
       </div>
+      {item.delivery&&<div className="brun-receipt" role="status">{stamp(item.delivery.created)}　{deliveryNotice(item)}</div>}
       {item.command&&<div className="brun-receipt" role="status">{stamp(item.command.created)}　{receipt(item.command)}</div>}
       <section className="brun-question">
         <h3>工作汇报 <small>按公开记录整理，不发起模型请求</small></h3>
