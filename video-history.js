@@ -9,7 +9,9 @@ const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 const dayKey=at=>at>0?dayFormatter.format(at):'unknown';
 
 function createHistory(root) {
-  const indexes = new Map();
+  // dbstore replaces a file's Buffer on cross-device sync. Only reuse metadata
+  // for the exact same bytes, never a directory listing from process startup.
+  const parsed = new WeakMap();
   function directory(owner) {
     if (!/^[\w-]+$/.test(owner)) throw new Error('账号无效');
     return path.join(root, 'video-history', owner);
@@ -23,33 +25,33 @@ function createHistory(root) {
     catch (e) {if (e.code !== 'ENOENT') throw e;}
   }
   function metadata(record) {
-    const {item, at, method, saved, text, summary} = record;
+    const {item, at, method, saved, summary} = record;
+    const text=method==='未识别到语音'?'':record.text;
     return {item,at,chars:text?.length,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
-    if (!indexes.has(owner)) {
-      const dir=directory(owner);
-      fs.mkdirSync(dir,{recursive:true,mode:0o700});
-      const records=new Map();
-      for(const name of fs.readdirSync(dir)){
-        const id=name.slice(0,-5);
-        if(name.endsWith('.json') && valid(id)) records.set(id, metadata(get(owner,id)));
-      }
-      indexes.set(owner,records);
+    const dir=directory(owner);
+    fs.mkdirSync(dir,{recursive:true,mode:0o700});
+    const records=new Map();
+    for(const name of fs.readdirSync(dir)){
+      const id=name.slice(0,-5);
+      if(!name.endsWith('.json')||!valid(id))continue;
+      const data=fs.readFileSync(file(owner,id));
+      if(!parsed.has(data))parsed.set(data,metadata(JSON.parse(data.toString('utf8'))));
+      records.set(id,parsed.get(data));
     }
-    return indexes.get(owner);
+    return records;
   }
   function save(owner,job) {
     const {item,method,text,summary,saved,summaryInfo,summaryDraft,progress,legacy}=job;
-    const records=index(owner);
+    fs.mkdirSync(directory(owner),{recursive:true,mode:0o700});
     // Summaries and sync retries must not move earlier entries into today's archive.
-    const at=records.get(item.id)?.at ?? job.updated ?? Date.now();
+    const at=get(owner,item.id)?.at ?? job.updated ?? Date.now();
     const record={item,method,text,summary,saved,at,summaryInfo,summaryDraft,progress,legacy};
     const target=file(owner,item.id);
     const tmp=target+'.'+randomUUID();
     fs.writeFileSync(tmp,JSON.stringify(record),{mode:0o600});
     fs.renameSync(tmp,target);
-    records.set(item.id,metadata(record));
   }
   function list(owner,{filter='',page=1,day='all',platform='all',origin='all',inboxEntries=[],tag='all'}={}) {
     const q=String(filter).trim().toLowerCase();

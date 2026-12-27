@@ -49,7 +49,7 @@ function create({panel,pool,read,save,history}){
     // and the durable history, even if the in-memory job expired on restart.
     for(const row of pending.sort((a,b)=>Number(!!b.videoId)-Number(!!a.videoId))){
       if(row.failed&&(row.attempts>=3||Date.now()-row.failedAt<cooldown(row)))continue;
-      let job;
+      let job,submitted=false;
       try{
         if(row.videoId&&!row.failed){
           try{job=await panel(owner,'inboxProgress',{videoId:row.videoId});}
@@ -58,14 +58,15 @@ function create({panel,pool,read,save,history}){
         if(!job){
           if(active>=4||started>=6)continue;
           started++;
-          row.attempts++;
+          submitted=true;
           job=await panel(owner,'inboxVideo',{url:row.url,textOnly:true});
         }
       }catch(e){
-        if(e.status===400&&e.message==='队列已满'){row.attempts--;break;}
+        if(e.status===400&&e.message==='队列已满')break;
         job={status:'解析失败'};
       }
-      const next={...row,videoId:job.item?.id||row.videoId,title:job.item?.title?.slice(0,160)||row.title};
+      const next={...row,attempts:row.attempts+Number(submitted),
+        videoId:job.item?.id||row.videoId,title:job.item?.title?.slice(0,160)||row.title};
       if(job.status==='完成'&&job.text){
         Object.assign(next,finished(next,job));
       }else if(['排队中','正在转写','正在总结','正在归档'].includes(job.status)){
@@ -74,19 +75,29 @@ function create({panel,pool,read,save,history}){
       }else{
         Object.assign(next,{stage:job.status==='解析失败'?'解析失败':'转写失败',failed:true,failedAt:Date.now()});
       }
-      if(added||next.stage!==row.stage||next.failedAt!==row.failedAt||next.videoId!==row.videoId){
+      if(submitted||next.stage!==row.stage||next.failedAt!==row.failedAt||next.videoId!==row.videoId){
         state[idOf(row.url)]=next;
         save(owner,state);
       }
     }
   }
   function activity(owner){
-    return Object.values(read(owner)).filter(r=>r.textOnly&&isPublic(r.url))
-      .sort((a,b)=>b.receivedAt-a.receivedAt)
+    const state=read(owner);
+    // A checked, login-only share is an access report, never a transcription job.
+    const blocked=Object.entries(state).filter(([id,r])=>r.blocked==='login'&&
+      /^https:\/\/xhslink\.com\/(?:[a-zA-Z]\/)?[\w-]{4,44}$/.test(r.url)&&id===idOf(r.url)&&
+      Number.isFinite(r.receivedAt)&&r.checkedAt>=r.receivedAt)
+      .map(([,r])=>({url:r.url,receivedAt:r.receivedAt,blocked:true,title:'小红书视频 · 打开原链接',stage:'需登录'}));
+    return Object.values(state).filter(r=>r.textOnly&&isPublic(r.url))
+      .map(row=>{
+        if(!row.videoId||row.done)return row;
+        const rec=history?.get(owner,row.videoId);
+        return rec?.text?finished(row,rec):row;
+      })
       .map(({url,receivedAt,videoId,title,stage,method,done,failed,failedAt,attempts})=>({
         url,receivedAt,videoId:done?videoId:undefined,title,stage,method,done,failed,attempts,
         retryAt:failed&&attempts<3?failedAt+cooldown({attempts}):undefined
-      }));
+      })).concat(blocked).sort((a,b)=>b.receivedAt-a.receivedAt);
   }
   async function tick(owner,status,file){
     if(busy||!owner||(!file&&!status?.unfinished?.length))return;

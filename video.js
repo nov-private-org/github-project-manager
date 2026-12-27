@@ -80,7 +80,7 @@ function create({summarize,archive,history,run=source}) {
           if(!job.text?.trim())throw Error();
           job.updated=Date.now();
           history?.save(owner,job);
-          if(job.mode==='text'){job.status='完成';continue;}
+          if(job.mode==='text'||job.method==='未识别到语音'){job.status='完成';continue;}
           if(!job.summary || job.refine){
             job.status='正在总结';
             const result=await summarize(job.item.title,job.text,job.summaryDraft,(draft,progress)=>{
@@ -177,7 +177,7 @@ function create({summarize,archive,history,run=source}) {
       const key=owner+':'+record.item.id;
       const job=cache.get(key)||{...record,at:now,status:'未开始'};
       if(action==='refine'){
-        if(!record.text?.trim())invalid('归档中没有原文，请先转写');
+        if(!record.text?.trim()||record.method==='未识别到语音')invalid('归档中没有原文，请先转写');
         if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status) && (!job.summaryInfo||!job.saved)){
           if(queue.length>=30)invalid('队列已满，请稍后再试');
           job.refine=!job.summaryInfo;

@@ -65,6 +65,8 @@ test('失败不挡下一条，退避后重提，重启复用已存正文',async 
   assert.equal(calls.length,2);
   assert.ok(states.a[idOf(url)].failed);
   const recovered=create({...deps,history:{get:()=>({item:{id:'1234567'},text:'ok',method:'腾讯云语音识别'})}});
+  assert.equal(recovered.activity('a')[0].done,true);
+  assert.equal(states.a[idOf(other)].stage,'正在转写');
   await recovered.tick('a',status,file);
   assert.equal(calls.length,2);
   assert.equal(recovered.activity('a')[0].done,true);
@@ -73,4 +75,49 @@ test('失败不挡下一条，退避后重提，重启复用已存正文',async 
   assert.equal(calls.length,3);
   assert.equal(states.a[idOf(url)].attempts,2);
   assert.doesNotMatch(JSON.stringify(recovered.activity('a')),/private/);
+  states.a[idOf(url)].failedAt=Date.now()-600000;
+  await recovered.tick('a',status,file);
+  assert.equal(calls.length,3);
+  states.a[idOf(url)].failedAt=Date.now()-1900000;
+  await recovered.tick('a',status,file);
+  assert.equal(states.a[idOf(url)].attempts,3);
+  assert.equal(recovered.activity('a').find(r=>r.url===url).retryAt,undefined);
+  states.a[idOf(url)].failedAt=Date.now()-86400000;
+  await recovered.tick('a',status,file);
+  assert.equal(calls.length,4);
+});
+
+test('队满时不扣重试次数，进程重启没有内存任务就重新接续原链接',async t=>{
+  const file=inbox(t),submitted=[];
+  let full=true;
+  const {states,deps,relay}=setup(async(owner,action,body)=>{
+    if(full)throw Object.assign(Error('队列已满'),{status:400});
+    if(action==='inboxProgress')throw Object.assign(Error('任务已过期'),{status:400});
+    submitted.push(body);
+    return {item:{id:body.url===url?'BV1bP41177cf':'1234567'},status:'排队中'};
+  });
+  await relay.tick('a',status,file);
+  assert.equal(states.a[idOf(url)].attempts,0);
+  full=false;
+  await relay.tick('a',status,file);
+  await create(deps).tick('a',status,file);
+  assert.equal(states.a[idOf(url)].attempts,2);
+  assert.equal(submitted.length,4);
+  assert.ok(submitted.every(row=>row.textOnly===true));
+});
+
+test('核实为视频但需要登录的分享链接只显示访问状态，不计为归档或总结',async()=>{
+  let starts=0;
+  const {states,relay}=setup(()=>{starts++});
+  const share='https://xhslink.com/o/example123';
+  const checked={blocked:'login',receivedAt:start,checkedAt:Date.now(),url:share};
+  states.a={[idOf(share)]:checked,fake:{...checked,url:'https://example.org/x'}};
+  await relay.tick('a',{unfinished:[share]});
+  const rows=relay.activity('a');
+  assert.equal(rows.length,1);
+  assert.ok(rows[0].blocked);
+  assert.equal(rows[0].stage,'需登录');
+  assert.equal(rows[0].url,share);
+  assert.equal(rows[0].videoId,undefined);
+  assert.equal(starts,0);
 });

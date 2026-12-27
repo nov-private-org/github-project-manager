@@ -18,7 +18,7 @@ type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Receipt={url:string;receivedAt:number;stage:string;method?:string;title?:string;videoId?:string;done?:boolean;failed?:boolean;retryAt?:number}
+type Receipt={url:string;receivedAt:number;stage:string;method?:string;title?:string;videoId?:string;done?:boolean;failed?:boolean;blocked?:boolean;retryAt?:number}
 type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string;tags?:string[]})[];tracks?:string[];warning?:string;syncing?:boolean;feishu?:Receipt[]}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
@@ -274,6 +274,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
     <div className="vp-meta"><span>{platform(entry.item)}</span>{entry.item.author&&<b>{entry.item.author}</b>}{entry.method&&<span>{entry.method}</span>}
       <span>来源 · {origin(entry.item)}</span>{entry.item.url&&<a href={entry.item.url} target="_blank" rel="noreferrer">查看原视频 <ExportOutlined/></a>}</div>
     {entry.item.url&&<Preview key={entry.item.url} url={entry.item.url} request={request}/>}
+    {entry.method==='未识别到语音'?<div className="vp-missing">这条视频没有识别到人声，可打开原视频核对。</div>:<>
     <SummaryState entry={entry}/>
     {entry.previewPart&&<details className="vp-quota">
       <summary><strong>第 {entry.previewPart.part} 段 · {entry.previewPart.points.length} 条要点待复查</strong>　展开对照原文</summary>
@@ -288,11 +289,12 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
     </div>}
     <div className="vp-tabs">
       <button aria-pressed={view==='summary'} onClick={()=>setView('summary')}>AI 总结</button>
-      <button aria-pressed={view==='text'} onClick={()=>setView('text')}>转写原文 {entry.text&&<small>{entry.text.length} 字</small>}</button>
+      <button aria-pressed={view==='text'} onClick={()=>setView('text')}>{entry.method==='图文正文'?'图文正文':'转写原文'} {entry.text&&<small>{entry.text.length} 字</small>}</button>
     </div>
     {view==='summary'&&entry.summary?<SummaryNote summary={entry.summary}/>:entry[view]?<Typography.Paragraph copyable={{tooltips:['复制内容','已复制']}} style={{whiteSpace:'pre-wrap'}}>{entry[view]}</Typography.Paragraph>
       :<div className="vp-missing">{view==='text'?'这条历史笔记没有保存转写原文。':'这条视频还没有生成总结。'}
         {onOpen&&entry.item.url&&<Button onClick={()=>onOpen(entry.item.url)}>回到提取页补充</Button>}</div>}
+    </>}
   </div>
 }
 const archivePath=()=>/^#archive(?:\/|$)/.test(location.hash)
@@ -358,24 +360,26 @@ function Dates({list,selected,site,onPick,onSite,source,onSource}:{
 const received=(at:number)=>new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 function VideoReceipts({rows=[],expanded=false}:{rows?:Receipt[];expanded?:boolean}){
   const [open,setOpen]=useState(expanded)
-  const [failedOnly,setFailedOnly]=useState(false)
+  const [needsAttention,setNeedsAttention]=useState(false)
   const [page,setPage]=useState(1)
   if(!rows.length)return null
-  const failed=rows.filter(row=>row.failed)
+  const issues=rows.filter(row=>row.failed||row.blocked)
+  const blocked=issues.filter(row=>row.blocked).length
+  const failed=issues.length-blocked
   const done=rows.filter(row=>row.done).length
-  const active=rows.length-failed.length-done
-  const filtered=failedOnly&&failed.length?failed:rows
+  const active=rows.length-issues.length-done
+  const filtered=needsAttention&&issues.length?issues:rows
   const size=5,current=Math.min(page,Math.ceil(filtered.length/size))
   return <section className="vp-card vf-log">
     <button type="button" className="vf-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}>
       <strong>飞书视频处理记录</strong>
       <span>最新收件 {received(rows[0].receivedAt)}</span>
-      <span>已归档 {done}{active>0&&' · 待处理或转写中 '+active}{failed.length>0&&<b className="vu-fail"> · 失败 {failed.length}</b>}</span>
+      <span>已归档 {done}{active>0&&' · 待处理或转写中 '+active}{blocked>0&&' · 需登录 '+blocked}{failed>0&&<b className="vu-fail"> · 失败 {failed}</b>}</span>
       <span>{open?'收起':'展开'} <RightOutlined rotate={open?90:0}/></span>
     </button>
     {open&&<>
       <div className="vf-help">按收件时间排列，重复链接只列一次。平台字幕、离线转写和图文提取不计入总结调用。
-        {!!failed.length&&<Checkbox checked={failedOnly} onChange={e=>{setFailedOnly(e.target.checked);setPage(1)}}>只看失败</Checkbox>}
+        {!!issues.length&&<Checkbox checked={needsAttention} onChange={e=>{setNeedsAttention(e.target.checked);setPage(1)}}>{blocked?'只看需处理':'只看失败'}</Checkbox>}
       </div>
       {filtered.slice((current-1)*size,current*size).map(row=><div className="vf-row" key={row.url}>
         <time>{received(row.receivedAt)}</time>
@@ -383,7 +387,7 @@ function VideoReceipts({rows=[],expanded=false}:{rows?:Receipt[];expanded?:boole
           {row.title||row.url} <ExportOutlined/>
         </a>
         <span className={row.failed?'vu-fail':''}>{row.method||row.stage}{row.retryAt?' · '+received(row.retryAt)+' 重试':row.failed?' · 已暂停':''}</span>
-        {row.videoId&&<a href={'#archive/note/'+encodeURIComponent(row.videoId)}>查看原文</a>}
+        {row.videoId&&<a href={'#archive/note/'+encodeURIComponent(row.videoId)}>{row.method==='未识别到语音'?'查看详情':'查看原文'}</a>}
       </div>)}
       {filtered.length>size&&<Pagination current={current} total={filtered.length} pageSize={size} showSizeChanger={false} size="small" simple onChange={setPage}/>}
     </>}
@@ -439,7 +443,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
         if(!live)return
         setList(d)
         if(d.syncing&&++attempts<12)timer=setTimeout(load,1800)
-        else if(d.feishu?.some(r=>!r.done&&(!r.failed||r.retryAt)))timer=setTimeout(load,15000)
+        else if(d.feishu?.some(r=>!r.done&&!r.blocked&&(!r.failed||r.retryAt)))timer=setTimeout(load,15000)
       }catch(e){if(live)setError((e as Error).message)}
       finally{if(live)setBusy(false)}
     }
@@ -525,7 +529,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
               {!!row.tags?.length&&<span className="vd-tags">{row.tags.map(t=><span key={t}>{t}</span>)}</span>}
               <span className="vp-preview">{row.preview}</span>
               <span className="vd-badges">
-                {row.hasText&&<span><FileTextOutlined/>转写原文</span>}{row.hasSummary&&<span><ThunderboltOutlined/>AI 总结</span>}
+                {row.method==='未识别到语音'?<span>未识别到语音</span>:row.hasText&&<span><FileTextOutlined/>{row.method==='图文正文'?'图文正文':'转写原文'}</span>}{row.hasSummary&&<span><ThunderboltOutlined/>AI 总结</span>}
                 <span>{row.desktop?'在 Mac 查看原文':'查看笔记'} <ArrowRightOutlined/></span>
               </span>
             </span>

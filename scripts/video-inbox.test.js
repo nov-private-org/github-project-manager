@@ -80,3 +80,33 @@ test('重试区分视频读取、复查超时和未同步，隐藏未验证错�
   assert.match(retryInfo(item.url,index),/等待私仓归档/);
   assert.match(retryInfo('https://v.douyin.com/abc',index),/短链/);
 });
+
+test('两个工作台共用归档时，本机打开过列表后仍能读到云端新增原文和后补总结',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'video-sync-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const desktop=createHistory(root),cloud=createHistory(root);
+  assert.equal(desktop.list('user',{}).total,0);
+  const job={item:{...item,origin:'feishu'},updated:Date.now(),text:'原文'};
+  cloud.save('user',job);
+  assert.equal(desktop.list('user',{origin:'feishu'}).rows[0]?.hasText,true);
+  assert.equal(desktop.activity('user',{}).total,0);
+  cloud.save('user',{...job,summary:'总结',summaryInfo:{usage:[{at:Date.now(),model:'example'}]}});
+  assert.equal(desktop.list('user',{}).rows[0]?.hasSummary,true);
+  assert.equal(desktop.activity('user',{}).total,1);
+  assert.equal(desktop.index('other').size,0);
+});
+
+test('未识别到人声时保留原作入口，提示语不会作为转写原文或送去总结',async t=>{
+  const {history}=fixture(t);
+  let calls=0;
+  const panel=create({history,run:async(action,url,emit)=>{
+    if(action==='single')emit({kind:'overview',main:item});
+    else emit({kind:'text',text:'未识别到人声',method:'未识别到语音'});
+  },summarize:async()=>{calls++}});
+  await panel('user','inboxVideo',item);
+  await done();
+  assert.equal(calls,0);
+  assert.equal(history.list('user',{}).rows[0].hasText,false);
+  assert.equal(history.activity('user',{}).total,0);
+  assert.throws(()=>panel('user','refine',{videoId:item.id}),/没有原文/);
+});
