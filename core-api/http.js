@@ -100,6 +100,13 @@ function createCoreApi(options = {}) {
       if (!decision.ok) return sendJson(res, decision.status, { error: decision.error });
       const body = isWrite ? await readJsonBody(req) : {};
 
+      if (p === '/api/v2/tech-cues') {
+        needOwner();
+        const cues = require('./tech-cues');
+        const snapshot = access.briefing?.();
+        return sendJson(res, 200, isWrite ? await cues.save(pool, snapshot, body) : await cues.list(pool, snapshot));
+      }
+
       // Long-lived background handbook for external Agents, tailored to this Token's scopes.
       if (p === '/api/v2/agent/instructions' && method === 'GET') {
         const hostHeader = String(req.headers.host || '').trim();

@@ -175,3 +175,13 @@ ALTER TABLE quests ADD COLUMN IF NOT EXISTS priority_eval jsonb NOT NULL DEFAULT
 
 ALTER TABLE quests ADD COLUMN IF NOT EXISTS codex_prefix text NOT NULL DEFAULT 'T0';
 ALTER TABLE quests ADD COLUMN IF NOT EXISTS codex_thread text;
+
+-- Only explicit saves. Reading a feed never writes a draft or calls a model.
+CREATE TABLE IF NOT EXISTS tech_cues (
+  id text PRIMARY KEY,
+  story jsonb NOT NULL,
+  state text NOT NULL CHECK (state IN ('draft','ready','recorded')),
+  revision integer NOT NULL DEFAULT 1,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tech_cue_title ON tech_cues ((story->>'title'));

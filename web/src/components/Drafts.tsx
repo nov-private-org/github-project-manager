@@ -319,6 +319,7 @@ export default function Drafts(){
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
   return <><GlobalHeader current="drafts"/><div className="bx"><header><nav>
     <span>备稿中心</span>
+    <a className="bx-quick-btn" href="/drafts/tech">技术口播</a>
     <button className="bx-quick-btn" onClick={()=>{setQuickErr('');setQuickOpen(true)}}>随手备稿</button>
     {issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>{selectDate(e.target.value);showPrevious(false);set(undefined)}}>
       {archive!.dates.map(day=><option key={day} value={day}>{day===archive!.today?'今天 · ':''}{day}</option>)}

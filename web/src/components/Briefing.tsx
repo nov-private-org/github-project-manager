@@ -163,6 +163,7 @@ export default function Briefing(){
     <main className="bf-page">
       <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
         <small>{data && (data.xAt?'X 每分钟检查 · '+date(data.xAt)+' 北京时间':'X 上次同步 '+date(data.at))+' · 社区每 10 分钟同步'}</small>
+        <Button type="primary" href="/drafts/tech">技术口播</Button>
         <Button icon={<ReloadOutlined/>} loading={feed.busy} onClick={feed.refresh}>刷新</Button></div></header>
       <div className="bf-box"><Summary feed={feed}/></div>
       <div className="bf-layout">
