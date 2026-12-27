@@ -32,17 +32,18 @@ function skip(key) { return !key || key.startsWith('.') || key.includes('/..') |
 function sqlStr(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
 function env() { return Object.assign({}, process.env, { PGCLIENTENCODING: 'UTF8', LC_ALL: 'C' }); }
 
-function psql(sql, asyncMode = false) {
+function psql(sql, asyncMode = false, timeoutMs = 15000) {
   const args = ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', url];
   if (asyncMode) {
     return new Promise((resolve, reject) => {
       const c = spawn('psql', args, { env: env() });
       let out = '', err = '', done = false;
-      const timer = setTimeout(() => { if (!done) { done = true; c.kill('SIGKILL'); reject(new Error('云端数据库操作超时')); } }, 15000);
+      const timer = setTimeout(() => { if (!done) { done = true; c.kill('SIGKILL'); reject(new Error('云端数据库操作超时')); } }, timeoutMs);
       c.stdout.on('data', d => out += d);
       c.stderr.on('data', d => err += d);
       c.on('error', e => { if (!done) { done = true; clearTimeout(timer); reject(e); } });
       c.on('close', code => { if (!done) { done = true; clearTimeout(timer); code === 0 ? resolve(out) : reject(new Error(err.trim().slice(0, 300))); } });
+      c.stdin.on('error', e => { if (!done) { done = true; clearTimeout(timer); reject(e); } });
       c.stdin.end(sql);
     });
   }
@@ -129,10 +130,12 @@ async function refresh() {
   refreshing = true;
   try {
     // 数据库恢复后先重放暂存的写操作
+    const started = Date.now();
     await flushPending();
     // 增量：只取上次刷新后变化的记录 + 全部 key（用于对齐删除），避免每次全量传输图片
     const out = await psql(
-      `SELECT key, content FROM blobs WHERE updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true);
+      `SELECT key, content FROM blobs WHERE updated_at > ${sqlStr(lastSync)} ORDER BY updated_at;`, true,
+      lastSync === new Date(0).toISOString() ? 120000 : 15000);
     const keysOut = await psql('SELECT key FROM blobs;', true);
     const valid = new Set(keysOut.split('\n').filter(Boolean));
     for (const line of out.split('\n')) {
@@ -143,7 +146,7 @@ async function refresh() {
     }
     for (const k of [...cache.keys()]) if (!valid.has(k)) cache.delete(k);
     // 回退 5 秒容错，避免本机与云端时钟偏差导致漏同步
-    lastSync = new Date(Date.now() - 5000).toISOString();
+    lastSync = new Date(started - 5000).toISOString();
   } catch (e) { console.error('[dbstore] 刷新失败:', e.message); }
   finally { refreshing = false; }
 }
@@ -283,14 +286,14 @@ function attach(dir, connUrl) {
   }
   if (!url) throw new Error('缺少云端数据库连接串 DATABASE_URL / db-conn.json');
   // 云端库瞬时抖动（部署重启/隧道重建）不应让整个看板启动即退；后台每 10s 会补齐缓存
+  lastSync = new Date(Date.now() - 5000).toISOString();
   try { psql('SELECT 1;'); loadAllSync(); }
   catch (e) { console.warn('[dbstore] 首次直连失败，后台重试:', e.message.slice(0, 160)); lastSync = new Date(0).toISOString(); }
   patch();
-  lastSync = new Date(Date.now() - 5000).toISOString();
   syncMagpie();
   setInterval(() => {
-    if (cache.size < 10) { try { loadAllSync(); } catch { /* 等待隧道恢复 */ } }
-    else void refresh();
+    // 首次失败保留 epoch 游标，异步补齐全量，避免阻塞看板和 Codex 消息。
+    void refresh();
     syncMagpie();
   }, 10000).unref();
   if (!process.env.DBSTORE_QUIET) console.log('[dbstore] 已启用云端数据库直连，缓存', cache.size, '项');
