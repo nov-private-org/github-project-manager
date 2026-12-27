@@ -1,0 +1,144 @@
+.bol-campaign{
+  --ink:#101c34;--muted:#617089;--blue:#115ef2;--line:#dfe5ee;
+  color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding:24px clamp(16px,3.3vw,62px) 52px;background:#f6f8fc;min-height:calc(100vh - 48px);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+  &,& *{box-sizing:border-box}
+  & h1,& h2,& h3{margin:0;line-height:1.4}
+  & h1{font-size:27px;letter-spacing:-.5px}
+  & h2{font-size:17px}
+  & small{color:var(--muted);font-weight:400;font-size:13px}
+  & svg{width:16px;height:16px;flex-shrink:0}
+  & button,& input,& select,& textarea{font:inherit;color:inherit;background:white;border:1px solid #d4dce9;border-radius:7px;padding:7px 12px;min-width:0}
+  & button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .15s,border-color .15s;white-space:nowrap;font-weight:500}
+  & button:hover{background:#f0f5ff;border-color:#a6c0f5;color:var(--blue)}
+  & button:disabled{opacity:.45;cursor:default}
+  & :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  & .primary{background:var(--blue);border-color:var(--blue);color:white}
+  & .primary:hover{background:#084acb;color:white}
+  & em{background:#e7edfa;color:#445e8b;border-radius:5px;padding:3px 8px;font-size:12px;font-style:normal}
+  & .toolbar,& .actions,& .line,& .strip,& header,& .legend,& .filters,& .tabs,& .estimate,& footer,& .history{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  & .toolbar,& header,& .estimate,& .filters{justify-content:space-between}
+  & .toolbar{margin-bottom:18px}
+  & .strip{color:var(--muted);margin-bottom:16px}
+  & .strip .actions{margin-left:auto;gap:3px}
+  & .strip .actions button,& dialog header button,& .estimate button{background:none;border-color:transparent;padding:6px 8px}
+  & .date{color:var(--ink)}
+  & .date svg:last-child{margin-left:10px;color:var(--muted)}
+  & section{border:1px solid var(--line);border-radius:13px;background:white;padding:20px 22px;min-width:0;box-shadow:0 2px 5px #22376103}
+  & .metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:22px 0}
+  & .metrics>div{padding:0 clamp(18px,2vw,34px);border-left:1px solid var(--line)}
+  & .metrics>div:first-child{border:0}
+  & .metrics span{display:flex;align-items:center;gap:8px;color:#44526c}
+  & .metrics svg{color:var(--blue);width:18px;height:18px}
+  & .metrics>div:nth-child(2) svg{color:#059780}
+  & .metrics>div:last-child svg{color:#dd8015}
+  & strong{display:block;font-size:31px;letter-spacing:-.7px;margin:3px 0;font-weight:650}
+  & .panels{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin:16px 0}
+  & .legend{font-size:12px;color:#536078;gap:14px}
+  & i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+  & .g0{background:#17b59d}
+  & .g1{background:#2569f7}
+  & .g2{background:#b3bfd3}
+  & .chart{position:relative;margin:58px 4px 32px 29px;height:186px;display:flex;background:linear-gradient(90deg,white 50%,#f4f8ff 50%)}
+  & .period{position:absolute;top:-32px;width:100%;display:flex;text-align:center;color:var(--muted);font-size:12px}
+  & .period span{width:50%}
+  & .period span+span{color:var(--blue)}
+  & .chart:before{content:"";position:absolute;left:50%;height:100%;border-left:1px dashed #84a8f1}
+  & .gridline{position:absolute;width:100%;border-bottom:1px solid #e8edf3}
+  & .gridline small{white-space:nowrap;position:absolute;right:calc(100% + 9px);top:-9px;font-size:11px}
+  & .bar{position:relative;height:100%;flex:1;flex-direction:column-reverse;justify-content:flex-start;gap:0;padding:0;border:0;border-radius:0;background:transparent}
+  & .bar:hover,& .bar:focus{background:#2266ec0c}
+  & .bar b{width:57%;max-width:38px}
+  & .bar small{position:absolute;top:calc(100% + 8px);font-size:11px}
+  & .tip{position:absolute;top:0;background:#132747;color:white;border-radius:7px;padding:10px 14px;pointer-events:none;font-size:12px}
+  & table{width:100%;border-collapse:collapse;text-align:right;margin:12px 0}
+  & th,& td{padding:10px 0;border-bottom:1px solid #edf0f6}
+  & th{font-size:12px;font-weight:400;color:var(--muted)}
+  & th:first-child,& td:first-child{text-align:left}
+  & .estimate{padding:6px 10px 6px 14px;background:#eff5ff;color:#294575;border-radius:7px;margin-bottom:8px}
+  & .estimate b{color:var(--blue);font-size:17px;margin-left:6px}
+  & .estimate button{font-size:12px}
+  & .filters{margin:16px 0 10px}
+  & .tabs{gap:2px}
+  & .tabs button{border:0;color:#475570;padding:7px 11px}
+  & .tabs button[aria-pressed=true]{background:#e9f0ff;color:var(--blue)}
+  & .search{position:relative}
+  & .search svg{position:absolute;left:10px;top:11px;color:var(--muted)}
+  & .search input{padding-left:34px;width:220px}
+  & .records{margin-top:14px}
+  & .records button{display:grid;grid-template-columns:1.2fr 1fr 1fr .6fr 1.4fr .8fr 16px;text-align:left;white-space:normal;width:100%;border:0;border-top:1px solid #ebeff5;border-radius:0;padding:14px 6px}
+  & footer{justify-content:flex-end;margin-top:18px;color:var(--muted)}
+  & dialog{padding:23px;width:min(510px,93vw);max-height:90dvh;color:var(--ink);border-radius:15px;border:none;box-shadow:0 24px 80px #0e1f4440}
+  & dialog::backdrop{background:#14244160}
+  & dialog header{margin-bottom:14px}
+  & dialog label{display:block;margin:13px 0 6px;font-weight:500}
+  & dialog input:not([type=checkbox],[hidden]),& dialog textarea,& dialog select{width:100%;display:block;margin-top:6px;font-weight:400;resize:vertical}
+  & dialog textarea{min-height:74px}
+  & .fields{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
+  & .fields label{min-width:0}
+  & .history{padding:12px 0;border-bottom:1px solid var(--line)}
+  & .history b{width:100%}
+  & .history small{margin-right:auto}
+  & [role=alert],& .warn{color:#ad4500}
+  & .empty{text-align:center;padding:80px 18px}
+  & .empty>svg{width:46px;height:46px;color:var(--blue);margin-bottom:14px}
+}
+@media(max-width:990px){
+  .bol-campaign .panels{grid-template-columns:1fr}
+  .bol-campaign .metrics strong{font-size:25px}
+}
+@media(max-width:720px){
+  .bol-campaign{
+    padding:16px 12px 32px;font-size:13px;
+    & h1{font-size:23px}
+    & h2{font-size:16px}
+    & small{font-size:12px}
+    & section{padding:16px 13px}
+    & .actions{gap:6px}
+    & .toolbar .actions{width:100%}
+    & .toolbar button{flex:1;padding:9px 6px;gap:5px}
+    & .strip{gap:7px}
+    & .strip>span{font-size:12px}
+    & .strip .actions{width:100%;justify-content:space-between}
+    & .date{width:100%;justify-content:space-between}
+    & .metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:0}
+    & .metrics>div{padding:14px}
+    & .metrics>div:nth-child(odd){border-left:none}
+    & .metrics>div:nth-child(n+3){border-top:1px solid var(--line)}
+    & .metrics strong{font-size:24px}
+    & .panels{gap:12px;margin:12px 0}
+    & .chart{height:158px;margin-left:24px;margin-top:48px}
+    & .chart .bar small{display:none}
+    & .chart .bar:nth-of-type(2n+1) small{display:block;font-size:10px}
+    & .tabs{justify-content:space-between;width:100%;gap:0}
+    & .tabs button{padding:9px 6px}
+    & .search,& .search input{width:100%}
+    & .records button{grid-template-columns:1fr 1fr 1fr 16px;gap:5px}
+    & .records svg{grid-area:1/4/3/5}
+    & .records small{font-size:11px}
+    & dialog{padding:17px}
+  }
+}
+@media(max-width:720px){
+  .bol-campaign .chart[data-days="14"] .bar:nth-of-type(4n+3) small,
+  .bol-campaign .chart[data-days="28"] .bar:nth-of-type(8n+5) small{display:none}
+}
+.bol-campaign .reference{
+  margin:0 0 16px;padding:12px 16px;background:#eff5ff;color:#294575;border:1px solid #d3e3ff;border-radius:10px;
+  & summary{cursor:pointer;font-weight:600}
+  & p{white-space:pre-wrap;max-height:12em;overflow:auto;color:var(--ink)}
+  & .line{margin-top:10px}
+}
+.bol-campaign{
+  & .cash-open{color:var(--blue);margin-left:auto}
+  & .cash-open+.actions{margin-left:0}
+  & .cash-total{background:#edf5ff;color:#174488;padding:14px;border-radius:10px;margin:14px 0}
+  & .cash-total strong{font-size:22px}
+  & .cash h3{font-size:14px;margin:18px 0 0}
+  & .cash-scroll{overflow:auto;max-height:340px}
+  & .cash table{font-size:13px;white-space:nowrap}
+  & .cash td+td{padding-left:8px}
+  & .cash summary{cursor:pointer;color:var(--blue);padding:10px 0}
+  & .cash textarea{font-size:13px}
+}

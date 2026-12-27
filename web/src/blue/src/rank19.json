@@ -1,0 +1,881 @@
+[
+  {
+    "rank": 1,
+    "id": 8,
+    "title": "真人模拟面试",
+    "decision": "试报价",
+    "trend": "单笔付费",
+    "headline": "单笔有，平台也在退出",
+    "evidence": "买家自述买过十次包。Hello Interview 已于 2026 年 5 月 31 日结束真人模拟面试和导师项目，原因不宜推断。广东院校的 18 万元采购含 AI 简历与面试，不能套给个人辅导。",
+    "difficulty": "高",
+    "channel": "请招聘朋友评一次虚构答题的反馈质量，拿固定岗位演示给愿付费的求职者。不能把朋友的时间当免费产能。",
+    "condition": "先卖固定时长的面试复盘，附项目证据页。原每月 8 单，按 50 元时薪，两半年分别为正需每场超过 670 元。试 699 元，未拿到陌生订单就不扩。",
+    "slug": "speech",
+    "sources": [
+      "https://www.reddit.com/r/ExperiencedDevs/comments/13e7ou5/mock_interviews_coaching_worth_it/",
+      "https://www.hellointerview.com/mock-sunset",
+      "https://www.gdpt.edu.cn/a_21/2239",
+      "https://help.igotanoffer.com/article/210-igotanoffer-take-rate"
+    ],
+    "original": "买家分享十次模拟面试套餐体验，评价有好有坏。另有平台提供延后付费。",
+    "task": "/radar?quest=622366f4-f338-40c5-9707-71fd50d3d651#quests",
+    "unit": "单",
+    "price": 299,
+    "startup": 300,
+    "fixed": 300,
+    "margin": 75,
+    "churn": 0,
+    "hours": 40,
+    "unitHours": 3,
+    "scenarios": [
+      [
+        4,
+        2,
+        1
+      ],
+      [
+        2,
+        8,
+        1
+      ],
+      [
+        1,
+        18,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 2,
+    "id": 4,
+    "title": "岗位简历",
+    "decision": "搭配交付",
+    "trend": "下滑",
+    "headline": "Rezi 四个月 −10.3%",
+    "evidence": "Rezi 的月收入存档由 2026 年 4 月 275,551 美元连续降至 8 月 247,272 美元。国内简单简历作者自述 2025 年常规月入约 3,000–6,000 元，未披露净利润。",
+    "difficulty": "中高",
+    "channel": "有开发者从 LinkedIn 发版帖获得首笔付费，但关系未知。已有免费匹配与排版，逐单改写会消耗人工。",
+    "condition": "只把岗位证据、可核履历和版本回访接进面试服务。追踪每版收到的有效回复，停做纯美化。",
+    "slug": "resume",
+    "sources": [
+      "https://www.launchvault.ca/app/story/rezi/",
+      "https://vikingz.me/6-years/",
+      "https://www.reddit.com/r/SideProject/comments/1nbkk3m/my_side_project_just_got_its_first_paying_customer/",
+      "https://github.com/srbhr/Resume-Matcher"
+    ],
+    "original": "独立简历工具作者自述上线一周获得首位付费用户。Rezi 存档月收入从 4 月 275,551 美元降至 8 月 247,272 美元。",
+    "task": "/radar?quest=2cffb87b-1992-4f39-9e1d-a36e76dde6dd#quests",
+    "unit": "单",
+    "price": 99,
+    "startup": 500,
+    "fixed": 300,
+    "margin": 85,
+    "churn": 0,
+    "hours": 50,
+    "unitHours": 1,
+    "scenarios": [
+      [
+        5,
+        3,
+        1
+      ],
+      [
+        3,
+        12,
+        1
+      ],
+      [
+        2,
+        35,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 3,
+    "id": 1,
+    "title": "声声探转写",
+    "decision": "搭配交付",
+    "trend": "阶段增长",
+    "headline": "听见 App 披露 +30%",
+    "evidence": "讯飞 2026 半年业绩材料标注听见 App 收入增 30%，未核同项下半年延续。另一产品 YouTube Transcript Pro 的 12 月 27 日快照为 34 份活跃订阅、月经常收入 226 美元。",
+    "difficulty": "中高",
+    "channel": "不同转写团队自报 1,300 注册只换到首位付费，无法分离私信和自然搜索。已有离线能力可以先节省自己工时。",
+    "condition": "同一段面试录音，和免费工具比到校对完成的分钟数。只有两批付费并续费，且用量成本受控，再单卖。",
+    "slug": "transcript",
+    "sources": [
+      "https://static.cninfo.com.cn/finalpage/2026-08-23/1225493950.PDF#page=35",
+      "https://trustmrr.com/startup/youtubetranscript-pro",
+      "https://www.reddit.com/r/microsaas/comments/1qobe3v/we_hit_3k_views_1300_signups_and_our_first_paying/",
+      "https://www.feishu.cn/hc/zh-CN/articles/386045971891-%E7%94%9F%E6%88%90%E5%A6%99%E8%AE%B0"
+    ],
+    "original": "YouTube 转写作者自报首周 1,300 人注册、1 人付费。另一款本地录音应用 LoroNote 自报 311 份有效订阅。",
+    "task": "/radar?quest=72a79477-f13e-4ede-97b1-6c455f264d0c#quests",
+    "unit": "户月",
+    "price": 39,
+    "startup": 1500,
+    "fixed": 600,
+    "margin": 60,
+    "churn": 12,
+    "hours": 80,
+    "unitHours": 0.15,
+    "scenarios": [
+      [
+        6,
+        4,
+        1
+      ],
+      [
+        4,
+        20,
+        1
+      ],
+      [
+        3,
+        42,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 4,
+    "id": 15,
+    "title": "演讲提词",
+    "decision": "搭配交付",
+    "trend": "阶段增长",
+    "headline": "提词套件 90 天估增 71.8%",
+    "evidence": "Airbridge 估 VILO 的月收入在截至 2026 年 3 月 14 日的 90 天增 71.8%，含字幕和美颜，后续同口径收入缺失。10 月发布页的标题不能当作第二段增长。",
+    "difficulty": "中高",
+    "channel": "Easy Teleprompter 作者发布六周时自报近 28 天收入约 17 美元。iPhone Pages 内置提词，同类依赖大量广告。",
+    "condition": "先服务面试排练和创作者录制，量化少重录几次，再决定是否独立卖授权。",
+    "slug": "prompt",
+    "sources": [
+      "https://www.airbridge.io/en/app-revenue/teleprompter",
+      "https://www.reddit.com/r/AppBusiness/comments/1pccsbq",
+      "https://support.apple.com/guide/pages-iphone/use-presenter-mode-tan9564fba6b/ios"
+    ],
+    "original": "Easy Teleprompter 作者自报上线六周收入约 17 美元，含 9.99 美元终身购买。",
+    "task": "/radar?quest=f5ecc1af-e14b-4e62-8412-98e85a331aef#quests",
+    "unit": "单",
+    "price": 99,
+    "startup": 1100,
+    "fixed": 250,
+    "margin": 85,
+    "churn": 0,
+    "hours": 55,
+    "unitHours": 0.3,
+    "scenarios": [
+      [
+        6,
+        2,
+        1
+      ],
+      [
+        4,
+        9,
+        1
+      ],
+      [
+        3,
+        32,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 5,
+    "id": 11,
+    "title": "讲义转闪卡",
+    "decision": "搭配交付",
+    "trend": "阶段增长",
+    "headline": "Flashka 三个月增至 3 倍",
+    "evidence": "投资方 2026 年 1 月披露 Flashka 经常性收入三个月增至三倍，未核下半年持续性。5 月 Noji 收购方披露超 10 万活跃订阅、400 万美元年经常收入。11 月 Gizmo 估算内购 42.15 万美元，三家不能拼接。",
+    "difficulty": "高",
+    "channel": "免费 NotebookLM 也可制卡。学习套件作者自报 3 万用户约 200 付费，制卡单项转化未拆。",
+    "condition": "先拿经许可的两份讲义测校对时间、错题及二次使用，作为面试练习材料。通用制卡暂不单卖。",
+    "slug": "flashcards",
+    "sources": [
+      "https://www.outlastfund.com/post/flashka-raises-1m-pre-seed-and-hits-1m-users-in-a-year",
+      "https://www.prnewswire.com/news-releases/alarmy-maker-delightroom-acquires-profitable-4m-arr-learning-app-noji-302765018.html",
+      "https://www.alphamoat.ai/en/app/gizmo-9797040",
+      "https://indieniche.substack.com/p/solo-developer-hits-6k-mrr-in-4-months",
+      "https://support.google.com/gemininotebook/answer/16958963?hl=en-GB"
+    ],
+    "original": "收购方披露 Noji 约 10 万活跃订阅、年经常性收入 400 万美元。Feynman AI 作者访谈称学习套件月经常性收入超 6,000 美元。",
+    "task": "/radar?quest=9d0cf248-16c9-47a2-914b-7676f5077628#quests",
+    "unit": "户月",
+    "price": 29,
+    "startup": 1300,
+    "fixed": 400,
+    "margin": 70,
+    "churn": 18,
+    "hours": 70,
+    "unitHours": 0.12,
+    "scenarios": [
+      [
+        7,
+        3,
+        1
+      ],
+      [
+        4,
+        15,
+        1
+      ],
+      [
+        3,
+        55,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 6,
+    "id": 7,
+    "title": "文档整理",
+    "decision": "搭配交付",
+    "trend": "小额成交",
+    "headline": "买断累计 120 美元",
+    "evidence": "MarkdownDraft 自 2026 年 10 月上线，TrustMRR 快照累计 120 美元、近 30 天 57 美元，买断无活跃订阅。累计和最近 30 天有重叠，不能算增速。",
+    "difficulty": "中高",
+    "channel": "通用文档软件已能改写重排，必须证明复核和返工比原方案少。",
+    "condition": "把面试和会议内容变成可查证的行动表，优先作为现有交付附件。",
+    "slug": "minutes",
+    "sources": [
+      "https://trustmrr.com/startup/markdowndraft",
+      "https://support.microsoft.com/en-gb/word/copilot/edit-rewrite-content?preview=true"
+    ],
+    "original": "MarkdownDraft 累计收入 120 美元，活跃订阅为零。另有 FileFlorist 一次性标价 9.99 美元。",
+    "task": "/radar?quest=a55e41e2-2b84-407c-abe9-e65c1f94354e#quests",
+    "unit": "单",
+    "price": 99,
+    "startup": 300,
+    "fixed": 250,
+    "margin": 85,
+    "churn": 0,
+    "hours": 50,
+    "unitHours": 2,
+    "scenarios": [
+      [
+        5,
+        1,
+        1
+      ],
+      [
+        3,
+        6,
+        1
+      ],
+      [
+        2,
+        18,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 7,
+    "id": 102,
+    "title": "奇幻插画包",
+    "decision": "有素材再试",
+    "trend": "短期峰值",
+    "headline": "半年超 500 美元，促销集中",
+    "evidence": "像素素材首包作者自报制作两个月，半年超 500 美元。另一新卖家自报 123 笔共 269.91 美元，含 84 美元打赏和游戏，促销约 9 天超过此前累计；所称均价与总额不符。",
+    "difficulty": "中高",
+    "channel": "平台分类、免费样品和折扣能引流，促销日付款不是正价复购。奇幻插画与像素 UI 套件也有差异。",
+    "condition": "只在有自有素材时复用。分开记录原价、折扣、打赏和同一买家复购，不预投数月作画。",
+    "slug": "",
+    "sources": [
+      "https://indie-vova.itch.io/dungeons-and-pixels-starter-pack/devlog/1331048/postmortem-6-months-after-releasing-my-first-pixel-art-asset-pack-on-itchio-50-anniversary-sale",
+      "https://www.reddit.com/r/itchio/comments/1ydhppz/2_months_of_selling_assets_on_itch_here_are_my/",
+      "https://www.reddit.com/r/itchio/comments/1yahjnm/44_sales_in_my_first_two_months_on_itch/"
+    ],
+    "original": "itch.io 作者称首个像素素材包制作两个月，发布半年收入超 500 美元，关注者由零增至 157。",
+    "task": "/radar?quest=ea7387bf-0ccb-4543-a9b7-86e99f04c9ad#quests",
+    "unit": "单",
+    "price": 49,
+    "startup": 600,
+    "fixed": 120,
+    "margin": 80,
+    "churn": 0,
+    "hours": 42,
+    "unitHours": 0.1,
+    "scenarios": [
+      [
+        6,
+        4,
+        1
+      ],
+      [
+        4,
+        8,
+        1
+      ],
+      [
+        3,
+        16,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 8,
+    "id": 22,
+    "title": "娱乐测评",
+    "decision": "暂缓",
+    "trend": "累计销量",
+    "headline": "0.98 元低价样本",
+    "evidence": "2026 年 10 月商店观察记录某测评券后 0.98 元、显示 3.1 万份。缺少期间及结算，题材并非相亲。另有买家认为付费版与免费版差别小。",
+    "difficulty": "高",
+    "channel": "高度依赖分享和平台分发，低价难以覆盖付费获客。不能按标价乘累计销量推利润。",
+    "condition": "只保留自愿交流的娱乐题组。若按券后价，先算渠道与退款后能否覆盖单次服务。",
+    "slug": "quiz",
+    "sources": [
+      "https://www.baiyangseo.com/blog/1555.html",
+      "https://news.inewsweek.cn/finance/2026-04-21/29873.shtml"
+    ],
+    "original": "中国新闻周刊记录买家购买 MBTI 深度报告后认为与免费版内容接近。",
+    "task": "/radar?quest=024505ba-0e97-4bf1-88c7-f18a34335865#quests",
+    "unit": "单",
+    "price": 9.9,
+    "startup": 400,
+    "fixed": 200,
+    "margin": 75,
+    "churn": 0,
+    "hours": 50,
+    "unitHours": 0.05,
+    "scenarios": [
+      [
+        6,
+        8,
+        1
+      ],
+      [
+        3,
+        50,
+        1
+      ],
+      [
+        2,
+        240,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 9,
+    "id": 36,
+    "title": "原创壁纸",
+    "decision": "暂缓",
+    "trend": "小样本增长",
+    "headline": "订阅由 3 人到 31 人",
+    "evidence": "作者自述第 7 月 3 位订户，第 14 月 31 位。6、7、8 月分别新增 19、9、4 人，首批两人是熟人。现月毛收 155 美元，平台扣款后约 133 美元，约 10 小时制作。",
+    "difficulty": "高",
+    "channel": "一次社区截图带动旧作品扩散，新增已明显放缓。单个连续角色订阅案例与单次卖壁纸不同。",
+    "condition": "有现成角色才考虑系列包，先扣四种尺寸重做时间和平台费。",
+    "slug": "",
+    "sources": [
+      "https://www.reddit.com/r/passive_income/comments/1w5cpht",
+      "https://www.sec.gov/Archives/edgar/data/1667313/000121390026113312/ea0309434-10k_zedge.htm",
+      "https://gumroad.com/pricing"
+    ],
+    "original": "Gumroad 壁纸作者自述收入 1,000 美元，未披露完整成本。",
+    "task": "/radar?quest=7591c32e-d597-4ce0-bcbc-6b1a4288e4c6#quests",
+    "unit": "单",
+    "price": 8.88,
+    "startup": 200,
+    "fixed": 120,
+    "margin": 80,
+    "churn": 0,
+    "hours": 40,
+    "unitHours": 0.05,
+    "scenarios": [
+      [
+        5,
+        5,
+        1
+      ],
+      [
+        3,
+        30,
+        1
+      ],
+      [
+        2,
+        160,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 10,
+    "id": 31,
+    "title": "好物佣金",
+    "decision": "暂缓",
+    "trend": "低于门槛",
+    "headline": "北美佣金支付增 14%",
+    "evidence": "impact.com 的 2,319 家北美品牌及零售商样本中，2026 上半年佣金支出同比增 14%，交易笔数降 7%。11 月样本交易笔数同比增 1%，未核同口径聚合站佣金。",
+    "difficulty": "高",
+    "channel": "平台归因窗口、退款和最后点击影响实际结算，推荐者带来订单不一定拿到佣金。",
+    "condition": "先拿真实结算单和退货明细，缺少独立流量不建聚合站。",
+    "slug": "",
+    "sources": [
+      "https://impact.com/affiliate/h1-2026-consumer-shopping-trends/",
+      "https://impact.com/partnerships/black-friday-ecommerce-trends/",
+      "https://www.reddit.com/r/Blogging/comments/1huuuaz/my_first_win_in_blogging_just_made_my_first/"
+    ],
+    "original": "个人博客作者披露首次联盟变现。",
+    "task": "/radar?quest=488c8db5-5203-4139-85e2-d41398181865#quests",
+    "unit": "佣金笔",
+    "price": 15,
+    "startup": 500,
+    "fixed": 300,
+    "margin": 85,
+    "churn": 0,
+    "hours": 65,
+    "unitHours": 0.1,
+    "scenarios": [
+      [
+        6,
+        5,
+        1
+      ],
+      [
+        4,
+        35,
+        1
+      ],
+      [
+        3,
+        150,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 11,
+    "id": 17,
+    "title": "健身记录",
+    "decision": "暂缓",
+    "trend": "估算高增",
+    "headline": "Hevy 304 天估增 76%",
+    "evidence": "Airbridge 同一趋势图从 2025 年 12 月 19 日至 2026 年 10 月 18 日估收入增 76%，末 90 天增 9.3%。页面另列相对上一期下降 4.6%，短期信号混合；收入与下载增幅近同，不当作核验流水。国内 Keep 会员及内容上半年同比降 26.9%。",
+    "difficulty": "高",
+    "channel": "Barbold 作者自报上线三个月约 50 美元，当时只有两名付费用户。头部估算不能外推给新 App。",
+    "condition": "这条最值得跟踪海外订阅增速。暂不重做健身平台，先拿一个训练项目验证四周复用与实付。",
+    "slug": "",
+    "sources": [
+      "https://www.airbridge.io/en/app-revenue/hevy",
+      "https://www.reddit.com/r/ClaudeAI/comments/1ow12v6",
+      "https://www.eeo.com.cn/2026/0824/1009375.shtml"
+    ],
+    "original": "Barbold 作者自述三个月约 50 美元、两名付费用户。Gym Note Plus 作者自报 41 份有效订阅，初期靠私信获客。",
+    "task": "/radar?quest=ec4bf47c-1f43-45e5-bc10-ae082b132389#quests",
+    "unit": "年费户",
+    "price": 68,
+    "startup": 1800,
+    "fixed": 350,
+    "margin": 70,
+    "churn": 0,
+    "hours": 65,
+    "unitHours": 0.2,
+    "scenarios": [
+      [
+        8,
+        3,
+        1
+      ],
+      [
+        5,
+        14,
+        1
+      ],
+      [
+        3,
+        50,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 12,
+    "id": 26,
+    "title": "海外 AI 工具商单",
+    "decision": "暂缓",
+    "trend": "订单线索",
+    "headline": "YouTube 赞助条数季增 18%",
+    "evidence": "ThoughtLeaders 在 2026 年三季度识别出 8,113 条 AI 工具赞助，比二季度多 18%。赞助条数没有拆出现金、置换或单价，不能年化推算个人收入。",
+    "difficulty": "高",
+    "channel": "历史 740 美元个案涉及主动谈判，平台品牌合作也有准入条件。新人需从演示内容和渠道信用起步。",
+    "condition": "用真实产品演示吸引试用，品牌实际重复结算前不把内容视为独立利润。",
+    "slug": "compare",
+    "sources": [
+      "https://www.thoughtleaders.io/blog/ai-tools-youtube-sponsors",
+      "https://www.youtube.com/watch?v=Jc2prLsDIYY",
+      "https://support.google.com/youtube/answer/9385307?hl=en"
+    ],
+    "original": "海外创作者自述通过沟通谈成一单 740 美元合作。",
+    "task": "/radar?quest=61f03557-fac8-4765-8948-5d540dd83f83#quests",
+    "unit": "单",
+    "price": 1800,
+    "startup": 600,
+    "fixed": 400,
+    "margin": 80,
+    "churn": 0,
+    "hours": 80,
+    "unitHours": 12,
+    "scenarios": [
+      [
+        11,
+        1,
+        1
+      ],
+      [
+        7,
+        1,
+        2
+      ],
+      [
+        4,
+        2,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 13,
+    "id": 39,
+    "title": "程序员社区",
+    "decision": "暂缓",
+    "trend": "首发峰值",
+    "headline": "首周约 5,000 美元",
+    "evidence": "Blogging for Devs 付费社区首周约 5,000 美元，六周累计约 1 万美元。后五周合计与首周接近，已有邮件读者，无法证明新增加速。",
+    "difficulty": "高",
+    "channel": "用户持续付费需要长期内容和答疑，不能拿已有读者数当零粉起步。",
+    "condition": "先通过交付积累自愿复访，稳定续费之前不做付费社群。",
+    "slug": "",
+    "sources": [
+      "https://convertkit-com.vercel.app/resources/blog/blogging-for-devs-case-study",
+      "https://doc.zsxq.com/personal-group-service-fee-adjustment.html"
+    ],
+    "original": "Blogging for Devs 付费社区首周约 5,000 美元，六周累计约 1 万美元，已有读者。",
+    "task": "/radar?quest=e03aa338-6eb3-4443-a048-3c69f190254e#quests",
+    "unit": "年费户",
+    "price": 99,
+    "startup": 1200,
+    "fixed": 400,
+    "margin": 80,
+    "churn": 0,
+    "hours": 80,
+    "unitHours": 0.6,
+    "scenarios": [
+      [
+        8,
+        1,
+        1
+      ],
+      [
+        5,
+        6,
+        1
+      ],
+      [
+        3,
+        22,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 14,
+    "id": 41,
+    "title": "小型买断单机",
+    "decision": "暂缓",
+    "trend": "首发峰值",
+    "headline": "首周 234 份，累计 895 份",
+    "evidence": "Immunica 作者自述单人三个月制作，累计毛收入 2,123 美元，扣平台、退款和税后约 1,100 美元，人工另计。Steam 上半年仅买断销售口径的估算同比降 5%，含免费游戏的口径增 14.5%。",
+    "difficulty": "高",
+    "channel": "低价促销、愿望单和推荐位影响显著。另一首作五周仅数十份。没有山海经题材付费延续序列。",
+    "condition": "保留小体量试玩方向，先看无提示重玩和愿望单转化，不按平台总盘立项。",
+    "slug": "",
+    "sources": [
+      "https://www.reddit.com/r/IndieDev/comments/1x707dr/numbers_from_my_first_3month_steam_game_700/",
+      "https://gamedevreports.substack.com/p/alinea-analytics-steam-earned-15",
+      "https://www.ithome.com/0/975/399.htm",
+      "https://www.reddit.com/r/SoloDevelopment/comments/1xqycnq/a_solo_game_dev_steam_release_postmortem/"
+    ],
+    "original": "Immunica 作者自报单人开发三个月，首周售 234 份，后累计 895 份、毛收入 2,123 美元。另一款首作首周 279 份。",
+    "task": "/radar?quest=bf1584a1-b288-434c-9f9b-ffadd9ea0a1a#quests",
+    "unit": "单",
+    "price": 19,
+    "startup": 2800,
+    "fixed": 350,
+    "margin": 70,
+    "churn": 0,
+    "hours": 80,
+    "unitHours": 0.1,
+    "scenarios": [
+      [
+        9,
+        8,
+        1
+      ],
+      [
+        6,
+        38,
+        1
+      ],
+      [
+        4,
+        180,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 15,
+    "id": 119,
+    "title": "公告提醒与异动日志",
+    "decision": "暂缓",
+    "trend": "历史样本",
+    "headline": "2020 年月经常收入 5,500 美元",
+    "evidence": "Stock Alarm 2020 年访谈披露 600 名客户。现在官网列 32.5 万注册、每月超百万提醒，两者都不是当前付费人数。",
+    "difficulty": "高",
+    "channel": "数据授权、提示延迟和漏报都会增加维护成本。历史自然获客比例不能外推。",
+    "condition": "仅作信息记录，先核可用数据和通知可靠性，不做交易建议。",
+    "slug": "",
+    "sources": [
+      "https://getlatka.com/companies/stockalarm/interviews/stockalarm-yahia-bakour-2020",
+      "https://pro.stockalarm.io/about",
+      "https://www.koyfin.com/features/alerts/"
+    ],
+    "original": "2020 年访谈称 Stockalarm 约 600 名客户、月经常性收入 5,500 美元，约七成自然获客。",
+    "task": "/radar?quest=42c2bca9-8960-441e-8112-7612873bb1de#quests",
+    "unit": "户月",
+    "price": 39,
+    "startup": 1200,
+    "fixed": 600,
+    "margin": 60,
+    "churn": 18,
+    "hours": 65,
+    "unitHours": 0.15,
+    "scenarios": [
+      [
+        7,
+        4,
+        1
+      ],
+      [
+        5,
+        8,
+        1
+      ],
+      [
+        4,
+        16,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 16,
+    "id": 29,
+    "title": "批量建站广告",
+    "decision": "暂缓",
+    "trend": "季节峰值",
+    "headline": "单站日均 3.64→79.03 美元",
+    "evidence": "某博客自报 2026 年 8、9、10 月前 20 天日均广告收入分别为 3.64、29.96、79.03 美元，受 Pinterest 季节流量推动，不足半年且非多站复制。",
+    "difficulty": "高",
+    "channel": "同一流量来源和广告规则会同时影响多个站，不能把广告结算额当作独立订单。",
+    "condition": "不批量建站，已有站先核去掉旺季后的折算时薪。",
+    "slug": "",
+    "sources": [
+      "https://trekpelican.com/blog-income-report-ad-earnings-50x/",
+      "https://www.doesitpay.org/seo-niche-sites/research/",
+      "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content/"
+    ],
+    "original": "作者自报两个站点 2026 年 3 月收入合计 253.97 美元。另有站长复盘流量下滑。",
+    "task": "/radar?quest=3d9b2054-37f9-4c1e-a2eb-e6e5d51ed8a6#quests",
+    "unit": "百元结算额",
+    "price": 100,
+    "startup": 1800,
+    "fixed": 650,
+    "margin": 85,
+    "churn": 0,
+    "hours": 75,
+    "unitHours": 0.2,
+    "scenarios": [
+      [
+        8,
+        1,
+        1
+      ],
+      [
+        5,
+        6,
+        1
+      ],
+      [
+        4,
+        35,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 17,
+    "id": 5,
+    "title": "软件定制",
+    "decision": "偏好排除",
+    "trend": "大盘回落",
+    "headline": "Upwork 交易额连降两季",
+    "evidence": "Upwork 2026 年一至三季度平台总交易额依次为 9.871、9.664、9.141 亿美元，环比分别约降 2.1%、5.4%。全平台口径不能直接套给软件定制。",
+    "difficulty": "高",
+    "channel": "作者自报首年 40 余次投标换来一份合同，报价和未成交沟通都占时间。",
+    "condition": "按不接定制外包排除。保留原模型供对账，不纳入实际建议。",
+    "slug": "",
+    "sources": [
+      "https://investors.upwork.com/news-releases/news-release-details/upwork-reports-first-quarter-2026-financial-results",
+      "https://investors.upwork.com/news-releases/news-release-details/upwork-reports-second-quarter-2026-financial-results?trk=article-ssr-frontend-pulse_little-text-block",
+      "https://investors.upwork.com/news-releases/news-release-details/upwork-reports-third-quarter-2026-financial-results",
+      "https://www.johnbertonez.com/blog/freelancer-first-year-revenue-breakdown"
+    ],
+    "original": "一名自由职业者复盘首年获客，40 多次提案获得一份合同。另有开发者记录首次接单过程。",
+    "task": "/radar?quest=bd48e95b-5124-4994-96bb-4d068eb52685#quests",
+    "unit": "单",
+    "price": 10000,
+    "startup": 1000,
+    "fixed": 500,
+    "margin": 85,
+    "churn": 0,
+    "hours": 50,
+    "unitHours": 60,
+    "scenarios": [
+      [
+        6,
+        1,
+        6
+      ],
+      [
+        3,
+        1,
+        2
+      ],
+      [
+        2,
+        1,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 18,
+    "id": 27,
+    "title": "电商办公流程实施",
+    "decision": "偏好排除",
+    "trend": "口径变化",
+    "headline": "AI 集成一季度增逾 50%",
+    "evidence": "Upwork 一季度 AI 集成及自动化交易额同比增逾 50%，二季度披露的是 AI 战略咨询，三季度披露有 AI 技能的自由职业者交易额增 55%。不能拼成三季同品类。",
+    "difficulty": "高",
+    "channel": "首单案例属于定制，Shopify Flow 等已有现成功能，每次兼容和维护可能重复消耗工时。",
+    "condition": "按不接实施外包排除。只有同一标准模块能多家复用才重新测。",
+    "slug": "",
+    "sources": [
+      "https://investors.upwork.com/news-releases/news-release-details/upwork-reports-first-quarter-2026-financial-results",
+      "https://investors.upwork.com/news-releases/news-release-details/upwork-reports-second-quarter-2026-financial-results?trk=article-ssr-frontend-pulse_little-text-block",
+      "https://investors.upwork.com/news-releases/news-release-details/upwork-reports-third-quarter-2026-financial-results",
+      "https://www.reddit.com/r/automation/comments/1ozmpdb"
+    ],
+    "original": "作者自述首次收到 n8n 自动化项目付款，场景为 WhatsApp。",
+    "task": "/radar?quest=d732bf13-bded-4da2-b619-f9d760dd5e14#quests",
+    "unit": "单",
+    "price": 3500,
+    "startup": 2000,
+    "fixed": 650,
+    "margin": 80,
+    "churn": 0,
+    "hours": 55,
+    "unitHours": 20,
+    "scenarios": [
+      [
+        8,
+        1,
+        6
+      ],
+      [
+        4,
+        1,
+        2
+      ],
+      [
+        3,
+        2,
+        1
+      ]
+    ],
+    "closed": false
+  },
+  {
+    "rank": 19,
+    "id": 35,
+    "title": "X 旧创作者分成",
+    "decision": "旧计划结束",
+    "trend": "已结束",
+    "headline": "旧计划 9 月 7 日结束",
+    "evidence": "X 原 Revenue Sharing 结算至 2026 年 9 月 7 日。新 Original Content Rewards 有单独地区及资格审核，需至少 500 名已认证粉丝和 90 天 50 万次已认证用户首页展示等。",
+    "difficulty": "不可沿用",
+    "channel": "旧单笔 300 美元收入不可复制到新制度，不能用回复曝光替代首页合格曝光。",
+    "condition": "不再投入。若仍照旧发生全年固定成本，无收入则损失 3,300 元。",
+    "slug": "",
+    "sources": [
+      "https://help.x.com/en/using-x/creator-revenue-sharing",
+      "https://help.x.com/en/using-x/original-content-rewards",
+      "https://www.reddit.com/r/socialmedia/comments/1qruec9"
+    ],
+    "original": "作者自报获得资格后首笔分成约 300 美元。",
+    "task": "/radar?quest=9d4ecd40-cf03-42be-8e01-650490b1c207#quests",
+    "unit": "百元结算额",
+    "price": 100,
+    "startup": 300,
+    "fixed": 250,
+    "margin": 90,
+    "churn": 0,
+    "hours": 60,
+    "unitHours": 0.2,
+    "scenarios": [
+      [
+        10,
+        1,
+        1
+      ],
+      [
+        6,
+        4,
+        1
+      ],
+      [
+        4,
+        25,
+        1
+      ]
+    ],
+    "closed": true
+  }
+]

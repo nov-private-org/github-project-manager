@@ -1,0 +1,112 @@
+.bolQuiz{
+ --ink:#312c35;--muted:#726c74;--line:#e7e2df;--red:#bf3747;--rose:#fff2ef;
+ background:#faf9f7;color:var(--ink);min-height:calc(100dvh - 48px);
+ font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+ padding:clamp(20px,4vw,54px) 20px 24px;overflow-wrap:anywhere;box-sizing:border-box;
+ & *{box-sizing:border-box}
+ & .wrap{max-width:1040px;margin:auto}
+ & header,& .row,& .meta,& .tabs,& .modes,& h1,& footer,& .save,& .meta span{display:flex;align-items:center;gap:10px}
+ & header,& .row,& .meta{justify-content:space-between}
+ & header{margin-bottom:32px}
+ & h1,& h2{line-height:1.35;margin:0}
+ & h1{font-size:30px;letter-spacing:1px}
+ & h1 span,& .tile{display:grid;place-items:center;border-radius:12px;width:42px;height:42px;background:linear-gradient(145deg,#ff8b77,#de3d54);color:white}
+ & svg{width:18px;height:18px;flex:none}
+ & h1 svg,& .tile svg{width:24px;height:24px}
+ & h2{font-size:19px}
+ & button,& a{font:inherit;font-weight:500;cursor:pointer;border:1px solid var(--line);color:inherit;border-radius:11px;background:white;padding:9px 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;text-decoration:none}
+ & button:disabled{opacity:.46;cursor:default}
+ & button:hover:enabled,& a:hover{border-color:#de837c}
+ & :focus-visible{outline:3px solid #4986ea;outline-offset:2px}
+ & .desk{display:grid;grid-template-columns:35% 1fr;gap:5%;align-items:start}
+ & .modes{background:#eeebe8;border-radius:14px;padding:5px;gap:4px;margin:14px 0 30px}
+ & .modes button{flex:1;background:none;border:none;padding:8px}
+ & .modes button[aria-pressed=true]{background:white;color:var(--red);font-weight:650;box-shadow:0 1px 5px #442f2617}
+ & small{font-size:13px;color:var(--muted);font-weight:400}
+ & .choices{position:relative;display:grid;gap:12px;margin-top:14px;max-height:414px;overflow:auto;padding:3px}
+ & .choices button:not(.add){justify-content:flex-start;text-align:left;padding:15px;gap:15px;font-size:17px;font-weight:650;border-radius:16px}
+ & .choices button[aria-pressed=true],& .option[aria-pressed=true],& .tabs [aria-pressed=true]{background:var(--rose);border-color:#ec726f;box-shadow:inset 0 0 0 .5px #ec726f}
+ & .choices button>svg:last-child:not(:first-child){margin-left:auto;background:#df5057;border-radius:50%;color:white;padding:3px;width:22px;height:22px}
+ & .choices small{display:block}
+ & .tile{background:#efe7ff;color:#7451af;flex:none;width:46px;height:46px}
+ & .c0{background:#ffd9d5;color:#d44850}
+ & .c0 svg{fill:currentColor}
+ & .c1{background:#ffeac6;color:#a65b1d}
+ & .c2{background:#dfe5ff;color:#535cb9}
+ & .add{width:100%;background:none;border:dashed 1.5px #cec6c3;color:#645e62;padding:13px}
+ & .post,& .panel{background:white;padding:24px;border-radius:24px;border:1px solid var(--line);box-shadow:0 8px 26px #51331f09;text-align:center;min-width:0}
+ & .paper{background:linear-gradient(155deg,#fff6e8,#ffe5de);border-radius:16px;padding:24px 28px 36px;outline:1px dashed #e4a790;outline-offset:-9px}
+ & .meta{color:#805744;font-size:14px}
+ & .meta span{gap:6px}
+ & .birds svg,& .center>svg:first-child:not(.lucide){width:min(90%,360px);height:auto;display:block;margin:15px auto}
+ & .paper h2{font-size:36px;letter-spacing:3px;color:#4d3029}
+ & p,& footer{color:var(--muted)}
+ & .paper p{font-size:17px;color:#81544b;margin:10px auto 0}
+ & .post>p{margin:22px 0 16px}
+ & .primary{width:100%;background:#d84350;border:none;color:white;font-size:17px;font-weight:600;min-height:54px;border-radius:14px}
+ & .primary:hover:enabled{background:#bd3341}
+ & footer{justify-content:center;margin-top:32px;font-size:13px;text-align:center}
+ & .panel{max-width:670px;margin:auto;text-align:left;padding:32px}
+ & .panel h2{font-size:25px;margin-bottom:20px}
+ & .row{margin:16px 0}
+ & .row strong{flex:1}
+ & .row button{flex:none;width:auto}
+ & .row .primary{min-height:46px;padding-inline:24px}
+ & .fields,& article{border-top:1px solid var(--line);margin:20px 0;padding-top:12px}
+ & label{display:block;margin-bottom:14px}
+ & input{accent-color:var(--red)}
+ & input:not([type=checkbox]){display:block;width:100%;border:1px solid #ccc4c2;padding:10px;border-radius:10px;font:inherit;font-size:16px;margin-top:5px}
+ & .panel .add{margin-bottom:16px}
+ & .center{text-align:center}
+ & .center>.lucide{width:44px;height:44px;color:var(--red);margin:18px}
+ & progress{accent-color:#d84350;width:100%;height:12px}
+ & .option{display:flex;width:100%;padding:16px;margin:12px auto;justify-content:space-between;font-size:17px;text-align:left}
+ & .skip{border:none;color:var(--muted)}
+ & .skip[aria-pressed=true]{color:var(--red);background:var(--rose)}
+ & img{width:min(100%,300px);display:block;margin:16px auto}
+ & .tabs{margin-top:20px;gap:6px}
+ & .tabs button{flex:1;padding:8px 0}
+ & article small{color:var(--red);margin-left:10px}
+ & article div{background:#fff5ec;padding:12px;border-radius:10px}
+ & .results:empty:after{display:block;content:'没有符合条件的问题';padding:20px 0}
+ & [role=alert]{color:var(--red)}
+}
+@media(max-width:800px){
+ .bolQuiz{
+ padding:18px 14px;
+ & .desk{display:flex;flex-direction:column;gap:16px}
+ & .controls,& .post,& .panel{width:100%}
+ & header{margin-bottom:18px}
+ & h1{font-size:23px}
+ & h1 span{width:34px;height:34px;border-radius:10px}
+ & h2{font-size:16px}
+ & header button{font-size:14px;padding:6px 10px}
+ & .modes{margin:8px 0 16px}
+ & .choices{display:flex;overflow-x:auto;gap:8px;margin-top:6px}
+ & .choices button:not(.add),& .choices .add{flex:none;padding:10px;gap:7px;font-size:14px;max-width:170px;width:auto;border-radius:12px}
+ & .choices button>svg:last-child:not(:first-child){display:none}
+ & .tile{width:30px;height:34px;border-radius:9px}
+ & .tile svg{width:19px;height:19px}
+ & .post{padding:12px;border-radius:18px}
+ & .paper{padding:18px 18px 22px}
+ & .birds svg{width:215px;margin:5px auto}
+ & .paper h2{font-size:26px}
+ & .paper p{font-size:15px;margin-top:6px}
+ & .post>p{font-size:14px;margin:14px 0}
+ & .meta{font-size:13px}
+ & footer{font-size:12px;margin-top:18px;gap:4px}
+ & .panel{padding:18px}
+ & .row{gap:6px;flex-wrap:wrap}
+ & .row button{padding:8px}
+ & .panel h2{font-size:21px}
+ }
+}
+.bolQuiz {
+ & .remote{width:100%;margin:-12px 0 20px;color:var(--red);background:transparent;border:0;min-height:40px;padding:6px}
+ & .exchange h3{margin:24px 0 10px;font-size:17px}
+ & .exchange .upload{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border:1px dashed #ca807a;border-radius:12px;color:var(--red)}
+ & .upload:focus-within{outline:3px solid #4986ea}
+ & .upload input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+ & .exchange button{margin-bottom:10px}
+ & .exchange .save input{width:18px;height:18px;flex:none}
+}

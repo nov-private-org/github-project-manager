@@ -1,0 +1,10 @@
+.bl-transfer{max-width:900px;font-size:15px}
+.bl-transfer h1{font-size:25px;margin-top:24px}
+.bl-transfer h2{font-size:17px}
+.bl-transfer p{color:#4e5969;margin:12px 0;line-height:1.8}
+.bl-transfer section{border:1px solid #dee3eb;border-radius:10px;padding:20px;margin:18px 0}
+.bl-transfer section>div{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
+.bl-transfer section>button{border-radius:7px;padding:8px 14px;background:#245bdb;color:#fff;margin-right:12px}
+.bl-transfer section>a{color:#245bdb;font-size:14px;display:inline-block;margin:10px 0}
+.bl-transfer label{display:flex;gap:6px}
+.bl-transfer input{max-width:100%}

@@ -3,7 +3,7 @@ import { Dropdown, App } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import GlobalSearch from './GlobalSearch';
 import {
-  ReadOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
+  ReadOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
   EditOutlined, RadarChartOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
@@ -18,6 +18,7 @@ const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof Appsto
   { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
   { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
   { key: 'radar', label: '创业雷达', href: '/radar', icon: RadarChartOutlined },
+  { key: 'blue', label: '蓝海工作台', href: '/blue', icon: CompassOutlined },
 ];
 
 export default function GlobalHeader({
@@ -53,6 +54,16 @@ export default function GlobalHeader({
     const t = setInterval(poll, 60000);
     return () => { alive = false; clearInterval(t); };
   }, []);
+
+  useEffect(() => {
+    const menu=document.querySelector<HTMLElement>('.gh-menu');
+    const active=menu?.querySelector<HTMLElement>('[aria-current="page"]');
+    if(menu&&active&&menu.scrollWidth>menu.clientWidth){
+      const rect=active.getBoundingClientRect(), box=menu.getBoundingClientRect();
+      if(rect.right>box.right)menu.scrollLeft+=rect.right-box.right+8;
+      else if(rect.left<box.left)menu.scrollLeft-=box.left-rect.left+8;
+    }
+  },[current]);
 
   const logout = () => {
     modal.confirm({

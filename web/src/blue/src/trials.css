@@ -1,0 +1,15 @@
+.bt-status{font-size:13px;margin:13px 0;color:#4e6282}
+.bt-metrics{display:grid;grid-template-columns:repeat(6,1fr);background:#f2f7ff;border-radius:10px;margin:20px 0;gap:18px;padding:19px}
+.bt-metrics dt,.bt-drawer label{font-size:14px;color:#485e7e}
+.bt-metrics dd{font-size:clamp(17px,1.45vw,25px);font-weight:650;overflow-wrap:anywhere;margin-top:5px}
+.bt-page td button{color:#1858c6;padding:6px}
+.bt-empty{margin:26px auto 40px;padding:42px 0;text-align:center;max-width:38em}
+.bt-empty h2{font-size:20px}.bt-empty p{margin:13px 0 18px;font-size:15px;color:#44536e}
+.bt-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.bt-drawer form label{display:grid;gap:4px;min-width:0}
+.bt-drawer form input,.bt-drawer form select{width:100%;min-width:0;color:var(--ink);font-size:16px}
+.bt-drawer form .bt-check{display:flex;gap:7px;align-items:center;margin:15px 0}
+.bt-drawer form input[type=checkbox]{width:17px;min-height:17px;flex-shrink:0}
+.bt-drawer form .br-neg{color:#b44236}
+@media(max-width:1120px){.bt-metrics{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:620px){.bt-metrics{grid-template-columns:repeat(2,1fr);gap:14px}.bt-metrics dt{font-size:12px}.bt-metrics dd{font-size:18px}.bt-pair{gap:10px}.bt-drawer input{padding:7px}.bt-page .br-options button{padding:6px 9px}}

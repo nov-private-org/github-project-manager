@@ -1,0 +1,29 @@
+.mn26 .miFair{padding-bottom:28px}
+.mn26 .miFair h2{margin:0;font-size:clamp(19px,2vw,26px)}
+.mn26 .miColumns{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:18px;align-items:start}
+.mn26 .miFair section{min-height:0}
+.mn26 .miPad{padding:12px 22px 20px}
+.mn26 .miFair .miLine{display:grid;grid-template-columns:34px minmax(0,1fr);width:100%;padding:12px 8px;align-items:start;white-space:pre-wrap;text-align:left;border:none}
+.mn26 .miLine b{color:#44699e;font:13px/1.8 monospace}
+.mn26 .miRow{display:grid;grid-template-columns:155px minmax(0,1fr);align-items:center;padding:10px 6px;border-bottom:1px solid #edf0f5;border-radius:5px}
+.mn26 .miRow label{font-weight:600}
+.mn26 .miRow label span{display:block;color:#687690;font-size:12px;font-weight:400}
+.mn26 .miInput{display:grid;grid-template-columns:70px minmax(0,1fr) 26px;gap:6px;align-items:center}
+.mn26 .miFair :is(select,textarea,input:not([type=checkbox])){width:100%;background:white;border:1px solid #cfd8e6;border-radius:7px;padding:8px}
+.mn26 .miFair textarea{resize:vertical;display:block;line-height:1.85}
+.mn26 .miFair .miRow .link{grid-column:1/-1;color:#ac4a11}
+.mn26 .miFair [data-active=true]{background:#eef5ff}
+.mn26 .miFair .miOutput{margin-top:18px}
+.mn26 .miOutput label{margin:15px 0}
+.mn26 .miOutput textarea{background:#f8faff}
+@media(max-width:1050px){
+ .mn26 .miColumns{grid-template-columns:minmax(0,1fr)}
+ .mn26 .miPad{padding:10px 12px 16px}
+ .mn26 .miFair .heading{gap:6px}
+ .mn26 .miFair header{padding:0 12px;flex-wrap:wrap}
+ .mn26 .miFair header span{font-size:12px}
+ .mn26 .miRow{display:block;padding:10px 0}
+ .mn26 .miRow label span{display:inline;margin-left:7px}
+ .mn26 .miInput{margin-top:5px}
+ .mn26 .miFair :is(input,textarea){font-size:16px}
+}

@@ -72,6 +72,14 @@ export default function BlueRuns(){
   const [tick,tock]=useState(Date.now());
   const [sort,order]=useState({key:'',dir:1});
   const items=data?.items||[];
+  useEffect(()=>{
+    const slug=new URLSearchParams(location.search).get('run');
+    const match=slug&&data?.items.find(r=>r.slug===slug);
+    if(match){
+      select(match.questId);
+      history.replaceState(null,'','/radar#runs');
+    }
+  },[data]);
   const focused=items.find(r=>r.questId===selected);
   const active=items.filter(r=>r.status==='running');
   const ready=active.filter(r=>!pending(r));
@@ -120,7 +128,7 @@ export default function BlueRuns(){
         <span>{tcount} 轮 · {data?.heartbeat?stamp(Date.parse(data.heartbeat)/1000)+' 同步':'尚未同步'}</span>
       </div>
       <div className="brun-flex">
-        <a href={lab} {...external}>本机软件库 ↗</a><a href={lab+'ranking'} {...external}>成交排行 ↗</a>
+        <a href={lab} {...external}>蓝海工作台 ↗</a><a href={lab+'ranking'} {...external}>成交排行 ↗</a>
         <a href={lab+'markets'} {...external}>全球机会 ↗</a>
         <Button icon={<ReloadOutlined/>} aria-label="刷新状态" title="刷新状态" onClick={()=>refresh(n=>n+1)}/>
       </div>
@@ -165,7 +173,7 @@ export default function BlueRuns(){
             <td onClick={e=>e.stopPropagation()}><div className="brun-row-actions">
               <button type="button" onClick={()=>select(r.questId)}>详情</button>
               {running?<button className="brun-stop" type="button" disabled={!canStop||pending(r)} onClick={()=>stop([r])}>{pending(r)?'等待':'停止'}</button>:
-                <a href={lab+'app/'+r.slug} title="在本机打开" {...external}>试用</a>}
+                <a href={lab+'app/'+r.slug} title="在 GPM 打开" {...external}>试用</a>}
             </div></td>
           </tr>;
         })}</tbody>

@@ -1,0 +1,146 @@
+{
+  "title": "文案质量复核",
+  "batch": 4,
+  "seconds": 45,
+  "limit": 10,
+  "minGain": 3,
+  "patience": 2,
+  "pools": [
+    {
+      "name": "生成渠道",
+      "unit": "积分",
+      "total": 1000,
+      "balance": 860,
+      "reserve": 50,
+      "calls": 1,
+      "cost": 15,
+      "verified": true
+    },
+    {
+      "name": "复核渠道",
+      "unit": "次",
+      "total": 100,
+      "balance": 86,
+      "reserve": 50,
+      "calls": 1,
+      "cost": 1,
+      "verified": true
+    }
+  ],
+  "logs": [
+    {
+      "id": "GEN-0101",
+      "round": 1,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 40
+    },
+    {
+      "id": "GEN-0102",
+      "round": 1,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 41
+    },
+    {
+      "id": "GEN-0103",
+      "round": 1,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 42
+    },
+    {
+      "id": "GEN-0104",
+      "round": 1,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 43
+    },
+    {
+      "id": "QA-0101",
+      "round": 1,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 40
+    },
+    {
+      "id": "QA-0102",
+      "round": 1,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 41
+    },
+    {
+      "id": "QA-0103",
+      "round": 1,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 42
+    },
+    {
+      "id": "QA-0104",
+      "round": 1,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 43,
+      "gain": 8
+    },
+    {
+      "id": "GEN-0201",
+      "round": 2,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 44
+    },
+    {
+      "id": "GEN-0202",
+      "round": 2,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 45
+    },
+    {
+      "id": "GEN-0203",
+      "round": 2,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 46
+    },
+    {
+      "id": "GEN-0204",
+      "round": 2,
+      "pool": "生成渠道",
+      "cost": 15,
+      "seconds": 47
+    },
+    {
+      "id": "QA-0201",
+      "round": 2,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 44
+    },
+    {
+      "id": "QA-0202",
+      "round": 2,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 45
+    },
+    {
+      "id": "QA-0203",
+      "round": 2,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 46
+    },
+    {
+      "id": "QA-0204",
+      "round": 2,
+      "pool": "复核渠道",
+      "cost": 1,
+      "seconds": 47,
+      "gain": 2
+    }
+  ]
+}

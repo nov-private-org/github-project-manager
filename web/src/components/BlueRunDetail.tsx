@@ -16,7 +16,7 @@ export default function BlueRunDetail({item,close,now,online,canStop,stop}:{
     <div className="brun-detail">
       <p>{item.brief}</p>
       <div className="brun-flex">
-        <a href={lab+'app/'+item.slug} {...external}>打开本机软件 ↗</a>
+        <a href={lab+'app/'+item.slug} {...external}>打开软件 ↗</a>
         <a href={'/radar?quest='+item.questId+'#quests'} {...external}>原任务 ↗</a>
         <a href={'codex://threads/'+item.threadId}>在 Codex 中打开</a>
       </div>

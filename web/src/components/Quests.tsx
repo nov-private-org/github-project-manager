@@ -5,6 +5,7 @@ import {
 import { LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import QuestEditor, { canEdit } from './QuestEditor';
 import GlobalHeader from './GlobalHeader';
+import blueSoftware from '../blue/docs/board.json';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
 import { allQuests, defaultDirection, hourly, market, matchesMarket, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
 import './Quests.css';
@@ -116,10 +117,9 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
 
   useEffect(() => {
     document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
-    void load().then(() => {
-      const qid = autoQuestRef.current;
-      if (qid) { autoQuestRef.current = null; void openDetail(qid); }
-    });
+    const qid = autoQuestRef.current;
+    if (qid) { autoQuestRef.current = null; void openDetail(qid); }
+    void load();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
     }, 60000);
@@ -356,6 +356,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   );
 
   const task = detail?.quest ?? (detailId ? [...quests, ...(inspTasks || [])].find(q => q.id === detailId) : undefined);
+  const product = task && blueSoftware.find(app => app.link === '/radar?quest=' + task.id + '#quests');
   const projection = task?.economics;
   const proof = projection?.evidence;
   const parent = quests.find(q => q.id === task?.screening?.parent);
@@ -456,6 +457,10 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
       >
         {task && (
           <div className="qb-drawer">
+            {product && <Space wrap>
+              <Button type="primary" href={'/blue#/app/'+product.slug}>试用软件</Button>
+              <Button target="_blank" href={'/radar?run='+product.slug+'#runs'}>查看执行记录 ↗</Button>
+            </Space>}
             {proof && <section className="qb-mod-summary">
               <strong>{proof.kind} · {proof.headline}</strong>　{proof.date}
               <div>{proof.fact}</div>

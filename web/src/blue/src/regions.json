@@ -1,0 +1,609 @@
+[
+  {
+    "code": "CN",
+    "country": "中国",
+    "sector": "求职",
+    "strength": "采购记录",
+    "title": "技术岗面试复盘",
+    "buyer": "职业院校就业中心、工程师培训负责人",
+    "evidence": "广东职业技术学院 2026 年 1 月公布 AI 简历和面试服务成交 18 万元。西南财经大学另一项目的中标报价为 44.8 万元。",
+    "risk": "两笔都是机构整包。院校有既定采购程序，暂不能据此推算个人辅导价格或涨幅。",
+    "resources": "请招聘朋友挑一个公开岗位、一位工程师核对技术细节，你主持同题两次演练。联系有独立预算的就业课负责人。",
+    "opening": "你们上次做模拟面试，一名老师带多少人？哪条反馈最难让学生照着改？我可以拿同一段虚构回答，现场把修改前后放在一起给你看。",
+    "result": "一份岗位对照、一页项目证据、两轮复述和一份差异反馈。",
+    "pass": "对方愿为下一次独立试课确定范围并实际付款，且计入评审工时后有结余。",
+    "stop": "只有转介绍、没有预算人，或只要免费模板，停止开发招生平台。",
+    "slugs": [
+      "resume",
+      "portfolio",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "广东职业技术学院",
+        "url": "https://www.gdpt.edu.cn/a_21/2239"
+      },
+      {
+        "label": "西南财经大学",
+        "url": "https://zbycgzx.swufe.edu.cn/info/1012/2161.htm"
+      }
+    ]
+  },
+  {
+    "code": "SG",
+    "country": "新加坡",
+    "sector": "求职",
+    "strength": "机构采用",
+    "title": "英文项目证据门诊",
+    "buyer": "理工学院职业顾问、转岗训练营",
+    "evidence": "新加坡人力部报告中，2025 年 79.6% 的空缺不以学历为主要决定因素。新加坡国立大学披露已有逾 2.5 万名学生访问 VMock 简历反馈工具。",
+    "risk": "学校已经提供自动反馈。访问人数不能折算成付费人数，差异要落在行业追问上。",
+    "resources": "请在新加坡招过开发岗的 HR 选公开题，找技术同事复核推理，你主持英语讲解演练。",
+    "opening": "学生拿到自动评分后，最常回来请你们解释哪一条？我想演示如何把一个项目讲到经得起两次技术追问。",
+    "result": "英文项目页、两条追问和 90 秒口述对照。",
+    "pass": "一个课程负责人愿意付费加开行业答疑场，并指定下一组岗位。",
+    "stop": "如果只需要语法纠错，沿用学校现成工具。",
+    "slugs": [
+      "jobs",
+      "portfolio",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "人力部",
+        "url": "https://www.mom.gov.sg/newsroom/press-releases/2026/0320-job-vacancies-report-2025"
+      },
+      {
+        "label": "新加坡国立大学",
+        "url": "https://www.nus.edu.sg/inside-nus/stories/empowering-student-success-in-career-development-using-digital-tools"
+      }
+    ]
+  },
+  {
+    "code": "JP",
+    "country": "日本",
+    "sector": "求职",
+    "strength": "机构采用",
+    "title": "赴日工程师项目说明",
+    "buyer": "在日技术培训机构、双语招聘顾问",
+    "evidence": "厚生劳动省统计，2025 年 10 月外籍劳动者 257.1 万人，同比增 11.7%。供应商 DOU 称武藏野大学于 2026 年 11 月引入 AI 职业支持服务。",
+    "risk": "人数覆盖全行业。学校采用的消息来自厂商，未披露价格，也未证明技术岗付费在增长。",
+    "resources": "请双语 HR 和会日语的工程师各听一次，分开标记敬语、职责范围与技术证据。",
+    "opening": "求职者在日语技术面试里，最容易在哪个项目细节被追问？我们用一个公开案例，试一次对照反馈。",
+    "result": "日语自我介绍、项目讲解提纲、同行复核意见。",
+    "pass": "有日语复核合作者且培训机构为一场小班试做付款。",
+    "stop": "找不到母语审核或用人方只要履历书排版就停。",
+    "slugs": [
+      "resume",
+      "prompt",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "厚生劳动省",
+        "url": "https://www.mhlw.go.jp/stf/newpage_68794.html"
+      },
+      {
+        "label": "DOU公告",
+        "url": "https://prtimes.jp/main/html/rd/p/000000099.000037448.html"
+      }
+    ]
+  },
+  {
+    "code": "US",
+    "country": "美国",
+    "sector": "求职",
+    "strength": "采购记录",
+    "title": "校园面试补充练习",
+    "buyer": "社区学院就业服务中心、留学生职业项目",
+    "evidence": "RCBC 2023 年 8 月董事会纪要列明 Big Interview Classic 一年期 2,950 美元的订阅事项。NACE 调查中雇主关注能说明实际能力的简历。",
+    "risk": "历史审批材料不等于付款凭证。全校访问授权与一对一收费不可比。",
+    "resources": "通过有北美招聘经验的朋友对接职业顾问，以工程项目为例演示哪句经历值得继续追问。",
+    "opening": "你们已有模拟面试软件。哪类技术岗位的问题，学生还得预约老师一对一问？",
+    "result": "一页可查证的作品、英文项目追问和复述对照。",
+    "pass": "由实际课程预算人购买一次小班补充练习。",
+    "stop": "若要求全校系统接入或先送一学期免费服务，停止。",
+    "slugs": [
+      "portfolio",
+      "resume",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "RCBC纪要第8页",
+        "url": "https://rcbc.edu/sites/default/files/2024-08/August152023Minutes.pdf#page=8"
+      },
+      {
+        "label": "NACE调查",
+        "url": "https://www.naceweb.org/talent-acquisition/trends-and-predictions/the-entry-level-edge-what-employers-want-to-see-on-student-resumes"
+      }
+    ]
+  },
+  {
+    "code": "UK",
+    "country": "英国",
+    "sector": "求职",
+    "strength": "采购记录",
+    "title": "纯音频答题复盘",
+    "buyer": "毕业生项目运营方、培训服务商",
+    "evidence": "英国地方政府协会 2026 年的视频面试平台采购公告，明确要求评审能只听音频。",
+    "risk": "这是明确的招标需求。未核到中标金额，工作台也不具备企业招聘系统的完整功能。",
+    "resources": "让招聘朋友和技术顾问只听虚构回答，先独立写下听到的证据，再看转写文本。",
+    "opening": "如果关掉画面，你们的导师能从同一段回答听出哪些项目事实？我想演示两位导师意见不同的部分。",
+    "result": "脱敏音轨、可回放字幕与两份独立反馈。",
+    "pass": "培训负责人愿为一次导师校准课付费，并接受仅用模拟材料。",
+    "stop": "如果需求是采购完整招聘系统、身份验证或自动筛人，就不承接。",
+    "slugs": [
+      "speech",
+      "transcript",
+      "privacy"
+    ],
+    "sources": [
+      {
+        "label": "英国公共采购公告",
+        "url": "https://www.find-tender.service.gov.uk/Notice/017911-2026/PDF#page=1"
+      }
+    ]
+  },
+  {
+    "code": "AU",
+    "country": "澳大利亚",
+    "sector": "求职",
+    "strength": "机构采用",
+    "title": "留学生实习作品诊所",
+    "buyer": "学校职业项目、实习辅导班",
+    "evidence": "2026 年前八个月在澳国际学生共约 73.87 万，比去年同期少 8%。格里菲斯大学学生可免费使用 Big Interview。",
+    "risk": "总体人数在下降，免费服务形成替代。不能用留学生总规模推算新增订单。",
+    "resources": "请有当地工程实习经验的人带一个公开作品，教学生用三句话交代本人贡献。",
+    "opening": "学生练完通用问题后，雇主在哪一步最不相信作品是他做的？能否拿一份虚构作品做个示范？",
+    "result": "公开版作品集、贡献边界和一次面试追问。",
+    "pass": "培训班单独采购一次技术作品讲评。",
+    "stop": "若服务内容和学校免费练习相同就停。",
+    "slugs": [
+      "portfolio",
+      "privacy",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "澳教育部",
+        "url": "https://www.education.gov.au/international-education-data-and-research/international-student-monthly-summary-and-data-tables"
+      },
+      {
+        "label": "格里菲斯大学",
+        "url": "https://www.griffith.edu.au/vle-help/student/assessment/big-interview"
+      }
+    ]
+  },
+  {
+    "code": "KR",
+    "country": "韩国",
+    "sector": "求职",
+    "strength": "机构采用",
+    "title": "国际生技术求职演练",
+    "buyer": "在韩留学生就业中心、双语职训机构",
+    "evidence": "首尔面向符合条件的青年提供每年最多 120 次免费 AI 能力测评。KOTRA 的 2026 全球人才招聘会设有面向外国留学生的招聘活动。",
+    "risk": "免费服务含咨询。活动只能证明有触达渠道，无法证明收费服务有销量。",
+    "resources": "让韩语 HR 选出岗位表达难点，技术协作者提供一条可复核案例，你引导学员重讲。",
+    "opening": "招聘会后学生被问得最多的是项目分工还是故障定位？能否用一个案例测试中文到韩语的表达变化？",
+    "result": "双语岗位词表、两轮模拟回答与一页复盘。",
+    "pass": "课程方在免费资源以外购买一次小组演练。",
+    "stop": "没有韩语伙伴、没有明确新增价值时停。",
+    "slugs": [
+      "jobs",
+      "flashcards",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "首尔就业门户",
+        "url": "https://job.seoul.go.kr/hmpg/spct/aitv/contPageDetail.do?conts_no=85C05DDCA93F477289ADCA406FE3170B"
+      },
+      {
+        "label": "KOTRA",
+        "url": "https://www.kotra.or.kr/subList/41000022001?nttSeq=28938&pmode=detail"
+      }
+    ]
+  },
+  {
+    "code": "DE",
+    "country": "德国",
+    "sector": "求职",
+    "strength": "需求信号",
+    "title": "工程案例技术追问",
+    "buyer": "德语技术训练营、转岗课程负责人",
+    "evidence": "Bitkom 估计德国未填补的 IT 岗位从 2025 年的 10.9 万降至 2026 年的 7.9 万。联邦就业局已有 AI 求职指导。",
+    "risk": "岗位缺口收窄。只考虑经本地工程师复核的细分岗位，不按人才短缺叙事备货。",
+    "resources": "用公开技术需求和自有示例说明排障过程、验证手段与仍存在的风险。",
+    "opening": "哪类学员能写出漂亮的简历，却说不清楚技术取舍？我想用一条可演示的故障排查记录试讲。",
+    "result": "岗位能力对照、可验证的技术说明、德英讲解提纲。",
+    "pass": "本地合作导师愿意共同交付，训练营付费购买案例。",
+    "stop": "若没有德语审核者或必须承诺就业结果就停。",
+    "slugs": [
+      "jobs",
+      "portfolio",
+      "prompt"
+    ],
+    "sources": [
+      {
+        "label": "Bitkom",
+        "url": "https://www.bitkom.org/Presse/Presseinformation/IT-Fachkraeftemangel-in-den-letzten-drei-Jahren-halbiert"
+      },
+      {
+        "label": "联邦就业局",
+        "url": "https://www.arbeitsagentur.de/bildung/bewerbung/bewerben-mit-ki"
+      }
+    ]
+  },
+  {
+    "code": "IN",
+    "country": "印度",
+    "sector": "求职",
+    "strength": "机构采用",
+    "title": "校招模拟日教练包",
+    "buyer": "大学就业培训中心、校企培训商",
+    "evidence": "TMIMT 于 2026 年 4 月组织两天的模拟招聘活动，覆盖毕业求职准备。",
+    "risk": "一所院校的活动样本，专业为 MBA。技术岗需求、外包比例及其预算都要另外询问。",
+    "resources": "找当地英语导师把一条企业真实公开岗位改成练习，用同一批模拟答案做课前和课后对照。",
+    "opening": "你们下次校招演练，哪一个环节最占导师时间？我可以带一份能重复使用的反馈样例。",
+    "result": "导师讲义、岗位问题卡与同题复述模板。",
+    "pass": "课程方确认由谁签单，并为一个班的授课包付款。",
+    "stop": "只有免费客座分享、无采购或无当地讲师时停。",
+    "slugs": [
+      "flashcards",
+      "prompt",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "TMU校方活动",
+        "url": "https://www.tmu.ac.in/news/samarthya-bodh-at-tmimt-successfully-prepared-mba-students-for-real-placement-experience"
+      }
+    ]
+  },
+  {
+    "code": "VN",
+    "country": "越南",
+    "sector": "培训",
+    "strength": "需求信号",
+    "title": "外包团队入职训练",
+    "buyer": "软件外包公司的技术主管与培训 HR",
+    "evidence": "ITviec 的 2,952 份调查回应中，报告称 76.4% 的企业会提高技术与 AI 提效预算。计划扩大 IT 团队的比例从 2024 年 73% 降到 2027 年计划的 44%。",
+    "risk": "调查是预算意向。FPT 披露已在内部部署 AI 助手，不能假设大公司还缺通用工具。",
+    "resources": "让 HR 提供无客户数据的入职流程，工程师确认容易出错的操作，你把过程变成一次新人演练。",
+    "opening": "最近一位新人从读文档到第一次独立交付，哪一步需要前辈重复解释？",
+    "result": "一组有原文出处的练习题、复盘纪要、前辈答疑工时对照。",
+    "pass": "部门为第二份材料实际付费，前辈复核和答疑总时长下降。",
+    "stop": "如果没有合法可用的样本或双语校对成本吃掉全部节省就停。",
+    "slugs": [
+      "privacy",
+      "minutes",
+      "flashcards"
+    ],
+    "sources": [
+      {
+        "label": "ITviec",
+        "url": "https://itviec.com/report/vietnam-it-salary-and-recruitment-market"
+      },
+      {
+        "label": "FPT",
+        "url": "https://fpt.com/en/news/fpt-ceo-implement-ai-responsibly-and-humanely"
+      }
+    ]
+  },
+  {
+    "code": "ID",
+    "country": "印度尼西亚",
+    "sector": "电商",
+    "strength": "需求信号",
+    "title": "直播咨询去重和核销",
+    "buyer": "在印尼经营的中国品牌、直播代运营负责人",
+    "evidence": "Google 等机构的 2025 东南亚报告显示，印尼视频电商交易笔数同比增 90% 至 26 亿笔，卖家及店铺数量增 75%。",
+    "risk": "这是平台交易量，软件订单未知。TikTok 已有 LIVE GMV Max，单纯复刻平台看板没有优势。",
+    "resources": "找一位运营负责人给两场匿名直播汇总，工程师去重，你讲清楚广告、自然和有效咨询的差异。",
+    "opening": "你们上周两场直播带来的咨询里，有多少是同一人重复问？能否用两场匿名记录试着把咨询和实收对上？",
+    "result": "两场直播对照、有效咨询成本、无法归因的清单。",
+    "pass": "商家按一次核账付款，并愿继续提供下一周记录。",
+    "stop": "不能提供匿名订单核销或只能给总播放量就停。",
+    "slugs": [
+      "live",
+      "campaign",
+      "compare"
+    ],
+    "sources": [
+      {
+        "label": "Google报告",
+        "url": "https://blog.google/intl/id-id/company-news/outreach-initiatives/e-conomy-sea-2025-indonesia-memiliki-pertumbuhan-video-commerce-terbesar-di-asia-tenggara/"
+      },
+      {
+        "label": "TikTok广告说明",
+        "url": "https://ads.tiktok.com/resources/help/article/about-live-gmv-max?lang=id"
+      }
+    ]
+  },
+  {
+    "code": "BR",
+    "country": "巴西",
+    "sector": "电商",
+    "strength": "需求信号",
+    "title": "直播疑问转成交复盘",
+    "buyer": "本地直播团队、出海消费品牌",
+    "evidence": "TikTok 自报巴西商城上线首年按月日均 GMV 增至约 102 倍。与尼尔森 IQ 的调研中，91% 平台受访消费者认可直播有助解答疑问、发现商品。",
+    "risk": "新平台早期基数低，平台自报的成交总额不是服务商收入。现成广告报表会覆盖部分归因需求。",
+    "resources": "找葡语运营搭档，按问题类型整理匿名评论。主播试两套解释，再核对实收与退款。",
+    "opening": "你们直播里哪三个问题总被重复问？如果提前讲清一个，真正付款和退款情况会怎么变？",
+    "result": "葡语答疑提纲、两个场次的互动和核销对照。",
+    "pass": "有本地语言复核、商家提供可核对台账并购买第二次复盘。",
+    "stop": "只有点赞变化，或没有退款记录时，不承诺转化提升。",
+    "slugs": [
+      "vote",
+      "prompt",
+      "live",
+      "campaign"
+    ],
+    "sources": [
+      {
+        "label": "官方首年数据",
+        "url": "https://newsroom.tiktok.com/tiktok-shop-cresce-102-vezes-em-seu-primeiro-ano-no-brasil?lang=pt-BR"
+      },
+      {
+        "label": "平台调研",
+        "url": "https://newsroom.tiktok.com/tiktok-shop-live-commerce-formato-preferido-para-9-a-cada-10-compradores?lang=pt-BR"
+      },
+      {
+        "label": "广告报表",
+        "url": "https://ads.tiktok.com/resources/help/article/how-to-see-reporting-for-your-product-gmv-max-campaign?lang=pt"
+      }
+    ]
+  },
+  {
+    "code": "AE",
+    "country": "阿联酋",
+    "sector": "会展",
+    "strength": "需求信号",
+    "title": "展后询盘和报价跟进",
+    "buyer": "赴迪拜参展的中国工厂、外贸销售主管",
+    "evidence": "迪拜世贸中心公布 2025 年展会等活动有超过 6.3 万家参展企业，同比增长 8%，其中 78% 来自国际市场。",
+    "risk": "主办方已提供展商服务。参展规模没有说明有多少询盘被漏跟，更没有证明企业愿为整理付费。",
+    "resources": "从国内参展商切入，销售给一段无客户身份的展台对话，技术同伴核对规格与单位，你演示复述和跟进。",
+    "opening": "上次展会后，谁负责把展台上的口头需求变成报价？最容易漏的是尺寸、数量还是交期？",
+    "result": "一页中英需求清单、报价前待确认项、负责人和期限。",
+    "pass": "一家参展商按一批脱敏询盘付款，愿意比较漏项率和跟进时长。",
+    "stop": "若必须拿到未授权名片或只想抓取名录，就拒绝这批输入。",
+    "slugs": [
+      "transcript",
+      "privacy",
+      "minutes",
+      "prompt"
+    ],
+    "sources": [
+      {
+        "label": "迪拜世贸中心年报",
+        "url": "https://dwtc.com/en/press/dwtc-welcomes-nearly-3-million-participants-in-2025/"
+      },
+      {
+        "label": "展商服务",
+        "url": "https://dwtc.com/en/exhibit/"
+      }
+    ]
+  },
+  {
+    "code": "FR",
+    "country": "法国",
+    "sector": "培训",
+    "strength": "需求信号",
+    "title": "小企业 AI 实操课",
+    "buyer": "法语企业培训师、小企业经营者",
+    "evidence": "France Num 2026 年报告中，使用 AI 的企业有 18% 正在寻找相关技能。诺曼底西部商会六周 AI 课程标价每人 1,290 欧元。",
+    "risk": "课程标价不代表成交，也不能套到一小时辅导。当地培训渠道已有课程和师资。",
+    "resources": "与当地法语讲师合作，做一场把例会材料整理成任务并核对数字的演练。",
+    "opening": "上次培训结束一周后，有多少同事真的用了新方法？能不能选一个反复发生的任务来做前后对照？",
+    "result": "校对前后工时、错误清单、可复用练习材料。",
+    "pass": "培训机构为一个小模块付款，并有二次实际使用记录。",
+    "stop": "没有法语讲师、没有授权示例，或只要泛泛 AI 介绍时停。",
+    "slugs": [
+      "minutes",
+      "flashcards",
+      "budget"
+    ],
+    "sources": [
+      {
+        "label": "FranceNum第56页",
+        "url": "https://www.francenum.gouv.fr/files/2026-09/Barom%C3%A8tre%20France%20Num%202026%20-%20Rapport.pdf#page=56"
+      },
+      {
+        "label": "地方商会标价",
+        "url": "https://www.ouestnormandie.cci.fr/produit/parcours-formation-ia-360deg"
+      }
+    ]
+  },
+  {
+    "code": "CA",
+    "country": "加拿大",
+    "sector": "培训",
+    "strength": "需求信号",
+    "title": "中小团队 AI 成本试算",
+    "buyer": "中小企业经理、培训与运营负责人",
+    "evidence": "加拿大统计局调查中，计划未来一年采用 AI 提供产品或服务的企业由 2025 年三季度的 14.5% 升至 2026 年三季度的 25.2%。",
+    "risk": "计划采用不代表已付费。政府有公开指导材料，通用介绍很难单独收费。",
+    "resources": "请业务负责人选一件重复工作，用无敏样本量出原耗时、修改次数与总成本，再演示停止条件。",
+    "opening": "你们最近试过的 AI 任务，哪一个最后因为校对太费时间放弃了？能否拿同类任务测一次？",
+    "result": "工时对照、预算上限、停止规则和复测表。",
+    "pass": "对方为下一批样本核算付款，且把复核返工算进去仍省钱。",
+    "stop": "原成本无法核对，或只接受不计人工的节省数字时停。",
+    "slugs": [
+      "budget",
+      "minutes",
+      "breakeven"
+    ],
+    "sources": [
+      {
+        "label": "加拿大统计局",
+        "url": "https://www150.statcan.gc.ca/n1/pub/11-621-m/11-621-m2026013-eng.htm"
+      },
+      {
+        "label": "政府采用指南",
+        "url": "https://ised-isde.canada.ca/site/ised/en/sme-ai-adoption-blueprint"
+      }
+    ]
+  },
+  {
+    "code": "TH",
+    "country": "泰国",
+    "sector": "旅游",
+    "strength": "需求信号",
+    "title": "中文接待情景练习",
+    "buyer": "酒店前台培训主管、地接社",
+    "evidence": "泰国旅游局记录 2026 年 1 月 1 日至 8 月 5 日中国游客入境 3,149,889 人次，并举办对华旅游推介会。",
+    "risk": "入境人次只是服务场景规模。酒店培训预算、工作人员流动和当地讲师成本尚未核对。",
+    "resources": "由一线员工提供最常见的三类问题，招聘培训同伴找当地教师校对，你录两段中文示范。",
+    "opening": "中国客人最常反复询问哪件事？我们可以先用三段情景练习，看新人能否独立讲清。",
+    "result": "入住、交通、餐饮三组中泰练习和复述录音。",
+    "pass": "酒店培训负责人为下一班新人付款，并能量出答疑次数变化。",
+    "stop": "涉及安全或合同条款且无人做专业复核时停。",
+    "slugs": [
+      "prompt",
+      "speech",
+      "flashcards"
+    ],
+    "sources": [
+      {
+        "label": "泰国旅游局",
+        "url": "https://www.tatnews.org/2026/08/tat-adopts-micro-regional-strategy-to-capture-chinas-high-value-travel-segments/"
+      },
+      {
+        "label": "旅游推介活动",
+        "url": "https://www.tatnews.org/2026/03/tat-strengthens-china-market-strategy-with-amazing-thailand-mega-trade-meet-in-china-2026/"
+      }
+    ]
+  },
+  {
+    "code": "NZ",
+    "country": "新西兰",
+    "sector": "旅游",
+    "strength": "机构采用",
+    "title": "中文体验项目讲解",
+    "buyer": "当地体验运营商、接待中国团的导游团队",
+    "evidence": "新西兰官方调查显示截至 2026 年 9 月的一年有 374 万访客，同比增 9%。旅游局办过面向中国市场的准备工作坊。",
+    "risk": "官方活动证明有人在做培训。总人数仍低于 2019 年同期的 390 万，中文服务采购金额未知。",
+    "resources": "请一位本地向导选择一段非安全类讲解内容，你录清楚中文卖点和常见问题，运营方核对术语。",
+    "opening": "游客通常在预订之前反复问什么？我们能把同一个体验的说明压成一段 60 秒中文讲解吗？",
+    "result": "中文提词稿、示范录音和一组常见问题。",
+    "pass": "一家运营商愿为第二个体验项目的中文内容付款。",
+    "stop": "若已有官方材料完全覆盖或缺当地内容审核就停。",
+    "slugs": [
+      "prompt",
+      "speech",
+      "minutes"
+    ],
+    "sources": [
+      {
+        "label": "访客调查",
+        "url": "https://npteic.mbie.govt.nz/assets/ivs/2026Q3%20IVS%20Top-line%20results.pdf#page=3"
+      },
+      {
+        "label": "历史对照",
+        "url": "https://www.mbie.govt.nz/immigration-and-tourism/tourism-research-and-data/tourism-data-releases/international-visitor-survey-ivs/international-visitor-survey-data-release-materials"
+      },
+      {
+        "label": "旅游局工作坊",
+        "url": "https://www.tourismnewzealand.com/events/tourism-new-zealand-china-ready-workshop-auckland-and-online/"
+      }
+    ]
+  },
+  {
+    "code": "ES",
+    "country": "西班牙",
+    "sector": "旅游",
+    "strength": "需求信号",
+    "title": "酒店新员工问答包",
+    "buyer": "连锁酒店培训主管、当地入职培训商",
+    "evidence": "西班牙统计局公布 2026 年 10 月酒店过夜数超过 3,470 万，同比增长 1.6%。酒店技术研究所介绍了现有培训平台 Turiscool。",
+    "risk": "过夜数增幅有限。已有员工培训平台，适合验证特定语言与场景的内容缺口。",
+    "resources": "请本地培训师给一页获授权的服务流程，把易错内容改成问答题和复述演练。",
+    "opening": "新人第一次独立值班前，主管要亲自重复讲几遍相同流程？能否拿一页材料试做？",
+    "result": "一组可查原文的双语问题、修订记录和复习结果。",
+    "pass": "培训师为一页到一组的内容加工付费，并愿意复购。",
+    "stop": "若酒店只接受整体系统或不允许样本脱敏就停。",
+    "slugs": [
+      "minutes",
+      "flashcards",
+      "speech"
+    ],
+    "sources": [
+      {
+        "label": "西班牙统计局",
+        "url": "https://ine.es/dyngs/Prensa/en/CTH1026.pdf#page=1"
+      },
+      {
+        "label": "ITH培训平台",
+        "url": "https://www.ithotelero.com/noticias/turiscool-se-une-a-ith-para-impulsar-la-formacion-hotelera/"
+      }
+    ]
+  },
+  {
+    "code": "MX",
+    "country": "墨西哥",
+    "sector": "电商",
+    "strength": "需求信号",
+    "title": "广告报表与实收核对",
+    "buyer": "已有线上销售的中小卖家、出海代运营",
+    "evidence": "墨西哥经济普查的 2023 年数据中，5.5% 的经营单位有线上销售。Mercado Libre 提供广告转化归因规则和指标说明。",
+    "risk": "普查是历史基数。大部分微型商户缺少可复核的线上记录，先找已有台账的团队。",
+    "resources": "请运营交付两份匿名汇总，技术同事对齐时间和归因周期，你讲清实际收款与平台记账差额。",
+    "opening": "你们的广告归因金额和财务核销对得上吗？如果只选一个商品、一周数据，差额主要在哪？",
+    "result": "数据缺口表、有效咨询与广告成本、退款后盈亏。",
+    "pass": "一家卖家授权匿名汇总并购买一次按周对账。",
+    "stop": "只有截图、缺订单或退款口径时停，避免把平台记账当增量。",
+    "slugs": [
+      "campaign",
+      "breakeven",
+      "minutes"
+    ],
+    "sources": [
+      {
+        "label": "墨西哥统计局",
+        "url": "https://www.inegi.org.mx/contenidos/saladeprensa/aproposito/2025/EAP_MIPYMES_25.pdf#page=3"
+      },
+      {
+        "label": "平台归因规则",
+        "url": "https://ads.mercadolibre.com.mx/l/atribucion"
+      },
+      {
+        "label": "指标解释",
+        "url": "https://vendedores.mercadolibre.com.mx/aprender/nota/que-significan-las-metricas-disponibles-en-product-ads"
+      }
+    ]
+  },
+  {
+    "code": "SA",
+    "country": "沙特阿拉伯",
+    "sector": "电商",
+    "strength": "需求信号",
+    "title": "阿语店铺运营交接",
+    "buyer": "有本地运营伙伴的出海品牌、培训团队",
+    "evidence": "沙特中小企业管理局列出 2026 年第一季度在册电商商业登记增长率 23%。Salla 学院已有店铺运营课程。",
+    "risk": "登记数量不代表活跃卖家或收入，官方页面各期口径需核对。现成课程会替代通用教学。",
+    "resources": "由阿语同事复核一份匿名商品答疑，按新店员交接流程制作复习题，试一次模拟接待。",
+    "opening": "你们上一次换运营时，哪类商品问题需要老员工反复纠正？我想拿一个品类做交接样本。",
+    "result": "有依据的商品问答、店员演练脚本和纠错记录。",
+    "pass": "品牌按一个品类付款，确认交接时间或出错次数下降。",
+    "stop": "没有阿语审核或需要代管真实店铺账户时停。",
+    "slugs": [
+      "privacy",
+      "minutes",
+      "flashcards",
+      "prompt"
+    ],
+    "sources": [
+      {
+        "label": "沙特中小企业管理局",
+        "url": "https://monshaat.gov.sa/ar/ecommerce"
+      },
+      {
+        "label": "Salla学院",
+        "url": "https://academy.salla.com/courses/%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9-%D9%85%D8%AA%D8%AC%D8%B1%D9%83-%D8%A8%D8%A7%D8%AD%D8%AA%D8%B1%D8%A7%D9%81%D9%8A%D8%A9"
+      }
+    ]
+  }
+]

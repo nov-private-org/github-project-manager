@@ -123,6 +123,14 @@ export default function TechCues(){
       message.success('已保存为'+labels[state]);
     }catch(e){message.error(e instanceof Error?e.message:'保存未成功');}finally{setSaving(false);}
   }
+  async function rehearse(){
+    if(!item||!value.trim())return;
+    if(dirty){message.info('请先保存改过的口播稿，避免切换时丢失文稿');return;}
+    try{
+      const {sendTo}=await import('../blue/src/bridge');
+      sendTo('speech',item.title,value.trim());
+    }catch{message.error('暂时无法打开表达练习');}
+  }
   async function copy(){
     try{await navigator.clipboard.writeText(value.trim());message.success('已复制口播正文');}
     catch{document.querySelector<HTMLTextAreaElement>('#tc-script')?.select();message.info('已选中正文，请用系统复制');}
@@ -167,10 +175,11 @@ export default function TechCues(){
             <div className="tc-actions">
               <Button type="primary" icon={<PlayCircleOutlined/>} disabled={!value.trim()} onClick={()=>prompt(true)}>提词试读</Button>
               <Button icon={<CopyOutlined/>} onClick={copy} disabled={!value.trim()}>复制正文</Button>
+              <Button onClick={()=>void rehearse()} disabled={!value.trim()}>录音练习</Button>
               <div className="tc-save">
                 <Select aria-label="保存录制状态" value={item.state} disabled={!value.trim()||saving} onChange={save}
                   options={Object.entries(labels).map(([k,v])=>({value:k,label:v}))}/>
-                <Button onClick={()=>save(item.state)} loading={saving} disabled={!value.trim()}>{edits[item.id]!=null||!item.revision?'保存':'已保存'}</Button>
+                <Button onClick={()=>save(item.state)} loading={saving} disabled={!value.trim()||(!edits[item.id]&&!!item.revision)}>{edits[item.id]!=null||!item.revision?'保存':'已保存'}</Button>
               </div>
             </div>
             <aside><strong>镜头提示</strong><p>{item.demo}</p>

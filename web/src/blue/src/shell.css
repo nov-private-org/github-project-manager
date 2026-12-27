@@ -1,0 +1,52 @@
+.bol-top,.bol-fallback{font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:#172238;background:#fff}
+.bol-top{box-sizing:border-box;height:48px;padding:0 clamp(12px,2vw,32px);display:flex;align-items:center;gap:16px;border-bottom:1px solid #e4e8ef;position:relative;z-index:5;}
+.bol-top span{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
+.bol-top a,.bol-top button{display:inline-flex;gap:5px;align-items:center;font:inherit;color:#526079;cursor:pointer;text-decoration:none;flex-shrink:0;border:none;background:transparent;padding:0}
+.bol-top button{padding:6px}
+.bol-top .bol-back{color:#155cee}
+.bol-top .bol-origin{font-size:13px}
+.bol-top a:hover,.bol-top button:hover{color:#005bff}
+.bol-top button[aria-pressed=true]{color:#df9800}
+.bol-fallback{padding:48px}
+@media(max-width:520px){.bol-top{gap:9px;font-size:13px}.bol-top .bol-origin{font-size:11px}.bol-top span{min-width:0}}
+@media print{.bol-top{display:none!important}}
+
+@media(max-width:575px){.bol-top .bol-source{display:none}}
+
+.gpm-blue{background:#fff;min-height:calc(100dvh - 56px)}
+.gpm-blue .bl-shell{min-height:calc(100dvh - 56px)}
+.gpm-blue .bl-aside{top:56px}
+.gpm-blue .bl-logo{height:72px;font-size:21px}
+.gpm-blue .bl-aside nav{margin-bottom:14px}
+.gpm-blue .bl-aside nav a{min-height:37px;padding-block:6px;gap:12px;font-size:15px}
+.gpm-blue .bl-status{font-size:12px;padding:12px 10px}
+.gpm-blue .bl-body{padding-bottom:64px}
+.gpm-blue .bl-bar{height:50px}
+.gpm-blue .bl-shell .bl-overlay{top:56px}
+@media(min-width:851px){
+ .gpm-blue .bl-shell{--row:clamp(35px,calc((100dvh - 402px)/10),62px)}
+ .gpm-blue .bl-title{margin-top:12px}
+ .gpm-blue .bl-pages{margin-top:16px}
+ .gpm-blue .bl-th{min-height:44px;padding-top:0}
+ .gpm-blue .bl-tabs button{padding-block:8px}
+ .gpm-blue .bl-tabs{margin-top:4px}
+ .gpm-blue .bl-shell h1{font-size:26px}
+ .gpm-blue .bl-row .bl-columns{padding-block:2px}
+ .gpm-blue .bl-icon{width:clamp(28px,calc(var(--row) - 8px),46px)}
+}
+@media print{body:has(.gpm-blue) .gh{display:none}}
+
+@media(max-width:850px){
+ .gpm-blue .bl-shell .bl-title{margin-top:10px}
+ .gpm-blue .bl-shell .bl-tabs{margin-top:3px}
+ .gpm-blue .bl-shell .bl-tabs button{padding-block:7px}
+ .gpm-blue .bl-list{max-height:max(205px,calc(100dvh - 320px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .gpm-blue .bl-pages{margin-top:10px}
+}
+@media(max-width:600px){
+ .gpm-blue .bl-list a.bl-columns{padding-block:4px;row-gap:1px}
+ .gpm-blue .bl-list .bl-name{font-size:14px;min-height:19px;padding-left:39px}
+ .gpm-blue .bl-list .bl-desc{font-size:12px;margin-left:39px;line-height:17px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .gpm-blue .bl-list .bl-name .bl-icon{width:31px;top:2px}
+ .gpm-blue .bl-list .bl-row .bl-columns{min-height:48px}
+}

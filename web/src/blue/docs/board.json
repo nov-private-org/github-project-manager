@@ -1,0 +1,162 @@
+[
+  {
+    "rank": 2,
+    "slug": "jobs",
+    "title": "Java岗位去重与投递跟踪",
+    "brief": "去掉猎头重复岗位，比较缺口与自身准备周期",
+    "original": "国内外Java求职与投递",
+    "link": "/radar?quest=771066d1-691b-4644-a4b2-91428a094558#quests"
+  },
+  {
+    "rank": 3,
+    "slug": "resume",
+    "title": "可视化简历",
+    "brief": "一页对比笔记：现有工具痛点清单 + 自拟方案是否有明确优势的结论。",
+    "original": "验证「可视化简历」是否比市面简历工具更实用",
+    "link": "/radar?quest=2cffb87b-1992-4f39-9e1d-a36e76dde6dd#quests"
+  },
+  {
+    "rank": 4,
+    "slug": "campaign",
+    "title": "短视频推广归因台账",
+    "brief": "区分自然推荐与付费投放带来的有效咨询",
+    "original": "短视频付费推广对照",
+    "link": "/radar?quest=d1dd9663-e4f8-4516-a3e1-8abf5036e0d0#quests"
+  },
+  {
+    "rank": 5,
+    "slug": "transcript",
+    "title": "声声探",
+    "brief": "一条已发布视频链接+评论互动记录+功能差距清单",
+    "original": "验证抖音评论区引流转写网站付费意愿",
+    "link": "/radar?quest=72a79477-f13e-4ede-97b1-6c455f264d0c#quests"
+  },
+  {
+    "rank": 6,
+    "slug": "vote",
+    "title": "观众选品投票页",
+    "brief": "用观众建议改产品、验证购买与商单",
+    "original": "观众参与选品",
+    "link": "/radar?quest=a0a10c97-ef0c-477e-aa04-9dbd9484a467#quests"
+  },
+  {
+    "rank": 7,
+    "slug": "prompt",
+    "title": "演讲提词",
+    "brief": "忘词时实时提示下一段",
+    "original": "演讲实时提词",
+    "link": "/radar?quest=f5ecc1af-e14b-4e62-8412-98e85a331aef#quests"
+  },
+  {
+    "rank": 8,
+    "slug": "flashcards",
+    "title": "AI闪卡",
+    "brief": "比较讲义转题与记忆卡的纠错时间及学生复用率",
+    "original": "AI闪卡与讲义转测验",
+    "link": "/radar?quest=9d0cf248-16c9-47a2-914b-7676f5077628#quests"
+  },
+  {
+    "rank": 9,
+    "slug": "privacy",
+    "title": "本地聊天归档脱敏工具",
+    "brief": "仅限本人授权数据，比较本地导出、脱敏与清理成本",
+    "original": "个人聊天记录整理",
+    "link": "/radar?quest=71467727-0cec-43af-8bb6-faeb2f4054b7#quests"
+  },
+  {
+    "rank": 10,
+    "slug": "speech",
+    "title": "口述结构与表达反馈",
+    "brief": "用同一次口述前后对照梳理观点的效果",
+    "original": "表达与学习反馈",
+    "link": "/radar?quest=c6b85b99-1972-4a89-86ca-eb294ab5983a#quests"
+  },
+  {
+    "rank": 11,
+    "slug": "compare",
+    "title": "创作者热门作品对比",
+    "brief": "各取播放和点赞前五",
+    "original": "创业博主热门作品分析",
+    "link": "/radar?quest=1a2cec11-3f6b-44f1-b3dc-24189b1e4e7b#quests"
+  },
+  {
+    "rank": 12,
+    "slug": "minutes",
+    "title": "文档整理",
+    "brief": "重排会议与评审材料，保留关键数字",
+    "original": "文档整理技能",
+    "link": "/radar?quest=a55e41e2-2b84-407c-abe9-e65c1f94354e#quests"
+  },
+  {
+    "rank": 13,
+    "slug": "budget",
+    "title": "AI任务超支与停止检查器",
+    "brief": "用可执行检查限制反复修改，记录节省的时间",
+    "original": "AI工作流停止条件",
+    "link": "/radar?quest=c4e2363c-bf09-4215-af0b-c51dbe7cafe9#quests"
+  },
+  {
+    "rank": 14,
+    "slug": "greeting",
+    "title": "电子贺卡",
+    "brief": "可分享的个性化数字礼品",
+    "original": "年度总结及电子贺卡",
+    "link": "/radar?quest=26421834-9036-4bd1-be4f-819a2cba20ce#quests"
+  },
+  {
+    "rank": 15,
+    "slug": "inbox",
+    "title": "灵感分类收件箱",
+    "brief": "交付 Markdown 方案、路由规则表、可复现24条样本测试及结果；每项任务建议具备项目、指令、交付物、验收四要素；提供未归类及不确定项列表。",
+    "original": "GPM 灵感分组与任务路由：可复核的模块归类和草稿生成",
+    "link": "/radar?quest=a3eb892d-6acd-4101-9f8d-69d9fecc8aea#quests"
+  },
+  {
+    "rank": 16,
+    "slug": "breakeven",
+    "title": "副业盈亏平衡计算表",
+    "brief": "对比卖课与卖工具的获客、履约和退款成本",
+    "original": "AI副业与卖工具的单位经济性",
+    "link": "/radar?quest=5fb8cb50-660e-4734-85ff-b31fb9e22d37#quests"
+  },
+  {
+    "rank": 18,
+    "slug": "quiz",
+    "title": "娱乐测评",
+    "brief": "相亲测试案例，未验证收入",
+    "original": "低价测评产品",
+    "link": "/radar?quest=024505ba-0e97-4bf1-88c7-f18a34335865#quests"
+  },
+  {
+    "rank": 19,
+    "slug": "valuation",
+    "title": "创业项目估值表",
+    "brief": "到顶时间、利润上限与断崖风险",
+    "original": "赛道估值标准",
+    "link": "/radar?quest=6185e6fc-6917-4c86-94b7-41ef2cee2026#quests"
+  },
+  {
+    "rank": 20,
+    "slug": "choice",
+    "title": "工作邀约与创业成本比较表",
+    "brief": "比较收入稳定性、时间投入和退出条件",
+    "original": "创业与就业的机会成本",
+    "link": "/radar?quest=ff7e1299-ecec-4d52-9444-5e58ec500c39#quests"
+  },
+  {
+    "rank": 22,
+    "slug": "portfolio",
+    "title": "求职作品集生成器",
+    "brief": "验证真实作品集工具的附加价值与账户共享风险",
+    "original": "就业辅导搭配图片工具",
+    "link": "/radar?quest=c740859e-1bf9-4c7e-a086-682b11bab736#quests"
+  },
+  {
+    "rank": 23,
+    "slug": "live",
+    "title": "直播互动复盘表",
+    "brief": "核对直播频次、同时在线与有效互动的差异",
+    "original": "直播间从百人到千人",
+    "link": "/radar?quest=980b53d5-0558-44e6-8ef5-b8b16570b1b6#quests"
+  }
+]

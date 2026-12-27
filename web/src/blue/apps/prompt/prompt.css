@@ -1,0 +1,106 @@
+.ptApp{height:calc(100dvh - 48px);min-height:560px;background:#f5f7fb;color:#152038;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;display:flex;flex-direction:column;padding:0 clamp(16px,2.6vw,52px) 24px;--blue:#095ff6}
+.ptApp,.ptApp *{box-sizing:border-box}
+.ptApp svg{width:18px;height:18px;flex-shrink:0;stroke-width:1.85}
+.ptApp button,.ptApp .ptFile{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:500;color:inherit;border:none;background:transparent;cursor:pointer;border-radius:8px;padding:8px;white-space:nowrap;min-height:38px}
+.ptApp button:disabled{opacity:.35;cursor:default}
+.ptApp button:hover:enabled,.ptApp .ptFile:hover{background:#edf3ff;color:var(--blue)}
+.ptApp .ptBlue{background:var(--blue);color:white;padding:9px 18px}
+.ptApp .ptBlue:hover:enabled{background:#0047d3;color:white}
+.ptApp small{color:#64718a;font-size:13px}
+.ptApp .ptHeader,.ptApp .ptBody,.ptApp .ptAsideTitle,.ptApp .ptAsideFoot,.ptApp .ptTop,.ptApp .ptTransport,.ptApp .ptSeek,.ptApp .ptRanges,.ptApp .ptHeading,.ptApp .ptActions{display:flex;align-items:center;gap:12px}
+.ptApp .ptHeader{padding:20px 0}
+.ptApp .ptHeader>div{margin-right:auto;min-width:0}
+.ptApp h2{font-size:23px;margin:0 0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ptApp .ptHeader>button:first-of-type,.ptApp .ptFile{border:1px solid #d3daea;background:white;padding:8px 15px}
+.ptApp .ptBody{flex:1;min-height:0;align-items:stretch;gap:22px}
+.ptApp aside,.ptApp .ptStage{background:white;border-radius:14px;display:flex;flex-direction:column;min-width:0;overflow:hidden;box-shadow:0 2px 7px #13274908,0 0 0 1px #dfe5ed}
+.ptApp aside{width:clamp(240px,22vw,340px)}
+.ptApp .ptAsideTitle{font-size:16px;font-weight:600;padding:18px;border-bottom:1px solid #e6eaf1}
+.ptApp .ptAsideTitle small{margin-left:auto;font-weight:400}
+.ptApp .ptAsideFoot{justify-content:space-between;padding:9px 12px;border-top:1px solid #e6eaf1;color:#63718a;font-size:14px}
+.ptApp .ptRows{overflow:auto;flex:1;padding:10px}
+.ptApp .ptRows button{width:100%;align-items:baseline;padding:14px 10px;gap:12px;margin-bottom:4px;white-space:normal;text-align:left;line-height:1.65;color:#41506a}
+.ptApp .ptRows b{color:#8691a5;font-size:13px;font-variant-numeric:tabular-nums}
+.ptApp .ptRows span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;flex:1}
+.ptApp .ptRows button[aria-current=true]{background:#e9f1ff;color:#0755dd;font-weight:600}
+.ptApp .ptRows button[aria-current=true] b{color:inherit}
+.ptApp .ptStage{flex:1}
+.ptApp .ptFull{position:fixed;inset:0;z-index:999;border-radius:0;overflow:auto}
+.ptApp .ptScreen{background:#111a2c;color:white;flex:1;display:flex;min-height:0;flex-direction:column;--accent:#ffd073}
+.ptApp .ptTop{padding:12px 20px;font-size:14px;color:#d7dfec}
+.ptApp .ptStatus,.ptApp .ptTime{display:flex;align-items:center;gap:8px}
+.ptApp .ptStatus:before{content:'';background:#8fb9ff;border-radius:100%;width:8px;height:8px}
+.ptApp .ptStatus.play:before{background:#40e0a7}
+.ptApp .ptStatus.pause:before{background:var(--accent)}
+.ptApp .ptTime{margin-right:auto;border-left:1px solid #455065;padding-left:16px;font:16px monospace}
+.ptApp .ptTop button[aria-pressed=true]{background:#294d85;color:white}
+.ptApp .ptWindow{overflow:hidden;position:relative;flex:1;line-height:1.48;user-select:none;touch-action:none;cursor:pointer;mask-image:linear-gradient(transparent,#000 13%,#000 80%,transparent)}
+.ptApp .ptTrack{position:absolute;left:8%;right:7%;top:18%;will-change:transform}
+.ptApp .ptTrack p{margin:0;padding:0 0 .8em;color:#8290a7;font-weight:550;overflow-wrap:anywhere;position:relative;white-space:pre-wrap}
+.ptApp .ptTrack .ptCurrent{color:white}
+.ptApp .ptWindow:before{content:'';position:absolute;left:2%;top:calc(18% + .53em);border-left:.32em solid var(--accent);border-block:.22em solid transparent}
+.ptApp .ptFlip{transform:scaleX(-1)}
+.ptApp .ptCount{position:absolute;inset:0;background:#111a2cf5;display:grid;place-items:center;font-size:80px;font-weight:bold}
+.ptApp .ptCue{border-top:1px solid #ffffff20;background:#ffffff08;border-radius:0;justify-content:flex-start;padding:16px 24px;gap:16px;font-size:17px;color:#f3f6ff}
+.ptApp .ptCue:hover:enabled,.ptApp .ptTop button:hover:enabled{background:#ffffff18;color:white}
+.ptApp .ptCue b{display:flex;gap:6px;align-items:center;color:var(--accent);font-size:15px}
+.ptApp .ptCue span{white-space:normal;overflow-wrap:anywhere;text-align:left;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ptApp .ptHigh .ptScreen{background:black;--accent:#ff0}
+.ptApp .ptHigh .ptTrack p{color:#ddd}
+.ptApp .ptHigh .ptTrack .ptCurrent{color:#ff0}
+.ptApp .ptControl{padding:8px 24px 14px}
+.ptApp input,.ptApp select,.ptApp textarea{font:inherit;color:inherit;accent-color:var(--blue)}
+.ptApp input[type=range]{flex:1;width:0;min-width:40px;margin:0;height:28px;cursor:pointer}
+.ptApp .ptSeek{color:#536078;font:14px/1.5 monospace}
+.ptApp .ptSeek span{width:4ch;text-align:right}
+.ptApp .ptTransport{justify-content:center;position:relative;gap:20px;padding:4px 0 12px}
+.ptApp .ptTransport svg{width:22px;height:22px}
+.ptApp .ptTransport .ptBlue{border-radius:28px;font-size:16px;height:50px;min-width:150px;gap:10px}
+.ptApp .ptTransport button:last-child{position:absolute;right:0}
+.ptApp .ptRanges{border-top:1px solid #e6eaf1;padding-top:10px;gap:4%;font-size:14px;color:#465771}
+.ptApp label{display:flex;align-items:center;gap:10px;flex:1;white-space:nowrap}
+.ptApp label strong{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+.ptApp dialog{width:min(530px,94vw);border:0;box-shadow:0 16px 80px #08173136;border-radius:16px;max-height:90dvh;padding:22px;color:#14223e}
+.ptApp dialog::backdrop{background:#08122680}
+.ptApp dialog[open]{display:flex;flex-direction:column;gap:15px}
+.ptApp dialog>*{flex-shrink:0}
+.ptApp .ptHeading,.ptApp .ptActions{justify-content:space-between}
+.ptApp .ptHeading{font-size:19px;font-weight:650}
+.ptApp dialog textarea,.ptApp dialog input[type=text],.ptApp select{padding:10px;border:1px solid #cdd5e3;background:white;border-radius:8px}
+.ptApp textarea{height:32dvh;resize:vertical;line-height:1.7}
+.ptApp .ptFile{position:relative;overflow:hidden}
+.ptApp .ptFile input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.ptApp dialog p{margin:0;line-height:1.8}
+.ptApp [role=alert]{color:#bf2817}
+.ptApp .ptResult{font:bold 48px monospace;color:var(--blue)}
+.ptApp .ptBlank{display:grid;place-content:center;justify-items:center;height:100%;gap:10px}
+.ptApp .ptBlank>svg{width:36px;height:36px}
+@media(max-width:960px){.ptApp aside{display:none}}
+@media(max-width:700px),(max-height:670px){
+ .ptApp{padding:0 10px 12px;min-height:480px}
+ .ptApp .ptHeader{padding:12px 2px;gap:7px}
+ .ptApp h2{font-size:18px}
+ .ptApp .ptHeader small{font-size:11px;white-space:nowrap;display:block;text-overflow:ellipsis;overflow:hidden}
+ .ptApp .ptHeader button,.ptApp .ptHeader>button:first-of-type{padding:6px 9px;font-size:14px}
+ .ptApp .ptRanges,.ptApp .ptWide{display:none}
+ .ptApp .ptControl{padding:4px 8px 6px}
+ .ptApp .ptTransport{justify-content:space-around;gap:0;padding:2px 0 6px}
+ .ptApp .ptTransport .ptBlue{min-width:0;height:44px;font-size:14px;padding:8px 12px;gap:5px}
+ .ptApp .ptTransport button:last-child{position:static}
+ .ptApp .ptTransport svg{width:19px;height:19px}
+ .ptApp .ptTop{gap:6px;padding:7px 10px;font-size:13px}
+ .ptApp .ptCue{padding:13px;gap:10px;font-size:15px}
+ .ptApp .ptTrack{left:9%;right:6%}
+ .ptApp dialog{padding:16px;gap:10px}
+ .ptApp .ptActions{gap:4px;flex-wrap:wrap;font-size:14px}
+}
+@media(max-height:500px){
+ .ptApp .ptFull .ptSeek{display:none}
+ .ptApp .ptFull .ptTop,.ptApp .ptFull .ptCue{padding:3px 10px}
+ .ptApp .ptFull .ptTrack{top:10%}
+}
+
+.ptApp .ptCue small{margin-left:auto;color:#c0ccde;font-size:13px}
+.ptApp kbd{border:1px solid #ffffff40;border-radius:4px;padding:1px 5px}
+.ptApp .ptFirst span{font-size:1.22em;color:var(--accent);-webkit-line-clamp:3}
+@media(max-width:700px){.ptApp .ptCue small{display:none}}

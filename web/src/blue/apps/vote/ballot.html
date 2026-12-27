@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>选品投票 · 离线填写</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;font:16px/1.55 system-ui;color:#192641}main{margin:4vh auto;padding:24px;background:white;max-width:580px;border-radius:18px}h1{font-size:25px;overflow-wrap:anywhere}p{color:#61708b;font-size:14px}div{display:flex;align-items:center;gap:8px;border-bottom:1px solid #edf0f5;padding:9px 0}span{flex:1;overflow-wrap:anywhere}button,input,select,textarea{font:inherit;border:1px solid #d2daeb;color:inherit;background:white;border-radius:8px;padding:9px;cursor:pointer}button{min-width:44px;color:#145ef9}button:disabled{opacity:.35}input,select,textarea,#save{width:100%}label{display:block;margin:18px 0 6px;font-weight:600}#save{background:#145ef9;color:white;margin-top:20px}#status{overflow-wrap:anywhere;color:#15488c}
+</style>
+<main><strong>选品投票　/　离线填写</strong><h1 id="question"></h1>
+<form><b>按喜欢程度排序</b><p>最喜欢的放在第一位。请按首选填写实际可负担的最高预算，意向不代表付款。</p>
+<section></section>
+<label for="price">最高愿付金额（元）</label><input type="number" min="0" max="99999999" step="0.01" id="price" required placeholder="不愿支付可填 0">
+<label for="intent">购买意向</label><select required id="intent"><option value="">请选择</option><option value="2">愿意购买</option><option value="1">考虑购买</option><option value="0">暂不购买</option></select>
+<label for="note">改进建议（选填）</label><textarea rows="3" maxlength="500" id="note" placeholder="请勿填写姓名、电话等个人信息"></textarea>
+<p>仅生成本地文件，含回答、随机编号和填写时间。请自行将 JSON 交给发起人。不会自动发送。</p>
+<button id="save">下载反馈 JSON</button></form><p role="status" id="status"></p></main>
+<script>
+const {id:poll,title,options}=JSON.parse(decodeURIComponent("__POLL_DATA__"))
+const el=s=>document.querySelector(s)
+el('#question').textContent=title
+const rank=options.map((_,i)=>i)
+function render(){
+ const list=el('section')
+ list.replaceChildren()
+ rank.forEach((n,i)=>{
+ const row=document.createElement('div'),name=document.createElement('span')
+ name.textContent=(i+1)+'　'+options[n]
+ row.append(name)
+ for(const d of [-1,1]){
+ const b=document.createElement('button')
+ b.type='button'
+ b.textContent=d===1?'↓':'↑'
+ b.setAttribute('aria-label',(d===1?'下移':'上移')+options[n])
+ b.disabled=rank[i+d]===undefined
+ b.onclick=()=>{rank.splice(i,1);rank.splice(i+d,0,n);render()}
+ row.append(b)
+ }
+ list.append(row)
+ })
+}
+render()
+let answer
+el('form').onsubmit=async e=>{
+ e.preventDefault()
+ const save=el('#save')
+ save.disabled=true
+ try{
+ if(!answer){
+ const id=crypto.randomUUID(),at=new Date().toISOString(),price=Number(el('#price').value),intent=Number(el('#intent').value),note=el('#note').value
+ const order=rank.slice()
+ const data=JSON.stringify([poll,id,at,order,price,intent,note])
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data))
+ const signature=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+ answer={poll,id,at,rank:order,price,intent,note,signature}
+ el('form').querySelectorAll('button,input,textarea,select').forEach(b=>b.disabled=true)
+ }
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(answer)],{type:'application/json'}))
+ link.download='反馈-'+answer.id+'.json'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ el('#status').textContent='反馈编号 '+answer.id+'。请将下载的文件交给发起人。'
+ save.textContent='重新下载同一份反馈'
+ }catch{el('#status').textContent='生成失败，请用新版 Chrome 浏览器打开此文件。'}
+ finally{save.disabled=false}
+}
+</script></html>

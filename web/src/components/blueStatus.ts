@@ -15,7 +15,7 @@ export type Board={
   quota:{at:number;periods:{minutes:number;remaining:number;reset?:number}[]}|null;
 };
 export const endpoint='/api/v2/blue-runs';
-export const lab='http://127.0.0.1:5186/#/';
+export const lab='/blue#/';
 export const states={running:'运行中',completed:'待验收',interrupted:'已中断',unknown:'待核实',failed:'失败'};
 const reasons:Record<string,string>={manual:'手动停止',time:'到达时限',actions:'达到工具次数上限',quota:'触及额度保留线'};
 const receipts:Record<string,string>={queued:'等待本机接收',sending:'正在核对会话',requested:'已点击停止，等待回执',expired:'未收到中断确认，指令已过期',confirmed:'Codex 已确认中断',finished:'本轮自行结束',failed:'停止未成功'};
