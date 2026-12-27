@@ -6,7 +6,7 @@ import { LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import QuestEditor, { canEdit } from './QuestEditor';
 import GlobalHeader from './GlobalHeader';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
-import { allQuests, defaultDirection, hourly, market, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
+import { allQuests, defaultDirection, hourly, market, matchesMarket, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
 import './Quests.css';
 
 const STATUS_LABEL: Record<string, { text: string; color: string }> = {
@@ -63,7 +63,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<Order>('rank');
   const [direction, setDirection] = useState<Direction>('ascend');
-  const [productsOnly, setProductsOnly] = useState(false);
+  const [marketFilter, setMarketFilter] = useState('');
   const [search, setSearch] = useState('');
   const [inspFilter, setInspFilter] = useState<string | undefined>();
   const [inspTasks, setInspTasks] = useState<Quest[] | null>(null);
@@ -168,7 +168,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     try {
       await v2Req('/api/v2/quests/create', { method: 'POST', body: manual });
       setManualOpen(false);
-      setApproval('approved'); setPage(1); setSelected([]); setSearch(''); setProductsOnly(false); setTab('all');
+      setApproval('approved'); setPage(1); setSelected([]); setSearch(''); setMarketFilter(''); setTab('all');
       message.success('主线任务已入池');
       await load(true);
     } catch (e) { message.error(e instanceof Error ? e.message : '创建失败'); }
@@ -222,10 +222,10 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const positions = useMemo(() => new Map(baseline.map((q, i) => [q.id, i + 1])), [baseline]);
   const ranked = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const matches = baseline.filter(q => (!productsOnly || q.economics) &&
-      [q.title, productTitle(q), q.project, q.arc_title, market(q)].some(s => s?.toLowerCase().includes(term)));
+    const matches = baseline.filter(q => matchesMarket(q, marketFilter) &&
+      [q.title, productTitle(q), q.project, q.arc_title, market(q), q.economics?.evidence?.fact].some(s => s?.toLowerCase().includes(term)));
     return rankQuests(matches, order, direction);
-  }, [baseline, search, productsOnly, order, direction]);
+  }, [baseline, search, marketFilter, order, direction]);
   function sortBy(key: Order, next = defaultDirection(key)) {
     setOrder(key);
     setDirection(next);
@@ -270,8 +270,15 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
       } },
     { key: 'net', title: '首年结余', width: 96, render: (_: unknown, r: Quest) => r.economics ? '¥' + Math.round(r.economics.net).toLocaleString('zh-CN') : '—' },
     { key: 'hours', title: '年工时', width: 80, render: (_: unknown, r: Quest) => r.economics ? Math.round(r.economics.hours) + 'h' : '—' },
-    { key: 'market', title: '市场复筛', width: 108, render: (_: unknown, r: Quest) => r.economics ?
-      <Tooltip title={r.economics.reason}><Tag color={r.economics.verdict === '仅验证' ? 'blue' : undefined}>{r.economics.verdict}</Tag></Tooltip> : market(r) || '未测算' },
+    { key: 'market', title: '市场证据', width: 208, render: (_: unknown, r: Quest) => {
+      const e = r.economics?.evidence;
+      if (!e) return market(r) || '未测算';
+      return <Tooltip title={[e.fact, e.growth, e.entry].join(' ')}>
+        <button className="qb-evidence" onClick={() => void openDetail(r.id)}>
+          <Tag color={e.kind === '成交' ? 'blue' : e.kind === '众筹' ? 'purple' : undefined}>{e.kind}</Tag>{e.headline}
+        </button>
+      </Tooltip>;
+    } },
     { key: 'score', title: '原优先分', width: 96, render: (_: unknown, r: Quest) => <Tooltip title={r.priority_eval?.rationale || '原优先分，与性价比分开计算'}>{r.priority_eval?.score || '—'}</Tooltip> },
     { key: 'status', title: '状态', width: 96, render: (_: unknown, r: Quest) => (
       <Space size={0}><StatusTag status={r.status} />{r.unmet_prereq_count > 0 && r.status === 'available' && <Tooltip title={r.locked_reason}><LockOutlined /></Tooltip>}</Space>
@@ -350,6 +357,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
 
   const task = detail?.quest ?? (detailId ? [...quests, ...(inspTasks || [])].find(q => q.id === detailId) : undefined);
   const projection = task?.economics;
+  const proof = projection?.evidence;
   const parent = quests.find(q => q.id === task?.screening?.parent);
   const detailInsp = (inspDetail?.inspiration || null) as Record<string, unknown> | null;
   const detailQuests = (inspDetail?.quests || []) as Quest[];
@@ -391,11 +399,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
           {researchTip && <div className="qb-research-tip">{researchTip}</div>}
           <Tabs destroyOnHidden className={tab === 'inspirations' ? '' : 'qb-tabs'} activeKey={tab}
             onChange={key => { setTab(key); setPage(1); setSelected([]); setSearch(''); }}
-            tabBarExtraContent={tab !== 'inspirations' && <Space size={8}>
+            tabBarExtraContent={tab !== 'inspirations' && <Space wrap size={8}>
               <Input.Search allowClear placeholder="搜索任务或项目" aria-label="搜索任务或项目" size="small"
                 value={search} onChange={e => { setSearch(e.target.value); setPage(1); setSelected([]); }} />
-              <Button size="small" type={productsOnly ? 'primary' : 'default'} aria-pressed={productsOnly}
-                onClick={() => { setProductsOnly(!productsOnly); setPage(1); setSelected([]); }}>仅已测算</Button>
+              <Select size="small" aria-label="市场证据筛选" style={{ width: 116 }} value={marketFilter}
+                onChange={value => { setMarketFilter(value); setPage(1); setSelected([]); }}
+                options={[['', '全部证据'], ['products', '仅已测算'], ['成交', '成交案例'], ['众筹', '众筹认购'],
+                  ['相邻', '相邻市场'], ['报价', '报价与上架'], ['替代', '免费替代']].map(([value, label]) =>
+                    ({ value, label: label + ' ' + baseline.filter(q => matchesMarket(q, value)).length }))} />
               <Button size="small" onClick={() => sortBy('rank')}>恢复排名</Button>
             </Space>} items={[
             { key: 'all', label: `全部 (${scopeQuests.length})` },
@@ -445,6 +456,14 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
       >
         {task && (
           <div className="qb-drawer">
+            {proof && <section className="qb-mod-summary">
+              <strong>{proof.kind} · {proof.headline}</strong>　{proof.date}
+              <div>{proof.fact}</div>
+              <div><b>增长判断　</b>{proof.growth}</div>
+              <div><b>进入建议　</b>{proof.entry}</div>
+              <Space wrap>{proof.sources.map((url, i) =>
+                <a href={url} key={url} target="_blank" rel="noreferrer">{i + 1}. {new URL(url).hostname.replace(/^www[.]/, '')}</a>)}</Space>
+            </section>}
             {task.codex_thread && <a href={'codex://threads/' + encodeURIComponent(task.codex_thread)}>打开本机 Codex 会话 · {task.codex_prefix} {task.title}</a>}
             {task.risk_flags.length > 0 && (
               <Alert type="warning" showIcon message="风险特征扫描命中" description={<Space wrap>{task.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</Space>} />
@@ -452,19 +471,19 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
             {task.screening && <p>{task.screening.label} · 不单独计收入
               {parent && <Button type="link" onClick={() => void openDetail(parent.id)}>{productTitle(parent)}</Button>}</p>}
             {projection?.inputs && <div className="qb-mod-summary">
-              <strong>{projection.product} · 未经验证的产品假设</strong>
+              <strong>{projection.product} · 首年现金模拟（未扣人工和税费）</strong>
               <p>保守 ¥{projection.low}　正常 ¥{projection.net}　乐观 ¥{projection.high}</p>
               <div>单价 ¥{projection.inputs[0]} / {projection.inputs[4] ? '月' : '次'}，启动 ¥{projection.inputs[1]}，每月固定 ¥{projection.inputs[2]}，
                 贡献率 {projection.inputs[3]}%，月流失 {projection.inputs[4] ? projection.inputs[4] + '%' : '不适用'}。
                 每月 {projection.inputs[5]} 小时，另计每单位 {projection.inputs[6]} 小时。
                 第 {projection.inputs[7]} 月起每月新增 {projection.inputs[8]} 单。</div>
-              <a href={projection.source} target="_blank" rel="noreferrer">同类参考</a>
+              {!proof && <a href={projection.source} target="_blank" rel="noreferrer">同类参考</a>}
             </div>}
             <Descriptions column={2} size="small" bordered items={[
               { key: 'prefix', label: '任务前缀', children: task.codex_prefix }, { key: 'lock', label: '限制', children: task.locked_reason || '无' },
               { key: 'priority', label: '优先级', span: 2, children: priorityCell(task) },
               ...(task.economics ? [{ key: 'market', label: '首年模拟', span: 2, children:
-                <div>2026-12-27 · {task.economics.verdict} · 结余 ¥{task.economics.net} · {task.economics.hours} 小时 · 备款 ¥{task.economics.reserve}<br />{task.economics.reason}</div> }] : []),
+                <div>{(!proof || task.economics.verdict === '偏好排除') && task.economics.verdict + ' · '}结余 ¥{task.economics.net} · {task.economics.hours} 小时 · 备款 ¥{task.economics.reserve}{!proof && <div>{task.economics.reason}</div>}</div> }] : []),
               { key: 'type', label: '类型', children: task.quest_type === 'main' ? '主线' : '支线' },
               { key: 'project', label: '项目', children: task.project },
               { key: 'arc', label: '所属篇章', children: task.arc_title || '未分篇章' },

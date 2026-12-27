@@ -8,7 +8,15 @@ export function defaultDirection(order: Order): Direction {
   return ['value', 'net', 'score'].includes(order) ? 'descend' : 'ascend';
 }
 
-export const market = (q: Quest) => q.economics?.verdict || q.screening?.label;
+export function market(q: Quest) {
+  const e = q.economics?.evidence;
+  return e ? e.kind + ' · ' + e.headline : q.economics?.verdict || q.screening?.label;
+}
+
+export function matchesMarket(q: Quest, filter: string) {
+  if (!filter) return true;
+  return filter === 'products' ? !!q.economics : q.economics?.evidence?.kind === filter;
+}
 export const productTitle = (q: Quest) => q.economics?.product || q.title;
 const collator = new Intl.Collator('zh-CN', { numeric: true });
 

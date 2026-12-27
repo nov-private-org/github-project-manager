@@ -22,7 +22,10 @@ export interface PriorityEval {
 
 export interface Quest {
   screening?: { label: string; parent?: string };
-  economics?: { product?: string; source?: string; inputs?: number[]; low?: number; high?: number; hours: number; net: number; reserve: number; verdict: string; reason: string };
+  economics?: { evidence?: {
+    date: string; kind: '成交' | '众筹' | '相邻' | '报价' | '替代'; headline: string; fact: string;
+    growth: string; entry: string; sources: string[];
+  }; product?: string; source?: string; inputs?: number[]; low?: number; high?: number; hours: number; net: number; reserve: number; verdict: string; reason: string };
   codex_prefix?: string; codex_thread?: string | null;
   id: string; title: string; instruction: string; acceptance: string;
   quest_type: 'main' | 'side'; arc_id?: string | null; arc_title?: string | null;

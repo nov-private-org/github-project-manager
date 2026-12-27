@@ -55,3 +55,19 @@ test('99 reviewed tasks have a single disposition and all merged references reso
   assert.deepEqual(project([100,500,20,80,0,10,1,11,2]), {net:-420, hours:124, reserve:720});
   assert.deepEqual(project([100,0,0,100,50,0,1,11,2]), {net:500,hours:5,reserve:0});
 });
+
+test('every scenario has traceable market evidence, filterable independently of its forecast', async () => {
+  const { economics } = require('../core-api/quest-projection');
+  const { market, matchesMarket } = await import('../web/src/questRanking.ts');
+  const kinds = new Set(['成交','众筹','相邻','报价','替代']);
+  assert.deepEqual(Object.keys(require('../core-api/quest-evidence.json')).sort(), Object.keys(economics).sort());
+  for (const row of Object.values(economics)) {
+    const q = { economics: row }, e = row.evidence;
+    assert.ok(e.date && kinds.has(e.kind) && e.headline && e.fact && e.growth && e.entry);
+    assert.ok(e.sources.length && e.sources.every(s => new URL(s).protocol === 'https:'));
+    assert.equal(market(q), e.kind + ' · ' + e.headline);
+    assert.ok(matchesMarket(q, 'products') && matchesMarket(q, e.kind));
+    assert.equal(matchesMarket(q, '成交'), e.kind === '成交');
+  }
+  assert.ok(matchesMarket({}, '') && !matchesMarket({}, 'products'));
+});

@@ -2,6 +2,7 @@
 
 const original = require('./quest-economics.json');
 const products = require('./quest-products.json');
+const evidence = require('./quest-evidence.json');
 const screening = require('./quest-screening.json');
 
 // Keep the first year comparable with the 2026-12-26 scenarios. Zero churn here denotes a one-off sale.
@@ -25,6 +26,10 @@ for (const [id, product] of Object.entries(products)) {
     ...product, verdict: '待验证', ...project(product.inputs),
     low: project(product.inputs, 2, 0.5).net, high: project(product.inputs, -1, 2).net,
   };
+}
+
+for (const [id, item] of Object.entries(economics)) {
+  if (evidence[id]) economics[id] = { ...item, evidence: { date: '2026-12-27', ...evidence[id] } };
 }
 
 module.exports = { project, economics, screening };
