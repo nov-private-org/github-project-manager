@@ -59,23 +59,23 @@ test('distinguish preview from speculation, old jokes and non-Tibo links',()=>{
   assert.equal(bulletin(html.replace('thsottiaux','someone')),undefined);
 });
 
-test('minute watch skips history, sends translated originals once and shares reset IDs',async()=>{
+test('minute watch keeps ordinary posts in GPM and drops old retries without losing reset previews',async()=>{
   const {messages,opts}=setup();
   opts.watch=true;
-  const source={name:'Tibo',kind:'X',origin:'https://x.com/thsottiaux',rows:[]};
-  const snapshot={sources:[source]};
-  source.rows.push({url,title:'Old post',at:now-60,zh:'历史'});
-  await check(opts,snapshot,null,now);
-  const fresh={url:url.slice(0,-1)+'5',title:'New release',at:now+1};
-  source.rows.push(fresh,{...fresh,url:'https://x.com/other/status/2136595292728484107',zh:'其他'});
-  await check(opts,snapshot,null,now+60);
-  assert.equal(messages.length,0);
-  fresh.zh='新版本';
-  source.rows.push(fresh);
-  await check(opts,snapshot,null,now+120);
-  await check(opts,snapshot,{...notice,url:fresh.url},now+180);
-  assert.equal(messages.length,1);
-  assert.ok(messages[0].message.includes('新版本\n'+fresh.url));
+  await check(opts,{},null,now);
+  const pending=[
+    {id:'post-2137095193351825850',message:'马斯克 · X 新动态\n耶！',expires:now+600},
+    {id:'post-2136595292728484104',message:'Tibo 发布 Codex 额度重置预告\n'+url,expires:now+600}
+  ];
+  opts.save({...opts.load(),xSince:now,pending});
+  const sources=[['马斯克','elonmusk'],['Tibo','thsottiaux']].map(([name,handle],i)=>{
+    const origin='https://x.com/'+handle;
+    return {name,kind:'X',origin,rows:[{title:'Yes',zh:'耶！',url:origin+'/status/213709519335182585'+(i+1),at:now+1}]};
+  });
+  await check(opts,{sources},null,now+60);
+  await check(opts,{sources},notice,now+120);
+  assert.deepEqual(messages.map(m=>m.message),[pending[1].message]);
+  assert.deepEqual(opts.load().pending,[]);
 });
 
 test('cloud overlay preserves quota and drops stale feeds',()=>{

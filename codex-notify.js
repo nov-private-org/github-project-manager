@@ -34,34 +34,15 @@ function valid(q,now){
   return q?.verified===true&&typeof q.plan==='string'&&Number.isFinite(q.used)&&q.used>=0&&q.used<=100&&
     Number.isInteger(q.at)&&q.at<=now+60&&q.at>=now-1800&&Number.isInteger(q.reset)&&q.reset>q.at;
 }
-const authors=new Set(['thsottiaux','poteto','Khazix0918','DarioAmodei','elonmusk']);
-function updates(snapshot,state,now,enqueue){
-  state.xSince??=now;
-  const seen=state.xSent||{};
-  for(const [key,expiry] of Object.entries(seen))if(expiry<=now)delete seen[key];
-  for(const source of snapshot?.sources||[]){
-    if(source.kind!=='X')continue;
-    for(const p of source.rows||[]){
-      const match=/^https:\/\/x\.com\/(\w+)\/status\/(\d{16,21})$/.exec(p.url);
-      if(!match||!authors.has(match[1])||source.origin!=='https://x.com/'+match[1])continue;
-      if(!Number.isInteger(p.at)||p.at<=state.xSince||p.at<=now-86400||p.at>now)continue;
-      const key='post-'+match[2];
-      if(seen[key]||!p.title)continue;
-      const english=!/[一-鿿]/.test(p.title)&&/[a-z]{2}/i.test(p.title);
-      if(english&&!p.zh&&now-p.at<180)continue;
-      const body=p.zh||(english?'译文暂不可用 · ':'')+p.title;
-      enqueue(key,source.name+' · X 新动态\n'+body+'\n'+p.url,p.at+86400);
-    }
-  }
-  state.xSent=seen;
-}
-async function check({load,save,deliver,watch},snapshot,notice,now){
+async function check({load,save,deliver},snapshot,notice,now){
   const state=load()||{since:now,sent:[],pending:[]};
   const enqueue=(id,message,expires)=>{
     if(!state.xSent?.[id]&&!state.sent.includes(id)&&!state.pending.some(x=>x.id===id))
       state.pending.push({id,message,expires});
   };
   const before=JSON.stringify(state);
+  // Drop pre-upgrade retries for ordinary posts. Reset previews share their post IDs.
+  state.pending=state.pending.filter(p=>!p.message.includes(' · X 新动态\n'));
   const posts=snapshot?.sources?.find(s=>s.name==='Tibo')?.rows||[];
   const previews=posts.filter(p=>isPreview(p.title)).map(p=>({url:p.url,published:p.at,
     at:snapshot.signal?.url===p.url?snapshot.signal.at:null}));
@@ -74,7 +55,6 @@ async function check({load,save,deliver,watch},snapshot,notice,now){
     const zh=posts.find(row=>row.url===p.url)?.zh;
     enqueue('post-'+id,'Tibo 发布 Codex 额度重置预告\n'+(zh?zh+'\n':'')+when+'个人账号是否到账，稍后单独通知。\n'+p.url,p.at||p.published+86400);
   }
-  if(watch)updates(snapshot,state,now,enqueue);
   const q=snapshot?.quota;
   if(valid(q,now)&&(!state.last||q.at>state.last.at)){
     if(refill(state.last,q)){
@@ -91,7 +71,6 @@ async function check({load,save,deliver,watch},snapshot,notice,now){
   for(const item of [...state.pending]){
     try{await deliver(item.message,idFor(item.id));}
     catch{console.warn('Codex 额度提醒未确认，将重试');continue;}
-    if(watch&&item.id.startsWith('post-'))state.xSent[item.id]=now+86400;
     state.sent=[...state.sent,item.id].slice(-120);
     state.pending=state.pending.filter(p=>p.id!==item.id);
     save(state);
