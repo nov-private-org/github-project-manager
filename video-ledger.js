@@ -211,7 +211,7 @@ function distillView(owner,index){
   const total=caches[0]?.quota.windows?.find(w=>w.name==='Total credits'&&w.unit==='credits');
   if(caches.length!==1||!Number.isFinite(total?.amount)||total.amount<0||total.limit!==local.credits.limit)return null;
   const models=modelWindows(pair,caches[0].quota.windows);
-  return {...q,models,asOf:local.asOf,credits:{...local.credits,remaining:total.limit-total.amount}};
+  return {...q,models,asOf:local.asOf,credits:{...local.credits,remaining:total.limit-total.amount,resetsAt:total.resetsAt}};
 }
 function view(owner,index){
   try{

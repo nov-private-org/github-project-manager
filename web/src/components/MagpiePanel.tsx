@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import { req } from '../api';
+import UsagePause, { type Policy } from './UsagePause';
 
 type Group = { id: string; members: string[]; routing: string };
 type State = {
   groups: Group[];
   models: { id: string; free: boolean }[];
-  policy: { id?: string; paused?: boolean } | null;
+  policy: Policy | null;
+  pauseReason?: string;
   lastLimit?: { model: string; at: number };
   lastSuccess?: { model: string; at: number };
   login: string; signedIn: boolean; safe: boolean;
@@ -76,9 +78,10 @@ export default function MagpiePanel() {
         {!data.safe && <Alert type="warning" title="无法确认配置或存在供应商回退，禁止绑定" />}
         <Typography.Text type="secondary">当前服务器 · 目录 {data.models.length} 个模型，零倍率免费 {data.models.filter(m => m.free).length} 个</Typography.Text>
         <Space wrap>
-          <Tag color={data.policy?.id ? 'blue' : 'default'}>文字蒸馏 · {data.policy?.paused ? '对账异常，已暂停' : data.policy?.id || '沿用原配置'}</Tag>
+          <Tag color={data.policy?.id ? 'blue' : 'default'}>文字蒸馏 · {data.policy?.paused ? '用量待核实' : data.policy?.id || '沿用原配置'}</Tag>
           {data.policy && <Button size="small" disabled={busy} onClick={() => act('disable')}>恢复原配置</Button>}
         </Space>
+        <UsagePause policy={data.policy} reason={data.pauseReason} />
         {data.lastLimit && <Typography.Text type="warning">最近 429 · {short(data.lastLimit.model)} · {new Date(data.lastLimit.at).toLocaleString()}</Typography.Text>}
         {data.lastSuccess && <Typography.Text>最近成功 · {short(data.lastSuccess.model)} · {new Date(data.lastSuccess.at).toLocaleString()}</Typography.Text>}
         <Select aria-label="路由组" style={{ width: '100%' }} value={selected}
@@ -98,7 +101,7 @@ export default function MagpiePanel() {
           <Popconfirm title="允许将手动和定时整理的文字发送给所选 WorkBuddy 模型？"
             description="仅授权当前成员，遇 429 按顺序切换。请先核实免费额度和试跑成本。"
             onConfirm={() => act('enable')}>
-            <Button type="primary" disabled={busy || !valid || !saved || bound || !data.safe || !data.signedIn}>用于文字蒸馏</Button>
+            <Button type="primary" disabled={busy || !valid || !saved || (bound && !data.policy?.paused) || !data.safe || !data.signedIn}>{bound && data.policy?.paused ? '核对后重新启用' : '用于文字蒸馏'}</Button>
           </Popconfirm>
         </Space>
         <Typography.Text type="secondary">免费成员不足或账本异常时暂停。移除后重新选择可调整顺序。转写和视频摘要保持原配置。</Typography.Text>

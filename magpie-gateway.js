@@ -10,6 +10,28 @@ const check=(ok,message)=>{if(!ok)throw Object.assign(Error(message),{status:400
 const validId=id=>typeof id==='string'&&/^[a-z0-9][a-z0-9-]{0,62}$/.test(id);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
+const pauseMessages={
+  unreadable:'调用后暂时读不到用量，未能核实这次消耗',
+  incomplete:'调用后用量记录不完整，暂时无法核对',
+  cycle:'调用期间共享积分的统计周期或上限发生变化',
+  balance:'共享积分余额发生变化，无法归因到这次调用',
+  tokens:'滚动窗口内的估算剩余量增加，消耗尚未核实',
+};
+const snapshot=q=>q&&Object.fromEntries(['at','balance','credits','left','limit','missing']
+  .filter(k=>Number.isFinite(q[k])).map(k=>[k,q[k]]));
+function accountingIssue(before,after,err){
+  if(!after)return 'unreadable';
+  if(!Number.isFinite(after.balance)||!(after.credits>0)||after.missing||
+    (before.limit!=null&&!Number.isFinite(after.left)))return 'incomplete';
+  if(before.window!==after.window||before.credits!==after.credits)return 'cycle';
+  if(!budget.accounted('workbuddy',before,after))return 'balance';
+  if(!err&&Number.isFinite(before.left)&&after.left>before.left)return 'tokens';
+}
+function pauseReason(policy){
+  if(!policy?.paused)return;
+  return pauseMessages[policy.incident?.kind]||'上次未能核对模型用量，旧记录没有保留具体原因';
+}
+
 async function catalog(){
   const r=await fetch(baseUrl+'/models',{redirect:'error',signal:AbortSignal.timeout(5000)});
   check(r.ok,'Magpie 目录不可用');
@@ -66,7 +88,10 @@ function create(ctx){
   async function handle(body){
     if(body?.action==='login')return startLogin();
     if(body?.action==='status')return {login};
-    if(!body)return {groups:groups(),models:await ctx.catalog(),policy:ctx.read(),login,lastLimit,lastSuccess,...ctx.connection()};
+    if(!body){
+      const policy=ctx.read();
+      return {groups:groups(),models:await ctx.catalog(),policy,pauseReason:pauseReason(policy),login,lastLimit,lastSuccess,...ctx.connection()};
+    }
     check(!busy&&!calling,'正在处理请求，请稍后再试');
     busy=true;
     try{
@@ -101,26 +126,31 @@ function create(ctx){
       check(g?.members?.includes(budget.wbModel),'试跑组缺少 DeepSeek 免费成员');
       policy={free:true,id:g.id,members:g.members};
     }
+    if(policy?.paused&&!opts.visionImages?.length)check(false,pauseReason(policy)+'。文字通道已暂停，核对后可重新授权该组，无需重复登录');
     if(opts.external429)check(policy?.free===true&&policy.id&&!policy.paused,'尚未绑定可用的 Magpie 蒸馏组');
     if(!policy||opts.visionImages?.length)return ctx.fallback(messages,opts);
-    check(!policy.paused,'对账异常，需重新授权');
     check(!busy&&!calling&&!['starting','waiting'].includes(login),'Magpie 忙，请稍后重试');
     calling=true;
     try{
+      verifyConnection();
       const {id,members}=policy;
       check(policy.free===true&&members?.length&&same(groups().find(g=>g.id===id)?.members,members),'路由组已变化，请重新授权');
+      const skipped=new Set();
       // Pin the approved members. Sending group/<id> would delegate paid fallback to Magpie.
       for(const model of opts.probeGroup?[budget.wbModel]:members){
-        if(cooldown.get(model)>Date.now()||opts.controls?.cool?.[model]>Date.now())continue;
+        if(cooldown.get(model)>Date.now()||opts.controls?.cool?.[model]>Date.now()){skipped.add('请求限流，等待恢复');continue;}
         const models=await ctx.catalog();
-        if(!models.some(m=>m.id===model&&m.free))continue;
+        if(!models.some(m=>m.id===model&&m.free)){skipped.add('未核实免费资格');continue;}
         const before=await ctx.measure(model);
-        if(before.unavailable||before.balance<=before.credits/2)continue;
+        check(Number.isFinite(before?.balance)&&before.credits>0,'共享积分暂时不可读，尚未发送请求');
+        check(!before.missing,'用量记录不完整，尚未发送请求');
+        if(before.unavailable){skipped.add(before.until?'请求限流，等待恢复':'模型暂不可用');continue;}
+        if(before.balance<=before.credits/2){skipped.add('已到积分保留线');continue;}
         if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
-          Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048)))continue;
+          Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048))){skipped.add('预计会触及 token 保留线');continue;}
         const w=ctx.writer();
         check(w?.free===true,'免费开关关闭');
-        if(ctx.used()>=w.dailyLimit)break;
+        if(ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
         verifyConnection();
         ctx.bump();
         let text,err,usage,returned,finish;
@@ -133,13 +163,18 @@ function create(ctx){
         try{text=await ctx.chat({baseUrl,apiKey:'magpie'},model,messages,{...opts,account,...require('./video-router').gatewayOptions(model,messages)});}
         catch(e){err=e;}
         let after;
+        // Retry the read only. Never submit the prompt twice to repair a missing receipt.
         try{after=await ctx.measure(model);}
-        catch{ctx.write({paused:true});throw Error('调用后账本不可用，已暂停');}
-        if(before.window!==after.window||!budget.accounted('workbuddy',before,after)||after.left>before.left&& !err){
-          ctx.write({paused:true});
-          throw Error('WorkBuddy 对账异常，已停用蒸馏绑定');
+        catch{try{after=await ctx.measure(model);}catch{}}
+        const kind=accountingIssue(before,after,err);
+        if(kind){
+          const incident={kind,model,at:Date.now(),before:snapshot(before),after:snapshot(after)};
+          ctx.write({paused:true,id,members,incident});
+          opts.controls?.note(model,err?(err.upstream||0):200,usage);
+          check(false,'WorkBuddy 对账异常。'+pauseMessages[kind]+'，已暂停文字通道');
         }
         if(err?.upstream===429){
+          skipped.add('请求限流（429），等待恢复');
           lastLimit={model,at:Date.now()};
           const until=Math.max(after.until||0,require('./model-router').retryUntil(err.retryAfter));
           cooldown.set(model,until);
@@ -154,7 +189,7 @@ function create(ctx){
           ...(opts.auditFree?{before,after,finish}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
-      throw Object.assign(Error('免费组无可用成员或已限流（429），已暂停'),{exhausted:true});
+      throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{exhausted:true,status:400});
     }finally{calling=false;}
   }
   return {handle,chat};
@@ -163,4 +198,4 @@ async function run(args){
   try{await promisify(execFile)(cli,args,{timeout:15000});}
   catch{throw Error('Magpie 更新路由组失败，请检查 CLI 版本和权限');}
 }
-module.exports={create,catalog,run,loginLink};
+module.exports={create,catalog,run,loginLink,pauseReason};

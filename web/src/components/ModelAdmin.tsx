@@ -10,6 +10,7 @@ declare global {
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { req } from '../api';
+import UsagePause, { type Policy } from './UsagePause';
 import CloudResources from './CloudResources';
 import { SubscriptionQuota } from './Briefing';
 
@@ -25,7 +26,7 @@ type Trend = {
 type State = {
   trends?:{synced:boolean;at?:number;hy:Trend;native?:Trend;mira:Trend;cli:Trend;legacy?:number};
   vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
-  cool:Record<string,number>; policy?:{id:string;members:string[];paused?:boolean};
+  cool:Record<string,number>; policy?: Policy; pauseReason?: string;
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
 };
 const fmt=(n?:number|null)=>n==null?'未知':n.toLocaleString('zh-CN',{maximumFractionDigits:3});
@@ -163,7 +164,9 @@ export default function ModelAdmin(){
         <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
             <div>路由组 <b>{data.policy?.id||'未绑定'}</b>　{members.map(short).join(' → ')}</div>
-            {(!members.length||!q?.synced)&&<Alert type="warning" title="请检查路由组及共享账本，授权或计量异常时暂停请求。"/>}
+            <UsagePause policy={data.policy} reason={data.pauseReason}/>
+            {!members.length&&!data.policy?.paused&&<Alert type="info" title="未绑定文字整理组"/>}
+            {!q?.synced&&<Alert type="warning" title="共享用量尚未同步，余额核实前暂停请求"/>}
             <details><summary>模型请求与重置记录</summary>
             <Table size="small" pagination={false} rowKey="model" scroll={{x:930}} dataSource={q?.models||[]} columns={[
               {title:'模型',render:(_,r)=><b>{short(r.model)}</b>},

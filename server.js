@@ -2806,7 +2806,7 @@ const distillGateway=magpie.create({
     const q=await routeQuota(true);
     const row=q?.models.find(m=>m.model===model);
     if(!q?.ledger.synced||q.ledger.partial||!row)throw bad('共享账本不可用，请检查同步');
-    return {window:String(q.credits.limit),limit:row.limit,left:row.remaining,
+    return {window:q.credits.resetsAt||String(q.credits.limit),at:q.asOf,limit:row.limit,left:row.remaining,
       unavailable:!!row.until||!!row.missing,until:row.until,balance:q.credits.remaining,
       credits:q.credits.limit,unit:'tokens',missing:row.missing,estimate:true};
   }
@@ -3432,7 +3432,7 @@ const server = http.createServer(async (req, res) => {
           const policy=readBinding();
           let trends;
           try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
-          return json(res,{...data,trends,diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+          return json(res,{...data,trends,pauseReason:magpie.pauseReason(policy),diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
             quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
         }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
       }

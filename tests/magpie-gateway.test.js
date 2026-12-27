@@ -109,3 +109,52 @@ test('one-shot probe only uses the approved DeepSeek member, without binding or 
   await assert.rejects(limited.chat([],{external429:true,probeGroup:id}),/429/);
   assert.deepEqual(limited.calls,[members[0]]);
 });
+
+test('旧暂停记录没有诊断时不推测账号或余额，且不启动请求',async()=>{
+  const f=fixture({read:()=>({paused:true})});
+  const state=await f.handle();
+  assert.equal(state.signedIn,true);
+  assert.match(state.pauseReason,/旧记录/);
+  await assert.rejects(f.chat([],{external429:true}),/用量/);
+  assert.deepEqual(f.calls,[]);
+});
+test('临时读数丢失只重读账本，绝不重发内容',async()=>{
+  let reads=0;
+  const f=fixture({measure:async()=>{if(++reads===2)throw Error('temporary');return f.balance;}});
+  assert.equal((await f.chat([])).text,'ok');
+  assert.equal(reads,3);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.ctx.read().paused,undefined);
+});
+test('不同暂停原因保留数字快照和已批准组，隐去内容，暂停期间不发起下一笔',async()=>{
+  for(const [kind,after] of [['unreadable',null],['incomplete',{missing:1}],['balance',{balance:89.88}],
+    ['cycle',{window:'new'}],['cycle',{credits:110}],['tokens',{left:90000}]]){
+    const f=fixture({measure:async()=>{
+      if(!after&&f.calls.length)throw Error('private');
+      return {...f.balance,private:'private',...(f.calls.length?after:{})};
+    }});
+    await assert.rejects(f.chat([{role:'user',content:'private'}]),/已暂停/);
+    const state=await f.handle();
+    assert.equal(state.policy.incident.kind,kind);
+    assert.deepEqual(state.policy.members,members);
+    assert.equal(state.policy.incident.before.balance,90);
+    assert.equal(state.policy.incident.after?.balance,after?after.balance??90:undefined);
+    assert.doesNotMatch(JSON.stringify(state.policy),/private/);
+    await assert.rejects(f.chat([]),/重新授权该组/);
+    assert.equal(f.calls.length,1);
+    await f.handle({action:'enable',id,members});
+    assert.equal(f.ctx.read().paused,undefined);
+  }
+});
+test('调用前区分未登录、每日上限、保留线、账本不完整和限流',async()=>{
+  for(const [extra,re] of [[{connection:()=>({signedIn:false,safe:true})},/登录/],[{used:()=>16},/每日请求/],
+    [{measure:async()=>({...fixture().balance,balance:49})},/积分保留线/],
+    [{measure:async()=>({...fixture().balance,left:50500})},/token 保留线/],
+    [{measure:async()=>({...fixture().balance,missing:1})},/记录不完整/],
+    [{measure:async()=>({...fixture().balance,unavailable:true,until:Date.now()+6000})},/限流/]]){
+    const f=fixture(extra);
+    await assert.rejects(f.chat([]),re);
+    assert.equal(f.calls.length,0);
+    assert.equal(f.ctx.read().paused,undefined);
+  }
+});
