@@ -38,6 +38,7 @@ function createCoreApi(options = {}) {
   const service = createService(pool);
   const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
   const rateBuckets = new Map();
+  let blueMonitor;
   let timer1 = null, timer2 = null, timer3 = null, started = false;
   let aiDeps = options.ai || {};
   const probe=require('./agent-probe').create();
@@ -100,6 +101,25 @@ function createCoreApi(options = {}) {
       if (!decision.ok) return sendJson(res, decision.status, { error: decision.error });
       const body = isWrite ? await readJsonBody(req) : {};
 
+      if (p === '/api/v2/blue-runs' || p === '/api/v2/blue-runs/stop' || p === '/api/v2/blue-runs/limits') {
+        needOwner();
+        const board = require('./blue-board');
+        if (!access.trustedBoard) return sendJson(res, 403, {error:'需登录工作台或从本机访问'});
+        if (!isWrite) {
+          const current = blueMonitor?.snapshot();
+          return sendJson(res, 200, current || await board.list(pool));
+        }
+        const origin = req.headers.origin || '';
+        const local = /^127\.0\.0\.1(:\d+)?$|^localhost(:\d+)?$/.test(req.headers.host || '');
+        if (!origin || origin !== (local ? 'http://' : 'https://') + req.headers.host ||
+            (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
+            !/^application\/json\b/i.test(req.headers['content-type'] || '')) {
+          return sendJson(res, 403, {error:'请在工作台页面内操作'});
+        }
+        const result = p.endsWith('/stop') ? await board.stop(pool, body) : await board.limits(pool, body);
+        blueMonitor?.refresh();
+        return sendJson(res, 200, result);
+      }
       if (p === '/api/v2/tech-cues') {
         needOwner();
         const cues = require('./tech-cues');
@@ -396,6 +416,7 @@ function createCoreApi(options = {}) {
     if (started) return;
     started = true;
     try { await ensureReady(); } catch (e) { started = false; throw e; }
+    if (options.desktopMonitor) blueMonitor = require('./blue-monitor').start(pool, logger);
     const runSync = () => inbox.syncOnce({ limit: 200 }).catch(e => logger.warn('[inbox-sync] 同步失败:', e.message));
     const runReap = () => service.reapExpiredLeases().catch(e => logger.warn('[quest-reaper] 回收失败:', e.message));
     if (enableTimers) {
@@ -414,6 +435,7 @@ function createCoreApi(options = {}) {
   }
 
   async function stop() {
+    blueMonitor?.close();
     if (timer1) clearInterval(timer1);
     if (timer2) clearInterval(timer2);
     if (timer3) clearInterval(timer3);

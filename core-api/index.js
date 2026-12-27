@@ -13,9 +13,13 @@ function shouldAutoStart() {
 
 function getShared() {
   if (!shared) {
-    shared = createCoreApi({ enableTimers: shouldAutoStart() });
+    shared = createCoreApi({ enableTimers: shouldAutoStart(), desktopMonitor: true });
   }
   return shared;
 }
 
-module.exports = { createCoreApi, getShared, shouldAutoStart };
+function hasLocalMonitor() {
+  return process.platform==='darwin' && process.env.GPM_CORE_API_ENABLE!=='0' && fs.existsSync(require('./blue-history').registry);
+}
+
+module.exports = { createCoreApi, getShared, shouldAutoStart, hasLocalMonitor };

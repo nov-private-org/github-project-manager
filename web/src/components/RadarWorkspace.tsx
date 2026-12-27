@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import GlobalHeader from './GlobalHeader';
 import InboxPanel from './RadarInbox';
 import IdeasPanel from './IdeasPanel';
@@ -6,18 +6,19 @@ import Quests from './Quests';
 import { v2Req, type Stats } from '../v2';
 import './RadarWorkspace.css';
 
-/* 创业雷达三个 Tab：收件箱（处理素材）→ 创业雷达（做不做）→ 任务看板（执行） */
-type Tab = 'inbox' | 'radar' | 'quests';
+const BlueRuns = lazy(() => import('./BlueRuns'));
+type Tab = 'inbox' | 'radar' | 'quests' | 'runs';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'inbox', label: '收件箱' },
   { key: 'radar', label: '创业雷达' },
   { key: 'quests', label: '任务看板' },
+  { key: 'runs', label: '执行监控' },
 ];
 
 export default function RadarWorkspace() {
   const [tab, setTab] = useState<Tab>(() => {
     const h = location.hash.replace(/^#/, '');
-    return h === 'inbox' || h === 'radar' ? h : 'quests';
+    return h === 'inbox' || h === 'radar' || h === 'runs' ? h : 'quests';
   });
   const [stats, setStats] = useState<Stats | null>(null);
 
@@ -26,7 +27,7 @@ export default function RadarWorkspace() {
     if (location.pathname !== '/radar' || !location.hash) history.replaceState(null, '', '/radar#' + tab);
     const sync = () => {
       const h = location.hash.replace(/^#/, '');
-      setTab(h === 'inbox' || h === 'radar' ? h : 'quests');
+      setTab(h === 'inbox' || h === 'radar' || h === 'runs' ? h : 'quests');
     };
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
@@ -46,7 +47,7 @@ export default function RadarWorkspace() {
     setTab(next);
   };
   const count = (t: Tab): number | null => {
-    if (!stats) return null;
+    if (!stats || t === 'runs') return null;
     if (t === 'inbox') return stats.raw.pending + stats.raw.retry;
     if (t === 'radar') return stats.modules.total - stats.modules.dismissed;
     return stats.quests.pending_approval + stats.quests.available + stats.quests.claimed + stats.quests.submitted;
@@ -68,6 +69,7 @@ export default function RadarWorkspace() {
         {tab === 'inbox' && <InboxPanel />}
         {tab === 'radar' && <IdeasPanel />}
         {tab === 'quests' && <Quests embedded />}
+        {tab === 'runs' && <Suspense fallback={<p>正在读取执行记录…</p>}><BlueRuns /></Suspense>}
       </main>
     </>
   );

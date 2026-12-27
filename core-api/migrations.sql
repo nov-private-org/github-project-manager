@@ -185,3 +185,13 @@ CREATE TABLE IF NOT EXISTS tech_cues (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS tech_cue_title ON tech_cues ((story->>'title'));
+
+-- One owner's paired desktop. One bounded command per quest, scoped to one turn.
+CREATE TABLE IF NOT EXISTS blue_run_board (
+  id smallint PRIMARY KEY CHECK (id=1),
+  snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  heartbeat timestamptz,
+  limits jsonb NOT NULL DEFAULT '{"minutes":15,"actions":80,"reserve":50}'::jsonb,
+  commands jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+INSERT INTO blue_run_board(id) VALUES (1) ON CONFLICT DO NOTHING;

@@ -2919,7 +2919,8 @@ const server = http.createServer(async (req, res) => {
       }
       const core = getCoreApi();
       await core.start().catch(e => { throw bad('核心任务服务初始化失败: ' + (e && e.message || e), 503); });
-      return await core.handle(req, res, url, { ownerSession, actor: 'owner', briefing: briefingSnapshot });
+      return await core.handle(req, res, url, { ownerSession, actor: 'owner', briefing: briefingSnapshot,
+        trustedBoard: ownerSession && (siteGate.localBypass(req) || !!settings().accessPass) });
     }
     if (req.method === 'GET' && p.startsWith('/inbox-attachment/')) {
       try {
@@ -3841,7 +3842,7 @@ server.listen(PORT, BIND_HOST, () => {
   }
   quotaOverview.start();
   taskPools.start();
-  try { if (require('./core-api').shouldAutoStart()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }
+  try { if (require('./core-api').shouldAutoStart() || require('./core-api').hasLocalMonitor()) void getCoreApi().start(); } catch (e) { console.warn('core-api 定时任务未启动:', e.message); }
   setInterval(relayTick,30000).unref();
   require('./daily-drafts').start({
     home: CONF_DIR,
