@@ -1,8 +1,9 @@
 {
-  "asOf": "2026-12-27",
+  "asOf": "2026-12-28",
   "confirmedGrowth": {
     "us": [],
-    "ca": []
+    "ca": [],
+    "cn": []
   },
   "rows": [
     {
@@ -25,7 +26,25 @@
       "trend": "整包历史",
       "growth": "Baremetrics 报道 Huntr 曾连续四年收入翻倍，其间多次转型。没有近一年按国家拆开的岗位去重实收。",
       "counter": "Teal 有免费投递记录。猎头能带来受访者，本人是否愿付是另一件事。",
-      "domestic": null,
+      "domestic": {
+        "price": 39,
+        "prep": 15,
+        "headline": "多平台求职者",
+        "buyer": "同时收到 BOSS、猎聘、内推邀约，怕重复投递的技术岗求职者。",
+        "note": "猎聘中国区用户 11 月自述已付费，未说明买的是岗位合并。",
+        "growth": "截至 2026 年 9 月的 12 个月，BOSS 付费企业客户同比增长 5.9%。买方不同，无法代表个人去重。",
+        "counter": "复制岗位到表格也能去重。隐去公司后容易把相似职位误合并。",
+        "sources": [
+          {
+            "name": "猎聘评价 · 2026-11-09",
+            "url": "https://apps.apple.com/cn/app/%E7%8C%8E%E8%81%98-%E4%B8%93%E4%B8%9A%E6%8B%9B%E8%81%98app/id540996859"
+          },
+          {
+            "name": "BOSS 三季度",
+            "url": "https://ir.zhipin.com/news-releases/news-release-details/kanzhun-limited-announces-third-quarter-2026-unaudited-financial"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "Huntr 收费对象",
@@ -51,14 +70,22 @@
           "name": "免费跟踪",
           "url": "https://www.tealhq.com/tools/job-tracker"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "input",
+        "hook": "三条招聘消息，真有三个岗位吗？",
+        "body": "粘贴三条脱敏邀约，看哪些要求重复、哪一条多了夜班。",
+        "hookEn": "Three recruiters. Three jobs?",
+        "bodyEn": "Compare the requirements in three redacted listings. Spot the repeated role and the extra night shift."
+      }
     },
     {
       "slug": "resume",
       "headline": "投英文岗的求职者",
-      "buyer": "正在投美加英文数据分析岗，却很少约到面试的求职者本人。先找会中文、能提供两个真实岗位的人。",
+      "buyer": "投美加英文数据分析、客户成功岗位，想用现有履历投不同职位的求职者本人。",
       "channel": "请就业顾问或招聘同行做介绍，另从允许发试用的求职社区找陌生人。两种来源分开记。",
-      "limit": "同一段真实经历按两个岗位的要求重排，保留原文，标出没写清的技能。请本人独立完成第二份。",
+      "limit": "使用者自己挑选岗位关键词，按相关性重排真实经历，保留原句，单列简历没写的词。",
       "price": 19,
       "prep": 24,
       "leads": 10,
@@ -72,11 +99,37 @@
       "caText": "加拿大用户 2026 年 8 月自述买了三个月。另一位被扣 CA$130 后申请退款，不能把扣款都算收入。",
       "trend": "同行回落",
       "growth": "Jobscan 没有两地可比收入。另一家 Rezi 全球月收入 2026 年 4 月约 27.56 万美元，9 月约 22.52 万，下降约 18%。",
-      "counter": "Teal 可免费跟踪投递。TryApplyNow 作者自报 548 人上传，累计净收入仅 US$39.98。当前原型一条英文样例只提准 2/3 个目标技能，演示时须手校。",
+      "counter": "LandThisJob 已宣传只挑真实原句和每月免费 5 份。Teal 有美国用户付过三个月后转用免费 Gemini。我们的旧版英文抽词小样只命中 2/3，试用页由用户自行确认，不能承诺获得面试。",
       "domestic": {
         "price": 99,
         "prep": 12,
-        "note": "超级简历有 ¥99 会员退款诉求，无法当成留存。先看能否经招聘同行找到真正自费的求职者，时间优势要靠实测。"
+        "headline": "转岗求职者",
+        "buyer": "正在转岗、要用同一段经历投两个职位的求职者，尤其是数据分析和客户运营岗。",
+        "note": "超级简历中国区有开通会员后导出受限的自述。另有 ¥99 会员投诉。职有光近 5 万元累计收入混有课程和陪跑，没拆出按岗重排的订单。",
+        "growth": "累计收入无法判断两段增长，也没有自助重排的分期净收。",
+        "counter": "免费工具已能对照岗位。若求职者得请人核词或只想代写，直接停止。",
+        "sources": [
+          {
+            "name": "会员体验 · 2026-11-30",
+            "url": "https://apps.apple.com/cn/app/%E7%AE%80%E5%8E%86-%E8%B6%85%E7%BA%A7%E7%AE%80%E5%8E%86wondercv-%E4%B8%93%E4%B8%9A%E6%B1%82%E8%81%8C%E7%AE%80%E5%8E%86%E5%88%B6%E4%BD%9C%E6%A8%A1%E6%9D%BF/id1327732591"
+          },
+          {
+            "name": "退款申请",
+            "url": "https://tousu.sina.com.cn/complaint/view/17371456355"
+          },
+          {
+            "name": "职有光报道",
+            "url": "https://www.36kr.com/p/4042588472611977?f=rss"
+          },
+          {
+            "name": "现成对照工具",
+            "url": "https://v2ex.com/t/1192539"
+          },
+          {
+            "name": "已有粉丝的首发",
+            "url": "https://vikingz.me/first-300-customers/"
+          }
+        ]
       },
       "sources": [
         {
@@ -122,8 +175,28 @@
         {
           "name": "2026 年新工具流水",
           "url": "https://trustmrr.com/startup/atsprep"
+        },
+        {
+          "name": "同类免费额度",
+          "url": "https://landthisjob.com/pricing/"
+        },
+        {
+          "name": "同类按原句匹配",
+          "url": "https://landthisjob.com/resume-tailoring/"
+        },
+        {
+          "name": "改用免费工具",
+          "url": "https://ca.trustpilot.com/review/tealhq.com?page=2"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "direct",
+        "hook": "同一份经历，投两个岗，第一句怎么选？",
+        "body": "先点数据分析，再点客户成功。原句换位，没写过的技能单独标出。",
+        "hookEn": "Two job posts. Which bullet goes first?",
+        "bodyEn": "Switch from analytics to customer success. The same facts move up or down. Missing skills stay out."
+      }
     },
     {
       "slug": "campaign",
@@ -145,7 +218,25 @@
       "trend": "相邻工具",
       "growth": "美国样本今年第三季未见匹配项，去年第二季净额为零。没有有效咨询核算软件的可比序列。",
       "counter": "目标客户还得愿意提供有效咨询数据，表格已能手算。短链、电话归因的使用和购买都不能替代这一点。",
-      "domestic": null,
+      "domestic": {
+        "price": 99,
+        "prep": 24,
+        "headline": "本地投放运营",
+        "buyer": "为家装、摄影门店投广告，要向店主解释实际获客成本的运营。",
+        "note": "销氪和热云提供广告来源追踪。未查实商家单独购买手工录数后计算有效咨询成本的工具。",
+        "growth": "未见此类小店分期的付费户数。广告投放额和监测服务采购均未计入。",
+        "counter": "没有自动接入广告平台。客户若不记录咨询是否有效，无法得出真实单价。",
+        "sources": [
+          {
+            "name": "销氪广告助手",
+            "url": "https://xiaoke.weimob.com/ad"
+          },
+          {
+            "name": "热云监测",
+            "url": "https://www.reyun.com/products/trackingio/"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · 机构支出",
@@ -167,7 +258,15 @@
           "name": "电话归因方案",
           "url": "https://www.callrail.com/blog/bing-adwords-salesx-case-study"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "input",
+        "hook": "每条咨询只要十块，怎么还亏？",
+        "body": "同一笔投放先看全部咨询，再扣掉重复和无效咨询，看单价变化。",
+        "hookEn": "Which ad brought cheaper leads?",
+        "bodyEn": "Compare two channels, remove duplicates and see the cost per qualified lead."
+      }
     },
     {
       "slug": "transcript",
@@ -188,11 +287,33 @@
       "caText": "加区 MacWhisper 用户自述购买后才发现缺少所需的会议功能。商店地区不能确认持卡人所在地。",
       "trend": "样本回落",
       "growth": "美国众议院 Descript 2025、2026 年前三季分别 US$5,363.67、5,255.71，下降 2.0%。加拿大没有同口径序列。",
-      "counter": "已有免费 Subtitle Edit。英文 SRT 转 VTT 小样 4/4 保留时间和文本，未验证转写准确率，也没证明有人为校对单付。",
+      "counter": "已有免费 Subtitle Edit。英文 SRT 转 VTT 小样 4/4 保留时间和文本，未验证转写准确率，也没证明有人为校对单付。 同类桌面工具标 US$9.99 或 CA$12.99，网页也有免费校对。",
       "domestic": {
         "price": 69,
         "prep": 15,
-        "note": "剪映用户自述为识别字幕充了 ¥188 并就权限变化投诉。能证明识别需求，校对须另外证明能少返工。"
+        "headline": "播客剪辑师",
+        "buyer": "已拿到 SRT，要修人名和时间轴、交双语视频的剪辑师。",
+        "note": "有剪映用户自述为识别字幕充了 ¥188，SubEasy 用户自述花 ¥8 后不满识别和翻译。都没说为校对现成字幕单独付款。 Subtitle Edit Pro 中国区还有用户自述买后卡顿，未说明具体购买动机。",
+        "growth": "未核到已生成字幕的单独校对收入。订阅剪映或翻译工具不能证明增长。",
+        "counter": "Subtitle Edit Pro 中国区标 ¥68，具备字幕导入和编辑。只提供字幕文件时无法核对口播，本品不含云转写。",
+        "sources": [
+          {
+            "name": "剪映投诉",
+            "url": "https://tousu.sina.com.cn/complaint/view/17376979252"
+          },
+          {
+            "name": "SubEasy 评价 · 2026-08-07",
+            "url": "https://apps.apple.com/cn/app/subeasy/id6744139759?platform=vision"
+          },
+          {
+            "name": "替代工具",
+            "url": "https://www.v2ex.com/amp/t/1061256"
+          },
+          {
+            "name": "字幕编辑 · 中国区",
+            "url": "https://apps.apple.com/cn/app/subtitle-edit-pro-video-editor/id1031927291?mt=12"
+          }
+        ]
       },
       "sources": [
         {
@@ -226,8 +347,28 @@
         {
           "name": "大陆 · 免费替代",
           "url": "https://www.v2ex.com/amp/t/1061256"
+        },
+        {
+          "name": "编辑工具 · 美区",
+          "url": "https://apps.apple.com/us/app/subtitle-edit-pro-video-editor/id1031927291?mt=12"
+        },
+        {
+          "name": "编辑工具 · 加区",
+          "url": "https://apps.apple.com/ca/app/subtitle-edit-pro-video-editor/id1031927291?mt=12"
+        },
+        {
+          "name": "网页免费校对",
+          "url": "https://autosubtitles.com/tools/subtitle-editor"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "input",
+        "hook": "字幕里的人名打错了五遍，怎么查？",
+        "body": "导入一份已有的字幕，定位错字，校对时间，再导出修改版。",
+        "hookEn": "One name misspelled five times?",
+        "bodyEn": "Open a subtitle file, check the spelling and timing, then export the corrected version."
+      }
     },
     {
       "slug": "vote",
@@ -249,7 +390,25 @@
       "trend": "用途不同",
       "growth": "有样本服务的产品测试、购买后的归因问卷都不能推算选品投票收入。",
       "counter": "免费表单即可投票。闭环依赖商家已有受众及可核对的订单。",
-      "domestic": null,
+      "domestic": {
+        "price": 69,
+        "prep": 18,
+        "headline": "私域小店店主",
+        "buyer": "有社群预售记录，想核对投票和真下单差距的店主。",
+        "note": "华中农业大学有 ¥49,450 消费意愿与行为调查服务成交公告。东北师大采购过问卷星企业版。均不是小店自购选品工具。",
+        "growth": "2026 年东北师大因使用减少及 WPS 表单可替代而停购。采购一笔不能证明续费增长。",
+        "counter": "需要两份可对应的投票和支付记录，只有票数没法验证意愿。",
+        "sources": [
+          {
+            "name": "调查成交",
+            "url": "https://ztb.hzau.edu.cn/info/1322/39507.htm"
+          },
+          {
+            "name": "停购公告",
+            "url": "https://xxhb.nenu.edu.cn/info/1033/5412.htm"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国站 · 图片测试",
@@ -263,7 +422,15 @@
           "name": "反馈替代",
           "url": "https://canny.io/pricing"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "joint",
+        "hook": "票数第一，为什么卖得最少？",
+        "body": "把两款商品的投票和实付并排放，看选择和订单在哪一款分了岔。",
+        "hookEn": "The poll winner sold less. Why?",
+        "bodyEn": "Put votes next to actual orders. See which product lost support at checkout."
+      }
     },
     {
       "slug": "prompt",
@@ -288,7 +455,29 @@
       "domestic": {
         "price": 49,
         "prep": 10,
-        "note": "中国区有买 ¥188 年卡后投诉的自述。年卡跟单月使用权不同，先看同一个人是否会连续用两次。"
+        "headline": "高频口播博主",
+        "buyer": "每周录知识分享或直播带讲解、总要来回看稿的个人创作者。",
+        "note": "小白提词器中国区 9 月 19 日一条评价自述先免费试几天，再花 ¥188 买年卡用于视频号跟读。另有订阅争议。",
+        "growth": "单条年购不代表月付 ¥49。未查到相同提词用途、同地区分期付费人数。",
+        "counter": "免费滚动工具多。评价里买的是语音跟读，本工具演示的是分段与滚动，不能宣传跟读。",
+        "sources": [
+          {
+            "name": "付费跟读 · 2026-09-19",
+            "url": "https://apps.apple.com/cn/app/%E5%B0%8F%E7%99%BD%E6%8F%90%E8%AF%8D%E5%99%A8-ai%E8%AF%AD%E9%9F%B3%E8%B7%9F%E8%AF%BB%E4%B8%8E%E6%82%AC%E6%B5%AE%E6%8F%90%E8%AF%8D/id6739793635"
+          },
+          {
+            "name": "年卡原评",
+            "url": "https://apps.apple.com/cn/app/%E5%B0%8F%E7%99%BD%E6%8F%90%E8%AF%8D%E5%99%A8-ai%E6%82%AC%E6%B5%AE%E6%8F%90%E8%AF%8D%E6%8B%8D%E6%91%84%E5%BD%95%E5%88%B6/id6739793635?platform=iphone&see-all=reviews"
+          },
+          {
+            "name": "免费滚动",
+            "url": "https://www.nangua2020.com/tici.html"
+          },
+          {
+            "name": "提词宝既有用户",
+            "url": "https://www.niaogebiji.com/article-41977-1.html"
+          }
+        ]
       },
       "sources": [
         {
@@ -314,8 +503,20 @@
         {
           "name": "中国区 · 购买评价",
           "url": "https://apps.apple.com/cn/app/%E5%B0%8F%E7%99%BD%E6%8F%90%E8%AF%8D%E5%99%A8-ai%E6%82%AC%E6%B5%AE%E6%8F%90%E8%AF%8D%E6%8B%8D%E6%91%84%E5%BD%95%E5%88%B6/id6739793635?platform=iphone&see-all=reviews"
+        },
+        {
+          "name": "免费同类",
+          "url": "https://www.teleprompter.today/"
         }
-      ]
+      ],
+      "cn": 3,
+      "demo": {
+        "mode": "direct",
+        "hook": "口播一低头，下一句又找不到了？",
+        "body": "把一大段稿拆成几行，打开滚动，对着镜头读完第一段。",
+        "hookEn": "Lost your place mid-take?",
+        "bodyEn": "Split the script, set the speed and read the first paragraph without looking down."
+      }
     },
     {
       "slug": "flashcards",
@@ -337,7 +538,29 @@
       "trend": "无分期数据",
       "growth": "525 是存量样本。Noji 收购公告披露全球 10 万以上活跃订阅和约 400 万美元年经常性收入，没有美加讲义转卡的两期数据。",
       "counter": "Anki 桌面版可免费用。样例两行明确问答能转 2 张卡，普通段落提取为零。要看学生是否真的节省制卡时间。",
-      "domestic": null,
+      "domestic": {
+        "price": 39,
+        "prep": 16,
+        "headline": "考证刷题学生",
+        "buyer": "手上有成套问答讲义、用碎片时间背法规和易错题的考证学生。",
+        "note": "记忆卡片中国区有终身会员购买自述，闪卡有开通后因更新想退的评价。没分离自动从讲义拆题的付费。",
+        "growth": "没查到讲义拆题和复习两项对应的本地分期订单，背单词用户量不计。",
+        "counter": "文本要有问答结构。只有一整段教材时不能许诺自动生成可靠考题。",
+        "sources": [
+          {
+            "name": "购买终身会员 · 2026-12-04",
+            "url": "https://apps.apple.com/cn/app/%E8%AE%B0%E5%BF%86%E5%8D%A1%E7%89%87-%E6%99%BA%E8%83%BD%E8%AE%B0%E5%BF%86%E5%8D%A1-%E4%B8%80%E4%B8%AA%E4%BC%9A%E6%8F%90%E9%86%92%E4%BD%A0%E5%A4%8D%E4%B9%A0%E7%9A%84%E7%AC%94%E8%AE%B0%E6%9C%AC/id1388842081?platform=ipad"
+          },
+          {
+            "name": "会员更新争议 · 2026-12-16",
+            "url": "https://apps.apple.com/cn/app/%E9%97%AA%E5%8D%A1-%E5%A4%8D%E4%B9%A0%E5%A4%87%E8%80%83-%E5%AD%A6%E9%9C%B8%E7%AC%94%E8%AE%B0/id1515687192"
+          },
+          {
+            "name": "考公用例",
+            "url": "https://apps.apple.com/cn/app/%E5%A2%A8%E5%A2%A8%E8%AE%B0%E5%BF%86%E5%8D%A1-%E8%80%83%E7%A0%94%E8%80%83%E5%85%AC%E8%80%83%E8%AF%81%E5%A4%96%E8%AF%AD%E5%AD%A6%E4%B9%A0%E9%97%AA%E5%8D%A1/id1537782938?platform=mac"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · 电子收据",
@@ -359,7 +582,15 @@
           "name": "免费替代",
           "url": "https://www.hmc.edu/cis/services/anki-flash-cards/"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "direct",
+        "hook": "一页问答，明天还记得几题？",
+        "body": "粘贴有题有答的讲义，先遮住答案，再单练刚才答错的那题。",
+        "hookEn": "How much of this page will you remember tomorrow?",
+        "bodyEn": "Paste a Q&A sheet, hide the answers and practise the question you missed."
+      }
     },
     {
       "slug": "privacy",
@@ -381,7 +612,25 @@
       "trend": "相邻工具",
       "growth": "相邻的 Redact PDF AI 截至 2026 年 10 月累计约 US$1,919，报道的最好月份 US$553。文档遮盖与聊天归档不同。",
       "counter": "已有截图涂抹工具，漏一处的代价可能很高。当前无法证明相对手工逐条复核的优势。",
-      "domestic": null,
+      "domestic": {
+        "price": 69,
+        "prep": 32,
+        "headline": "客服质检员",
+        "buyer": "要交聊天证据又怕露出客户号码或姓名的客服主管。",
+        "note": "DAMA 中国区评价有花 ¥12 升级后自动打码仅成功四张的自述，也有人长期使用。买的是图片处理，不代表为聊天归档付费。",
+        "growth": "未核到对话归档的付费收据序列。单次内购不能代表月付增长。",
+        "counter": "只用虚构内容示范，必须由使用者逐条复核，不能承诺零遗漏。",
+        "sources": [
+          {
+            "name": "升级体验 · 2026-08-26",
+            "url": "https://apps.apple.com/cn/app/dama-%E5%9B%BE%E7%89%87%E8%87%AA%E5%8A%A8%E9%A9%AC%E8%B5%9B%E5%85%8B-%E6%89%93%E7%A0%81/id1534690075?platform=watch"
+          },
+          {
+            "name": "同类会员 · 2026-03-09",
+            "url": "https://apps.apple.com/cn/app/%E6%B2%89%E6%B5%B8%E5%BC%8F%E6%89%93%E7%A0%81-%E8%81%8A%E5%A4%A9%E6%88%AA%E5%9B%BE%E7%85%A7%E7%89%87%E9%A9%AC%E8%B5%9B%E5%85%8B-ai%E8%87%AA%E5%8A%A8%E9%9A%90%E8%97%8F%E5%A4%B4%E5%83%8F%E6%98%B5%E7%A7%B0%E4%BA%BA%E8%84%B8/id6478200494?platform=tv"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美区 · 家庭购买",
@@ -395,7 +644,15 @@
           "name": "PDF 工具流水",
           "url": "https://aiolum.com/story/redact-pdf-ai/"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "input",
+        "hook": "发聊天记录前，最容易漏掉哪个号码？",
+        "body": "只用虚构会话，遮盖姓名和号码，逐项复查再导出。",
+        "hookEn": "Can you spot the second phone number?",
+        "bodyEn": "Use a fictional chat, mask the details and review each match before export."
+      }
     },
     {
       "slug": "speech",
@@ -417,7 +674,25 @@
       "trend": "客群不同",
       "growth": "Yoodli 报道中的增长来自企业客户，训练目的、预算和付费人都不同。",
       "counter": "免费录音和高校系统已能满足基础练习。需要证明反馈比自己回听多解决了什么。",
-      "domestic": null,
+      "domestic": {
+        "price": 49,
+        "prep": 18,
+        "headline": "临近面试的求职者",
+        "buyer": "一周内有面试、想知道第二次回答是否更清楚的校招生。",
+        "note": "哈尔滨华德学院有含模拟面试仓的整套中标公告。鹅来面用户有临时充值自述，主要在正式面试使用，与事前两次录答不同。",
+        "growth": "学校设备、临场助手都不能代替个人复盘工具的连续净收。",
+        "counter": "手机录音可免费做两轮，页面需让人直接看出第二次改了哪里。",
+        "sources": [
+          {
+            "name": "校方公告",
+            "url": "https://www.hhdu.edu.cn/info/1010/8433.htm"
+          },
+          {
+            "name": "购买动机 · 2024-10-20",
+            "url": "https://apps.apple.com/cn/app/%E9%B9%85%E6%9D%A5%E9%9D%A2-ai%E6%A8%A1%E6%8B%9F%E9%9D%A2%E8%AF%95-%E7%AE%80%E5%8E%86%E4%BC%98%E5%8C%96%E5%8A%A9%E6%89%8B/id6504543050"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · 校园资源",
@@ -435,7 +710,15 @@
           "name": "增长范围",
           "url": "https://techcrunch.com/2025/12/05/ex-googlers-yoodli-triples-valuation-to-300m-with-ai-built-to-assist-not-replace-people/"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "direct",
+        "hook": "同一道面试题，再答一遍会更清楚吗？",
+        "body": "先录一次，删掉一句空话，再录一次，并排听两次开头。",
+        "hookEn": "Can you give a clearer interview answer?",
+        "bodyEn": "Record twice. Cut a vague opening and play both takes back to back."
+      }
     },
     {
       "slug": "compare",
@@ -457,7 +740,25 @@
       "trend": "无分期数据",
       "growth": "两笔支出不构成趋势。其他创作软件的买断预售不代表作品对比有经常收入。",
       "counter": "YouTube 自带数据。只比较手填数据，难替代能直接接入平台的工具。",
-      "domestic": null,
+      "domestic": {
+        "price": 59,
+        "prep": 16,
+        "headline": "短视频编导",
+        "buyer": "在抖音、视频号轮换选题，能导出多条作品数据的独立编导。",
+        "note": "复旦大学成交的是境外媒体数据采集服务。榜单工具有公开报价，未核到国内个人为自有作品对比单独付费。",
+        "growth": "采集服务与单账号复盘不属于同一用途，平台总播放量也不能当订单增长。",
+        "counter": "平台自带后台能排播放量。没有新的决策依据，换工具动力弱。",
+        "sources": [
+          {
+            "name": "媒体采集公告",
+            "url": "https://xxgk.fudan.edu.cn/ff/9f/c13508a786335/page.htm"
+          },
+          {
+            "name": "工具功能",
+            "url": "https://dy.feigua.cn/Home/Default?url=%2Fmember%2F"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · FEC 支出",
@@ -475,7 +776,15 @@
           "name": "相邻预售",
           "url": "https://andrew.ooo/posts/subscribr-youtube-ai-solo-founder/"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "input",
+        "hook": "播放量最高的那条，值得继续拍吗？",
+        "body": "用同一批作品切换播放榜和点赞榜，看哪些选题换了位置。",
+        "hookEn": "Should you repeat your most viewed video?",
+        "bodyEn": "Sort the same clips by views and then by likes. See which topics move."
+      }
     },
     {
       "slug": "minutes",
@@ -500,7 +809,29 @@
       "domestic": {
         "price": 149,
         "prep": 22,
-        "note": "中文解析样例可跑通，飞书已能提炼待办。没核到团队为单独抽取责任人持续付费的证据。"
+        "headline": "项目交付负责人",
+        "buyer": "会后要核对谁在何时交付、手里已有会议文字稿的小团队负责人。",
+        "note": "湖北工业大学公布了讯飞录音转写会员采购，中国区用户也有月订阅自述。买的是转写，不能推断会为抽取待办再付一次。",
+        "growth": "讯飞半年报的产品及海外增速不能代表国内从已有文字稿提取任务的单独付费。",
+        "counter": "飞书已可提炼待办。用脱敏文字核对人和日期，不宣传自动入会。",
+        "sources": [
+          {
+            "name": "校方采购",
+            "url": "https://tend.hbut.edu.cn/zbgglxcg/33668.chtml"
+          },
+          {
+            "name": "月订阅 · 2026-11-21",
+            "url": "https://apps.apple.com/cn/app/%E8%AE%AF%E9%A3%9E%E5%90%AC%E8%A7%81-ai%E5%BD%95%E9%9F%B3%E8%BD%AC%E6%96%87%E5%AD%97%E5%AE%9E%E6%97%B6%E7%BF%BB%E8%AF%91/id1269000865"
+          },
+          {
+            "name": "飞书妙记",
+            "url": "https://www.feishu.cn/product/minutes"
+          },
+          {
+            "name": "讯飞半年报",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-08-21/1225485550.PDF#page=22"
+          }
+        ]
       },
       "sources": [
         {
@@ -535,7 +866,15 @@
           "name": "国内替代",
           "url": "https://www.feishu.cn/content/article/7577317993749269689"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "direct",
+        "hook": "散会了，谁答应周五交稿？",
+        "body": "粘贴脱敏的会议文字，找出负责人、任务和日期，再点回原句核对。",
+        "hookEn": "Who promised the draft by Friday?",
+        "bodyEn": "Compare an action item with the original meeting notes. Check the owner and due date."
+      }
     },
     {
       "slug": "budget",
@@ -557,7 +896,29 @@
       "trend": "无分期数据",
       "growth": "未核实两个市场独立预算提醒的实收。AI 平台整体用量增长不代表该工具涨单。",
       "counter": "Langfuse 已能提醒支出，开发者还能写自己的规则。如果读不到准确用量，提醒价值有限。",
-      "domestic": null,
+      "domestic": {
+        "price": 69,
+        "prep": 24,
+        "headline": "多模型开发者",
+        "buyer": "同时跑几个按量任务，想看预算够跑几轮的独立开发者。",
+        "note": "百炼和阿里云已有费用告警。中国区有额度监控客户端，未核到为跨任务预算和主动停机单独付款。",
+        "growth": "模型消费额和监控软件实收是两种口径，没有可比的后者分期数据。",
+        "counter": "原型只算额度和停止条件，不接管用户账号，也不能自动停止云端任务。",
+        "sources": [
+          {
+            "name": "阿里预算",
+            "url": "https://help.aliyun.com/zh/user-center/how-to-manage-a-budget"
+          },
+          {
+            "name": "百炼预警",
+            "url": "https://www.alibabacloud.com/help/zh/model-studio/budget-management"
+          },
+          {
+            "name": "额度插件",
+            "url": "https://apps.apple.com/cn/app/icodex-claude-codex%E9%A2%9D%E5%BA%A6%E7%9B%91%E6%8E%A7/id6792240003"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · 团队案例",
@@ -579,7 +940,15 @@
           "name": "监测平台定价",
           "url": "https://www.langchain.com/pricing"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "input",
+        "hook": "再跑一轮任务，剩余额度够不够？",
+        "body": "填入一轮实际用量和限额，改变重试次数，看何时该停。",
+        "hookEn": "Can you afford another run?",
+        "bodyEn": "Set your budget and usage, then check how retries change the stopping point."
+      }
     },
     {
       "slug": "greeting",
@@ -601,7 +970,25 @@
       "trend": "样本持平",
       "growth": "BC 省议会 2024/25 和 2025/26 财年截至 12 月末累计均为 6 笔 CA$40.26。不可相加，不能外推个人贺卡。",
       "counter": "群体签名、送礼与个人照片卡用途有差距。Thankbox 创始人自述的收入也伴随投放和团队支出。",
-      "domestic": null,
+      "domestic": {
+        "price": 19,
+        "prep": 10,
+        "headline": "纪念日送礼人",
+        "buyer": "要把合照做成生日祝福、希望亲友用手机直接看的送礼人。",
+        "note": "婚贝请柬有用户自述购买模板后改落款被要求再次付费。另有花 ¥20 购买中秋视频模板的投诉，未证实为照片故事卡付费。",
+        "growth": "节日单次付款不代表平月会续订，未核到同类两期实收。",
+        "counter": "免费相册和模板很多。若分享还要求收件人注册，很难传开。",
+        "sources": [
+          {
+            "name": "请柬模板 · 2026-12-12",
+            "url": "https://apps.apple.com/cn/app/%E5%A9%9A%E8%B4%9D%E8%AF%B7%E6%9F%AC-%E7%94%B5%E5%AD%90%E8%AF%B7%E5%B8%96%E7%BB%93%E5%A9%9A%E5%AE%9D%E5%AE%9D%E7%9B%B8%E5%86%8C%E8%A7%86%E9%A2%91%E5%88%B6%E4%BD%9C/id1477291324?platform=watch"
+          },
+          {
+            "name": "贺卡投诉 · 2024-09-18",
+            "url": "https://apps.apple.com/cn/app/%E8%B4%BA%E5%8D%A1%E5%88%B6%E4%BD%9C-%E8%8A%82%E6%97%A5%E7%A5%9D%E7%A6%8F-%E7%94%9F%E6%97%A5%E8%B4%BA%E5%8D%A1-%E6%AF%8D%E4%BA%B2%E8%B4%BA%E5%8D%A1%E7%AD%89/id1273984745?platform=watch"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · 学区单据",
@@ -619,7 +1006,15 @@
           "name": "同类经营者",
           "url": "https://www.starterstory.com/stories/thankbox"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "direct",
+        "hook": "三张照片，怎么做一张生日卡？",
+        "body": "把三张照片排成一段小故事，写一句祝福，预览收件人看到的内容。",
+        "hookEn": "Turn three photos into a birthday story.",
+        "bodyEn": "Arrange the photos, write a short note and preview the card as the recipient."
+      }
     },
     {
       "slug": "inbox",
@@ -641,7 +1036,25 @@
       "trend": "无分期数据",
       "growth": "没有对应地区、使用目的和连续实收的组合数据。",
       "counter": "备忘录和现成自动化工具能满足基础收集。还要说服创作者换掉现有流程。",
-      "domestic": null,
+      "domestic": {
+        "price": 29,
+        "prep": 10,
+        "headline": "个人创作者",
+        "buyer": "每天存很多零散选题、到周末仍排不出下一步的内容作者。",
+        "note": "闪念中国区有已购买会员和长期使用后体验变差两种自述。flomo 公开列出会员权益。未拆出自动归类转待办的实收。",
+        "growth": "现有评论不含按用途的分期付费人数，不能按新增笔记数判断。",
+        "counter": "用手机备忘录就能记。只在整理完直接导出可执行清单时演示。",
+        "sources": [
+          {
+            "name": "闪念会员 · 2026-12-14",
+            "url": "https://apps.apple.com/cn/app/%E9%97%AA%E5%BF%B5-ai%E8%AF%AD%E9%9F%B3%E7%AC%94%E8%AE%B0/id1397149726"
+          },
+          {
+            "name": "浮墨会员权益",
+            "url": "https://help.flomoapp.com/membership/pro.html"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美区 · 付费自述",
@@ -655,7 +1068,15 @@
           "name": "相邻订阅",
           "url": "https://readwise.io/pricing/"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "direct",
+        "hook": "灵感存了十几条，今天先做哪条？",
+        "body": "粘几条零散笔记，归类后选一组，把下一步导成清单。",
+        "hookEn": "A page of ideas. What will you do today?",
+        "bodyEn": "Group scattered notes and turn one topic into an action list."
+      }
     },
     {
       "slug": "breakeven",
@@ -677,7 +1098,29 @@
       "trend": "买家地不明",
       "growth": "找不到可比的美加销量。商品评价不等于销售额。",
       "counter": "免费工具能算保本点，现有产品没有替商家持续更新材料和人工账。",
-      "domestic": null,
+      "domestic": {
+        "price": 19,
+        "prep": 8,
+        "headline": "手作接单卖家",
+        "buyer": "刚接到团购、拿不准做一批烘焙订单值不值的家庭工作室。",
+        "note": "中国区有配方成本和利润计算工具。尚未核实小店为计入自己工时后的接单判断单独付费。",
+        "growth": "没有可比的付费户或订单增速，工具上架不计。",
+        "counter": "配方表和计算器都免费，低频使用很难支持包月。",
+        "sources": [
+          {
+            "name": "食谱成本",
+            "url": "https://apps.apple.com/cn/app/costify-%E9%A3%9F%E8%B0%B1%E6%88%90%E6%9C%AC%E8%AE%A1%E7%AE%97%E5%99%A8/id6828452159"
+          },
+          {
+            "name": "利润计算器",
+            "url": "https://apps.apple.com/cn/app/%E5%88%A9%E6%B6%A6%E8%AE%A1%E7%AE%97%E5%99%A8-%E6%88%90%E6%9C%AC-%E5%87%80%E5%88%A9%E6%B6%A6-%E5%88%A9%E6%B6%A6%E7%8E%87/id6774903260?platform=vision"
+          },
+          {
+            "name": "烘焙计算",
+            "url": "https://apps.apple.com/cn/app/%E7%83%98%E7%84%99%E6%88%90%E6%9C%AC%E8%AE%A1%E7%AE%97-%E5%8E%9F%E6%96%99%E9%A6%85%E6%96%99%E7%AE%97%E4%BB%B7/id6785239457?platform=ipad"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "商品评价",
@@ -687,7 +1130,15 @@
           "name": "美国 · 免费计算",
           "url": "https://legacy.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs/break-even-point/calculate"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "direct",
+        "hook": "一单赚三十，算上两小时手工呢？",
+        "body": "输入材料和售价，再加两小时人工，看保本件数怎么变。",
+        "hookEn": "Is this handmade order worth two hours?",
+        "bodyEn": "Add materials and price, then count your time. Watch the break-even quantity change."
+      }
     },
     {
       "slug": "quiz",
@@ -709,7 +1160,25 @@
       "trend": "无分期数据",
       "growth": "两区评价能支持付费套餐存在，无法核实双人问答单项的连续销量或续费。",
       "counter": "需要两人同时参与，基础题库免费。采纳一次并不说明会付钱持续玩。",
-      "domestic": null,
+      "domestic": {
+        "price": 19,
+        "prep": 12,
+        "headline": "异地情侣",
+        "buyer": "愿意各自作答，再一起揭晓答案差异的异地伴侣。",
+        "note": "心动日常中国区有购买永久会员仍见广告的自述。未查到为独立双人问答付费。",
+        "growth": "会员包内功能多，暂无问答单项订阅增速。",
+        "counter": "第二个人必须愿意参与。只有一个人试过样题，不算完成。",
+        "sources": [
+          {
+            "name": "情侣会员 · 2026-12-03",
+            "url": "https://apps.apple.com/cn/app/%E5%BF%83%E5%8A%A8%E6%97%A5%E5%B8%B8-%E6%83%85%E4%BE%A3%E5%BF%85%E5%A4%87%E8%87%AA%E5%8A%A8%E6%8A%A5%E5%A4%87%E6%81%8B%E7%88%B1%E8%BD%AF%E4%BB%B6/id1534020402?platform=ipad"
+          },
+          {
+            "name": "相邻应用",
+            "url": "https://apps.apple.com/cn/app/%E6%81%8B%E4%BA%BA%E7%A9%BA%E9%97%B4-%E5%8E%9F%E6%83%85%E4%BE%A3%E7%A9%BA%E9%97%B4%E5%B7%B2%E6%94%B9%E5%90%8D-%E6%81%8B%E7%88%B1%E5%BF%85%E5%A4%87%E7%BA%AA%E5%BF%B5%E6%97%A5%E8%AE%B0%E5%BD%95%E8%BD%AF%E4%BB%B6/id1225149466"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美区 · 年付评价",
@@ -723,7 +1192,15 @@
           "name": "套餐说明",
           "url": "https://www.paired.com/frequently-asked-questions"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "joint",
+        "hook": "同一件事，两个人记得一样吗？",
+        "body": "各自回答同一题，把双方答案同时揭晓，再选下一题。",
+        "hookEn": "Do you remember the same first date?",
+        "bodyEn": "Answer separately, reveal both replies and pick the next question together."
+      }
     },
     {
       "slug": "valuation",
@@ -745,7 +1222,25 @@
       "trend": "无分期数据",
       "growth": "没有按买家国家拆分的同类工具收入，报告服务的标价不足以证明需求。",
       "counter": "免费表格已能做简单运算，用户可能真正需要的是核对收入、风险和渠道。",
-      "domestic": null,
+      "domestic": {
+        "price": 59,
+        "prep": 16,
+        "headline": "独立软件作者",
+        "buyer": "已经有少量真实回款，想知道渠道变化会怎样影响项目价值的作者。",
+        "note": "模估公开提供免费自助估值。报告和顾问服务报价无法代表个人愿意为简单模拟器付费。",
+        "growth": "没核到该用途的连续实收，不能拿交易市场成交额替代。",
+        "counter": "结果随输入大幅变化，只供内部对照，不能宣传为买家报价。",
+        "sources": [
+          {
+            "name": "模估免费工具",
+            "url": "https://home.modgo.pro/product.html"
+          },
+          {
+            "name": "报告对照",
+            "url": "https://seedscope.ai/zh/startup-valuation-report"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "免费资料",
@@ -759,7 +1254,15 @@
           "name": "套餐标价",
           "url": "https://www.equidam.com/pricing/"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "input",
+        "hook": "最大的渠道停了，你的项目还值多少？",
+        "body": "用虚构的两组月收入做对照，改变渠道假设，看估值范围怎么变。",
+        "hookEn": "What if your biggest channel vanished?",
+        "bodyEn": "Compare two revenue scenarios. Change the assumptions and watch the estimate move."
+      }
     },
     {
       "slug": "choice",
@@ -781,7 +1284,25 @@
       "trend": "买家地不明",
       "growth": "没有按国家拆分的成交，更没有近期复购趋势。",
       "counter": "需求低频，免费表格已经能解决多数选择。不能按全年订阅推算。",
-      "domestic": null,
+      "domestic": {
+        "price": 19,
+        "prep": 8,
+        "headline": "拿到录用的人",
+        "buyer": "手里有新录用、也能接独立项目，想比较通勤和真实可用收入的求职者。",
+        "note": "已有在线工资和录用对比工具。职场会员付款与购买决策计算器是两件事。",
+        "growth": "未核到同口径付费户增长，工资和招聘行情不计。",
+        "counter": "用户决定后很少再用，表格也能做，别预估长期续费。",
+        "sources": [
+          {
+            "name": "工资计算",
+            "url": "https://daoshougongzi.com/"
+          },
+          {
+            "name": "录用对照",
+            "url": "https://offerday.org/offer-comparison"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "商品评价",
@@ -791,7 +1312,15 @@
           "name": "美国 · 免费指导",
           "url": "https://career.colostate.edu/evaluating-offers/"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "direct",
+        "hook": "两份工作差两千，通勤也算进去呢？",
+        "body": "把工资和每月占用的时间填到同一张表，重新比较选择。",
+        "hookEn": "Which offer pays more for your time?",
+        "bodyEn": "Compare two job offers, add commuting time and see what changes."
+      }
     },
     {
       "slug": "portfolio",
@@ -813,7 +1342,25 @@
       "trend": "无分期数据",
       "growth": "未找到按岗位定制作品集的当地持续实收。平台月费另含建站和托管。",
       "counter": "院校提供免费作品集，用户也可用现成网站。必须验证愿意为针对岗位重排案例单独出钱。",
-      "domestic": null,
+      "domestic": {
+        "price": 49,
+        "prep": 15,
+        "headline": "求职设计师",
+        "buyer": "有现成项目、需要针对不同职位调整展示重点的转岗设计师。",
+        "note": "Creght 可免费创建作品集，另有开源作品站。未查实求职者为按岗排序单独付费。",
+        "growth": "未核到付费用于岗位重排的连续人数。设计社区总注册量不计。",
+        "counter": "会搭建作品页的人可以自己编辑。若效果只剩换模板，就不继续。",
+        "sources": [
+          {
+            "name": "免费作品集",
+            "url": "https://www.creght.cn/solution/designer-portfolio"
+          },
+          {
+            "name": "开源模板",
+            "url": "https://github.com/fanmihua/fanstudio"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "美国 · 月费争议",
@@ -831,7 +1378,15 @@
           "name": "标价",
           "url": "https://carbonmade.com/pricing"
         }
-      ]
+      ],
+      "cn": 1,
+      "demo": {
+        "mode": "input",
+        "hook": "同样三个项目，投不同职位先展示哪个？",
+        "body": "调整作品顺序，把和目标岗位最相关的贡献放在首屏，再看预览。",
+        "hookEn": "Same work, different role. What goes first?",
+        "bodyEn": "Reorder three projects and preview the contribution a recruiter sees first."
+      }
     },
     {
       "slug": "live",
@@ -853,7 +1408,25 @@
       "trend": "无分期数据",
       "growth": "未取到分国订单时间序列。国内抖音直播的付费体系不能移植到 Twitch。",
       "counter": "平台内置摘要更省事。没有稳定的数据来源就很难让主播每场手动录入。",
-      "domestic": null,
+      "domestic": {
+        "price": 69,
+        "prep": 18,
+        "headline": "带货直播运营",
+        "buyer": "能导出数场直播记录、需要比较开场和流失的抖音店播运营。",
+        "note": "有 ¥39 蝉妈妈 AI 会员退款争议。官方另提供多场直播复盘，不能把 AI 会员当作复盘成交。",
+        "growth": "没有拆出单场或多场复盘功能两期实收。退款争议未计为留存。",
+        "counter": "平台已有数据大盘。没有历史场次或没法导出时，页面不能自动取数。",
+        "sources": [
+          {
+            "name": "购买争议",
+            "url": "https://tousu.sina.com.cn/complaint/view/17392379726"
+          },
+          {
+            "name": "多场复盘",
+            "url": "https://www.chanmama.com/yunyingquan/article/2007.html"
+          }
+        ]
+      },
       "sources": [
         {
           "name": "Twitch 自带分析",
@@ -871,7 +1444,15 @@
           "name": "国内参照",
           "url": "https://www.chanmama.com/yunyingquan/article/2007.html"
         }
-      ]
+      ],
+      "cn": 2,
+      "demo": {
+        "mode": "input",
+        "hook": "两场直播人数差不多，哪一场留住了人？",
+        "body": "导入两场记录，扣掉无效互动，再对比开场和流失。",
+        "hookEn": "Two streams. Which kept people watching?",
+        "bodyEn": "Compare attendance, remove empty interactions and review where viewers dropped off."
+      }
     }
   ]
 }

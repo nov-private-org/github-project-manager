@@ -1,9 +1,10 @@
 import data from './northAmerica.json' with {type:'json'};
 
-export type Market='both'|'us'|'ca';
+export type Country='cn'|'us'|'ca';
+export type Market='both'|Country;
 export type Offer=typeof data.rows[number];
 export const {rows:offers,asOf}=data;
-export const markets={both:'美加',us:'美国',ca:'加拿大'} as const;
+export const markets={both:'美加',cn:'中国大陆',us:'美国',ca:'加拿大'} as const;
 export const proof=['未查实','仅旁证','相关付费','同用途'] as const;
 export const terms={
   usdCny:7,usdCad:1.4,monthlyHours:120,operations:12,hourCny:50,
@@ -11,7 +12,7 @@ export const terms={
 } as const;
 const {usdCny,usdCad,monthlyHours,operations,hourCny,leadMinutes,fee,orderFee,refund,cnFee}=terms;
 export const hoursPerDay=(monthlyHours-operations)/30;
-const fast:Record<'us'|'ca',readonly string[]>=data.confirmedGrowth;
+const fast:Record<Country,readonly string[]>=data.confirmedGrowth;
 const floor=(value:number)=>Math.floor(value+1e-9);
 
 export function marketEvidence(r:Offer,market:Market){
@@ -24,7 +25,7 @@ export function marketEvidence(r:Offer,market:Market){
 }
 
 // Only the first 30-day licence is counted. Rebill and unpaid traffic are not sales.
-export function forecast(r:Offer,market:Market='both',difficulty:1|2=1){
+export function forecast(r:Offer,market:Exclude<Market,'cn'>='both',difficulty:1|2=1){
   const cad=floor(r.price*usdCad);
   const price=market==='us'?r.price:market==='ca'?cad/usdCad:(r.price+cad/usdCad)/2;
   const leads=r.leads*difficulty;
@@ -50,7 +51,6 @@ export function forecast(r:Offer,market:Market='both',difficulty:1|2=1){
 
 export function compareRegions(r:Offer){
   const cn=r.domestic;
-  if(!cn)return null;
   const localNet=cn.price*(1-cnFee-refund)-r.api*usdCny;
   const estimate=(market:'us'|'ca')=>{
     const f=forecast(r,market);

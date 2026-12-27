@@ -147,7 +147,7 @@ export default function Home({route}:{route:string}){
       {runs?<div className="b20-monitor"><BlueRuns embedded initial={query.get('target')||undefined} run={query.get('run')||undefined}/></div>:
         page==='ledger'?<Products/>:extra?<div className="bl-shell"><section className="bl-body">
           {path?<Path id={path.id}/>:page==='practice'?<Practice/>:page==='transfer'?<Transfer/>:page==='trials'?<Trials route={route}/>:page==='markets'?<Markets route={route}/>:<Ranking/>}
-        </section></div>:<MarketRanking initial={query.get('item')||''}/>}
+        </section></div>:<MarketRanking query={query}/>}
     </Suspense>
   </div>
 }

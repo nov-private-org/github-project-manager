@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en" data-market="us">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>First Line · Résumé preview</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#182c28;--green:#116749;--paper:#f6f6f0;--line:#d8ddd5;--dim:#566862;--mint:#d9f7cf}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC",sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+header,main,footer{width:min(1110px,90%);margin:auto}
+header,footer,.between,.brand,.tabs,.actions,.mini{display:flex;align-items:center;gap:12px}
+header,footer,.between{justify-content:space-between}
+header{height:84px;border-bottom:1px solid var(--line)}
+.brand{font-weight:750;letter-spacing:-.04em;font-size:23px;gap:9px}
+.brand svg{width:32px;height:32px}
+main{display:grid;grid-template-columns:0.93fr 1.16fr;align-items:center;gap:6%;padding:clamp(46px,9vh,106px) 0}
+h1{margin:14px 0 20px;font-size:clamp(48px,5.3vw,76px);line-height:1.04;letter-spacing:-.06em;font-weight:730;text-wrap:balance}
+h1 span{display:block;color:var(--green)}
+:lang(zh-CN) h1{font-size:clamp(42px,4.3vw,60px);line-height:1.18;letter-spacing:-.035em}
+p{margin:0}
+#lead{font-size:18px;line-height:1.6;max-width:410px;color:var(--dim);text-wrap:pretty}
+#eyebrow,.minor{font-size:12px;letter-spacing:.11em;font-weight:700;text-transform:uppercase;color:var(--green)}
+button,select,textarea{font:inherit;color:inherit}
+button,select{min-height:42px;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:transparent;padding:9px 14px;font-size:14px;font-weight:600}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #279270;outline-offset:3px}
+button:hover,select:hover{background:#e7ede5}
+.solid{background:var(--green);border-color:var(--green);color:white;display:inline-flex;align-items:center;justify-content:center;gap:18px;border-radius:12px}
+.solid:hover{background:#0d513c}
+#start{margin-top:30px;font-size:16px;padding:13px 22px}
+#price{margin-top:14px;color:var(--dim);font-size:13px}
+select{padding:6px 10px;min-height:36px;font-size:13px}
+article{background:white;border:1px solid var(--line);border-radius:21px;padding:28px;box-shadow:0 9px 28px #13291908}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:#f2f4ef;border-radius:12px;padding:4px;margin:15px 0 12px}
+.tabs button{border:1px solid transparent;line-height:1.2;font-weight:580}
+.tabs button[aria-pressed=true]{background:white;border-color:#c7d8cf;color:#0e6544;box-shadow:0 2px 4px #103f2410}
+#count{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+li{padding:13px 9px;border-bottom:1px solid #eaeee8;display:grid;grid-template-columns:32px auto;font-size:16px;line-height:1.45;gap:4px;color:#495853;overflow-wrap:anywhere;white-space:pre-wrap}
+li span{color:#708079;font:500 12px/1.7 ui-monospace,monospace;padding-top:1px}
+li:first-child{color:var(--ink);background:#f0f9ee;border-radius:11px;font-weight:580;border-color:transparent}
+li:first-child span{color:var(--green)}
+mark{color:#12533d;background:var(--mint);font-weight:700;border-radius:3px}
+#gap{margin-top:13px;font-size:14px;overflow-wrap:anywhere;color:#80502a}
+#gap b{font-weight:650}
+.mini{gap:6px;font-size:13px;color:var(--dim)}
+.actions{margin-top:20px;flex-wrap:wrap;gap:8px}
+.actions button{flex:1}
+#tips{font-size:13px;color:var(--dim);margin:15px 0 10px}
+label{display:block;margin-top:14px;font-weight:600;font-size:14px}
+textarea{font-weight:400;display:block;width:100%;border-radius:10px;border:1px solid #b7c8bf;padding:10px 12px;resize:vertical;margin:6px 0;background:#fcfdfb;font-size:16px}
+footer{border-top:1px solid var(--line);padding:22px 0 32px;color:var(--dim);font-size:13px;flex-wrap:wrap}
+[hidden]{display:none!important}
+#msg{margin-top:10px;font-size:14px;color:var(--green)}
+#msg:empty{margin:0}
+#trial{color:var(--dim)}
+#return{font-size:13px;padding:6px 11px;min-height:36px}
+@media(max-width:880px){
+header,main,footer{width:min(94%,550px)}
+header{height:64px}
+main{display:flex;flex-direction:column;align-items:stretch;gap:20px;padding:28px 0}
+h1,:lang(zh-CN) h1{font-size:43px;margin:7px 0 12px}
+#lead{font-size:16px;max-width:none;line-height:1.45}
+#start{margin-top:16px;padding:10px 16px;width:100%}
+#price{margin-top:8px;text-align:center;font-size:12px}
+article{padding:18px;border-radius:16px}
+footer{gap:9px;padding:18px 0}
+}
+@media(max-width:500px){
+header,main,footer{width:91%}
+header{height:58px}
+.brand{font-size:19px}
+.brand svg{width:27px;height:27px}
+main{padding:19px 0;gap:16px}
+h1,:lang(zh-CN) h1{font-size:clamp(31px,9.6vw,43px)}
+#lead{font-size:15px}
+#eyebrow,.minor{font-size:11px;letter-spacing:.07em}
+article{padding:14px}
+.tabs{margin:11px 0 9px}
+.tabs button{font-size:13px;min-height:40px;padding:6px 2px}
+li{font-size:15px;padding:10px 8px;grid-template-columns:24px auto}
+#gap{font-size:13px}
+.actions{margin-top:13px}
+button{padding:8px 10px}
+}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .14s}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#116749"/><path d="M8 11h8m-8 5h5m-5 5h8m5 1V10m-4 4 4-4 4 4" fill="none" stroke="#e2facc" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3"/></svg>First Line</div>
+  <select id="market" aria-label="选择地区 · Region"><option value="us">US · English</option><option value="ca">CA · English</option><option value="cn">中国 · 中文</option></select>
+</header>
+<main>
+  <section>
+    <p id="eyebrow"></p>
+    <h1><strong id="heading"></strong><span id="second"></span></h1>
+    <p id="lead"></p>
+    <button class="solid" id="start"><span id="action"></span><span aria-hidden="true">↗</span></button>
+    <p id="price"></p>
+  </section>
+  <article id="panel">
+    <div id="preview">
+      <div class="between"><div class="minor" id="kicker"></div><span id="count"></span></div>
+      <div class="tabs" role="group" id="switch"><button id="role0"></button><button id="role1"></button></div>
+      <div aria-live="polite"><ol id="result"></ol><p id="gap"></p></div>
+      <div class="actions"><button id="copy"></button><button id="edit"></button><button id="clear" hidden></button></div>
+    </div>
+    <div id="editor" hidden>
+      <div class="between"><div id="entry" class="minor"></div><button id="return"></button></div>
+      <p id="tips"></p>
+      <label><span id="l1"></span><textarea id="facts" rows="5" maxlength="6000" spellcheck="false" autocomplete="off"></textarea></label>
+      <label><span id="l2"></span><textarea id="tags" rows="2" maxlength="450" spellcheck="false" autocomplete="off"></textarea></label>
+      <div class="actions"><button class="solid" id="sort"></button><button id="erase"></button></div>
+    </div>
+    <p role="status" id="msg"></p>
+  </article>
+</main>
+<footer>
+  <div class="mini"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><span id="privacy"></span></div>
+  <span id="trial"></span>
+</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const en={
+  eyebrow:'A résumé preview',heading:'One résumé.',second:'Two first lines.',
+  lead:'Pick a role to see your most relevant experience first. Your words stay exactly as you wrote them.',
+  action:'Try my own bullet points',kicker:'Switch roles · Sample',role0:'Data analytics',role1:'Customer success',
+  copy:'Copy result',edit:'Try my own',clear:'Clear',entry:'Try your own',return:'Back',
+  tips:'Use bullet points from one job. Remove names and contact details. Choose up to 12 exact keywords from the job post.',
+  l1:'Experience · One bullet per line',l2:'Job keywords · Separate with commas',sort:'Reorder my bullets',erase:'Clear',
+  privacy:'Runs in this tab. Nothing is uploaded.',trial:'Exact words only. Review before applying.',
+  missing:'Missing from these bullets',ok:'All keywords appear in the text.',custom:'Your result',again:'Edit input',
+  copied:'Copied the original lines in their new order.',failed:'Select the lines above and copy them manually.',
+  required:'Add 2–20 lines and 1–12 keywords of up to 60 characters each.',pricing:'Free preview · Planned price ',period:' / 30 days · No checkout',
+  rows:['Prepared the weekly operations report.','Built a Tableau dashboard using SQL to track weekly orders.','Led onboarding and training for eight new clients.'],
+  sets:[['SQL','Tableau','Python'],['onboarding','training','CRM']]
+};
+const zh={
+  eyebrow:'简历工坊 · 岗位对照',heading:'同一份简历，',second:'两种开头。',
+  lead:'换一个岗位，最相关的经历就排到前面。只调整顺序，保留你的每一句原话。',
+  action:'用我的经历试试',kicker:'切换岗位看示例',role0:'数据分析',role1:'客户成功',
+  copy:'复制结果',edit:'换我的经历',clear:'清空',entry:'用自己的经历试试',return:'返回',
+  tips:'只贴同一份工作里的经历。去掉姓名和联系方式，从岗位描述里挑最多 12 个关键词。',
+  l1:'工作经历 · 每行一句',l2:'岗位关键词 · 逗号分隔',sort:'重新排序',erase:'清空',
+  privacy:'仅在当前页面处理，内容不上传。',trial:'只比对原词，投递前请自己核对。',
+  missing:'经历中还没提到',ok:'关键词都出现在原文中。',custom:'你的排序结果',again:'修改内容',
+  copied:'已复制排好顺序的原句。',failed:'可直接选中上面的文字手动复制。',
+  required:'请输入 2 至 20 句经历，1 至 12 个关键词，每个词最多 60 字。',pricing:'免费演示 · 拟定价 ',period:' / 30 天 · 当前不收费',
+  rows:['整理团队每周的运营报告。','用 SQL 分析订单，在 Tableau 搭建周报看板。','负责 8 家新客户的上线引导和使用培训。'],
+  sets:[['SQL','Tableau','Python'],['上线引导','使用培训','CRM']]
+};
+let market=document.documentElement.dataset.market,lang,role=0,mine=false,sorted=[];
+function show(id,visible){$(id).hidden=!visible}
+function message(text){$('msg').textContent=text}
+function pieces(s){return s.replace(/\s+/g,' ').trim()}
+function pattern(word){
+  const escaped=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ +/g,'\\s+');
+  return (/^[a-z]/i.test(word)?'(?<![a-z0-9])':'')+escaped+(/[a-z]$/i.test(word)?'(?![a-z0-9])':'')
+}
+function reorder(rows,tags){
+  const re=tags.map(t=>new RegExp(pattern(t),'i'));
+  const weights=rows.map((text,id)=>({text,id,hits:re.filter(p=>p.test(text)).length}));
+  return {ordered:weights.sort((a,b)=>b.hits-a.hits||a.id-b.id),
+    missing:tags.filter((_,i)=>!rows.some(s=>re[i].test(s)))}
+}
+function render(rows,tags){
+  const {ordered,missing}=reorder(rows,tags);
+  const re=new RegExp('('+[...tags].sort((a,b)=>b.length-a.length).map(pattern).join('|')+')','ig');
+  sorted=ordered.map(r=>r.text);
+  $('result').replaceChildren();
+  for(const item of ordered){
+    const li=document.createElement('li'),num=document.createElement('span'),line=document.createElement('div');
+    num.textContent=String(item.id+1).padStart(2,'0');
+    for(const [i,part] of item.text.split(re).entries()){
+      if(i%2===0)line.append(document.createTextNode(part));
+      else{const mark=document.createElement('mark');mark.textContent=part;line.append(mark)}
+    }
+    li.append(num,line);$('result').append(li);
+  }
+  $('count').textContent=(tags.length-missing.length)+' / '+tags.length+(lang===zh?' 词命中':' matched');
+  $('gap').textContent=missing.length?lang.missing+' · '+missing.join(' / '):lang.ok;
+  $('kicker').textContent=mine?lang.custom:lang.kicker;
+  $('edit').textContent=mine?lang.again:lang.edit;
+  show('switch',!mine);show('clear',mine);show('editor',false);show('preview',true);message('');
+}
+function sample(n){
+  role=n;mine=false;
+  for(const i of [0,1])$('role'+i).setAttribute('aria-pressed',String(n===i));
+  render(lang.rows,lang.sets[n])
+}
+function editor(){
+  show('preview',false);show('editor',true);message('');
+  $('facts').placeholder=lang.rows.slice(0,2).join('\n');$('tags').placeholder=lang.sets[role].join(', ');$('facts').focus()
+}
+function apply(){
+  const rows=$('facts').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const tags=[...new Map($('tags').value.split(/[,，、;；\n]/).map(pieces).filter(Boolean).map(t=>[t.toLowerCase(),t])).values()];
+  if(rows.length<2||rows.length>20||!tags.length||tags.length>12||tags.some(t=>t.length>60)){message(lang.required);return}
+  mine=true;render(rows,tags);$('panel').scrollIntoView({block:'nearest'})
+}
+function localize(){
+  lang=market==='cn'?zh:en;
+  document.documentElement.lang=lang===zh?'zh-CN':'en';
+  document.title=lang===zh?'First Line · 简历工坊':'First Line · Résumé preview';
+  $('market').value=market;
+  for(const [k,v] of Object.entries(lang))if($(k)&&typeof v==='string')$(k).textContent=v;
+  $('price').textContent=lang.pricing+({us:'US$19',ca:'CA$26',cn:'¥99'})[market]+lang.period;
+  if(!$('editor').hidden)editor();else if(mine)apply();else sample(role);
+}
+$('market').onchange=()=>{market=$('market').value;localize()};
+$('role0').onclick=()=>sample(0);$('role1').onclick=()=>sample(1);
+$('edit').onclick=$('start').onclick=editor;
+$('return').onclick=()=>{show('editor',false);show('preview',true);message('')};
+$('sort').onclick=apply;
+$('clear').onclick=$('erase').onclick=()=>{$('facts').value='';$('tags').value='';sample(0)};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(sorted.join('\n'));message(lang.copied)}
+  catch{message(lang.failed)}
+};
+localize();
+</script>
+</body>
+</html>

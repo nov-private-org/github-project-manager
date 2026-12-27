@@ -71,7 +71,7 @@
 }
 @media(max-width:920px){
   .na-board .na-wrap{overflow-x:auto}
-  .na-board table{min-width:755px}
+  .na-board table{min-width:0}
   .na-board .na-proof{width:13%}
   .na-board .na-name{width:19%}
   .na-board .na-rank{width:6%}
@@ -108,10 +108,10 @@
   .na-board .b20-search{width:100%}
   .na-board .na-signal{gap:0}
   .na-board .na-signal button{font-size:12px}
-  .na-board .na-signal>button{width:100%}
+  .na-board .na-signal>button{width:auto}
   .na-board .na-signal>div{flex:1;white-space:nowrap;gap:2px}
   .na-board .na-signal>div b{margin-right:1px}
-  .na-board .na-signal>div button{margin-inline-start:auto}
+  .na-board .na-signal>div button{margin-inline-start:0}
   .na-board .na-wrap{max-height:max(164px,calc(100dvh - 341px))}
   .na-board .na-proof,.na-board table :is(td,th):nth-child(3){display:none}
   .na-board .na-name{width:27%}
@@ -137,4 +137,89 @@
   .na-board .na-first{width:13%}
   .na-board .na-name{width:26%}
   .na-board .na-signal>div,.na-board .na-signal>div button{font-size:11px}
+}
+.na-board .na-signal button.na-scenario{color:#56667b;gap:5px}
+.na-board .na-scenario span,.na-board .na-signal>button{color:var(--blue)}
+.na-board .na-scenario span{margin-left:5px}
+.na-compare .na-proof,.na-compare .na-first,.na-compare .na-money{width:13%}
+.na-compare .na-effort{width:13%}
+.na-compare .na-top{width:15%}
+.na-compare .na-name{width:22%}
+.na-board .na-cell{width:100%;gap:6px;min-height:32px;font-variant-numeric:tabular-nums}
+.na-cell span{color:#687990;font-size:12px;min-width:26px}
+.na-board .na-cell:hover strong,.na-current td{color:#155ed0}
+.na-current td{background:#f3f8ff}
+.na-board :is(button,a):focus-visible{outline:solid 2px var(--blue);outline-offset:-2px}
+.na-costs button,.na-presets button{font:inherit;color:#1959ba;border:0;background:none;padding:0;cursor:pointer}
+.na-settings label{margin:10px 0;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.na-settings label input{font:inherit;background:white;width:116px;padding:7px 10px;border:1px solid #d8dfe8;color:#25354c;border-radius:7px;text-align:right}
+.na-presets{display:flex;flex-wrap:wrap;gap:5px;margin:15px 0}
+.na-presets button{padding:5px 10px;border:1px solid #d8dfe8;color:#526178;border-radius:8px;font-size:13px}
+.na-presets button[aria-pressed=true]{background:#edf5ff;border-color:#83b6ff;color:#185ccb}
+.na-detail .na-pitch,.na-detail p.na-outcome{border-radius:8px;background:#f5f8fc;padding:13px;margin-bottom:12px}
+.na-detail .na-pitch p{margin:5px 0}
+.na-detail .na-movie{width:min(100%,270px);aspect-ratio:9/16;border-radius:10px;background:#f6f6f0;display:block;margin:16px auto}
+.na-detail .na-warning{color:#a24b0e}
+.na-detail .b20-actions{flex-wrap:wrap;gap:8px}
+.na-detail .na-costs td{white-space:nowrap}
+.na-detail .na-costs{display:block;overflow:auto}
+.na-detail .na-costs :is(td,th){width:21%}
+.na-detail .na-costs :is(td,th):first-child{width:15%}
+@media(max-width:1150px){
+  .na-board .na-heading{gap:8px}
+  .na-compare .na-top em,.na-compare td:nth-child(7) em{display:none}
+  .na-compare .na-proof,.na-compare .na-first,.na-compare .na-money{width:14%}
+  .na-compare .na-top{width:10%}
+  .na-compare .na-effort{width:14%}
+  .na-board .na-signal{font-size:12px}
+}
+@media(max-width:920px){
+  .na-board .na-advice{display:none}
+  .na-board .na-tabs button{padding-inline:9px}
+  .na-board .b20-search{max-width:170px}
+  .na-compare .na-cell{gap:2px}
+  .na-compare .na-effort{width:14%}
+}
+@media(max-width:800px){
+  .na-board .na-signal>div{white-space:nowrap}
+  .na-compare .na-name{width:23%}
+  .na-compare .na-proof,.na-compare .na-first,.na-compare .na-money{width:15%}
+  .na-compare .na-effort{width:14%}
+  .na-compare .na-cell{flex-direction:column;align-items:flex-start;justify-content:center;font-size:13px;line-height:1.15;gap:1px}
+  .na-cell span{font-size:11px}
+}
+@media(max-width:700px){
+  .na-board .b20-search{max-width:none;flex:1 0 100%}
+  .na-board .na-heading{min-height:0;gap:6px;justify-content:space-between}
+  .na-board .na-wrap{max-height:max(164px,calc(100dvh - 331px))}
+  .na-board .na-signal{padding-bottom:8px}
+  .na-board .na-signal button.na-scenario{font-size:12px}
+  .na-board .na-signal>button{font-size:12px}
+}
+@media(max-width:590px){
+  .na-board .na-heading{gap:5px}
+  .na-board .na-tabs button,.na-board button.na-primary{padding-inline:7px;font-size:12px}
+  .na-board .na-tabs{gap:0}
+  .na-board .na-help{font-size:12px}
+  .na-board .na-signal button.na-scenario{gap:2px;font-size:11px}
+  .na-board .na-signal>button{font-size:11px;gap:0}
+  .na-board .na-scenario span{margin-left:2px}
+  .na-compare .na-proof,.na-compare table :is(td,th):nth-child(3){display:table-cell}
+  .na-compare col.na-proof{display:table-column}
+  .na-compare col.na-effort,.na-compare table :is(td,th):nth-child(6){display:none}
+  .na-compare .na-name{width:24%}
+  .na-compare .na-proof,.na-compare .na-first,.na-compare .na-money{width:17%}
+  .na-compare .na-top{width:17%}
+  .na-board .na-level{font-size:11px}
+  .na-board tbody td{overflow:hidden;text-overflow:ellipsis}
+  .na-board th button{gap:1px;font-size:11px}
+  .na-compare th:not([aria-sort]) svg{display:none}
+  .na-board .na-money{width:18%}
+  .na-detail .na-costs :is(td,th){font-size:12px}
+}
+@media(max-width:365px){
+  .na-board .na-tabs button,.na-board button.na-primary{padding-inline:4px}
+  .na-board .na-signal button.na-scenario b{display:none}
+  .na-compare .na-cell{font-size:12px}
+  .na-detail .na-costs :is(td,th){font-size:11px}
 }

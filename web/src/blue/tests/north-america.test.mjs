@@ -66,7 +66,7 @@ test('US, CA and mainland China share the workload, with explicit local prices a
   near(us.net,118.86);near(ca.net,116.1);near(cn.net,95.04);
   near(us.minutes,28.584);near(ca.minutes,25.272);
   assert.deepEqual([cn.first,us.first,ca.first],[7,11,11]);
-  assert.equal(compareRegions(offers.find(r=>r.slug==='valuation')),null);
+  assert.ok(offers.every(r=>compareRegions(r).cn.price===r.domestic.price));
   assert.equal(forecast(resume,'both',2).capacity,30);
   for(const r of offers){
     for(const m of ['us','ca','both']){
