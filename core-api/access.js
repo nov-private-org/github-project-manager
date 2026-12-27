@@ -46,6 +46,8 @@ const ROUTES = Object.freeze([
   {id: 'quests.priority.run', methods: ['POST'], path: '/api/v2/quests/priority', ownerOnly: true},
   {id: 'quests.approve', methods: ['POST'], path: '/api/v2/quests/approve', ownerOnly: true},
   {id: 'quests.review', methods: ['POST'], path: '/api/v2/quests/review', ownerOnly: true},
+  {id: 'quests.edit', methods: ['POST'], path: '/api/v2/quests/edit', ownerOnly: true},
+  {id: 'quests.codex', methods: ['POST'], path: '/api/v2/quests/codex', ownerOnly: true},
   {id: 'quests.manage', methods: ['POST'], path: '/api/v2/quests/manage', ownerOnly: true},
   {id: 'quests.list', methods: ['GET'], path: '/api/v2/quests', anyOf: ['quest:read']},
   {id: 'quests.claim', methods: ['POST'], path: '/api/v2/quests/claim', anyOf: ['quest:execute']},

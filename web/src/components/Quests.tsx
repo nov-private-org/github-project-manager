@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, App, Button, Card, Descriptions, Drawer, Empty, Input, InputNumber, Modal, Progress, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Tooltip,
+  Alert, App, Button, Card, Checkbox, Descriptions, Drawer, Empty, Input, InputNumber, Modal, Progress, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Tooltip,
 } from 'antd';
 import { LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import QuestEditor, { canEdit } from './QuestEditor';
 import GlobalHeader from './GlobalHeader';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
 import './Quests.css';
@@ -51,6 +52,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState<Quest[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<QuestDetail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -215,8 +217,12 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     );
   };
 
+  const editButton = (q: Quest) => canEdit(q) && (
+    <Button size="small" type="link" onClick={() => setEditing([q])}>编辑任务</Button>
+  );
+
   const questCols = [
-    { title: '任务标题', dataIndex: 'title', render: (v: string, r: Quest) => <a onClick={() => void openDetail(r.id)}><b>{v}</b></a> },
+    { title: '任务标题', dataIndex: 'title', render: (v: string, r: Quest) => <a onClick={() => void openDetail(r.id)}><Tag>{r.codex_prefix}</Tag><b>{v}</b></a> },
     { title: '优先级', width: 210, render: (_: unknown, r: Quest) => priorityCell(r) },
     { title: '类型', dataIndex: 'quest_type', width: 72, render: (v: string) => <Tag color={v === 'main' ? 'blue' : 'default'}>{v === 'main' ? '主线' : '支线'}</Tag> },
     { title: '项目 / 篇章', width: 150, render: (_: unknown, r: Quest) => <div><div>{r.project}</div><small style={{ color: '#4e5969' }}>{r.arc_title || '未分篇章'}</small></div> },
@@ -236,6 +242,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
       title: '操作', width: 220, render: (_: unknown, r: Quest) => (
         <Space size={4} wrap>
           <Button size="small" type="link" onClick={() => void openDetail(r.id)}>详情</Button>
+          {editButton(r)}
           {r.status === 'pending_approval' ? (
             <>
               <Button size="small" type="link" onClick={() => void runApprove([r.id], 'approve')}>批准</Button>
@@ -271,8 +278,12 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
     const locked = q.status === 'available' && q.unmet_prereq_count > 0;
     return (
       <Card key={q.id} size="small" className={'qb-card' + (locked ? ' is-locked' : '')} onClick={() => void openDetail(q.id)}
-        title={<span className="qb-card-title">{q.title}</span>}
-        extra={<StatusTag status={q.status} />}>
+        title={<span className="qb-card-title"><Tag>{q.codex_prefix}</Tag>{q.title}</span>}
+        extra={<Space onClick={e => e.stopPropagation()}>
+          <StatusTag status={q.status} />
+          {canEdit(q) && <Checkbox aria-label={'选择' + q.title} checked={selected.includes(q.id)}
+            onChange={e => setSelected(ids => e.target.checked ? [...ids, q.id] : ids.filter(id => id !== q.id))} />}
+        </Space>}>
         <div className="qb-meta">{priorityCell(q)}<Tag>{q.project}</Tag><span>交付：{q.deliverable_type}</span>{q.require_human_review && <Tag color="purple">人工验收</Tag>}</div>
         <p className="qb-desc">{q.deliverable_desc}</p>
         <div className="qb-flags">
@@ -282,6 +293,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
         </div>
         <div className="qb-card-actions" onClick={e => e.stopPropagation()}>
           <Button size="small" type="link" onClick={() => void openDetail(q.id)}>详情</Button>
+          {editButton(q)}
           {q.status === 'pending_approval' ? (
             <>
               <Button size="small" type="link" onClick={() => void runApprove([q.id], 'approve')}>批准</Button>
@@ -322,6 +334,9 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
               ]}
             />
             <Space wrap>
+              <Button disabled={!selected.length} onClick={() => setEditing(quests.filter(q => selected.includes(q.id) && canEdit(q)))}>
+                逐条确认{selected.length ? ' (' + selected.length + ')' : ''}
+              </Button>
               {approval === 'pending' && (
                 <>
                   <Button type="primary" disabled={!selected.length} loading={busy} onClick={() => void runApprove(selected, 'approve')}>批准入池{selected.length ? ` (${selected.length})` : ''}</Button>
@@ -356,7 +371,7 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
                 </div>
               ),
             },
-            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={questCols} loading={loading} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} rowSelection={approval === 'pending' ? { selectedRowKeys: selected, onChange: keys => setSelected(keys.map(String)) } : undefined} /> },
+            { key: 'side', label: `支线 (${sideList.length})`, children: <Table rowKey="id" size="small" dataSource={sideList} columns={questCols} loading={loading} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, getCheckboxProps: q => ({ disabled: !canEdit(q) }), onChange: keys => setSelected(keys.map(String)) }} /> },
             {
               key: 'inspirations', label: '按灵感查看',
               children: (
@@ -381,15 +396,26 @@ export default function Quests({ embedded = false }: { embedded?: boolean }) {
         </section>
       </main>
 
+      {editing.length > 0 && <QuestEditor key={editing[0].id} quest={editing[0]} remaining={editing.length}
+        onClose={() => setEditing([])} onNext={saved => {
+          const id = editing[0].id;
+          setEditing(items => items.slice(1));
+          setSelected(ids => ids.filter(x => x !== id));
+          if (saved) {
+            void load(true);
+            if (drawerOpen && detail?.quest.id === id) void openDetail(id);
+          }
+        }} />}
       <Drawer
         title={detail ? detail.quest.title : '任务详情'}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width={700}
-        extra={detail && <StatusTag status={detail.quest.status} />}
+        extra={detail && <Space>{editButton(detail.quest)}<StatusTag status={detail.quest.status} /></Space>}
       >
         {detail && (
           <div className="qb-drawer">
+            {detail.quest.codex_thread && <a href={'codex://threads/' + encodeURIComponent(detail.quest.codex_thread)}>打开本机 Codex 会话 · {detail.quest.codex_prefix} {detail.quest.title}</a>}
             {detail.quest.risk_flags.length > 0 && (
               <Alert type="warning" showIcon message="风险特征扫描命中" description={<Space wrap>{detail.quest.risk_flags.map(f => <Tag color="red" key={f}>{f}</Tag>)}</Space>} />
             )}

@@ -331,9 +331,21 @@ function createCoreApi(options = {}) {
         needOwner();
         return sendJson(res, 200, await service.review(body, principal.name));
       }
+      if (p === '/api/v2/quests/edit' && method === 'POST') {
+        needOwner();
+        return sendJson(res, 200, await service.saveQuest(body, principal.name));
+      }
+      if (p === '/api/v2/quests/codex' && method === 'POST') {
+        needOwner();
+        const local = require('./local-codex');
+        if (!local.allowed(req)) return sendJson(res, 403, { error: '仅限本机看板启动' });
+        return sendJson(res, 202, await local.launch(service, body));
+      }
       if (p === '/api/v2/quests/manage' && method === 'POST') {
         needOwner();
-        return sendJson(res, 200, await service.manage(body, principal.name));
+        const result = await service.manage(body, principal.name);
+        if (body.decision === 'cancel') require('./local-codex').cancel(body.ids);
+        return sendJson(res, 200, result);
       }
       if (p === '/api/v2/quests' && method === 'GET') {
         needScope('quest:read');

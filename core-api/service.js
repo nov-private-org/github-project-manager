@@ -73,6 +73,7 @@ function questRowView(r) {
   else if (r.status === 'pending_approval') lockedReason = '待人工审批';
   else if (r.status === 'paused') lockedReason = '已搁置';
   return {
+    codex_prefix: r.codex_prefix || 'T0', codex_thread: r.codex_thread || null,
     id: r.id, title: r.title, instruction: r.instruction, acceptance: r.acceptance,
     quest_type: r.quest_type, arc_id: r.arc_id, arc_title: r.arc_title || null, module_id: r.module_id || null,
     project: r.project, deliverable_type: r.deliverable_type, deliverable_desc: r.deliverable_desc,
@@ -668,45 +669,48 @@ function createService(pool) {
     });
   }
 
-  async function approve({ ids, decision, reason } = {}, actor) {
+  function approve(body, actor) {
+    return withTx(pool, client => approveTx(client, body, actor));
+  }
+
+  async function approveTx(client, { ids, decision, reason } = {}, actor) {
     const idList = idArray(ids, 'ids');
     if (!['approve', 'reject'].includes(decision)) fail("decision 必须是 approve 或 reject");
     const cleanReason = reason ? str(reason, 'reason', { max: 2000 }) : '';
-    return withTx(pool, async client => {
-      const r = await client.query(`SELECT id, status FROM quests WHERE id = ANY($1) FOR UPDATE`, [idList]);
-      if (r.rows.length !== idList.length) fail('部分任务不存在', 404);
-      for (const row of r.rows) {
-        if (decision === 'approve') {
-          if (row.status === 'pending_approval') {
-            await client.query(`UPDATE quests SET status='available', updated_at=now() WHERE id=$1`, [row.id]);
-            await insertEvent(client, row.id, actor, 'approve', {});
-          } else if (row.status !== 'available') {
-            fail(`任务 ${row.id} 当前状态 ${row.status} 不可批准入池`, 409);
-          }
-        } else {
-          if (row.status === 'pending_approval') {
-            await client.query(`UPDATE quests SET status='rejected', updated_at=now() WHERE id=$1`, [row.id]);
-            await insertEvent(client, row.id, actor, 'reject', { reason: cleanReason });
-          } else if (row.status !== 'rejected') {
-            fail(`任务 ${row.id} 当前状态 ${row.status} 不可驳回`, 409);
-          }
-        }
-      }
-      const inspLinks = await client.query(`SELECT DISTINCT inspiration_id FROM quest_inspirations WHERE quest_id = ANY($1)`, [idList]);
+
+    const r = await client.query(`SELECT id, status FROM quests WHERE id = ANY($1) FOR UPDATE`, [idList]);
+    if (r.rows.length !== idList.length) fail('部分任务不存在', 404);
+    for (const row of r.rows) {
       if (decision === 'approve') {
-        for (const l of inspLinks.rows) {
-          const upd = await client.query(
-            `UPDATE inspirations SET triage_status='in_progress', updated_at=now()
-             WHERE id=$1 AND triage_status='draft_pending' RETURNING id`,
-            [l.inspiration_id]
-          );
-          if (upd.rows.length) await insertEvent(client, idList[0], actor, 'inspiration_status', { inspiration_id: l.inspiration_id, from: 'draft_pending', to: 'in_progress' });
+        if (row.status === 'pending_approval') {
+          await client.query(`UPDATE quests SET status='available', updated_at=now() WHERE id=$1`, [row.id]);
+          await insertEvent(client, row.id, actor, 'approve', {});
+        } else if (row.status !== 'available') {
+          fail(`任务 ${row.id} 当前状态 ${row.status} 不可批准入池`, 409);
         }
       } else {
-        for (const qid of idList) await syncInspirationClosure(client, qid, actor);
+        if (row.status === 'pending_approval') {
+          await client.query(`UPDATE quests SET status='rejected', updated_at=now() WHERE id=$1`, [row.id]);
+          await insertEvent(client, row.id, actor, 'reject', { reason: cleanReason });
+        } else if (row.status !== 'rejected') {
+          fail(`任务 ${row.id} 当前状态 ${row.status} 不可驳回`, 409);
+        }
       }
-      return { ok: true, quests: await fetchQuestsByIds(client, idList) };
-    });
+    }
+    const inspLinks = await client.query(`SELECT DISTINCT inspiration_id FROM quest_inspirations WHERE quest_id = ANY($1)`, [idList]);
+    if (decision === 'approve') {
+      for (const l of inspLinks.rows) {
+        const upd = await client.query(
+          `UPDATE inspirations SET triage_status='in_progress', updated_at=now()
+           WHERE id=$1 AND triage_status='draft_pending' RETURNING id`,
+          [l.inspiration_id]
+        );
+        if (upd.rows.length) await insertEvent(client, idList[0], actor, 'inspiration_status', { inspiration_id: l.inspiration_id, from: 'draft_pending', to: 'in_progress' });
+      }
+    } else {
+      for (const qid of idList) await syncInspirationClosure(client, qid, actor);
+    }
+    return { ok: true, quests: await fetchQuestsByIds(client, idList) };
   }
 
   async function listQuests(query = {}) {
@@ -785,37 +789,76 @@ function createService(pool) {
     };
   }
 
-  async function claim({ quest_id, lease_seconds } = {}, actor) {
+  async function saveQuest(body, actor, launch = false) {
+    const id = str(body.id, 'id', { max: 100 });
+    const prefix = str(body.codex_prefix, '会话前缀', { max: 24 });
+    if (/[\r\n]/.test(prefix)) fail('前缀须为单行');
+    return withTx(pool, async client => {
+      const row = (await client.query('SELECT * FROM quests WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!row) fail('任务不存在', 404);
+      if (!['pending_approval', 'available', 'paused'].includes(row.status) ||
+          row.updated_at.toISOString() !== body.updated_at) fail('任务已变更，请刷新后重新核对', 409);
+      const d = normalizeDraft({ ...row, title: body.title, instruction: body.instruction,
+        acceptance: body.acceptance, deliverable_desc: body.deliverable_desc }, 0);
+      if (launch && d.riskFlags.length) fail('请先处理风险项：' + d.riskFlags.join('、'));
+      if (launch && row.status === 'paused') fail('请先恢复任务');
+      await client.query(`UPDATE quests SET title=$2, instruction=$3, acceptance=$4, deliverable_desc=$5,
+        codex_prefix=$6, risk_flags=$7, require_human_review=(require_human_review OR $8), updated_at=now()
+        WHERE id=$1`, [id, d.title, d.instruction, d.acceptance, d.deliverableDesc, prefix, d.riskFlags, launch]);
+      await insertEvent(client, id, actor, 'edit', { prefix });
+      if (!launch) return { ok: true, quest: (await fetchQuestsByIds(client, [id]))[0] };
+      if (row.status === 'pending_approval') await approveTx(client, { ids: [id], decision: 'approve' }, actor);
+      return claimTx(client, { quest_id: id }, 'local-codex');
+    });
+  }
+
+  async function localState({ quest_id, claim_token }, thread, failure) {
+    return withTx(pool, async client => {
+      await verifyClaimTx(client, quest_id, claim_token);
+      if (failure) {
+        await client.query(`UPDATE quests SET status='paused', claimed_by=NULL, claim_token_hash=NULL,
+          lease_expires_at=NULL, updated_at=now() WHERE id=$1`, [quest_id]);
+      } else {
+        await client.query('UPDATE quests SET codex_thread=$2, updated_at=now() WHERE id=$1', [quest_id, thread]);
+      }
+      await insertEvent(client, quest_id, 'local-codex', failure ? 'codex_failed' : 'codex_started', { thread, note: failure || '已创建会话，等待执行' });
+    });
+  }
+
+  function claim(body, actor) {
+    return withTx(pool, client => claimTx(client, body, actor));
+  }
+
+  async function claimTx(client, { quest_id, lease_seconds } = {}, actor) {
     const qid = str(quest_id, 'quest_id', { max: 100 });
     let secs = lease_seconds === undefined || lease_seconds === null ? 3600 : Number(lease_seconds);
     if (!Number.isFinite(secs) || secs <= 0) fail('lease_seconds 必须是正数');
     secs = Math.min(7200, Math.max(1, Math.floor(secs)));
     const claimToken = 'gpm_ct_' + crypto.randomBytes(32).toString('base64url');
     const hash = sha256(claimToken);
-    return withTx(pool, async client => {
-      const r = await client.query(`SELECT * FROM quests WHERE id=$1 FOR UPDATE SKIP LOCKED`, [qid]);
-      if (!r.rows[0]) {
-        const exists = await client.query(`SELECT status FROM quests WHERE id=$1`, [qid]);
-        if (!exists.rows[0]) fail('任务不存在', 404);
-        fail('任务正被其他请求领取或锁定', 409);
-      }
-      const row = r.rows[0];
-      if (row.status !== 'available') fail(`任务当前状态 ${row.status} 不可领取（须为 available）`, 409);
-      const unmet = await client.query(
-        `SELECT count(*)::int AS n FROM quest_deps d JOIN quests p ON p.id=d.prereq_id WHERE d.quest_id=$1 AND p.status <> 'completed'`,
-        [qid]
-      );
-      if (Number(unmet.rows[0].n) > 0) fail('前置任务尚未全部 completed，禁止领取', 409);
-      const u = await client.query(
-        `UPDATE quests SET status='claimed', claimed_by=$2, claim_token_hash=$3,
-           lease_expires_at = now() + ($4::int * interval '1 second'), updated_at=now()
-         WHERE id=$1 RETURNING lease_expires_at`,
-        [qid, String(actor || 'agent').slice(0, 80), hash, secs]
-      );
-      await insertEvent(client, qid, actor, 'claim', { lease_seconds: secs, claimed_by: actor });
-      const quest = (await fetchQuestsByIds(client, [qid]))[0];
-      return { ok: true, claim_token: claimToken, lease_expires_at: u.rows[0].lease_expires_at, quest };
-    });
+
+    const r = await client.query(`SELECT * FROM quests WHERE id=$1 FOR UPDATE SKIP LOCKED`, [qid]);
+    if (!r.rows[0]) {
+      const exists = await client.query(`SELECT status FROM quests WHERE id=$1`, [qid]);
+      if (!exists.rows[0]) fail('任务不存在', 404);
+      fail('任务正被其他请求领取或锁定', 409);
+    }
+    const row = r.rows[0];
+    if (row.status !== 'available') fail(`任务当前状态 ${row.status} 不可领取（须为 available）`, 409);
+    const unmet = await client.query(
+      `SELECT count(*)::int AS n FROM quest_deps d JOIN quests p ON p.id=d.prereq_id WHERE d.quest_id=$1 AND p.status <> 'completed'`,
+      [qid]
+    );
+    if (Number(unmet.rows[0].n) > 0) fail('前置任务尚未全部 completed，禁止领取', 409);
+    const u = await client.query(
+      `UPDATE quests SET status='claimed', claimed_by=$2, claim_token_hash=$3,
+         lease_expires_at = now() + ($4::int * interval '1 second'), updated_at=now()
+       WHERE id=$1 RETURNING lease_expires_at`,
+      [qid, String(actor || 'agent').slice(0, 80), hash, secs]
+    );
+    await insertEvent(client, qid, actor, 'claim', { lease_seconds: secs, claimed_by: actor });
+    const quest = (await fetchQuestsByIds(client, [qid]))[0];
+    return { ok: true, claim_token: claimToken, lease_expires_at: u.rows[0].lease_expires_at, quest };
   }
 
   async function verifyClaimTx(client, qid, claimToken) {
@@ -923,7 +966,7 @@ function createService(pool) {
       );
       for (const row of r.rows) {
         await client.query(
-          `UPDATE quests SET status='available', claimed_by=NULL, claim_token_hash=NULL, lease_expires_at=NULL, updated_at=now() WHERE id=$1`,
+          `UPDATE quests SET status=CASE WHEN claimed_by='local-codex' THEN 'paused' ELSE 'available' END, claimed_by=NULL, claim_token_hash=NULL, lease_expires_at=NULL, updated_at=now() WHERE id=$1`,
           [row.id]
         );
         await insertEvent(client, row.id, 'system', 'lease_expire', { previous_claimed_by: row.claimed_by });
@@ -1379,7 +1422,7 @@ function createService(pool) {
   return {
     createToken, listTokens, revokeToken, authenticateToken, touchLastUsed,
     listInspirations, getInspiration, triage, approve, listQuests, getQuestDetail, createManualQuest,
-    claim, progress, submit, review, manage, reapExpiredLeases, syncInspirationClosure,
+    saveQuest, localState, claim, progress, submit, review, manage, reapExpiredLeases, syncInspirationClosure,
     getStats, listModules, getModuleDetail, groupModules, setModuleStatus, classifyModules, reclusterModules, enrichInboxStatus,
   };
 }

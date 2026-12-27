@@ -172,3 +172,6 @@ CREATE TABLE IF NOT EXISTS radar_inbox (
 
 -- 任务优先级调研（收入天花板 / 做起来耗时 / 当前平台竞争适合度）
 ALTER TABLE quests ADD COLUMN IF NOT EXISTS priority_eval jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+ALTER TABLE quests ADD COLUMN IF NOT EXISTS codex_prefix text NOT NULL DEFAULT 'T0';
+ALTER TABLE quests ADD COLUMN IF NOT EXISTS codex_thread text;
