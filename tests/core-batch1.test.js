@@ -151,9 +151,10 @@ test('Token：只存 SHA-256、过期/吊销/缺 scope 拒绝与 60/min 限流',
 
 test('分拣：collect_only / dismiss / 四要素缺一 400 / 风险词 / 幂等与防环', async () => {
   const insp = (await pool.query(`SELECT id FROM inspirations ORDER BY source_created_at LIMIT 2`)).rows;
-  const collect = await core.service.triage({ inspiration_id: insp[0].id, action: 'collect_only' }, 'test');
+  // The previous positive flow is an explicit owner decision; token media rejection is covered by the media HTTP suite.
+  const collect = await core.service.triage({ inspiration_id: insp[0].id, action: 'collect_only' }, 'test', true);
   assert.equal(collect.results[0].triage_status, 'collected');
-  const dis = await core.service.triage({ inspiration_id: insp[1].id, action: 'dismiss' }, 'test');
+  const dis = await core.service.triage({ inspiration_id: insp[1].id, action: 'dismiss' }, 'test', true);
   assert.equal(dis.results[0].triage_status, 'dismissed');
   assert.equal((await pool.query(`SELECT triage_status FROM inspirations WHERE id=$1`, [insp[0].id])).rows[0].triage_status, 'collected');
 

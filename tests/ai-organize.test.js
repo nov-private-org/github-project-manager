@@ -67,7 +67,7 @@ test('模型未返回分组时抛错，不产生空整理', () => {
 
 test('buildTranscript 包含图片识别、视频摘要、回复关系与邻近上下文而非裸计数', () => {
   const rich = [{
-    id: 'r1', title: '洗衣机', detail: '合租室友洗完衣服不拿出来，厨房垃圾也不丢', kind: 'text', urls: [],
+    id: 'r1', title: '洗衣机', detail: '合租室友洗完衣服不拿出来，厨房垃圾也不丢', kind: 'text', urls: [], attachments:['fixture.png'],
     source_created_at: '2026-12-24T10:00:00Z',
     context: {
       image_insight: '图1：合租群聊吵架截图，室友抱怨厨房有蟑螂',

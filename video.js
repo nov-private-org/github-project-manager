@@ -6,6 +6,7 @@ const {createInterface}=require('node:readline');
 const {randomUUID}=require('node:crypto');
 
 const external=require('./public-video');
+const {usableText,noSpeech,hasTranscript,hasSummary,isComplete}=require('./video-record');
 function cleanUrl(input) {
   const raw=String(input||'').match(/https?:\/\/[^\s，。！【】]+/i)?.[0];
   if (!raw || raw.length>3000) return;
@@ -46,7 +47,7 @@ function source(action,url,update) {
   });
 }
 
-function publicRecord({summaryDraft,legacy,...row}){
+function publicRecord({summaryDraft,legacy,...row}, confirmed=true){
   const draft=summaryDraft?.draft?.texts;
   if(draft?.points?.length&&row.text){
     const {chunks,evidenceLines,validated}=require('./video-summary');
@@ -58,12 +59,23 @@ function publicRecord({summaryDraft,legacy,...row}){
         points:draft.points.map(p=>({detail:p.detail,quote:lines[p.line-1]}))};
     }
   }
-  return row;
+  return {...row,hasText:hasTranscript(row),hasSummary:hasSummary(row),videoComplete:confirmed&&isComplete(row)};
 }
 
 function create({summarize,archive,history,run=source}) {
   const sessions=new Map(), cache=new Map(), queue=[];
   let busy=false;
+  const pending='GPM保存待同步';
+  const confirmed=(owner,job)=>history?.isConfirmed?history.isConfirmed(owner,job):isComplete(job);
+  const view=(owner,job)=>publicRecord(job,confirmed(owner,job));
+  async function persist(owner,job) {
+    history?.save(owner,job);
+    return !history?.confirmSaved||await history.confirmSaved(owner,job);
+  }
+  async function verify(owner,job) {
+    if(!isComplete(job))return false;
+    return !history?.confirmComplete||await history.confirmComplete(owner,job);
+  }
   async function processQueue() {
     if(busy)return;
     busy=true;
@@ -71,24 +83,43 @@ function create({summarize,archive,history,run=source}) {
       while(queue.length){
         const {job,owner,attachment}=queue.shift();
         try {
-          if(!job.text){
-            job.status='正在转写';
-            await run(attachment?'attachment':'text',attachment||job.item.url,d=>{
-              if(d.kind==='text'){job.text=d.text;job.method=d.method;}
-            });
+          if(!hasTranscript(job)&&history?.requiresConfirmation){
+            // A cache miss is not absence. Fail closed before any ASR call.
+            try{
+              const durable=await history.committed(owner,job.item.id);
+              if(durable)Object.assign(job,durable);
+            }catch{job.status=pending;continue;}
           }
-          if(!job.text?.trim())throw Error();
+          if(job.failureReason==='NO_SPEECH'&&!hasTranscript(job)){job.status='未识别到语音';continue;}
+          if(!hasTranscript(job)){
+            job.status='正在转写';
+            let text,method,emptyVoice=false;
+            await run(attachment?'attachment':'text',attachment||job.item.url,d=>{
+              if(d.kind==='text'&&usableText(d.text)){text=d.text;method=d.method;}
+              else if(d.kind==='text'&&noSpeech(d.text))emptyVoice=true;
+            });
+            if(!usableText(text)&&emptyVoice){job.failureReason='NO_SPEECH';job.status='未识别到语音';history?.save(owner,job);continue;}
+            if(!usableText(text))throw Error('未取得真实转写');
+            // An imported/placeholder-derived note remains preserved as legacy, never
+            // silently counts as a summary of a newly recovered transcript.
+            if(hasSummary(job))job.legacy={summary:job.summary,saved:job.saved};
+            delete job.summary;delete job.saved;delete job.summaryInfo;
+            delete job.summaryDraft;delete job.progress;
+            job.text=text;job.method=method;delete job.failureReason;
+          }
+          if(!hasTranscript(job))throw Error('未取得真实转写');
           job.updated=Date.now();
-          history?.save(owner,job);
+          if(!await persist(owner,job)){job.status=pending;continue;}
           if(job.mode==='text'){job.status='完成';continue;}
-          if(!job.summary || job.refine){
+          if(!hasSummary(job) || job.refine){
             job.status='正在总结';
             const result=await summarize(job.item.title,job.text,job.summaryDraft,(draft,progress)=>{
               job.summaryDraft=draft;
               job.progress=progress;
               history?.save(owner,job);
-            },owner);
-            if(!result){job.status='总结暂不可用';continue;}
+            },owner,job.item);
+            const next=typeof result==='string'?result:result?.summary;
+            if(!hasSummary({item:job.item,text:job.text,summary:next})){job.status='总结暂不可用';continue;}
             if(job.summary && !job.summaryInfo){
               job.legacy={summary:job.summary,saved:job.saved};
               delete job.saved;
@@ -99,7 +130,7 @@ function create({summarize,archive,history,run=source}) {
             delete job.progress;
             delete job.refine;
           }
-          history?.save(owner,job);
+          if(!await persist(owner,job)){job.status=pending;continue;}
           job.status='正在归档';
           if(!job.saved){
             try { job.saved=await archive(job,owner); }
@@ -109,9 +140,9 @@ function create({summarize,archive,history,run=source}) {
               continue;
             }
           }
-          history?.save(owner,job);
-          job.status='完成';
-        }catch{job.status=job.status==='正在总结'?'总结暂不可用':job.summary?'归档失败':job.text?'总结暂不可用':'转写失败';}
+          if(!await persist(owner,job)){job.status=pending;continue;}
+          job.status=isComplete(job)&&confirmed(owner,job)?'完成':'已归档，私仓待同步';
+        }catch{job.status=job.status==='正在总结'?'总结暂不可用':hasSummary(job)?'归档失败':hasTranscript(job)?'总结暂不可用':'转写失败';}
       }
     }finally{busy=false;}
   }
@@ -123,7 +154,7 @@ function create({summarize,archive,history,run=source}) {
     const rows=(list==='works'?[...works.values()]:s[list]).filter(v=>!q||v.title.toLowerCase().includes(q));
     if(list==='works')rows.sort((a,b)=>(b[key]??-1)-(a[key]??-1)||a.id.localeCompare(b.id));
     const page=Math.max(1,Math.min(Math.ceil(rows.length/10),Number(body.page)|0));
-    return {...data,jobs:s.jobs.map(publicRecord),list,page,matchCount:rows.length,rows:rows.slice((page-1)*10,page*10),
+    return {...data,jobs:s.jobs.map(j=>view(owner,j)),list,page,matchCount:rows.length,rows:rows.slice((page-1)*10,page*10),
       counts:{works:works.size,season:season.length,parts:parts.length},
       known:[...works.values()].filter(v=>v.likes!=null).length};
   }
@@ -135,7 +166,13 @@ function create({summarize,archive,history,run=source}) {
     if(action==='inboxProgress'){
       const job=cache.get(owner+':'+body.videoId);
       if(!job)invalid('任务已过期');
-      return publicRecord(job);
+      if(history?.requiresConfirmation&&isComplete(job)&&!['正在归档','排队中'].includes(job.status)){
+        return (async()=>{
+          job.status=await verify(owner,job)?'完成':pending;
+          return view(owner,job);
+        })();
+      }
+      return view(owner,job);
     }
     if(action==='inboxVideo'){
       return (async()=>{
@@ -158,16 +195,19 @@ function create({summarize,archive,history,run=source}) {
           if(job.text||job.summary)history?.save(owner,job);
         }
         cache.set(key,job);
-        if(body.textOnly&&job.text)return {...publicRecord(job),status:'完成'};
+        if(job.failureReason==='NO_SPEECH'&&!hasTranscript(job))return {...view(owner,job),status:'未识别到语音'};
+        if(body.textOnly&&hasTranscript(job))return {...view(owner,job),status:!history?.confirmSaved||await history.confirmSaved(owner,job)?'完成':pending};
         if(!body.textOnly&&job.mode==='text'&&['正在转写','排队中'].includes(job.status))job.mode='summary';
-        if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status)&&(!job.summary||!job.saved)){
+        if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status)&&!isComplete(job)){
           if(queue.length>=30)invalid('队列已满');
           job.mode=body.textOnly?'text':'summary';
           job.status='排队中';
           queue.push({owner,job,attachment});
           processQueue();
-        }else if(job.summary&&job.saved)job.status='完成';
-        return publicRecord(job);
+        }else if(isComplete(job)&&!['正在转写','正在总结','排队中','正在归档'].includes(job.status)){
+          job.status=await verify(owner,job)?'完成':pending;
+        }
+        return view(owner,job);
       })();
     }
     if(action==='history')return history.list(owner,body);
@@ -177,7 +217,7 @@ function create({summarize,archive,history,run=source}) {
       const key=owner+':'+record.item.id;
       const job=cache.get(key)||{...record,at:now,status:'未开始'};
       if(action==='refine'){
-        if(!record.text?.trim())invalid('归档中没有原文，请先转写');
+        if(!hasTranscript(record))invalid('归档中没有可验证原文，请先转写');
         if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status) && (!job.summaryInfo||!job.saved)){
           if(queue.length>=30)invalid('队列已满，请稍后再试');
           job.refine=!job.summaryInfo;
@@ -188,7 +228,11 @@ function create({summarize,archive,history,run=source}) {
           processQueue();
         }
       }
-      return {...publicRecord(job),at:record.at};
+      if(action==='detail'&&history?.requiresConfirmation&&isComplete(job))return (async()=>{
+        job.status=await verify(owner,job)?'完成':pending;
+        return {...view(owner,job),at:record.at};
+      })();
+      return {...view(owner,job),at:record.at};
     }
     if(action==='inspect'){
       const url=cleanUrl(body.url);
@@ -234,10 +278,10 @@ function create({summarize,archive,history,run=source}) {
         if(!s.jobs.includes(job))s.jobs.push(job);
         if(job.status==='完成'){
           job.mode=mode;
-          if(mode==='summary'&&!job.summary)job.status='未开始';
+          if(mode==='summary'?!confirmed(owner,job):!hasTranscript(job))job.status='未开始';
         }
         if(mode==='summary'&&['排队中','正在转写'].includes(job.status))job.mode='summary';
-        if(['未开始','转写失败','总结暂不可用','归档失败','已归档，私仓待同步'].includes(job.status)){
+        if(['未开始','转写失败','未识别到语音','总结暂不可用','归档失败','已归档，私仓待同步',pending].includes(job.status)){
           job.mode=mode;
           job.status='排队中';
           queue.push({owner,job});

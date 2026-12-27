@@ -212,6 +212,8 @@ test('模块 API 全流程：列表/详情/统计、按模块建草稿关联全�
   await insertInsp({ id: 'r1', title: '合规体检工具第一段讨论', source_created_at: new Date(base).toISOString(), urls: ['https://example.com/compliance'] });
   await insertInsp({ id: 'r2', title: '合规体检工具第二段讨论', source_created_at: new Date(base + 4 * 60000).toISOString() });
   await insertInsp({ id: 'r3', title: '[图片消息]', kind: 'image', attachments: [imgName], source_created_at: new Date(base + 6 * 60000).toISOString() });
+  // Synthetic legacy single-picture note: eligible positive triage needs real visual evidence.
+  await pool.query("UPDATE inspirations SET context=$1::jsonb WHERE id='r3'",[JSON.stringify({image_insight:'合成图片中明确显示合规核验流程及验收表格'})]);
   await insertInsp({ id: 'u1', title: '完全无关的烹饪食谱想法', source_created_at: new Date(base + 10 * 3600000).toISOString() });
   await cluster.persistIncremental(pool);
 

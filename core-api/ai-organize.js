@@ -7,20 +7,24 @@
    安全边界：不动已处理/归档/不考虑/手动聚类/有关联任务的模块；不删除任何 inspirations 原始记录。 */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const classify = require('./classify');
 const cluster = require('./cluster');
 const { DEFAULT_INBOX_DB } = require('./inbox-sync');
 const organizePrompts = require('./organize-prompts');
+const {sourceFingerprint,moduleFingerprint,sourceColumns,mediaPendingReason,protectFromNoise,verifiedImageInsight}=require('./stream-input');
 
 const MAX_ITEMS = 400;            // 单次送模素材上限
 const MAX_TEXT_LEN = 900;         // 单条原文截断（旧版 300 字会把语音长想法的结论砍掉）
 const MAX_GROUPS = 80;
+const MAX_LEGACY_PROMPT_BYTES=65536;
+function checkLegacyBudget(prompt){
+  if(Buffer.byteLength(prompt,'utf8')>MAX_LEGACY_PROMPT_BYTES)
+    throw blocked('整理提示超过64KiB，禁止截断实质内容；请分批处理','LEGACY_INPUT_TOO_LARGE');
+}
 const MAX_IMAGES_PER_CALL = 6;    // 单次视觉模型调用最多携带图片数
 const MAX_VISION_UNITS_PER_RUN = 40; // 单次最多补识别 40 条含图素材（约 80 张图，防超时/爆配额）
-const BACKUP_DIR = path.join(os.homedir(), '.repo-board');
 
 const ELIGIBLE_MODULE_SQL = `
   SELECT m.id FROM idea_modules m
@@ -221,23 +225,26 @@ function extractVideoConclusion(summary) {
   return clip(s, 220);
 }
 
-function buildTranscript(rows) {
+function buildTranscript(rows,{fullRaw=false,includeVideoTranscript=false}={}) {
   return rows.map((r, i) => {
     const ctx = asObj(r.context);
     const urls = asArr(r.urls).filter(u => typeof u === 'string' && u.startsWith('http'));
     const hasImg = asArr(r.attachments).length > 0 || r.kind === 'image';
-    const lines = [`[${i}] ${fmtTime(r.source_created_at)} 类型:${kindLabel(r)}${urls.length ? ' 链接：' + urls.slice(0, 6).join(' ') : ''}`];
-    const hasRich = !!(ctx.image_insight || (Array.isArray(ctx.videos) && ctx.videos.length) || ctx.digest_lesson);
+    const lines = [`[${i}] ${fmtTime(r.source_created_at)} 类型:${kindLabel(r)}${urls.length ? ' 链接：' + (includeVideoTranscript?urls:urls.slice(0,6)).join(' ') : ''}`];
+    const actualImage=verifiedImageInsight(r);
+    const hasRich = !!(actualImage || (Array.isArray(ctx.videos) && ctx.videos.length) || ctx.digest_lesson);
     const rawLimit = hasRich ? 360 : 700;
-    const raw = clip(r.detail || r.summary || r.title || '', rawLimit);
+    const raw = fullRaw?String(r.detail||r.summary||r.title||'').replace(/\s+/g,' ').trim():clip(r.detail || r.summary || r.title || '', rawLimit);
     lines.push(`  原文：${raw || (hasImg ? '（无文字，只有图片）' : '（无文字）')}`);
 
-    if (ctx.image_insight) {
-      lines.push(`  图片识别：${clip(ctx.image_insight, 240)}`);
+    if (actualImage) {
+      lines.push(`  图片识别：${includeVideoTranscript?String(actualImage).replace(/\s+/g,' ').trim():clip(actualImage,240)}`);
     }
     if (Array.isArray(ctx.videos) && ctx.videos.length) {
-      for (const v of ctx.videos.slice(0, 3)) {
-        lines.push(`  视频摘要《${clip(v.title, 50)}》(${clip(v.url, 50)})：${extractVideoConclusion(v.summary)}`);
+      for (const v of (includeVideoTranscript?ctx.videos:ctx.videos.slice(0,3))) {
+        if(includeVideoTranscript&&v.transcript_available===true&&typeof v.transcript==='string'&&v.transcript.trim())
+          lines.push(`  视频转写正文摘录《${clip(v.title,50)}》：${clip(v.transcript,420)}`);
+        lines.push(`  视频摘要《${clip(v.title,50)}》(${includeVideoTranscript?String(v.url||''):clip(v.url,50)})：${includeVideoTranscript?String(v.summary||'').replace(/\s+/g,' ').trim():extractVideoConclusion(v.summary)}`);
       }
     }
     if (ctx.reply_text) {
@@ -248,7 +255,7 @@ function buildTranscript(rows) {
     }
     if (ctx.digest_lesson) {
       lines.push(`  已蒸馏要点：${clip(ctx.digest_title, 40) ? '《' + clip(ctx.digest_title, 40) + '》' : ''}${clip(ctx.digest_lesson, 130)}`);
-    } else if (!ctx.image_insight && ctx.digest_evidence && (hasImg || raw.length < 120)) {
+    } else if (!actualImage && ctx.digest_evidence && (hasImg || raw.length < 120)) {
       lines.push(`  上游证据补充：${clip(ctx.digest_evidence, 220)}`);
     }
     return lines.join('\n');
@@ -330,6 +337,7 @@ function parseCardsLoose(text, parseJsonLoose) {
 
 /* 统一结构化模型调用：HTTP 免费模型重试 2 次 → CLI 兜底 1 次；返回解析后的 JSON + 通道信息。 */
 async function callStructured(prompt, chatWithFallback, parseJsonLoose, opts = {}) {
+  checkLegacyBudget(prompt);
   const groupModel = process.env.GPM_GROUP_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   const maxTokens = opts.maxTokens || Math.min(10000, Math.max(4000, Math.round(prompt.length / 6)));
   const httpOpt = {maxTokens, temperature: 0, timeout: 200000, noThinking: true, providerId: 'modelscope', model: groupModel, strictProvider: true};
@@ -489,84 +497,106 @@ function planGroups(aiJson, rows) {
   return { groups: merged.groups, repaired: merged.repaired, mergedSingletons: merged.mergedSingletons };
 }
 
-function backupPath() {
-  const d = new Date();
-  const p = x => String(x).padStart(2, '0');
-  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-  return path.join(BACKUP_DIR, `ai-organize-backup-${stamp}.json`);
-}
-
+// Both automatic entrypoints use the complete-module packer. A blocked
+// media item excludes its entire old group, without starving other materials.
+// Runtime import avoids the circular dependency on buildTranscript.
 async function collectCandidates(pool) {
-  const eligible = (await pool.query(ELIGIBLE_MODULE_SQL)).rows.map(r => r.id);
-  const rows = (await pool.query(
-    `SELECT id, title, summary, detail, urls, kind, attachments, context, source_created_at, module_id
-     FROM inspirations
-     WHERE triage_status='unprocessed'
-       AND kind<>'radar' AND (module_id IS NULL OR module_id = ANY($1::text[]))
-     ORDER BY source_created_at ASC, id ASC
-     LIMIT $2`,
-    [eligible.length ? eligible : ['__none__'], MAX_ITEMS + 1]
-  )).rows;
-  if (rows.length > MAX_ITEMS) {
-    const e = new Error(`待整理素材超过 ${MAX_ITEMS} 条（当前 ${rows.length - 1}+），请先处理一部分或分批整理`);
-    e.status = 400;
-    throw e;
-  }
-  return { eligible, rows };
+  return require('./stream-organize').collectCandidates(pool, MAX_ITEMS);
 }
-
-async function applyGroups(pool, { candidateIds, eligible, groups }) {
+function blocked(message, code='NO_CHANGE') {
+  return Object.assign(new Error(message),{status:409,appCode:code});
+}
+async function markDistillRetry(pool, ids) {
+  if(!ids.length)return;
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const pending=(await client.query(`SELECT ${sourceColumns} FROM inspirations i
+      WHERE i.id=ANY($1::text[]) AND i.triage_status='unprocessed' AND i.kind<>'radar'
+        AND NOT EXISTS(SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id)
+        AND (i.module_id IS NULL OR i.module_id IN (${ELIGIBLE_MODULE_SQL}))
+      FOR UPDATE OF i`,[[...new Set(ids)]])).rows.filter(mediaPendingReason).map(r=>r.id);
+    if(pending.length)await client.query(`UPDATE inspirations SET needs_retry=true,retry_source='stream',updated_at=now() WHERE id=ANY($1::text[])`,[pending]);
+    await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+}
+function checkNoise(rawGroups, rows, planned) {
+  const rawNoise=rawGroups.some(g=>g&&(g.noise===true||g.category==='情绪与噪音')&&Array.isArray(g.indexes)
+    &&g.indexes.some(i=>rows[Number(i)]&&protectFromNoise(rows[Number(i)])));
+  if(rawNoise||planned.some(g=>g.category==='情绪与噪音'&&g.items.some(protectFromNoise)))
+    throw blocked('实质长文或媒体不得自动归为噪音，保留待审','PROTECTED_INPUT');
+}
+function checkExactIndexes(rawGroups,rows,{external=false}={}){
+  const seen=new Map();
+  for(const g of rawGroups){
+    if(!g||!Array.isArray(g.indexes)||!g.indexes.length){
+      if(external)throw blocked('提交分组必须明确列出索引','INVALID_GROUP_INDEXES');
+      continue;
+    }
+    for(const i of g.indexes){
+      if(!Number.isInteger(i)||i<0||i>=rows.length){
+        if(external)throw blocked('分组索引必须是范围内整数','INVALID_GROUP_INDEXES');
+        continue;
+      }
+      seen.set(i,(seen.get(i)||0)+1);
+    }
+    if(external&&rows.length>1&&g.indexes.length<2)
+      throw blocked('多素材快照不得提交单条模块','INVALID_GROUP_INDEXES');
+  }
+  if((external&&rawGroups.length>MAX_GROUPS)||rows.some((r,i)=>(external||protectFromNoise(r))&&seen.get(i)!==1))
+    throw blocked('每条需明确且恰好归组一次；禁止遗漏或重复实质素材','INVALID_GROUP_INDEXES');
+}
+async function applyGroups(pool, {candidateIds, eligible, groups, moduleSnapshots=[]}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
-
-    const stillEligible = (await client.query(ELIGIBLE_MODULE_SQL)).rows.map(r => r.id);
-    const eligibleSet = new Set(eligible.filter(id => stillEligible.includes(id)));
-
-    const locked = (await client.query(
-      `SELECT id, module_id, triage_status, kind FROM inspirations WHERE id = ANY($1::text[]) FOR UPDATE`,
-      [candidateIds]
-    )).rows;
-    const usable = new Set();
-    const skipped = [];
-    for (const r of locked) {
-      const ok = r.kind !== 'radar' && r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id));
-      if (ok) usable.add(r.id); else skipped.push(r.id);
+    const expected=new Map(groups.flatMap(g=>g.items).map(r=>[r.id,sourceFingerprint(r)]));
+    if(expected.size!==candidateIds.length||candidateIds.some(id=>!expected.has(id)))
+      throw blocked('素材覆盖不完整，禁止自动搬迁');
+    const eligibleSet=new Set(eligible);
+    const oldModules=eligible.length?(await client.query(`SELECT * FROM idea_modules WHERE id=ANY($1::text[]) FOR UPDATE`,[eligible])).rows:[];
+    const oldFingerprints=new Map(moduleSnapshots.map(m=>[m.id,moduleFingerprint(m)]));
+    const stillEligible=(await client.query(ELIGIBLE_MODULE_SQL)).rows.map(r=>r.id);
+    if(oldModules.length!==eligible.length||oldModules.some(m=>!stillEligible.includes(m.id)||oldFingerprints.get(m.id)!==moduleFingerprint(m)))
+      throw blocked('旧模块或人工状态已变，停止自动重组');
+    const locked=(await client.query(`SELECT ${sourceColumns},
+      EXISTS(SELECT 1 FROM quest_inspirations qi WHERE qi.inspiration_id=i.id) AS linked
+      FROM inspirations i WHERE i.id=ANY($1::text[]) FOR UPDATE OF i`,[candidateIds])).rows;
+    if(locked.length!==candidateIds.length||locked.some(r=>r.linked||r.kind==='radar'||r.triage_status!=='unprocessed'||
+      (r.module_id!==null&&!eligibleSet.has(r.module_id))||expected.get(r.id)!==sourceFingerprint(r)))
+      throw blocked('素材正文、归属、状态或任务已变化，停止自动重组');
+    if(locked.some(mediaPendingReason))throw blocked('图片/视频证据未齐，禁止自动分组','PROTECTED_INPUT');
+    const lockedById=new Map(locked.map(r=>[r.id,r]));
+    if(groups.some(g=>g.category==='情绪与噪音'&&g.items.some(r=>protectFromNoise(lockedById.get(r.id)))))
+      throw blocked('实质长文或媒体不得自动归为噪音','PROTECTED_INPUT');
+    const usable=new Set(locked.map(r=>r.id));
+    for(const mid of eligibleSet){
+      const members=(await client.query(`SELECT id FROM inspirations WHERE module_id=$1`,[mid])).rows;
+      if(!members.length||members.some(m=>!usable.has(m.id)))throw blocked('旧模块成员未完整纳入，禁止部分搬迁');
     }
-
-    const dissolve = [];
-    for (const mid of eligibleSet) {
-      const members = (await client.query(`SELECT id FROM inspirations WHERE module_id=$1`, [mid])).rows;
-      if (members.length && members.every(m => usable.has(m.id))) dissolve.push(mid);
+    let backup=null;
+    if(eligible.length){
+      const data=Buffer.from(JSON.stringify({at:new Date().toISOString(),modules:oldModules,
+        assignments:locked.map(r=>({inspiration_id:r.id,old_module_id:r.module_id}))}));
+      backup='ai-organize-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID()+'.json';
+      await client.query(`INSERT INTO blobs(key,content,encoding,size,updated_at) VALUES($1,$2,'base64',$3,now())`,[backup,data.toString('base64'),data.length]);
+      await client.query(`UPDATE inspirations SET module_id=NULL,updated_at=now() WHERE module_id=ANY($1::text[])`,[eligible]);
+      await client.query(`DELETE FROM idea_modules WHERE id=ANY($1::text[])`,[eligible]);
     }
-    if (dissolve.length) {
-      await client.query(`UPDATE inspirations SET module_id=NULL, updated_at=now() WHERE module_id = ANY($1)`, [dissolve]);
-      await client.query(`DELETE FROM idea_modules WHERE id = ANY($1)`, [dissolve]);
+    let created=0,assigned=0;
+    for(const g of groups){
+      const ids=[...new Set(g.items.map(i=>i.id))];
+      if(!ids.length)continue;
+      const id=randomUUID();
+      await client.query(`INSERT INTO idea_modules (id,title,summary,status,keywords,clustered_by,direction,category,is_project,created_at,updated_at)
+        VALUES ($1,$2,$3,'unprocessed',$4,'ai',$5,$6,$7,now(),now())`,[id,g.title,g.summary,g.keywords,g.direction,g.category,g.is_project!==false]);
+      await client.query(`UPDATE inspirations SET module_id=$2,needs_retry=false,retry_source='',updated_at=now() WHERE id=ANY($1::text[])`,[ids,id]);
+      created++;assigned+=ids.length;
     }
-
-    let created = 0, assigned = 0;
-    for (const g of groups) {
-      const ids = [...new Set(g.items.map(i => i.id).filter(id => usable.has(id)))];
-      if (!ids.length) continue;
-      const id = randomUUID();
-      await client.query(
-        `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, direction, category, is_project, created_at, updated_at)
-         VALUES ($1,$2,$3,'unprocessed',$4,'ai',$5,$6,$7,now(),now())`,
-        [id, g.title, g.summary, g.keywords, g.direction, g.category, g.is_project !== false]
-      );
-      await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id = ANY($1)`, [ids, id]);
-      created++; assigned += ids.length;
-    }
-
     await client.query('COMMIT');
-    return { created, assigned, dissolved: dissolve.length, skipped: skipped.length };
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
+    return {created,assigned,dissolved:eligible.length,skipped:0,backup};
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
 }
 
 /* 完整 JSON 解析失败时，逐个抢救已输出完毕的 group 对象，避免整批作废（漏掉编号交给 planGroups 归并） */
@@ -604,6 +634,7 @@ function parseGroupsLoose(text, parseJsonLoose) {
 /* 单次 353 条全量拼一段 prompt 会超出模型输出长度导致 JSON 截断；
    因此大批量走「分批聚类 → 全局主题合并」，每批 50 条，更快也更准确。 */
 async function callGroupModel(prompt, chatWithFallback, parseJsonLoose, opts = {}) {
+  checkLegacyBudget(prompt);
   const groupModel = process.env.GPM_GROUP_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   const httpOpt = { maxTokens: opts.maxTokens || Math.min(10000, Math.max(4000, Math.round(prompt.length / 6))), temperature: 0, timeout: 200000, noThinking: true, providerId: 'modelscope', model: groupModel, strictProvider: true };
   const cliOpt = { maxTokens: 14000, temperature: 0, timeout: 240000 };
@@ -646,7 +677,7 @@ async function groupInChunks(rows, chatWithFallback, parseJsonLoose, logger) {
   for (let ci = 0; ci < chunks.length; ci++) {
     console.log?.('[ai-organize] 分批聚类', ci + 1, '/', chunks.length, 'rows:', chunks[ci].length);
     const chunk = chunks[ci];
-    const prompt = buildPrompt(buildTranscript(chunk), chunk.length)
+    const prompt = buildPrompt(buildTranscript(chunk,{fullRaw:true,includeVideoTranscript:true}), chunk.length)
       + `\n\n（当前是第 ${ci + 1}/${chunks.length} 批素材，编号 0-${chunk.length - 1} 仅指本批；请照常严格合并同意图素材、禁止单条组。）`;
     const r = await callGroupModel(prompt, chatWithFallback, parseJsonLoose);
     const byId = new Map(chunk.map(row => [String(row.id), row]));
@@ -757,7 +788,7 @@ async function runPromptChain(rows, { chatWithFallback, parseJsonLoose, logger =
   // Stage A：逐条素材卡
   for (let off = 0; off < rows.length; off += cardChunk) {
     const chunk = rows.slice(off, off + cardChunk);
-    const prompt = organizePrompts.buildCardPrompt(buildTranscript(chunk), chunk.length);
+    const prompt = organizePrompts.buildCardPrompt(buildTranscript(chunk,{fullRaw:true,includeVideoTranscript:true}), chunk.length);
     promptChars += prompt.length;
     const res = await callStructured(prompt, chatWithFallback, parseJsonLoose, {
       stage: 'v2-cards', maxTokens: Math.min(9000, Math.max(2500, chunk.length * 260)),
@@ -813,6 +844,7 @@ async function runPromptChain(rows, { chatWithFallback, parseJsonLoose, logger =
       const parsed = parseGroupsLoose(res.raw, parseJsonLoose) || (Array.isArray(res.json.groups) ? res.json : null);
       groups = parsed && Array.isArray(parsed.groups) && parsed.groups.length ? parsed.groups : partials;
     } catch (e) {
+      if(e.appCode==='LEGACY_INPUT_TOO_LARGE')throw e;
       logger.warn?.('[ai-organize] v2 跨批合并失败，保留分批主题:', String(e.message || e).slice(0, 160));
       groups = partials;
     }
@@ -838,6 +870,7 @@ async function runPromptChain(rows, { chatWithFallback, parseJsonLoose, logger =
       if (parsed.verdict) logger.log?.('[ai-organize] v2 质检:', parsed.verdict, 'issues:', (parsed.issues || []).length);
     }
   } catch (e) {
+    if(e.appCode==='LEGACY_INPUT_TOO_LARGE')throw e;
     logger.warn?.('[ai-organize] v2 质检失败，保留分组结果:', String(e.message || e).slice(0, 160));
   }
   return {json: {groups}, provider, model, chunks, promptChars, pipeline: 'v2'};
@@ -845,8 +878,8 @@ async function runPromptChain(rows, { chatWithFallback, parseJsonLoose, logger =
 
 const DISTILL_SNAPSHOTS = new Map();
 const DISTILL_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
-function idsDigest(ids) {
-  return createHash('sha256').update(ids.join('|')).digest('hex').slice(0, 16);
+function snapshotDigest(rows,modules) {
+  return createHash('sha256').update(JSON.stringify([rows.map(sourceFingerprint),modules.map(moduleFingerprint).sort()])).digest('hex').slice(0,16);
 }
 function pruneSnapshots() {
   const now = Date.now();
@@ -857,8 +890,8 @@ function pruneSnapshots() {
 /* 外部 Agent 自行蒸馏（使用它自己的模型）：GET 获取输入快照，POST 提交分组结果，GPM 只做校验与落库。
    这样避免服务端模型网关串行多阶段调用超过外部 Agent 的 4 分钟请求超时。 */
 async function buildDistillInput({ pool }) {
-  const { eligible, rows } = await collectCandidates(pool);
-  const snapshot_id = idsDigest(rows.map(r => r.id));
+  const {eligible,rows,moduleSnapshots,mediaWait,oversized,deferred}=await collectCandidates(pool);
+  const snapshot_id=snapshotDigest(rows,moduleSnapshots);
   let modules = [];
   if (eligible.length) {
     modules = (await pool.query(
@@ -869,7 +902,7 @@ async function buildDistillInput({ pool }) {
   }
   if (rows.length) {
     pruneSnapshots();
-    DISTILL_SNAPSHOTS.set(snapshot_id, { at: Date.now(), rows, eligible });
+    DISTILL_SNAPSHOTS.set(snapshot_id, {at:Date.now(),rows,eligible,moduleSnapshots,mediaWaiting:[...mediaWait.ids]});
   }
   return {
     ok: true,
@@ -878,13 +911,15 @@ async function buildDistillInput({ pool }) {
     max_items: MAX_ITEMS,
     taxonomy: { directions: classify.DIRECTIONS, categories: classify.CATEGORIES },
     existing_modules: modules,
-    transcript: buildTranscript(rows),
+    transcript: buildTranscript(rows,{fullRaw:true,includeVideoTranscript:true}),
+    media_waiting:mediaWait.ids.size, media_waiting_modules:mediaWait.modules.size, oversized_modules:oversized,deferred:deferred.length,
+    waiting_for_evidence: [...mediaWait.ids].map(id=>({id,retry_required:true})),
     items: rows.map((r, i) => ({
       index: i,
       id: r.id,
       source_created_at: r.source_created_at,
       kind: r.kind,
-      text: clip(r.detail || r.summary || r.title || '', MAX_TEXT_LEN),
+      text: String(r.detail||r.summary||r.title||''),
       urls: asArr(r.urls).filter(u => typeof u === 'string' && u.startsWith('http')),
       context: asObj(r.context),
     })),
@@ -897,38 +932,25 @@ async function submitExternalGroups({ pool, body = {}, logger = console }) {
   }
   const sid = body.snapshot_id ? String(body.snapshot_id) : '';
   if (!sid) { const e = new Error('缺少 snapshot_id，请先 GET /api/v2/modules/distill 获取输入快照'); e.status = 400; throw e; }
+  pruneSnapshots();
   let snap = DISTILL_SNAPSHOTS.get(sid);
   if (!snap) {
     const cur = await collectCandidates(pool);
-    const curSid = idsDigest(cur.rows.map(r => r.id));
-    if (curSid === sid) snap = { at: Date.now(), rows: cur.rows, eligible: cur.eligible };
+    const curSid=snapshotDigest(cur.rows,cur.moduleSnapshots);
+    if(curSid===sid)snap={at:Date.now(),rows:cur.rows,eligible:cur.eligible,moduleSnapshots:cur.moduleSnapshots,mediaWaiting:[...cur.mediaWait.ids]};
   }
   if (!snap) {
     const e = new Error('输入快照已过期或不存在，请重新 GET /api/v2/modules/distill 后再提交'); e.status = 409; e.appCode = 'STALE_SNAPSHOT'; throw e;
   }
-  const { rows, eligible } = snap;
+  const {rows,eligible,moduleSnapshots,mediaWaiting=[]}=snap;
+  await markDistillRetry(pool,mediaWaiting);
   if (!rows.length) { const e = new Error('该快照没有可整理素材'); e.status = 409; e.appCode = 'EMPTY_SNAPSHOT'; throw e; }
 
+  checkNoise(body.groups,rows,[]);
+  checkExactIndexes(body.groups,rows,{external:true});
   const { groups, repaired, mergedSingletons } = planGroups({ groups: body.groups }, rows);
-
-  let backup = '';
-  try {
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
-    const modRows = eligible.length
-      ? (await pool.query(`SELECT * FROM idea_modules WHERE id = ANY($1)`, [eligible])).rows
-      : [];
-    backup = backupPath();
-    fs.writeFileSync(backup, JSON.stringify({
-      at: new Date().toISOString(),
-      note: '外部 Agent 提交蒸馏前的模块与素材归属；assignments.old_module_id 可用于手工回滚。',
-      modules: modRows,
-      assignments: rows.map(r => ({ inspiration_id: r.id, old_module_id: r.module_id })),
-    }, null, 2), { mode: 0o600 });
-  } catch (e) {
-    logger.warn?.('[ai-organize] 外部提交备份失败:', e.message);
-  }
-
-  const result = await applyGroups(pool, { candidateIds: rows.map(r => r.id), eligible, groups });
+  checkNoise(body.groups,rows,groups);
+  const result=await applyGroups(pool,{candidateIds:rows.map(r=>r.id),eligible,groups,moduleSnapshots});
   if (!result.created) {
     const e = new Error('没有写入任何模块（素材可能已被处理/变更或不在可整理范围），请重新 GET 输入后再判断'); e.status = 409; e.appCode = 'NO_CHANGE'; throw e;
   }
@@ -945,10 +967,11 @@ async function submitExternalGroups({ pool, body = {}, logger = console }) {
     snapshot_id: sid,
     prompt_chars: 0,
     chunks: 0,
+    media_waiting:mediaWaiting.length,
     provider: 'external-agent',
     model: String(body.model || '').slice(0, 100) || null,
     pipeline: 'external-v2',
-    backup: backup || null,
+    backup: result.backup || null,
   };
 }
 
@@ -971,40 +994,23 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
     }
   }
 
-  const { eligible, rows } = await collectCandidates(pool);
-  if (!rows.length) {
-    return { ok: true, items: 0, modules_created: 0, dissolved_modules: 0, message: '没有需要整理的未处理素材' };
-  }
+  const {eligible,rows,moduleSnapshots,mediaWait}=await collectCandidates(pool);
+  await markDistillRetry(pool,[...mediaWait.ids]);
+  if(!rows.length)return {ok:mediaWait.ids.size===0,items:0,modules_created:0,dissolved_modules:0,media_waiting:mediaWait.ids.size,message:mediaWait.ids.size?'媒体证据未齐，保留待重试':'没有需要整理的未处理素材'};
 
-  // 阶段 1：先补齐图片语义识别（写入 DB 缓存）
+  // 已解析证据才进入自动分组；待解析的图片保留上游重试，不以附言代替图像。
   const vision = await ensureImageInsights(pool, rows, chatWithFallback, parseJsonLoose, logger);
-
-  let backup = '';
-  try {
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
-    const modRows = eligible.length
-      ? (await pool.query(`SELECT * FROM idea_modules WHERE id = ANY($1)`, [eligible])).rows
-      : [];
-    backup = backupPath();
-    fs.writeFileSync(backup, JSON.stringify({
-      at: new Date().toISOString(),
-      note: 'AI 整理前的模块与素材归属；assignments.old_module_id 可用于手工回滚。',
-      modules: modRows,
-      assignments: rows.map(r => ({ inspiration_id: r.id, old_module_id: r.module_id })),
-    }, null, 2), { mode: 0o600 });
-  } catch (e) {
-    logger.warn?.('[ai-organize] 备份失败:', e.message);
-  }
 
   let aiJson, provider, model, chunks = 1, promptChars = 0, pipeline = 'v2', lastErr = null;
   try {
     const v2 = await runPromptChain(rows, {chatWithFallback, parseJsonLoose, logger});
     aiJson = v2.json; provider = v2.provider; model = v2.model; chunks = v2.chunks; promptChars = v2.promptChars;
   } catch (e) {
+    if(e.appCode==='LEGACY_INPUT_TOO_LARGE')throw e;
     lastErr = e;
     pipeline = 'v1-fallback';
     logger.warn?.('[ai-organize] v2 提示词链失败，回退旧版单 prompt:', String(e.message || e).slice(0, 200));
-    const singleTranscript = buildTranscript(rows);
+    const singleTranscript = buildTranscript(rows,{fullRaw:true,includeVideoTranscript:true});
     const singlePrompt = buildPrompt(singleTranscript, rows.length);
     promptChars = singlePrompt.length;
     if (rows.length > 120 || singlePrompt.length > 45000) {
@@ -1013,6 +1019,7 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
         aiJson = chunked.jsonForPlan;
         provider = chunked.provider; model = chunked.model; chunks = chunked.chunks;
       } catch (e2) {
+        if(e2.appCode==='LEGACY_INPUT_TOO_LARGE')throw e2;
         lastErr = e2;
         logger.warn?.('[ai-organize] 分批聚类失败，尝试整体聚类兜底:', String(e2.message || e2).slice(0, 160));
       }
@@ -1022,11 +1029,11 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
       aiJson = res.json; provider = res.provider; model = res.model;
     }
   }
+  checkNoise(aiJson.groups,rows,[]);
+  checkExactIndexes(aiJson.groups,rows);
   const { groups, repaired, mergedSingletons } = planGroups(aiJson, rows);
-
-  const result = await applyGroups(pool, {
-    candidateIds: rows.map(r => r.id), eligible, groups,
-  });
+  checkNoise(aiJson.groups,rows,groups);
+  const result=await applyGroups(pool,{candidateIds:rows.map(r=>r.id),eligible,groups,moduleSnapshots});
 
   return {
     ok: true,
@@ -1039,6 +1046,7 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
     merged_singletons: mergedSingletons,
     singleton_modules: 0,
     synced_before: syncedBefore,
+    media_waiting:mediaWait.ids.size,
     vision: {
       cached_insights: vision.cached,
       newly_understood_items: vision.newly_understood,
@@ -1053,7 +1061,7 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
     provider,
     model,
     pipeline,
-    backup: backup || null,
+    backup: result.backup || null,
   };
 }
 

@@ -100,7 +100,7 @@ function makeInboxDb() {
   db.exec(`
     CREATE TABLE queue (id TEXT PRIMARY KEY, created INTEGER, version TEXT, payload TEXT, digest INTEGER, retry_at INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0);
     CREATE TABLE media (url TEXT PRIMARY KEY, detail TEXT);
-    CREATE TABLE digests (id INTEGER PRIMARY KEY, title TEXT, lesson TEXT, markdown TEXT);
+    CREATE TABLE digests (id INTEGER PRIMARY KEY, title TEXT, lesson TEXT, markdown TEXT, refs TEXT);
   `);
   const now = Date.now();
   const ins = db.prepare('INSERT INTO queue (id, created, version, payload, digest, retry_at, attempts) VALUES (?,?,?,?,?,?,?)');
@@ -110,7 +110,7 @@ function makeInboxDb() {
   const imgHash = crypto.createHash('sha256').update('img_key_1').digest('hex').slice(0, 24);
   const imgName = imgHash + '.jpg';
   fs.writeFileSync(path.join(inboxDir, imgName), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
-  ins.run('om_img_1', now - 55000, 'v1', JSON.stringify({type: 'image', text: '', links: [], resources: ['img_key_1']}), null, 0, 0);
+  ins.run('om_img_1', now - 55000, 'v1', JSON.stringify({type: 'image', text: '', links: [], resources: ['img_key_1']}), 2, 0, 0);
   const videoUrl = 'https://www.bilibili.com/video/BV1Regress01';
   ins.run('om_video_1', now - 45000, 'v1', JSON.stringify({type: 'video', text: '看这个合规工具的视频', links: [videoUrl], resources: []}), null, 0, 0);
   db.prepare('INSERT INTO media (url, detail) VALUES (?, ?)').run(videoUrl, JSON.stringify({
@@ -118,6 +118,8 @@ function makeInboxDb() {
     summary: '一句话结论：合规体检工具能节省独立开发者时间。S · 背景：演示三个场景。', method: '平台字幕',
   }));
   db.prepare('INSERT INTO digests (id, title, lesson, markdown) VALUES (?,?,?,?)').run(1, '合规体检痛点', '独立开发者怕隐私合规被下架', '## 素材证据\n独立开发者需要按次付费的合规检查。\n## 待验证问题\n是否愿意付定金');
+  // Explicit single-image evidence with the exact current source reference.
+  db.prepare('INSERT INTO digests (id,title,lesson,markdown,refs) VALUES (?,?,?,?,?)').run(2,'合成截图','业务核验','## 素材证据\n图1：截图中清楚显示合规工具实际核验流程和费用字段。',JSON.stringify(['om_img_1']));
   db.close();
   return {imgName, videoUrl};
 }

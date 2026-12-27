@@ -5,6 +5,9 @@ const crypto = require('node:crypto');
 const { randomUUID } = require('node:crypto');
 const cluster = require('./cluster');
 
+const {mediaEvidence}=require('../video-record');
+const {checkedVideoEvidence,evidenceText}=require('./stream-input');
+const {planImages,reconcileImages}=require('./image-evidence');
 const DEFAULT_INBOX_DB = '/home/ubuntu/.local/share/competitor-flow/inbox/inbox.sqlite3';
 const KIND_LABEL = { text: '文字', image: '图片', post: '富文本', file: '文件', video: '视频', video_followup: '视频链接', image_followup: '补充图片' };
 const MAX_SYNC_ROWS = 2000; // 每次全量对账最近 2000 条（远大于当前 ~400 条），彻底避免游标窗口漏历史
@@ -59,8 +62,8 @@ function extractEvidenceSection(markdown) {
 function buildEnrichIndex(db) {
   const digests = new Map();
   try {
-    for (const r of db.prepare('SELECT id, title, lesson, markdown FROM digests').all()) digests.set(r.id, r);
-  } catch { /* 无 digests 表（如云端纯采集库）时跳过 */ }
+    for (const r of db.prepare('SELECT id, title, lesson, markdown, refs FROM digests').all()) digests.set(r.id, r);
+  } catch { try{for(const r of db.prepare('SELECT id,title,lesson,markdown FROM digests').all())digests.set(r.id,r);}catch{} }
 
   const media = new Map();
   try {
@@ -71,10 +74,10 @@ function buildEnrichIndex(db) {
 
   const allQ = [];
   try {
-    for (const r of db.prepare('SELECT id, created, payload, digest FROM queue ORDER BY created ASC, id ASC').all()) {
+    for (const r of db.prepare('SELECT id, created, version, payload, digest FROM queue ORDER BY created ASC, id ASC').all()) {
       let p = {}; try { p = JSON.parse(r.payload || '{}'); } catch {}
       const ms = Number(r.created) > 1e11 ? Number(r.created) : Number(r.created) * 1000;
-      allQ.push({ id: String(r.id), created: ms, payload: p, digest: r.digest });
+      allQ.push({ id: String(r.id), created: ms, version:r.version, payload: p, digest: r.digest });
     }
   } catch {}
   const byId = new Map(allQ.map(x => [x.id, x]));
@@ -127,10 +130,16 @@ function buildItemContext(row, p, enrichIndex) {
     for (const u of p.links.slice(0, 20)) {
       const m = enrichIndex.media.get(u);
       if (m && (m.summary || m.text || m.title)) {
+        const evidence=checkedVideoEvidence({...mediaEvidence(m),title:m.title,url:u});
         vids.push({
           url: u,
           title: clipClean(m.title, 140),
-          summary: clipClean(m.summary || m.text, 700),
+          // Persist actual upstream evidence, not merely flags. This
+          // enables a later owner/API read-back and a fail-closed A2 decision.
+          transcript: evidence.transcript,
+          summary: evidence.summary,
+          transcript_available:evidence.transcript_available,
+          summary_available:evidence.summary_available,
           method: clipClean(m.method, 40),
         });
       }
@@ -156,11 +165,12 @@ function mapQueueRow(row, attIndex, inboxDir, enrichIndex = null) {
   }
   const atMs = toMs(row.created);
   const context = buildItemContext(row, p, enrichIndex);
+  context.image_source=planImages(row,p,attIndex,inboxDir);
   const firstVid = Array.isArray(context.videos) ? context.videos[0] : null;
   const firstLine = text.split('\n').map(s => s.trim()).find(Boolean) || '';
   const fallbackTitle = firstVid?.title || (type === 'image' ? '[图片消息]' : type === 'file' ? '[文件消息]' : links[0] || `[${label}]`);
   const title = (firstLine || fallbackTitle).slice(0, 80);
-  const vidSummary = firstVid ? `${firstVid.title || '视频'} · ${firstVid.summary || ''}` : '';
+  const vidSummary = firstVid?.summary ? `${firstVid.title || '视频'} · ${firstVid.summary}` : '';
   const summary = (text || vidSummary || links.join(' ') || fallbackTitle).slice(0, 500);
   const detail = (text || vidSummary || links.join('\n')).slice(0, 30000);
   const tags = ['飞书收件', label];
@@ -254,7 +264,24 @@ function unchanged(old, item, needsRetry) {
     === canon([item.title, item.summary, item.detail, item.urls, item.tags, item.kind, item.attachments, mergedContext, needsRetry]);
 }
 
-function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB }) {
+function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB, resolveVideoEvidence = null }) {
+  let videoEvidenceResolver=resolveVideoEvidence;
+  const {sourceSignature,strictEvidence}=require('../video-context-bridge');
+  function currentSourceRows(signature,identity,raws){
+    let check;
+    try{
+      const stat=fs.statSync(inboxDbPath);
+      if(identity!==stat.dev+':'+stat.ino)return new Set();
+      check=openReadOnlySqlite(inboxDbPath);check.exec('BEGIN');
+      if(sourceSignature(check)!==signature)return new Set();
+      const get=check.prepare('SELECT payload,version FROM queue WHERE id=?');
+      return new Set(raws.filter(row=>{
+        const latest=get.get(row.id);
+        return latest&&latest.payload===row.payload&&latest.version===row.version;
+      }).map(row=>String(row.id)));
+    }catch{return new Set();}
+    finally{check?.close();}
+  }
   async function syncOnce({ limit = MAX_SYNC_ROWS } = {}) {
     // 下限 500：即使后台状态轮询只传 limit=60/200，也至少对账全量最近 500 条，防止老素材永远补不进来
     const batchLimit = Math.max(500, Math.min(MAX_SYNC_ROWS, Number(limit) || MAX_SYNC_ROWS));
@@ -262,12 +289,14 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     const cur = await pool.query(`SELECT last_created FROM inspiration_sync_state WHERE name='feishu_queue'`);
     const lastCreated = cur.rows[0] ? Number(cur.rows[0].last_created) : 0;
     const inboxDir = path.dirname(inboxDbPath);
-    let rawRows, enrichIndex = null;
+    let rawRows, enrichIndex = null, boundSource='', sourceIdentity='';
     const db = openReadOnlySqlite(inboxDbPath);
     try {
       // 全量对账最近 N 条并按 external_key 幂等 upsert：修掉旧游标只往后看导致历史/后处理行永久漏掉的问题
+      db.exec('BEGIN');
       rawRows = db.prepare('SELECT id, created, version, payload, digest, retry_at, attempts FROM queue ORDER BY created DESC, id DESC LIMIT ?').all(batchLimit).reverse();
       enrichIndex = buildEnrichIndex(db);
+      if(videoEvidenceResolver){boundSource=sourceSignature(db);const stat=fs.statSync(inboxDbPath);sourceIdentity=stat.dev+':'+stat.ino;}
     } finally {
       db.close();
     }
@@ -278,6 +307,32 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     }
     const attIndex = listAttachmentIndex(inboxDir);
     const items = rawRows.map(r => mapQueueRow(r, attIndex, inboxDir, enrichIndex));
+    // Reconcile already-persisted GPM history against the explicit URLs in
+    // these source-bound queue rows, before ordinary idempotent upsert.
+    if(videoEvidenceResolver&&boundSource){
+      try{
+        const urls=[...new Set(items.flatMap(item=>item.urls.filter(url=>
+          !item.context?.videos?.some(v=>v.url===url&&strictEvidence(v)))))];
+        if(urls.length){
+          const evidence=await videoEvidenceResolver({file:inboxDbPath,source:boundSource,urls});
+          if(evidence instanceof Map){
+            const matched=currentSourceRows(boundSource,sourceIdentity,rawRows);
+            for(const item of items){
+              if(!matched.has(item.externalKey))continue;
+              const old=Array.isArray(item.context?.videos)?item.context.videos:[];
+              const recovered=item.urls.flatMap(url=>{
+                const entry=evidence.get(url);
+                return entry?.url===url&&strictEvidence(entry)&&!old.some(v=>v.url===url&&strictEvidence(v))?[entry]:[];
+              });
+              if(recovered.length){
+                const replaced=new Set(recovered.map(v=>v.url));
+                item.context={...item.context,videos:[...old.filter(v=>!replaced.has(v.url)),...recovered]};
+              }
+            }
+          }
+        }
+      }catch{/* Do not fabricate media or prevent normal source synchronization. */}
+    }
     const client = await pool.connect();
     let maxCreated = lastCreated;
     let written = 0;
@@ -287,7 +342,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
       await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
       // 先读现有指纹，只写真正变化的行：稳定状态下 0 次 UPSERT，事务毫秒级结束，不再阻塞页面查询
       const existingRes = await client.query(
-        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry FROM inspirations WHERE kind<>'radar'`
+        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry, retry_source, triage_status FROM inspirations WHERE kind<>'radar'`
       );
       const existing = new Map(existingRes.rows.map(r => [r.external_key, r]));
       for (let idx = 0; idx < items.length; idx++) {
@@ -295,7 +350,19 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
         const raw = rawRows[idx] || {};
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
         // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
-        const needsRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
+        const queueRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
+        const existingRow=existing.get(item.externalKey);
+        reconcileImages(item,existingRow,raw,enrichIndex,evidenceText);
+        // If the upstream user edited away a URL, never carry our former
+        // history-to-message association onto the edited message. Preserve
+        // unrelated legacy context and still-matching prior receipts.
+        const priorVideos=Array.isArray(existingRow?.context?.videos)?existingRow.context.videos:[];
+        if(priorVideos.some(v=>v.evidence_source==='gpm-history'&&!item.urls.includes(v.url))){
+          const fresh=Array.isArray(item.context?.videos)?item.context.videos:[];
+          item.context={...item.context,videos:[...priorVideos.filter(v=>
+            (v.evidence_source!=='gpm-history'||item.urls.includes(v.url))&&!fresh.some(x=>x.url===v.url)),...fresh]};
+        }
+        const needsRetry=queueRetry||Boolean(existingRow?.needs_retry&&existingRow.retry_source==='stream'&&existingRow.triage_status==='unprocessed');
         if (unchanged(existing.get(item.externalKey), item, needsRetry)) continue;
         await client.query(
           `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry)
@@ -304,11 +371,11 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
              title=EXCLUDED.title, summary=EXCLUDED.summary, detail=EXCLUDED.detail, urls=EXCLUDED.urls,
              tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments,
              context=CASE WHEN EXCLUDED.context <> '{}'::jsonb THEN (inspirations.context || EXCLUDED.context) ELSE inspirations.context END,
-             needs_retry=EXCLUDED.needs_retry,
-             retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
+             needs_retry=CASE WHEN inspirations.needs_retry AND inspirations.retry_source='stream' AND inspirations.triage_status='unprocessed' THEN true ELSE EXCLUDED.needs_retry END,
+             retry_source=CASE WHEN inspirations.needs_retry AND inspirations.retry_source='stream' AND inspirations.triage_status='unprocessed' THEN 'stream' WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
              WHERE inspirations.kind<>'radar'`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
-           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}), needsRetry]
+           item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}), queueRetry]
         );
         written++;
       }
@@ -347,7 +414,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     }
   }
 
-  return { syncOnce, syncRetryFlags, resolveAttachment, mergeInboxStatus: status => mergeInboxStatus(status, inboxDbPath), inboxDbPath };
+  return { syncOnce, syncRetryFlags, resolveAttachment, setVideoEvidenceResolver(fn){videoEvidenceResolver=typeof fn==='function'?fn:null;}, mergeInboxStatus: status => mergeInboxStatus(status, inboxDbPath), inboxDbPath };
 }
 
 /* 把 Mac 快照里的「待重试」消息同步到 inspirations.needs_retry，保证收件箱「待重试」与列表同源 */

@@ -2,14 +2,48 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { cleanUrl } = require('./video');
+const {hasTranscript,hasSummary,isComplete}=require('./video-record');
 
 const valid = id => /^(?:BV[a-zA-Z0-9]{10}(?:-p\d+)?|\d{6,24}|fs-[a-f0-9]{24}|yt-[\w-]{11}|(?:tt|vm|dm|x|ig|wb|xhs)-[a-f0-9]{24})$/.test(id);
 
 const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 const dayKey=at=>at>0?dayFormatter.format(at):'unknown';
 
-function createHistory(root) {
-  const indexes = new Map();
+function createHistory(root, {readCommitted}={}) {
+  const indexes = new Map(), confirmed = new Map();
+  const receipt = row => row && [row.item?.id,row.text??null,row.summary??null,row.saved??null];
+  const matches=(a,b)=>!!a&&!!b&&JSON.stringify(receipt(a))===JSON.stringify(receipt(b));
+  // No cached fs read can prove a shared database write was committed.
+  const keyOf=(owner,row)=>owner+':'+row.item?.id;
+  function isConfirmed(owner,row) {
+    return isComplete(row)&&(!readCommitted||matches(row,confirmed.get(keyOf(owner,row))));
+  }
+  function forget(owner,row) {
+    confirmed.delete(keyOf(owner,row));
+    const records=indexes.get(owner), id=row.item?.id;
+    if(records?.has(id))records.set(id,{...records.get(id),videoComplete:false});
+  }
+  async function committed(owner,id) {
+    const raw=readCommitted?await readCommitted(file(owner,id)):fs.readFileSync(file(owner,id));
+    if(raw==null)return null;
+    const record=JSON.parse(String(raw));
+    if(record?.item?.id!==id)throw Error('归档编号不匹配');
+    confirmed.set(keyOf(owner,record),record);
+    const records=indexes.get(owner);
+    if(records)records.set(id,metadata(record,owner));
+    return record;
+  }
+  async function confirmSaved(owner,row) {
+    if(!row?.item?.id)return false;
+    try {
+      const actual=await committed(owner,row.item.id);
+      if(!matches(row,actual)){forget(owner,row);return false;}
+      return true;
+    }catch{forget(owner,row);return false;}
+  }
+  async function confirmComplete(owner,row) {
+    return isComplete(row)&&await confirmSaved(owner,row);
+  }
   function directory(owner) {
     if (!/^[\w-]+$/.test(owner)) throw new Error('账号无效');
     return path.join(root, 'video-history', owner);
@@ -20,11 +54,11 @@ function createHistory(root) {
   }
   function get(owner, id) {
     try {return JSON.parse(fs.readFileSync(file(owner,id),'utf8'));}
-    catch (e) {if (e.code !== 'ENOENT') throw e;}
+    catch (e) {if (e.code !== 'ENOENT') throw e;return confirmed.get(owner+':'+id);}
   }
-  function metadata(record) {
+  function metadata(record,owner) {
     const {item, at, method, saved, text, summary} = record;
-    return {item,at,chars:text?.length,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
+    return {item,at,chars:hasTranscript(record)?text.length:0,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:hasTranscript(record),hasSummary:hasSummary(record),videoComplete:isConfirmed(owner,record),preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
     if (!indexes.has(owner)) {
@@ -33,23 +67,24 @@ function createHistory(root) {
       const records=new Map();
       for(const name of fs.readdirSync(dir)){
         const id=name.slice(0,-5);
-        if(name.endsWith('.json') && valid(id)) records.set(id, metadata(get(owner,id)));
+        if(name.endsWith('.json') && valid(id)) records.set(id, metadata(get(owner,id),owner));
       }
       indexes.set(owner,records);
     }
     return indexes.get(owner);
   }
   function save(owner,job) {
-    const {item,method,text,summary,saved,summaryInfo,summaryDraft,progress,legacy}=job;
+    const {item,method,text,summary,saved,summaryInfo,summaryDraft,progress,legacy,failureReason}=job;
     const records=index(owner);
     // Summaries and sync retries must not move earlier entries into today's archive.
     const at=records.get(item.id)?.at ?? job.updated ?? Date.now();
-    const record={item,method,text,summary,saved,at,summaryInfo,summaryDraft,progress,legacy};
+    const record={item,method,text,summary,saved,at,summaryInfo,summaryDraft,progress,legacy,failureReason};
     const target=file(owner,item.id);
     const tmp=target+'.'+randomUUID();
     fs.writeFileSync(tmp,JSON.stringify(record),{mode:0o600});
     fs.renameSync(tmp,target);
-    records.set(item.id,metadata(record));
+    if(readCommitted&&!matches(record,confirmed.get(keyOf(owner,record))))confirmed.delete(keyOf(owner,record));
+    records.set(item.id,metadata(record,owner));
   }
   function list(owner,{filter='',page=1,day='all',platform='all',origin='all',inboxEntries=[],tag='all'}={}) {
     const q=String(filter).trim().toLowerCase();
@@ -120,7 +155,7 @@ function createHistory(root) {
     save(owner,{...old,item:old?.item||{title:parsed[1],url:file?'':cleanUrl(parsed[2]),id,origin},
       summary:parsed[3].trim(),saved:href,updated:old?.at||0});
   }
-  return {save, get, list, importNote, index, activity};
+  return {save, get, list, importNote, index, activity, confirmSaved, confirmComplete, committed, isConfirmed, requiresConfirmation:!!readCommitted};
 }
 // Independent installations may generate different notes for the same video.
 async function uploadNote(gh,file,note,id) {
