@@ -39,6 +39,7 @@
 .qb-tabs > .ant-tabs-nav { margin-bottom: 6px; }
 .qb-scroll { container-type: size; min-height: 0; overflow: auto; flex: 1; scrollbar-width: thin; }
 .qb-scroll .ant-table-wrapper { min-width: 1090px; }
+.qb-scroll .ant-table-thead .ant-table-cell { white-space: nowrap; }
 .qb-scroll .ant-table-thead { position: sticky; top: 0; z-index: 2; }
 .qb-ranking .qb-scroll .ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell {
   padding: 3px 7px;
@@ -61,7 +62,7 @@
 .qb-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding-top: 8px; font-size: 12px; color: #4e5969; }
 @media (max-width: 760px) {
   .qb:has(.qb-ranking) { padding-inline: 6px; }
-  .qb-scroll .ant-table-wrapper { min-width: calc(663px + 100cqw); }
+  .qb-scroll .ant-table-wrapper { min-width: calc(691px + 100cqw); }
   .qb-prefix { display: none; }
   .qb-scroll .ant-table-tbody .ant-table-cell { font-size: 12px; }
   .qb:has(.qb-ranking) .qb-board { padding-inline: 8px; }
