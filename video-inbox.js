@@ -91,7 +91,7 @@ function handle(c,peer,check,index){
   const r=snapshot(c);
   const queued=r.request&&r.request!==remote.ack&&Date.now()-r.at<3600000;
   if(check&&!queued&&!remote.running)write(requestFile,{tag:c.tag,request:randomUUID(),at:Date.now()});
-  return {...remote,local:false,queued:!!(queued||check&&!remote.running),offline};
+  return {...remote,local:false,queued:!!(queued||check&&!remote.running),offline,snapshotAt:peer?.at};
 }
 function receive(c,peer){
   const {request,at}=peer.inbox||{};

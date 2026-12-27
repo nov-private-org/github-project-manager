@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 import time
-import urllib.request
+import tempfile
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -213,6 +213,29 @@ def preview(url, bili):
     emit('preview',url=target.replace('http://','https://',1))
 
 
+def offline_audio(audio):
+    # The public web service deliberately disables /transcribe-url. Use the installed
+    # offline engine in this private worker, with the same CDN and download limits.
+    import server as srv
+    import vt_jobs
+    url = audio['url']
+    if not srv.is_allowed_media_url(url):
+        raise ValueError('不支持的媒体域名')
+    referer = audio.get('referer') or ''
+    if not srv.is_allowed_referer(referer):
+        referer = 'https://www.bilibili.com/'
+    with tempfile.TemporaryDirectory() as folder:
+        media = os.path.join(folder, 'audio.m4a')
+        wav = os.path.join(folder, 'audio.wav')
+        vt_jobs._download(url, media, referer)
+        srv.to_wav16k(media, wav, max_seconds=7200)
+        samples = srv.read_wav(wav)
+        if len(samples) > 7200 * 16000:
+            raise ValueError('音频过长')
+        text, _ = srv.transcribe_long(samples)
+        return text.strip()
+
+
 def transcript(url, bili):
     if bili:
         info=vt.resolve(url)
@@ -235,12 +258,10 @@ def transcript(url, bili):
         raise ValueError()
     if not CLOUD:
         raise RuntimeError('转写仅在云端运行')
-    service='http://127.0.0.1:8910'
-    request=urllib.request.Request(service+'/transcribe-url',json.dumps(audio).encode(),{'Content-Type':'application/json'})
-    with urllib.request.urlopen(request,timeout=1200) as response:
-        text=(json.load(response).get('text') or '').strip()
+    text=offline_audio(audio)
     if not text:
-        text='（该视频未识别到语音内容，可能是纯音乐或无人声画面）'
+        emit("text",method="未识别到语音",text="（该视频未识别到语音内容，可能是纯音乐或无人声画面）")
+        return
     emit("text",method="腾讯云语音识别",text=text)
 
 

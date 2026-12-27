@@ -18,7 +18,8 @@ type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string;tags?:string[]})[];tracks?:string[];warning?:string;syncing?:boolean}
+type Receipt={url:string;receivedAt:number;stage:string;method?:string;title?:string;videoId?:string;done?:boolean;failed?:boolean;retryAt?:number}
+type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string;tags?:string[]})[];tracks?:string[];warning?:string;syncing?:boolean;feishu?:Receipt[]}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
 const running=(j:RecordData)=>['正在转写','正在总结','排队中','正在归档'].includes(j.status||'')
@@ -354,6 +355,40 @@ function Dates({list,selected,site,onPick,onSite,source,onSource}:{
   </div>
 }
 
+const received=(at:number)=>new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+function VideoReceipts({rows=[],expanded=false}:{rows?:Receipt[];expanded?:boolean}){
+  const [open,setOpen]=useState(expanded)
+  const [failedOnly,setFailedOnly]=useState(false)
+  const [page,setPage]=useState(1)
+  if(!rows.length)return null
+  const failed=rows.filter(row=>row.failed)
+  const done=rows.filter(row=>row.done).length
+  const active=rows.length-failed.length-done
+  const filtered=failedOnly&&failed.length?failed:rows
+  const size=5,current=Math.min(page,Math.ceil(filtered.length/size))
+  return <section className="vp-card vf-log">
+    <button type="button" className="vf-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <strong>飞书视频处理记录</strong>
+      <span>最新收件 {received(rows[0].receivedAt)}</span>
+      <span>已归档 {done}{active>0&&' · 待处理或转写中 '+active}{failed.length>0&&<b className="vu-fail"> · 失败 {failed.length}</b>}</span>
+      <span>{open?'收起':'展开'} <RightOutlined rotate={open?90:0}/></span>
+    </button>
+    {open&&<>
+      <div className="vf-help">按收件时间排列，重复链接只列一次。平台字幕、离线转写和图文提取不计入总结调用。
+        {!!failed.length&&<Checkbox checked={failedOnly} onChange={e=>{setFailedOnly(e.target.checked);setPage(1)}}>只看失败</Checkbox>}
+      </div>
+      {filtered.slice((current-1)*size,current*size).map(row=><div className="vf-row" key={row.url}>
+        <time>{received(row.receivedAt)}</time>
+        <a className="vf-original" href={row.url} target="_blank" rel="noreferrer" title={row.title||row.url}>
+          {row.title||row.url} <ExportOutlined/>
+        </a>
+        <span className={row.failed?'vu-fail':''}>{row.method||row.stage}{row.retryAt?' · '+received(row.retryAt)+' 重试':row.failed?' · 已暂停':''}</span>
+        {row.videoId&&<a href={'#archive/note/'+encodeURIComponent(row.videoId)}>查看原文</a>}
+      </div>)}
+      {filtered.length>size&&<Pagination current={current} total={filtered.length} pageSize={size} showSizeChanger={false} size="small" simple onChange={setPage}/>}
+    </>}
+  </section>
+}
 function Archive({onOpen}:{onOpen:(url:string)=>void}){
   const [filter,setFilter]=useState('')
   const [day,setDay]=useState(currentDay)
@@ -404,6 +439,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
         if(!live)return
         setList(d)
         if(d.syncing&&++attempts<12)timer=setTimeout(load,1800)
+        else if(d.feishu?.some(r=>!r.done&&(!r.failed||r.retryAt)))timer=setTimeout(load,15000)
       }catch(e){if(live)setError((e as Error).message)}
       finally{if(live)setBusy(false)}
     }
@@ -450,6 +486,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
         {!entry&&<Input aria-label="搜索归档" className="vp-filter" prefix={<SearchOutlined/>} value={filter} allowClear
           placeholder={selected==='all'?'搜索所有归档':'搜索当前日期的归档'} onChange={e=>{setFilter(e.target.value);setPage(1)}}/>}
       </div>
+      {!entry&&source!=='panel'&&<VideoReceipts rows={list?.feishu}/>}
       <div className="vd-context">
         {entry?<Button type="text" icon={<ArrowLeftOutlined/>} onClick={()=>{
           if(currentNote())location.hash='archive/'+selected
@@ -504,7 +541,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
   </div>
 }
 type UsageRow=CallUsage&{item:Item;note?:'local'|'cloud'|'desktop'|'text'|null}
-type UsagePage={rows:UsageRow[];total:number;page:number;account?:Pick<Quota,'credits'|'tokens'|'ledger'>}
+type UsagePage={rows:UsageRow[];total:number;page:number;account?:Pick<Quota,'credits'|'tokens'|'ledger'>;feishu?:Receipt[]}
 function UsageCost({row,account}:{row:UsageRow;account?:UsagePage['account']}){
   const meter=usageMeter(row,account)
   return <div className="vu-cost">
@@ -573,6 +610,7 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
       <UnmeteredRequests ledger={data?.account?.ledger}/>
       <ProviderMeter automatic activity={stamp}/>
     </section>}
+    <VideoReceipts rows={data?.feishu} expanded/>
     <section className="vp-card vu-list">
       <div className="vp-heading"><h2>视频总结明细</h2><Input allowClear aria-label="搜索使用记录" placeholder="搜索视频、作者或模型" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></div>
       <div className="vp-meta">北京时间 · 每次调用单独记录</div>

@@ -1,7 +1,10 @@
 const {createHash}=require('node:crypto');
-const {isPublic}=require('./idea-library');
+const {isPublic,cloudVideos}=require('./idea-library');
 const idOf=url=>'video-'+createHash('sha256').update(url).digest('hex').slice(0,24);
 const DONE_STAGE='腾讯云已归档 · 完成';
+const cooldown=row=>row.attempts===1?300000:1800000;
+const finished=(row,job)=>({...row,done:true,archived:true,failed:false,failedAt:0,
+  title:job.item?.title?.slice(0,160),method:job.method,stage:'已归档 · '+(job.method||'原文')});
 function create({panel,pool,read,save,history}){
   let busy=false;
   // 用视频历史回填中继进度：已有总结并已归档的记录直接标完成
@@ -12,7 +15,9 @@ function create({panel,pool,read,save,history}){
       let rec;
       try{rec=history?.get(owner,row.videoId);}catch{}
       if(!rec)continue;
-      if(rec.summary&&rec.saved){
+      if(row.textOnly&&rec.text){
+        state[id]=finished(row,rec);changed=true;
+      }else if(rec.summary&&rec.saved){
         if(!row.archived||row.stage!==DONE_STAGE){
           state[id]={...row,done:true,archived:true,failed:false,stage:DONE_STAGE};changed=true;
         }
@@ -25,14 +30,73 @@ function create({panel,pool,read,save,history}){
     if(changed)save(owner,state);
     return state;
   }
-  async function tick(owner,status){
-    if(busy||!owner||!status?.unfinished?.length)return;
+  async function cloudTick(owner,state,file,snapshotAt){
+    // Freeze the first handoff boundary. A later Mac heartbeat cannot advance
+    // the watermark past a failed job or a message collected out of order.
+    const existing=Object.values(state).find(r=>r.textOnly&&r.since);
+    const since=existing?.since||snapshotAt||Date.now()-86400000;
+    let added=false;
+    for(const {url,receivedAt} of cloudVideos(file,since)){
+      const id=idOf(url);
+      if(state[id]?.receivedAt)continue;
+      state[id]={url,since,receivedAt,textOnly:true,attempts:0,stage:'待处理',videoId:state[id]?.videoId};
+      added=true;
+    }
+    if(added)save(owner,state);
+    const pending=Object.values(state).filter(r=>r.textOnly&&!r.done&&isPublic(r.url));
+    let active=0,started=0;
+    // Refresh running jobs first. Replaying a URL uses the canonical video ID
+    // and the durable history, even if the in-memory job expired on restart.
+    for(const row of pending.sort((a,b)=>Number(!!b.videoId)-Number(!!a.videoId))){
+      if(row.failed&&(row.attempts>=3||Date.now()-row.failedAt<cooldown(row)))continue;
+      let job;
+      try{
+        if(row.videoId&&!row.failed){
+          try{job=await panel(owner,'inboxProgress',{videoId:row.videoId});}
+          catch(e){if(e.status!==400)throw e;}
+        }
+        if(!job){
+          if(active>=4||started>=6)continue;
+          started++;
+          row.attempts++;
+          job=await panel(owner,'inboxVideo',{url:row.url,textOnly:true});
+        }
+      }catch(e){
+        if(e.status===400&&e.message==='队列已满'){row.attempts--;break;}
+        job={status:'解析失败'};
+      }
+      const next={...row,videoId:job.item?.id||row.videoId,title:job.item?.title?.slice(0,160)||row.title};
+      if(job.status==='完成'&&job.text){
+        Object.assign(next,finished(next,job));
+      }else if(['排队中','正在转写','正在总结','正在归档'].includes(job.status)){
+        active++;
+        Object.assign(next,{stage:job.status,failed:false,failedAt:0});
+      }else{
+        Object.assign(next,{stage:job.status==='解析失败'?'解析失败':'转写失败',failed:true,failedAt:Date.now()});
+      }
+      if(added||next.stage!==row.stage||next.failedAt!==row.failedAt||next.videoId!==row.videoId){
+        state[idOf(row.url)]=next;
+        save(owner,state);
+      }
+    }
+  }
+  function activity(owner){
+    return Object.values(read(owner)).filter(r=>r.textOnly&&isPublic(r.url))
+      .sort((a,b)=>b.receivedAt-a.receivedAt)
+      .map(({url,receivedAt,videoId,title,stage,method,done,failed,failedAt,attempts})=>({
+        url,receivedAt,videoId:done?videoId:undefined,title,stage,method,done,failed,attempts,
+        retryAt:failed&&attempts<3?failedAt+cooldown({attempts}):undefined
+      }));
+  }
+  async function tick(owner,status,file){
+    if(busy||!owner||(!file&&!status?.unfinished?.length))return;
     busy=true;
     try{
       const state=normalize(owner,read(owner));
-      for(const url of status.unfinished.filter(isPublic)){
+      if(file)await cloudTick(owner,state,file,status?.snapshotAt);
+      for(const url of (status?.unfinished||[]).filter(isPublic)){
         const id=idOf(url),old=state[id];
-        if(old?.archived)continue;
+        if(old?.archived||old?.textOnly)continue;
         if(old?.failed&&Date.now()-(old.failedAt||0)<300000)continue;
         let job;
         try{
@@ -66,12 +130,12 @@ function create({panel,pool,read,save,history}){
       const id=idOf(url),row=state[id];
       if(!row)return;
       const reply=reports[id];
-      return {stage:row.archived?DONE_STAGE:reply?'Dot · '+reply.status:row.stage,videoId:row.videoId,
+      return {stage:row.textOnly?row.stage:row.archived?DONE_STAGE:reply?'Dot · '+reply.status:row.stage,videoId:row.videoId,
         result:reply?.result,sources:reply?.sources,usage:reply?.usage};
     };
     return {...status,transfers:(status.unfinished||[]).map(url=>({url,...attach(url)})).filter(r=>r.stage),
       ideas:status.ideas?.map(i=>({...i,videos:i.videos.map(v=>({...v,transfer:attach(v.original||v.url)}))}))};
   }
-  return {tick,view};
+  return {tick,view,activity};
 }
 module.exports={create,idOf};

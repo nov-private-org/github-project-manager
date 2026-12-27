@@ -2880,7 +2880,7 @@ async function relayTick(){
   try{
     const c=videoLedger.settings();
     if(c.device==='cloud'&&await currentLogin()===c.owner)
-      await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false));
+      await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false),getCoreApi().inboxDbPath);
   }catch{console.warn('灵感接管暂不可用，保留原队列');}
 }
 const siteGate = require('./site-gate');
@@ -3053,7 +3053,7 @@ const server = http.createServer(async (req, res) => {
             const {credits,tokens,ledger}=shared;
             usage.account={credits,tokens,ledger};
           }
-          return json(res,usage);
+          return json(res,{...usage,feishu:ideaRelay.activity(owner)});
         }
         if(body.action==='balances')return json(res,await videoProbes.list(owner));
         if(body.action==='probe')return json(res,await videoProbes.run(owner,body.provider,body.model));
@@ -3077,7 +3077,8 @@ const server = http.createServer(async (req, res) => {
         }
         if(body.action==='history'){
           const warning=await Promise.race([importVideoNotes(owner), sleep(300).then(()=>null)]);
-          return json(res,{...videoPanel(owner,body.action,{...body,inboxEntries:videoLedger.inboxEntries(owner)}),warning,syncing:warning===null});
+          return json(res,{...videoPanel(owner,body.action,{...body,inboxEntries:videoLedger.inboxEntries(owner)}),
+            feishu:ideaRelay.activity(owner),warning,syncing:warning===null});
         }
         return json(res,videoPanel(owner,body.action,body));
       }

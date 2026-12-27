@@ -47,3 +47,25 @@ function isPublic(url){
 }
 module.exports.unfinished=unfinished;
 module.exports.isPublic=isPublic;
+
+// The cloud collector stores originals without a media table. Digest IDs also
+// include placeholders, so only the video archive can prove transcription.
+function cloudVideos(file,since){
+  if(!file||!fs.existsSync(file)||!Number.isFinite(since)||since<=0)return [];
+  const db=new (require('node:sqlite').DatabaseSync)(file,{readOnly:true});
+  try{
+    db.exec('PRAGMA busy_timeout=1500;BEGIN');
+    if(!db.prepare('SELECT 1 FROM source WHERE id=1 AND length(uid)>0 AND length(chat)>0').get())
+      throw Error('云端收件箱未绑定');
+    const links=new Map();
+    const rows=db.prepare(`SELECT q.created,l.value FROM queue q,
+      json_each(CASE WHEN json_valid(q.payload) THEN q.payload ELSE '{}' END,'$.links') l
+      WHERE substr(q.id,1,3)='om_' AND q.created>=? AND l.type='text' ORDER BY q.created`);
+    for(const row of rows.iterate(since)){
+      const url=cleanUrl(row.value);
+      if(isPublic(url)&&!links.has(url))links.set(url,{url,receivedAt:row.created});
+    }
+    return [...links.values()];
+  }finally{db.close();}
+}
+module.exports.cloudVideos=cloudVideos;

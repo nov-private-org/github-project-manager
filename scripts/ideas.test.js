@@ -30,21 +30,29 @@ test('预览只接受平台对应的公开媒体域名',async()=>{
 });
 const {create,idOf}=require('../idea-relay');
 const url='https://www.bilibili.com/video/BV1bP41177cf';
-test('先 Mac 后云，服务恢复复用已完成记录，只有失败才转 Dot，回报按原链接挂靠',async()=>{
+test('旧快照的接管失败进入退避，不再派发 Dot，已有回报仍按原链接挂靠',async()=>{
   let state={},tries=0,dot=0;
   const pool={offerVideo:async()=>++dot,videoReports:()=>({[idOf(url)]:{status:'待复核',result:'原文证据'}})};
-  const panel=async(owner,action,body)=>{assert.equal(body.textOnly,true);tries++;throw Error()};
+  const panel=async()=>{tries++;throw Error()};
   const deps={panel,pool,read:()=>structuredClone(state),save:(_,s)=>{state=s}};
   const a=create(deps),s={offline:false,unfinished:[url],ideas:[{videos:[{url}]}]};
-  await a.tick('one',s);assert.equal(tries,0);
+  await a.tick('one',s);assert.equal(tries,1);
+  assert.equal(state[idOf(url)].failed,true);
   s.offline=true;
   await Promise.all([a.tick('one',s),a.tick('one',s)]);
   assert.equal(tries,1);assert.equal(dot,0);
   await a.tick('one',s);await create(deps).tick('one',s);
-  assert.equal(dot,1);assert.equal(tries,1);
+  assert.equal(dot,0);assert.equal(tries,1);
   assert.equal(a.view('one',s).ideas[0].videos[0].transfer.result,'原文证据');
 });
-test('转写接管不调用总结，Mac 恢复后同一素材只转写一次',async()=>{
+test('云端原件接管不调用总结，Mac 恢复后同一素材只转写一次',async t=>{
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'native-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const file=path.join(folder,'inbox.sqlite3');
+  const db=new DatabaseSync(file);
+  db.exec("CREATE TABLE source(id,uid,chat);INSERT INTO source VALUES(1,'self','room');CREATE TABLE queue(id,created,payload)");
+  db.prepare('INSERT INTO queue VALUES(?,?,?)').run('om_test',Date.now(),JSON.stringify({links:[url]}));
+  db.close();
   let state={},asr=0,llm=0;
   const panel=require('../video').create({run:async(action,u,emit)=>{
     if(action==='single')emit({kind:'overview',main:{id:'BV1bP41177cf',title:'视频',url}});
@@ -52,7 +60,7 @@ test('转写接管不调用总结，Mac 恢复后同一素材只转写一次',as
   },summarize:async()=>{llm++;return '总结';},archive:async()=>'saved'});
   const a=create({panel,pool:{},read:()=>state,save:(_,v)=>{state=v}});
   const s={offline:true,unfinished:[url]};
-  await a.tick('owner',s);await new Promise(setImmediate);await a.tick('owner',s);
+  await a.tick('owner',s,file);await new Promise(setImmediate);await a.tick('owner',s,file);
   assert.equal(state[idOf(url)].done,true);
   assert.equal(llm,0);
   await panel('owner','inboxVideo',{url});await new Promise(setImmediate);
