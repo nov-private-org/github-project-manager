@@ -56,3 +56,9 @@
 @media(max-width:600px){.bf-pick{display:block}.bf-pick>span{display:block}.bf-digest{padding:12px}.bf-topics{gap:6px}.bf-topics button{min-height:40px}}
 .bf-summary.bf-account{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
 @media(max-width:900px){.bf-summary.bf-account{grid-template-columns:1fr}}
+.bf-template{background:#f3f7ff;border-radius:8px;padding:9px 12px;margin:8px 0}
+.bf-template summary{padding:0;font-weight:600}
+.bf-template p{user-select:all;margin:10px 0;color:#253752}
+.bf-refine:not(:empty){margin:-3px 0 14px}
+.bf-refine button,.bf-template button{min-height:32px}
+.bf-related{display:block;width:fit-content;padding:5px 0}

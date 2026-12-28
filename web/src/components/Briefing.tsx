@@ -6,7 +6,7 @@ import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
-type Post = { evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
+type Post = { template?:{title:string;text:string}; evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
 type Feed = { ascend?:{at:number;url:string;excerpt:string}; shared?:{topic:string;count:number}[]; at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   quota:null|{plan?:string;used:number;reset:number;at:number} };
@@ -163,15 +163,32 @@ function CopyPlan({row}:{row:Item}){
   };
   return <Button type="link" size="small" onClick={copy}>{state||'复制试用清单'}</Button>;
 }
-function TopicRows({rows,now,language}:{rows:Item[];now:number;language:string}){
+function PromptPreview({template}:{template:NonNullable<Post['template']>}){
+  const [message,setMessage]=useState('');
+  async function copy(){
+    try{
+      await navigator.clipboard.writeText(template.text);
+      setMessage('已复制提示词');
+    }catch{setMessage('可直接选中上方文字复制');}
+  }
+  return <details className="bf-template">
+    <summary>GPM 改写 · {template.title}</summary>
+    <p>{template.text}</p>
+    <Button size="small" onClick={copy}>复制提示词</Button> <small role="status">{message}</small>
+  </details>;
+}
+function TopicRows({rows,now,language,related}:{rows:Item[];now:number;language:string;related?:Map<string,Item[]>}){
   return <div>{rows.map(r=><article className="bf-story" key={r.url}>
     <div className="bf-line"><small>{r.source.name} · {date(r.at)} {r.growth?(' · +'+r.growth+' 分/时'):''}</small>
       <div>{r.tags?.map(tag=><Tag key={tag}>{tag}</Tag>)}</div></div>
     <a className="bf-headline" href={r.url} {...external}>
       {language==='原文'?r.title:language==='全文'?(r.zh||r.title):(r.focus||r.summary||r.zh||r.title)} ↗</a>
+    {r.promotion&&!r.evidence&&<Tag color="orange">商家推广</Tag>}
     {timing(r,now)&&<div className="bf-expiry">{timing(r,now)} · 以原站为准</div>}
     {!!r.chips?.length&&<div>原帖提及 · {r.chips.join('、')}</div>}
-    {r.benefit&&<div className="bf-benefit">可以怎么用　{r.benefit} <CopyPlan row={r}/></div>}
+    {r.template?<PromptPreview template={r.template}/>:r.benefit&&<div className="bf-benefit">可以怎么用　{r.benefit} <CopyPlan row={r}/></div>}
+    {r.template&&related?.get(r.template.text)?.slice(1).map(other=>
+      <a key={other.url} className="bf-related" {...external} href={other.url}>同一模板 · {other.source.name} · {date(other.at)} ↗</a>)}
     {(r.title!==(r.focus||r.summary)||r.zh)&&language!=='原文'&&<details><summary>查看原文摘录</summary><p>{r.title}</p></details>}
   </article>)}</div>;
 }
@@ -186,11 +203,14 @@ export default function Briefing(){
   const [query,setQuery]=useState('');
   const [limit,setLimit]=useState(25);
   const [topic,setTopic]=useState('');
+  const [onlyTemplates,setOnlyTemplates]=useState(false);
+  const [showAds,setShowAds]=useState(false);
+  const [showExpired,setShowExpired]=useState(false);
   useEffect(()=>{document.title='AI 快讯 · GPM';},[]);
   const order=new Map(data?.hot?.map((url,i)=>[url,i]));
   const matching=posts(data).filter(r=>{
     if(source && r.source.name!==source)return false;
-    const text=[r.title,r.zh,r.source.name,r.source.origin,...r.topics,...r.tags||[]].join(' ').toLowerCase();
+    const text=[r.title,r.zh,r.source.name,r.source.origin,r.template?.title,...r.topics,...r.tags||[]].join(' ').toLowerCase();
     if(!query.trim().toLowerCase().split(/\s+/).every(term=>text.includes(term)))return false;
     if(tab==='热门')return order.size?order.has(r.url):r.topics.length>0;
     if(tab==='全部搜索'||tab==='全部')return true;
@@ -201,9 +221,25 @@ export default function Briefing(){
     return r.topics.includes(tab);
   });
   const pool=Array.from(new Map(matching.map(item=>[item.url,item])).values());
-  const rows=pool.filter(r=>!topic||r.tags?.includes(topic));
+  const scoped=pool.filter(r=>!topic||r.tags?.includes(topic));
+  const expired=(r:Item)=>r.deadline!=null&&r.deadline<=now;
+  const templates=new Map<string,Item[]>();
+  for(const row of scoped){
+    if(!row.template||(!showExpired&&expired(row))||(!showAds&&row.promotion))continue;
+    const key=row.template.text;
+    const matches=templates.get(key);
+    if(matches)matches.push(row);else templates.set(key,[row]);
+  }
+  const grouped=topic==='提示词'&&onlyTemplates;
+  const adCount=scoped.filter(r=>r.promotion).length;
+  const expiredCount=scoped.filter(expired).length;
+  const rows=grouped?[...templates.values()].map(list=>list[0]):
+    scoped.filter(r=>(showAds||!r.promotion)&&(showExpired||!expired(r)));
   if(tab==='热门'&&order.size)rows.sort((a,b)=>order.get(a.url)!-order.get(b.url)!);
-  function select(name:string){setSource(name);setMode('关键词');setTab('全部');setTopic('');setLimit(25);}
+  function resetFilters(){
+    setLimit(25);setOnlyTemplates(false);setShowAds(false);setShowExpired(false);
+  }
+  function select(name:string){setSource(name);setMode('关键词');setTab('全部');setTopic('');resetFilters();}
   return <><GlobalHeader current="briefing"/>
     <main className="bf-page">
       <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
@@ -214,19 +250,27 @@ export default function Briefing(){
       <div className="bf-layout">
         <section className="bf-box">
           <div className="bf-tools">{['全部','热门','X 原帖','发现','AI','前后端','额度','全部搜索'].map(t=>
-            <Button key={t} type={tab===t?'primary':'text'} aria-pressed={tab===t} onClick={()=>{setTab(t);setSource('');setTopic('');setLimit(25);}}>{t}</Button>)}</div>
+            <Button key={t} type={tab===t?'primary':'text'} aria-pressed={tab===t} onClick={()=>{setTab(t);setSource('');setTopic('');resetFilters();}}>{t}</Button>)}</div>
           {tab==='全部搜索' && <Segmented aria-label="搜索方式" options={['关键词','问推文']} value={mode} onChange={setMode}/>}
           {tab==='全部搜索' && mode==='问推文' ? <AskPosts shared={data?.shared}/> : <>
           <div className="bf-tools bf-filter">
-            <Select aria-label="来源" value={source} style={{width:155}} onChange={v=>{setSource(v);setLimit(25);}}
+            <Select aria-label="来源" value={source} style={{width:155}} onChange={v=>{setSource(v);resetFilters();}}
               options={[{label:'全部来源',value:''},...(data?.sources||[]).filter(s=>tab==='X 原帖'?s.kind==='X':tab==='发现'?s.kind==='发现':true).map(s=>({label:s.name,value:s.name}))]}/>
             <Input allowClear placeholder={tab==='全部搜索'?'搜索全部快讯、作者或关键词':'搜索快讯'} aria-label="搜索快讯" style={{flex:1,minWidth:130}} value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}}/>
             <Segmented aria-label="X 帖子语言" options={['中文优先','全文','原文']} value={language} onChange={setLanguage}/>
             <small>{rows.length} 条</small>
           </div>
           <div className="bf-topics" role="group" aria-label="技术分项">
-            {['',...specials].map(t=><button key={t} type="button" aria-pressed={topic===t} onClick={()=>{setTopic(t);setLimit(25);}}>
+            {['',...specials].map(t=><button key={t} type="button" aria-pressed={topic===t} onClick={()=>{setTopic(t);resetFilters();}}>
               {t||'全部专项'} <span>{t?pool.filter(r=>r.tags?.includes(t)).length:pool.length}</span></button>)}
+          </div>
+          <div className="bf-tools bf-refine">
+            {topic==='提示词'&&<Button size="small" aria-pressed={onlyTemplates} type={onlyTemplates?'primary':'default'}
+              onClick={()=>{setOnlyTemplates(!onlyTemplates);setLimit(25);}}>只看可复制 · {templates.size} 种</Button>}
+            {adCount>0&&<Button size="small" aria-pressed={showAds} onClick={()=>{setShowAds(!showAds);setLimit(25);}}>
+              {showAds?'隐藏':'显示'}推广 · {adCount}</Button>}
+            {expiredCount>0&&<Button size="small" aria-pressed={showExpired} onClick={()=>{setShowExpired(!showExpired);setLimit(25);}}>
+              {showExpired?'隐藏':'显示'}已过期 · {expiredCount}</Button>}
           </div>
           {(topic==='算力芯片'||topic==='薅羊毛')&&data?.ascend&&<p className="bf-hint">
             <a {...external} href={data.ascend.url}>华为云昇腾官方页 ↗</a> · {date(data.ascend.at)} 检查
@@ -235,8 +279,8 @@ export default function Briefing(){
           <Highlights rows={rows} now={now}/>
           {tab==='发现' && <p className="bf-hint">技术作者的公开实践，每小时检查。下方实验建议由 GPM 提供，点击查看作者原帖。这里的动态不发飞书。</p>}
           {tab==='热门' && <p className="bf-hint">{order.size?'近 72 小时 · 综合技术相关性、互动量、近期增速和时效，分散同一来源。仅限已订阅内容。':'暂无热度数据，按发布时间展示技术快讯。'}</p>}
-          {!rows.length && <p>{feed.busy?'读取中…':'当前范围没有匹配内容，可切换专项或来源。'}</p>}
-          <TopicRows rows={rows.slice(0,limit)} now={now} language={language}/>
+          {!rows.length && <p>{feed.busy?'读取中…':scoped.length?'已按当前筛选条件收起全部结果。':'当前范围没有匹配内容，可切换专项或来源。'}</p>}
+          <TopicRows rows={rows.slice(0,limit)} now={now} language={language} related={grouped?templates:undefined}/>
           {rows.length>limit && <Button block onClick={()=>setLimit(limit+25)}>显示更多</Button>}
           </>}
         </section>
