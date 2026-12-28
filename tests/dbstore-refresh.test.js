@@ -14,7 +14,7 @@ test('cold cache retries asynchronously from epoch, then advances the cursor', a
     setInterval(fn) { tick = fn; return { unref() {} }; },
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../dbstore'), 'utf8') +
-    '\npatch = syncMagpie = () => {}; psql = (...args) => mock(...args);', context);
+    '\npatch = () => {}; psql = (...args) => mock(...args);', context);
   context.mock = (query, asyncMode) => {
     if (!asyncMode) { sync++; throw new Error('timeout'); }
     sql.push(query);
@@ -28,4 +28,32 @@ test('cold cache retries asynchronously from epoch, then advances the cursor', a
   assert.match(sql[0], /1970-01-01/);
   await state.refresh();
   assert.doesNotMatch(sql[2], /1970-01-01/);
+});
+
+test('device ledgers and router socket stay local, and stale refresh cannot undo edits', async () => {
+  const context = { require, module: {}, process: { env: { DBSTORE_QUIET: '1' } }, Buffer,
+    console, setInterval: () => ({ unref() {} }) };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../dbstore'), 'utf8') +
+    '\npatch = () => {}; psql = (...args) => mock(...args);', context);
+  const reads = [];
+  context.mock = sql => {
+    if (!sql.startsWith('SELECT key')) return '';
+    reads.push(sql);
+    if (!sql.includes('content')) return 'gone';
+    if (sql.includes('updated_at')) {
+      context.putRaw('new', Buffer.from('value'));
+      context.delRaw('gone');
+    }
+    return 'magpie/usage.jsonl|YQ==\ngone|YQ==';
+  };
+  const state = context.module.exports.attach('/tmp/board', 'unused');
+  assert.equal(state.count(), 1);
+  assert.equal(context.inDir('/tmp/board/private-router/vt.sock'), false);
+  assert.equal(context.inDir('/tmp/board/magpie/plugin-auth.json'), false);
+  assert.equal(context.inDir('/tmp/board/magpie-distill-linux.json'), true);
+  assert.equal(context.getRaw('magpie/quotas.json'), null);
+  await state.refresh();
+  assert.deepEqual([...context.listKeys()], ['new']);
+  assert.equal(reads.length, 3);
+  for (const sql of reads) assert.match(sql, /key NOT LIKE 'magpie\/%'/);
 });
