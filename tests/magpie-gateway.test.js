@@ -7,16 +7,23 @@ const id='gpm-distill';
 function fixture(extra={}){
   const calls=[],groups=[{id,members}];
   let policy={id,members,free:true};
-  const balance={window:'w',limit:100000,left:85000,balance:90,credits:100,expires:Date.now()+60000};
+  const balance={at:Date.now()-1000,calls:4,used:15000,missing:0,window:'w',limit:100000,left:85000,balance:90,credits:100,expires:Date.now()+60000};
   const ctx={
     connection:()=>({signedIn:true,safe:true}),
     catalog:async()=>members.map(id=>({id,free:true})),groups:()=>groups,
     read:()=>policy,write:v=>{policy=v;},used:()=>0,bump:()=>{},
     writer:()=>({free:true,dailyLimit:16}),measure:async()=>balance,
-    fallback:()=> 'legacy',chat:async(_,m)=>{calls.push(m);return 'ok';},
+    checkpoint:()=>()=>({input:6,output:4,total:10,credits:0}),
+    fallback:()=> 'legacy',chat:async(_,m,msg,opts)=>{
+      calls.push(m);
+      opts.account({id:'test',model:m});
+      Object.assign(balance,{at:Date.now(),calls:balance.calls+1,used:balance.used+10,left:balance.left-10});
+      return 'ok';
+    },
     ...extra
   };
-  return {...create(ctx),ctx,calls,groups,balance};
+  const gateway=create(ctx);
+  return {...gateway,ctx,calls,groups,balance};
 }
 test('only WorkBuddy HTTPS browser login links are returned',()=>{
   const url='https://www.workbuddy.ai/login?loginSessionId=example';
@@ -42,20 +49,12 @@ test('reject collisions, stale edits, injection and non-free members',async()=>{
   await assert.rejects(f.chat([]),/重新授权/);
   assert.deepEqual(f.calls,[]);
 });
-test('429 cools down only the failing member and checks both balances per request',async()=>{
-  let checks=0;
-  const f=fixture({measure:async()=>{checks++;return f.balance;},chat:async(_,m)=>{
-    f.calls.push(m);
-    if(m===members[0])throw Object.assign(Error(),{upstream:429});
-    return 'ok';
-  }});
-  assert.equal((await f.chat([])).model,members[1]);
-  await f.chat([]);
-  assert.deepEqual(f.calls,[...members,members[1]]);
-  assert.equal(checks,6);
-  const state=await f.handle();
-  assert.equal(state.lastLimit.model,members[0]);
-  assert.equal(state.lastSuccess.model,members[1]);
+test('429 without a verifiable receipt stops the group instead of retrying a second model',async()=>{
+  const f=fixture({chat:async(_,m)=>{f.calls.push(m);throw Object.assign(Error(),{upstream:429});}});
+  await assert.rejects(f.chat([]),/429/);
+  await assert.rejects(f.chat([]),/暂停/);
+  assert.deepEqual(f.calls,[members[0]]);
+  assert.equal(f.ctx.read().incident.kind,'receipt');
 });
 test('reserve, changed prices and cap block inference, no fallback',async()=>{
   for(const opts of [{connection:()=>({signedIn:true,safe:false})},{used:()=>16},{catalog:async()=>members.map(id=>({id,free:false}))},
@@ -71,11 +70,11 @@ test('accounting mismatch stays paused across orchestrator retries',async()=>{
   await assert.rejects(f.chat([]),/重新授权/);
   assert.deepEqual(f.calls,[members[0]]);
 });
-test('vision and unbound text preserve legacy routing',async()=>{
+test('unbound text cannot bypass the ledger',async()=>{
   const f=fixture();
   assert.equal(await f.chat([],{visionImages:[{}]}),'legacy');
   await f.handle({action:'disable'});
-  assert.equal(await f.chat([]),'legacy');
+  await assert.rejects(f.chat([]),/尚未绑定/);
 });
 test('external 429 never falls through to legacy providers without binding',async()=>{
   const f=fixture({read:()=>null});
@@ -128,7 +127,7 @@ test('临时读数丢失只重读账本，绝不重发内容',async()=>{
 });
 test('不同暂停原因保留数字快照和已批准组，隐去内容，暂停期间不发起下一笔',async()=>{
   for(const [kind,after] of [['unreadable',null],['incomplete',{missing:1}],['balance',{balance:89.88}],
-    ['cycle',{window:'new'}],['cycle',{credits:110}],['tokens',{left:90000}]]){
+    ['cycle',{window:'new'}],['cycle',{credits:110}],['tokens',{left:90000,used:10000}]]){
     const f=fixture({measure:async()=>{
       if(!after&&f.calls.length)throw Error('private');
       return {...f.balance,private:'private',...(f.calls.length?after:{})};
@@ -149,7 +148,7 @@ test('不同暂停原因保留数字快照和已批准组，隐去内容，暂�
 test('调用前区分未登录、每日上限、保留线、账本不完整和限流',async()=>{
   for(const [extra,re] of [[{connection:()=>({signedIn:false,safe:true})},/登录/],[{used:()=>16},/每日请求/],
     [{measure:async()=>({...fixture().balance,balance:49})},/积分保留线/],
-    [{measure:async()=>({...fixture().balance,left:50500})},/token 保留线/],
+    [{measure:async()=>({...fixture().balance,left:50500,used:49500})},/token 保留线/],
     [{measure:async()=>({...fixture().balance,missing:1})},/记录不完整/],
     [{measure:async()=>({...fixture().balance,unavailable:true,until:Date.now()+6000})},/限流/]]){
     const f=fixture(extra);
@@ -157,4 +156,29 @@ test('调用前区分未登录、每日上限、保留线、账本不完整和�
     assert.equal(f.calls.length,0);
     assert.equal(f.ctx.read().paused,undefined);
   }
+});
+
+test('unchanged credits alone cannot validate missing receipts, delayed balances or concurrent spend',async()=>{
+  for(const [kind,patch] of [['receipt',{}],['stale',{at:Date.now()-500}],['delta',{calls:6}],
+    ['delta',{used:15011,left:84989}],['cycle',{limit:100001,left:84991}]]){
+    const f=fixture({checkpoint:()=>()=>kind==='receipt'?undefined:{total:10},
+      measure:async()=>({...f.balance,...(f.calls.length?patch:{})})});
+    await assert.rejects(f.chat([]),/对账异常/);
+    assert.equal(f.ctx.read().incident.kind,kind);
+    await assert.rejects(f.chat([]),/暂停/);
+    assert.deepEqual(f.calls,[members[0]]);
+  }
+});
+test('stale or inconsistent initial snapshots prevent submission',async()=>{
+  for(const patch of [{at:Date.now()-600000},{used:14999},{calls:NaN},{missing:undefined},{window:''}]){
+    const f=fixture({measure:async()=>({...f.balance,...patch})});
+    await assert.rejects(f.chat([]),/不完整/);
+    assert.equal(f.calls.length,0);
+  }
+});
+test('write failure leaves gateway blocked without repeating inference',async()=>{
+  const f=fixture({audit:{pending:()=>false,begin(){},finish(){throw Error('disk');}}});
+  await assert.rejects(f.chat([]),/disk/);
+  await assert.rejects(f.chat([]),/暂停/);
+  assert.equal(f.calls.length,1);
 });

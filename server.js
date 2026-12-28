@@ -2673,27 +2673,13 @@ const draftSync=syncOwner?require('./draft-sync').create({
 }):null;
 function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
   const id=video?'video-magpie':'daily-magpie';
-  if(readBinding()&&!video){
-    if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
-    return routeText(messages,{temperature,maxTokens}).then(r=>{
-      bumpUsage(id);
-      onModel?.(r.model)?.(r.usage||{});
-      const result=parseJsonLoose(r.text);
-      if(accept(result?.texts))return {model:r.model,texts:result.texts};
-    });
-  }
-  return require('./daily-drafts').gatewayWrite({
-    config, video, used:()=>usageToday()[id]||0, bump:()=>bumpUsage(id),
-    async chat(model,input) {
-      const onUsage=onModel?.(model);
-      const started=Date.now();
-      const gateway={baseUrl:'http://127.0.0.1:3425/v1',apiKey:'magpie'};
-      const options=video?require('./video-router').gatewayOptions(model,input):{timeout:100000};
-      const text=await chatOnce(gateway,model,input,{...options,maxTokens,temperature,
-        account:onUsage?d=>onUsage(require('./video-usage').meter(d,model,started)):undefined});
-      return parseJsonLoose(text);
-    }
-  },messages,accept);
+  if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
+  return routeText(messages,{temperature,maxTokens,freeOnly:true}).then(r=>{
+    bumpUsage(id);
+    onModel?.(r.model)?.(r.usage||{});
+    const result=parseJsonLoose(r.text);
+    if(accept(result?.texts))return {model:r.model,texts:result.texts};
+  });
 }
 const probeFile=owner=>{
   if(!/^[\w-]+$/.test(owner))throw bad('账号无效');
@@ -2789,9 +2775,17 @@ function imageSettings() {
 }
 const magpie=require('./magpie-gateway');
 const bindingFile=path.join(CONF_DIR,'magpie-distill-'+process.platform+'.json');
-const readBinding=()=>readJson(bindingFile,null);
+function readBinding(){
+  const policy=readJson(bindingFile,null);
+  if(!policy?.paused&&usageJournal.pending())return {paused:true,incident:{kind:'pending'}};
+  return policy;
+}
 const magpieConfig=file=>readJson(path.join(os.homedir(),'.config','magpie',file),null);
+const workbuddyAudit=require('./workbuddy-audit');
+const usageJournal=workbuddyAudit.journal();
 const distillGateway=magpie.create({
+  audit:usageJournal,
+  checkpoint:()=>workbuddyAudit.checkpoint(videoLedger.settings().accountId),
   groups:()=>magpieConfig('providers.json')?.groups||[],
   connection(){
     const config=magpieConfig('providers.json');
@@ -2806,7 +2800,7 @@ const distillGateway=magpie.create({
     const q=await routeQuota(true);
     const row=q?.models.find(m=>m.model===model);
     if(!q?.ledger.synced||q.ledger.partial||!row)throw bad('共享账本不可用，请检查同步');
-    return {window:q.credits.resetsAt||String(q.credits.limit),at:q.asOf,limit:row.limit,left:row.remaining,
+    return {window:q.credits.resetsAt,at:q.asOf,limit:row.limit,left:row.remaining,calls:row.calls,used:row.used,
       unavailable:!!row.until||!!row.missing,until:row.until,balance:q.credits.remaining,
       credits:q.credits.limit,unit:'tokens',missing:row.missing,estimate:true};
   }
@@ -2856,7 +2850,7 @@ const quotaOverview=require('./quota-overview').create(async force=>{
     quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null};
 });
 function routeText(messages,opts={}){
-  if(!readBinding()&&!opts.external429&&!opts.probeGroup||opts.visionImages?.length)return chatWithFallback(messages,opts);
+  if(opts.visionImages?.length)return chatWithFallback(messages,opts);
   return modelRouter.route('gpm',messages,opts);
 }
 const taskPools=require('./task-pool').create({
@@ -2867,7 +2861,7 @@ const taskPools=require('./task-pool').create({
     await require('./video-usage').refreshQuota(true);
     return videoLedger.view(owner,videoHistory.index(owner));
   },
-  bump:bumpUsage,chat:chatOnce,routeText:(messages,opts)=>routeText(messages,opts),bound:()=>!!readBinding()
+  bump:bumpUsage,chat:chatOnce,routeText:(messages,opts)=>routeText(messages,opts),bound:()=>readBinding()?.free===true
 });
 const ideaRelay=require('./idea-relay').create({
   panel:videoPanel,pool:taskPools,history:videoHistory,

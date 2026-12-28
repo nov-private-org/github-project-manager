@@ -11,21 +11,35 @@ const validId=id=>typeof id==='string'&&/^[a-z0-9][a-z0-9-]{0,62}$/.test(id);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 const pauseMessages={
+  receipt:'缺少唯一且匹配的网关回执，无法核实单笔用量',
+  stale:'调用后的额度读数没有更新',
+  delta:'共享账本的请求数或用量变化与单笔回执不一致',
+  pending:'上次请求仍未完成核对',
   unreadable:'调用后暂时读不到用量，未能核实这次消耗',
   incomplete:'调用后用量记录不完整，暂时无法核对',
   cycle:'调用期间共享积分的统计周期或上限发生变化',
   balance:'共享积分余额发生变化，无法归因到这次调用',
   tokens:'滚动窗口内的估算剩余量增加，消耗尚未核实',
 };
-const snapshot=q=>q&&Object.fromEntries(['at','balance','credits','left','limit','missing']
+const snapshot=q=>q&&Object.fromEntries(['at','balance','credits','left','limit','missing','calls','used']
   .filter(k=>Number.isFinite(q[k])).map(k=>[k,q[k]]));
-function accountingIssue(before,after,err){
+function validReading(q){
+  return q && Number.isFinite(q.at) && q.at<=Date.now() && Date.now()-q.at<300000 &&
+    typeof q.window==='string' && !!q.window && Number.isFinite(q.balance) && q.balance>=0 &&
+    Number.isFinite(q.credits) && q.credits>0 && q.balance<=q.credits && q.missing===0 &&
+    Number.isSafeInteger(q.calls) && q.calls>=0 && Number.isSafeInteger(q.used) && q.used>=0 &&
+    (q.limit===null ? q.left===null : Number.isSafeInteger(q.limit) && q.limit>0 &&
+      Number.isSafeInteger(q.left) && q.left===q.limit-q.used && q.left>=0);
+}
+function accountingIssue(before,after,usage,started){
   if(!after)return 'unreadable';
-  if(!Number.isFinite(after.balance)||!(after.credits>0)||after.missing||
-    (before.limit!=null&&!Number.isFinite(after.left)))return 'incomplete';
-  if(before.window!==after.window||before.credits!==after.credits)return 'cycle';
+  if(before.window!==after.window||before.credits!==after.credits||before.limit!==after.limit)return 'cycle';
+  if(!validReading(after))return 'incomplete';
   if(!budget.accounted('workbuddy',before,after))return 'balance';
-  if(!err&&Number.isFinite(before.left)&&after.left>before.left)return 'tokens';
+  if(Number.isFinite(before.left)&&after.left>before.left)return 'tokens';
+  if(!usage)return 'receipt';
+  if(after.at<=before.at || after.at<started)return 'stale';
+  if(after.calls!==before.calls+1 || after.used-before.used!==usage.total)return 'delta';
 }
 function pauseReason(policy){
   if(!policy?.paused)return;
@@ -51,7 +65,7 @@ function loginLink(output){
 }
 function create(ctx){
   let login='idle',busy=false,calling=false;
-  const cooldown=new Map();
+  let stopped=false;
   let lastSuccess=null,lastLimit=null;
   const groups=()=>ctx.groups().map(({id,members,routing})=>({id,members,routing}));
   function verifyConnection(){
@@ -107,6 +121,8 @@ function create(ctx){
         check(g&&same(g.members,members),'组已变化，请刷新');
         check(ctx.writer()?.free===true,'免费额度开关未启用');
         ctx.write({id,members,free:true});
+        ctx.audit?.clear();
+        stopped=false;
       }else{
         check(action==='create'||action==='edit','未知操作');
         check(action==='create'?!g&&id.startsWith('gpm-'):g&&same(g.members,body.previous)
@@ -120,6 +136,7 @@ function create(ctx){
   }
   async function chat(messages,opts={}){
     let policy=ctx.read();
+    check(!stopped&&!ctx.audit?.pending(),'上次请求未完成对账，已暂停，请核对用量后重新授权该组');
     if(opts.probeGroup){
       check(!policy,'已有绑定或暂停记录，请按当前配置处理');
       const g=groups().find(g=>g.id===opts.probeGroup);
@@ -128,7 +145,8 @@ function create(ctx){
     }
     if(policy?.paused&&!opts.visionImages?.length)check(false,pauseReason(policy)+'。文字通道已暂停，核对后可重新授权该组，无需重复登录');
     if(opts.external429)check(policy?.free===true&&policy.id&&!policy.paused,'尚未绑定可用的 Magpie 蒸馏组');
-    if(!policy||opts.visionImages?.length)return ctx.fallback(messages,opts);
+    if(opts.visionImages?.length)return ctx.fallback(messages,opts);
+    check(policy,'尚未绑定可用的 Magpie 蒸馏组，未发送请求');
     check(!busy&&!calling&&!['starting','waiting'].includes(login),'Magpie 忙，请稍后重试');
     calling=true;
     try{
@@ -138,58 +156,59 @@ function create(ctx){
       const skipped=new Set();
       // Pin the approved members. Sending group/<id> would delegate paid fallback to Magpie.
       for(const model of opts.probeGroup?[budget.wbModel]:members){
-        if(cooldown.get(model)>Date.now()||opts.controls?.cool?.[model]>Date.now()){skipped.add('请求限流，等待恢复');continue;}
+        if(opts.controls?.cool?.[model]>Date.now()){skipped.add('请求限流，等待恢复');continue;}
         const models=await ctx.catalog();
         if(!models.some(m=>m.id===model&&m.free)){skipped.add('未核实免费资格');continue;}
-        const before=await ctx.measure(model);
+        const before={...await ctx.measure(model)};
         check(Number.isFinite(before?.balance)&&before.credits>0,'共享积分暂时不可读，尚未发送请求');
-        check(!before.missing,'用量记录不完整，尚未发送请求');
+        check(validReading(before),'用量记录不完整或过期，尚未发送请求');
         if(before.unavailable){skipped.add(before.until?'请求限流，等待恢复':'模型暂不可用');continue;}
         if(before.balance<=before.credits/2){skipped.add('已到积分保留线');continue;}
         if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
           Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048))){skipped.add('预计会触及 token 保留线');continue;}
         const w=ctx.writer();
         check(w?.free===true,'免费开关关闭');
-        if(ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
+        if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
         verifyConnection();
-        ctx.bump();
-        let text,err,usage,returned,finish;
+        const readReceipt=ctx.checkpoint();
         const started=Date.now();
-        const account=response=>{
-          returned=response.model;
-          finish=response.choices?.[0]?.finish_reason;
-          usage=require('./video-usage').meter(response,model,started);
-        };
+        ctx.audit?.begin({model,started,before:snapshot(before)});
+        stopped=true;
+        ctx.bump();
+        let text,err,usage,response,after,kind,received=0;
+        const account=value=>{received++;response=value;};
         try{text=await ctx.chat({baseUrl,apiKey:'magpie'},model,messages,{...opts,account,...require('./video-router').gatewayOptions(model,messages)});}
         catch(e){err=e;}
-        let after;
-        // Retry the read only. Never submit the prompt twice to repair a missing receipt.
-        try{after=await ctx.measure(model);}
-        catch{try{after=await ctx.measure(model);}catch{}}
-        const kind=accountingIssue(before,after,err);
+        if(err?.upstream===429)lastLimit={model,at:Date.now()};
+        // A delayed receipt may arrive on the second read. Never repeat inference.
+        for(let i=0;i<2;i++){
+          after=undefined;
+          usage=undefined;
+          try{after=await ctx.measure(model);}catch{}
+          try{if(received===1)usage=readReceipt(response,model);}catch{}
+          kind=accountingIssue(before,after,usage,started);
+          if(!['unreadable','stale','receipt','incomplete'].includes(kind))break;
+        }
+        const status=err?(err.upstream||0):200;
         if(kind){
-          const incident={kind,model,at:Date.now(),before:snapshot(before),after:snapshot(after)};
+          const incident={kind,model,at:Date.now(),before:snapshot(before),after:snapshot(after),usage,status};
           ctx.write({paused:true,id,members,incident});
-          opts.controls?.note(model,err?(err.upstream||0):200,usage);
-          check(false,'WorkBuddy 对账异常。'+pauseMessages[kind]+'，已暂停文字通道');
+          ctx.audit?.hold(incident);
+          opts.controls?.note(model,status,undefined,'unverified');
+          check(false,'WorkBuddy 对账异常。'+(status===429?'429 限流，':'')+pauseMessages[kind]+'，已暂停文字通道');
         }
-        if(err?.upstream===429){
-          skipped.add('请求限流（429），等待恢复');
-          lastLimit={model,at:Date.now()};
-          const until=Math.max(after.until||0,require('./model-router').retryUntil(err.retryAfter));
-          cooldown.set(model,until);
-          opts.controls?.note(model,429,usage,'magpie',until);
-          continue;
-        }
-        opts.controls?.note(model,err?(err.upstream||0):200,usage);
+        opts.controls?.note(model,status,usage);
+        ctx.audit?.finish({model,started,status,before:snapshot(before),after:snapshot(after),usage});
+        stopped=false;
         if(err)throw Error('Magpie 文字蒸馏失败');
+        const returned=response.model,finish=response.choices?.[0]?.finish_reason;
         lastSuccess={model,at:Date.now()};
         return {text,provider:'magpie',group:'group/'+id,model,usage,
           ...(opts.probeGroup?{trial:true,before,after}:{}),
           ...(opts.auditFree?{before,after,finish}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
-      throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{exhausted:true,status:400});
+      throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{status:400});
     }finally{calling=false;}
   }
   return {handle,chat};
