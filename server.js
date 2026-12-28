@@ -2893,6 +2893,7 @@ function getCoreApi() {
   }
   return coreApiShared;
 }
+const cleanJobs = require('./core-api/clean-jobs').create(CONF_DIR,fetch,CONF_DIR+'-jobs');
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -2944,6 +2945,10 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
+      if (p === '/api/clean-jobs' && (POST || req.method === 'GET')) {
+        if (!settings().accessPass && !siteGate.localBypass(req)) return json(res,{error:'需要工作台登录'},403);
+        return json(res, await cleanJobs.handle(POST ? body : null));
+      }
       if ((p === '/api/briefing' && req.method === 'GET') || (p === '/api/briefing/search' && POST)) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
         const supplemental=['releases.json','community.json'].map(file=>readJson(path.join(path.dirname(briefingFile),file),null));

@@ -313,3 +313,132 @@
     padding: 0 !important;
   }
 }
+.cj nav {
+  display: flex;
+  gap: 9px;
+  margin-top: 14px;
+}
+.cj nav button.ant-btn {
+  font-size: 15px;
+  color: #566071;
+  height: 38px;
+}
+.cj nav button[aria-pressed='true'] {
+  color: #172945;
+  font-weight: 650;
+  background: #efeae1;
+}
+.cj-search:not(.has-results) {
+  padding-top: clamp(42px, 10vh, 112px);
+}
+.cj-choices {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 20px 0 10px;
+}
+.cj-choices .ant-btn {
+  padding: 0 13px;
+  height: 32px;
+  background: transparent;
+  color: #334159;
+  border: 1px solid #dad7d0;
+  border-radius: 20px;
+}
+.cj-choices .ant-btn[aria-pressed='true'] {
+  color: white;
+  background: #1b2a49;
+  border-color: #1b2a49;
+}
+.cj-sources {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #606677;
+}
+.cj summary {
+  cursor: pointer;
+}
+.cj-desk {
+  max-width: 820px;
+  margin: 32px auto 0;
+}
+.cj-desk h1 {
+  font-size: 30px;
+}
+.cj-desk details {
+  margin: 16px 0;
+  padding: 16px 0;
+  border-block: 1px solid #e0dbd4;
+}
+.cj-desk summary {
+  font-size: 16px;
+  font-weight: 600;
+}
+.cj-fields {
+  margin: 16px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+}
+.cj-fields textarea,
+.cj-fields .ant-btn {
+  grid-column: 1/-1;
+}
+.cj-fields .ant-input,
+.cj-fields .ant-select,
+.cj-fields .ant-btn {
+  min-height: 40px;
+  font-size: 15px;
+}
+.cj-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 15px 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.cj-meta {
+  font-size: 13px;
+  color: #635442;
+}
+.cj-post {
+  overflow-wrap: anywhere;
+}
+.cj-post .cj-actions {
+  gap: 12px 20px;
+}
+@media (max-width: 620px) {
+  .cj-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cj-choices {
+    gap: 7px;
+  }
+  .cj-choices .ant-btn {
+    padding: 0 10px;
+  }
+  .cj nav {
+    gap: 2px;
+  }
+  .cj nav .ant-btn {
+    padding: 0 10px;
+  }
+  .cj-sources .ant-btn {
+    padding: 0 4px;
+  }
+  .cj .cj-post .cj-actions span {
+    margin-left: 0;
+  }
+  .cj-search.has-results {
+    padding-top: 15px;
+  }
+}
+@media print {
+  .cj nav {
+    display: none;
+  }
+}

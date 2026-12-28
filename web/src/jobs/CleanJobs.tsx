@@ -1,15 +1,73 @@
-import { useEffect, useState, useRef } from 'react';
-import { Button, Input, Segmented, Empty } from 'antd';
+import { useEffect, useState, useRef, useMemo } from 'react';
+import { Button, Input, Segmented, Empty, App } from 'antd';
 import { FileTextOutlined, StarOutlined, StarFilled, ArrowUpOutlined } from '@ant-design/icons';
-import snapshot from './snapshot.json';
+
 import { recommend, visible, type Job } from './rules';
 import { readResume } from './resume';
+import { v2Req } from '../v2';
+import { Desk, Apply, mode, empty, type Data } from './Desk';
 import './jobs.css';
-const jobs: Job[] = snapshot.map((j) => ({ ...j, source: 'official' }));
+const filters: Record<string, (job: Job) => boolean> = {
+  内推: (j) => !!j.referral,
+  大厂: (j) => !!j.large,
+  站内: (j) => j.source === 'internal',
+  官网: (j) => j.source === 'official',
+  国内: (j) => j.region === '国内',
+  美国: (j) => j.region === '美国',
+  远程: (j) => j.work.includes('Remote'),
+  混合办公: (j) => j.work.includes('Hybrid'),
+  猎头: (j) => !!j.agency,
+  已获商用授权: (j) => !!j.commercial,
+};
 function dateCN(now: number) {
   return new Date(now + 8 * 3600000).toISOString().slice(0, 10);
 }
 export default function CleanJobs() {
+  const { message } = App.useApp();
+  const [data, update] = useState<Data>(empty),
+    [failed, warn] = useState(false),
+    [waiting, wait] = useState(false);
+  const [channels, choose] = useState<string[]>([]),
+    [view, open] = useState('找工作'),
+    [target, setTarget] = useState<Job>(),
+    [limit, more] = useState(20);
+  const revision = useRef(0);
+  async function act(body: Record<string, unknown>) {
+    const seq = ++revision.current;
+    if (body.op === 'refresh') wait(true);
+    try {
+      const d = await v2Req<Data>('/api/clean-jobs', { method: 'POST', body });
+      if (seq === revision.current) {
+        update(d);
+        tick(Date.now());
+        warn(false);
+      }
+      if (body.op !== 'refresh') message.success('已保存');
+      return true;
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '操作失败');
+      return false;
+    } finally {
+      if (body.op === 'refresh') wait(false);
+    }
+  }
+  useEffect(() => {
+    let live = true;
+    const seq = revision.current;
+    v2Req<Data>('/api/clean-jobs')
+      .then((d) => {
+        if (live && revision.current === seq) {
+          update(d);
+          tick(Date.now());
+        }
+      })
+      .catch(() => {
+        if (live) warn(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [query, search] = useState(''),
     [submitted, submit] = useState(''),
     [paste, setPaste] = useState(false);
@@ -50,16 +108,27 @@ export default function CleanJobs() {
       /* session only */
     }
   }
-  const active = !!(submitted || resume.trim() || savedOnly);
-  const result = recommend(
-    jobs.filter((j) => visible(j, j.source, dateCN(now), now) && (!savedOnly || saved.includes(j.id))),
-    submitted,
-    resume,
+  const active = !!(submitted || resume.trim() || savedOnly || channels.length);
+  const jobs = useMemo(() => [...data.jobs, ...data.external], [data]);
+  const result = useMemo(
+    () =>
+      recommend(
+        jobs.filter(
+          (j) =>
+            visible(j, j.source, dateCN(now), now) &&
+            channels.every((k) => filters[k](j)) &&
+            (!savedOnly || saved.includes(j.id)),
+        ),
+        submitted,
+        resume,
+      ),
+    [jobs, channels, savedOnly, saved, submitted, resume, now],
   );
   const overlap = result.profile
     .map((skill) => ({ skill, count: result.rows.filter((r) => r.hits.includes(skill)).length }))
     .sort((a, b) => b.count - a.count);
   function run() {
+    more(20);
     submit(query.trim());
     filter(false);
     setPaste(false);
@@ -89,19 +158,43 @@ export default function CleanJobs() {
         </a>
         <strong>纯净招聘</strong>
         {!editor && saved.length > 0 && (
-          <Button type="text" onClick={() => filter(!savedOnly)}>
+          <Button
+            type="text"
+            onClick={() => {
+              open('找工作');
+              filter(!savedOnly);
+            }}
+          >
             {savedOnly ? '全部' : '收藏 ' + saved.length}
           </Button>
         )}
-        <Button type="primary" onClick={() => edit(!editor)}>
+        <Button
+          type="primary"
+          onClick={() => {
+            open('找工作');
+            edit(!editor);
+          }}
+        >
           {editor ? '返回找工作' : '免费做简历'}
         </Button>
       </header>
-      {editor ? (
+      {!editor && (
+        <nav>
+          {['找工作', '我的投递', '招聘方'].map((k) => (
+            <Button key={k} type="text" aria-pressed={view === k} onClick={() => open(k)}>
+              {k}
+            </Button>
+          ))}
+        </nav>
+      )}
+      {target && <Apply job={target} name={name} resume={resume} act={act} close={() => setTarget(undefined)} />}
+      {view !== '找工作' ? (
+        <Desk data={data} act={act} employer={view === '招聘方'} />
+      ) : editor ? (
         <main className="cj-editor">
           <section>
             <h1>把经历写清楚。</h1>
-            <p>内容只在当前页面处理，刷新后清空。可打印为 PDF。</p>
+            <p>预览只在当前页面处理，确认站内投递后才保存申请。</p>
             <Input aria-label="姓名" placeholder="姓名" value={name} onChange={(e) => rename(e.target.value)} />
             <Input
               aria-label="意向职位"
@@ -212,12 +305,77 @@ export default function CleanJobs() {
               </Button>
             </div>
           </form>
+          <div className="cj-choices">
+            {Object.keys(filters).map((k) => (
+              <Button
+                key={k}
+                size="small"
+                aria-pressed={channels.includes(k)}
+                onClick={() => {
+                  more(20);
+                  choose((old) =>
+                    old.includes(k)
+                      ? old.filter((x) => x !== k)
+                      : [
+                          ...old.filter(
+                            (x) =>
+                              ![
+                                ['国内', '美国'],
+                                ['猎头', '内推'],
+                                ['官网', '站内'],
+                                ['远程', '混合办公'],
+                              ].some((g) => g.includes(k) && g.includes(x)),
+                          ),
+                          k,
+                        ],
+                  );
+                }}
+              >
+                {k}
+              </Button>
+            ))}
+            {!!channels.length && (
+              <Button size="small" type="link" onClick={() => choose([])}>
+                清除
+              </Button>
+            )}
+          </div>
+          <div className="cj-sources">
+            <details>
+              <summary>
+                {failed
+                  ? '来源读取失败'
+                  : data.at
+                    ? '来源 · ' +
+                      new Date(data.at).toLocaleString('zh-CN', { hour12: false }) +
+                      (data.info.some((x) => x.failed) ? ' · 有来源未更新' : '')
+                    : '来源与授权'}
+              </summary>
+              {data.info.map((x) => (
+                <p key={x.name}>
+                  {x.name} · {x.count} 条 {x.collect ? '可按授权更新' : '自动采集关闭'}{' '}
+                  {x.failed ? '上次读取失败' : ''}
+                </p>
+              ))}
+              <p>
+                无授权记录仅限私人核查，不可据此公开转载。社区线索最多展示 14 天，外部动态来源超过 72
+                小时未更新则隐藏。大厂依据名单或站内标记，内推以原帖为准。
+              </p>
+            </details>
+            {data.info.some((x) => x.collect) ? (
+              <Button type="link" loading={waiting} onClick={() => act({ op: 'refresh' })}>
+                刷新许可来源
+              </Button>
+            ) : (
+              <span>自动采集已关闭</span>
+            )}
+          </div>
           {error && <p role="alert">{error}</p>}
           {!active && (
             <p className="cj-hint">
               也可以只给简历，直接按经历找工作。支持 DOCX、TXT、MD，PDF 请粘贴正文。
               <br />
-              简历只在当前页面处理，不会自动投递。
+              匹配在浏览器完成。确认站内投递后才会保存申请。
             </p>
           )}
           {active && (
@@ -230,6 +388,8 @@ export default function CleanJobs() {
                 <Button
                   type="text"
                   onClick={() => {
+                    choose([]);
+                    more(20);
                     filter(false);
                     search('');
                     submit('');
@@ -263,18 +423,18 @@ export default function CleanJobs() {
               {!result.rows.length && (
                 <Empty
                   description={
-                    resume.trim() && !result.profile.length
-                      ? '没识别到可匹配的经历，请补充岗位方向或技术名称。'
-                      : '当前岗位库没有匹配项。可以修改要求或移除简历。'
+                    channels.includes('已获商用授权')
+                      ? '当前条件下没有带有效商用授权凭据的岗位。'
+                      : resume.trim() && !result.profile.length
+                        ? '没识别到可匹配的经历，请补充岗位方向或技术名称。'
+                        : '当前岗位库没有匹配项。可以修改要求或移除简历。'
                   }
                 />
               )}
-              {result.rows.map(({ job: j, hits, reasons }) => (
+              {result.rows.slice(0, limit).map(({ job: j, hits, reasons }) => (
                 <article key={j.id} className="cj-post">
                   <div>
-                    <span>
-                      {j.city}　·　渣打银行　·　{j.work.includes('Hybrid') ? '混合办公' : '办公室办公'}
-                    </span>
+                    <span>{[j.city, j.company, mode(j), j.pay].filter(Boolean).join(' · ')}</span>
                     <Button
                       type="text"
                       aria-label={'收藏 ' + j.id}
@@ -283,11 +443,29 @@ export default function CleanJobs() {
                       icon={saved.includes(j.id) ? <StarFilled /> : <StarOutlined />}
                     />
                   </div>
+                  <div className="cj-meta">
+                    {[
+                      j.source === 'internal' ? '站内自报' : j.source === 'official' ? '官网' : '社区线索',
+                      j.large && '大厂',
+                      j.referral && '内推',
+                      j.agency && '猎头',
+                      j.feed === 'bank' && '历史快照',
+                      j.commercial ? '商用展示已授权' : '仅供私人核查',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
                   <h2>
-                    <a target="_blank" rel="noreferrer" href={j.url}>
-                      {j.title} ↗
-                    </a>
+                    {j.url ? (
+                      <a target="_blank" rel="noreferrer" href={j.url}>
+                        {j.title} ↗
+                      </a>
+                    ) : (
+                      j.title
+                    )}
                   </h2>
+                  {j.description && <p className="cj-copy">{j.description}</p>}
+                  {j.location && <p>{j.location}</p>}
                   {hits.length > 0 && (
                     <p>
                       与简历重合　<strong>{hits.join(' · ')}</strong>
@@ -295,9 +473,24 @@ export default function CleanJobs() {
                   )}
                   {reasons.length > 0 && <p>符合要求　{reasons.join(' · ')}</p>}
                   <div className="cj-actions">
-                    <a href={j.url} target="_blank" rel="noreferrer">
-                      去官网投递 ↗
-                    </a>
+                    {j.source === 'internal' ? (
+                      data.applications.some((a) => a.jobId === j.id) ? (
+                        <Button onClick={() => open('我的投递')}>已投递 · 看进度</Button>
+                      ) : (
+                        <Button type="primary" onClick={() => setTarget(j)}>
+                          站内投递
+                        </Button>
+                      )
+                    ) : (
+                      <a href={j.url} target="_blank" rel="noreferrer">
+                        {j.source === 'community' ? (j.referral ? '看内推原帖' : '查看招聘原帖') : '去官网投递'} ↗
+                      </a>
+                    )}
+                    {j.feed === 'bank' && (
+                      <a target="_blank" rel="noreferrer" href="https://www.v2ex.com/t/1268181">
+                        看内推原帖 ↗
+                      </a>
+                    )}
                     <Button
                       onClick={() => {
                         apply(j.title);
@@ -307,10 +500,19 @@ export default function CleanJobs() {
                     >
                       为此岗位做简历
                     </Button>
-                    <span>{j.end} 截止</span>
+                    <span>
+                      {j.end
+                        ? j.end + ' 截止'
+                        : j.activeAt
+                          ? '确认在招 ' + j.activeAt.slice(0, 10)
+                          : j.start
+                            ? j.start + ' 发布'
+                            : ''}
+                    </span>
                   </div>
                 </article>
               ))}
+              {result.rows.length > limit && <Button onClick={() => more(limit + 30)}>再看 30 条</Button>}
               {result.rows.length > 4 && (
                 <Button icon={<ArrowUpOutlined />} onClick={() => window.scrollTo(0, 0)}>
                   回到顶部

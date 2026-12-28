@@ -3,19 +3,30 @@ export type Job = {
   title: string;
   url: string;
   city: string;
-  band: number;
+  company?: string;
+  description?: string;
+  region?: string;
+  location?: string;
+  pay?: string;
+  large?: boolean;
+  referral?: boolean;
+  agency?: boolean;
+  closed?: boolean;
+  feed?: string;
+  commercial?: boolean;
+  band?: number;
   end: string;
   start: string;
   work: string;
   skills: string[];
-  source: 'official' | 'direct' | 'headhunter';
+  source: 'official' | 'direct' | 'headhunter' | 'internal' | 'community';
   activeAt?: string;
   verified?: boolean;
 };
 export function visible(job: Job, channel: string, today: string, now: number) {
-  if (job.end < today || job.start > today) return false;
-  if (job.source === 'official') return channel === 'official';
-  if (!job.verified) return false;
+  if (job.closed || (job.end && job.end < today) || job.start > today) return false;
+  if (job.source === 'official' || job.source === 'community') return channel === job.source;
+  if (!job.verified && job.source !== 'internal') return false;
   const elapsed = now - Date.parse(job.activeAt || '');
   return channel === job.source && elapsed >= 0 && elapsed < 14 * 86400000;
 }
@@ -24,7 +35,10 @@ export function matches(job: Job, query: string) {
     job.title,
     job.city,
     job.id,
-    '渣打银行 Standard Chartered',
+    job.company,
+    job.location,
+    job.description,
+    job.region,
     job.skills.includes('Risk') ? '风控 风险' : '',
     job.work,
     job.work.includes('Hybrid') ? '混合办公' : '',
@@ -129,17 +143,23 @@ function vocabulary(jobs: Job[]): Term[] {
     'Node.js',
   ]);
   return [
+    { label: '内推', pattern: /内推/, test: (j) => !!j.referral },
+    { label: '大厂', pattern: /大厂/, test: (j) => !!j.large },
+    { label: '美国', pattern: /美国|美区/, test: (j) => j.region === '美国' },
+    { label: '国内', pattern: /国内|中国大陆/, test: (j) => j.region === '国内' },
+    { label: '站内', pattern: /站内/, test: (j) => j.source === 'internal' },
+    { label: '官网', pattern: /官网/, test: (j) => j.source === 'official' },
     ...cityNames.map((label) => ({
       label,
       pattern: new RegExp(label),
-      test: (j: Job) => j.city === label,
+      test: (j: Job) => j.city.split('/').includes(label),
       kind: 'city' as const,
     })),
     ...roles.map(([label, pattern, re]) => ({
       label,
       pattern,
       kind: 'role' as const,
-      test: (j: Job) => re.test(j.title),
+      test: (j: Job) => re.test(j.title) || pattern.test(j.title),
     })),
     ...Array.from(skillSet)
       .filter((s) => s !== 'AI')
@@ -155,13 +175,17 @@ function vocabulary(jobs: Job[]): Term[] {
     },
     { label: '混合办公', pattern: /混合|居家|在家办公|远程|hybrid/i, test: (j) => /Hybrid|Remote/i.test(j.work) },
     { label: '坐班', pattern: /坐班|办公室办公|现场办公/, test: (j) => /Office/i.test(j.work) },
-    { label: '猎头', pattern: /猎头/, test: (j) => j.source === 'headhunter' },
-    { label: '直聘', pattern: /直聘|直招/, test: (j) => j.source !== 'headhunter' },
+    { label: '猎头', pattern: /猎头/, test: (j) => j.source === 'headhunter' || !!j.agency },
+    {
+      label: '直聘',
+      pattern: /直聘|直招/,
+      test: (j) => j.source !== 'headhunter' && !j.agency && j.source !== 'community',
+    },
     { label: 'HR 近期活跃', pattern: /活跃|最近在线/i, test: (j) => j.source !== 'official' && !!j.verified },
     {
       label: '渣打',
       pattern: /渣打|standard chartered/i,
-      test: (j) => j.url.startsWith('https://jobs.standardchartered.com/'),
+      test: (j) => j.url?.startsWith('https://jobs.standardchartered.com/') || false,
     },
     ...[4, 5, 6, 7, 8].map((n) => ({
       label: 'Band ' + n,
@@ -173,6 +197,16 @@ function vocabulary(jobs: Job[]): Term[] {
 export function recommend(jobs: Job[], query: string, resume: string) {
   const q = query.trim().normalize('NFKC');
   const rules = vocabulary(jobs);
+  const companies = new Set(
+    jobs
+      .flatMap((j) => (j.company || '').split(/\s+/))
+      .filter((x) => x.length > 1 && !['社区招聘', 'Games', 'Standard', 'Chartered', '渣打银行'].includes(x)),
+  );
+  for (const label of companies) {
+    if (!q.toLowerCase().includes(label.toLowerCase())) continue;
+    const pattern = new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    rules.push({ label, pattern, test: (j) => pattern.test(j.company || '') });
+  }
   const positive: Term[] = [],
     negative: Term[] = [],
     profile: Term[] = [];
@@ -205,7 +239,7 @@ export function recommend(jobs: Job[], query: string, resume: string) {
     ['学历', /学历|本科|大专|硕士|博士/],
     ['外包性质', /外包|派遣/],
     ['居家天数', /周.{0,6}[一二三四五两\d]天/],
-    ['公司类型', /外企|国企|央企|大厂/],
+    ['公司类型', /外企|国企|央企/],
   ] as const)
     if (re.test(q)) missing.push(name);
   // Never turn a recognized city alone into a match for an unrelated occupation.
@@ -250,7 +284,11 @@ export function recommend(jobs: Job[], query: string, resume: string) {
     })
     .sort(
       (a, b) =>
-        b.hits.length - a.hits.length || b.reasons.length - a.reasons.length || a.job.end.localeCompare(b.job.end),
+        b.hits.length - a.hits.length ||
+        b.reasons.length - a.reasons.length ||
+        Number(b.job.source === 'internal') - Number(a.job.source === 'internal') ||
+        (a.job.end || '9999').localeCompare(b.job.end || '9999') ||
+        b.job.start.localeCompare(a.job.start),
     );
   return {
     rows,

@@ -56,3 +56,64 @@ test('resume-first output excludes zero overlap and sorts by overlap, no unrelat
   assert.equal(recommend(pool,'','西点师').rows.length,0);
   assert.equal(recommend(pool,'','不会Java').rows.length,0);
 });
+
+const {modify,board,community,create}=require('../core-api/clean-jobs');
+test('employer and applicant can complete the private flow, expire, reopen, and withdraw',()=>{
+ const data={companies:[],jobs:[],applications:[]}
+ const run=(b,at=now)=>modify(data,b,at)
+ run({op:'company',name:'示例企业'})
+ const publish={op:'publish',companyId:data.companies[0].id,title:'Java 后端工程师',city:'上海',description:'Spring',large:true,referral:true}
+ run(publish)
+ assert.throws(()=>run(publish))
+ const j=data.jobs[0],id=j.id,apply={op:'apply',id,name:'匿名测试',resume:'Java'}
+ assert.equal(recommend([j],'上海大厂内推 后端','').rows.length,1)
+ assert.ok(visible(j,'internal',date,now))
+ assert.throws(()=>run(apply,now+14*86400000))
+ run({op:'close',id});assert.throws(()=>run(apply))
+ run({op:'confirm',id});run(apply);assert.throws(()=>run(apply))
+ const app=data.applications[0]
+ run({op:'review',id:app.id,status:'邀约面试',reply:'明日见'})
+ assert.equal(app.status,'邀约面试');assert.equal(app.reply,'明日见')
+ run({op:'withdraw',id:app.id});assert.equal(data.applications.length,0)
+ run({op:'company',name:'测试猎头',agency:true});run({...publish,companyId:data.companies[0].id})
+ assert.ok(data.jobs[0].agency&&!data.jobs[0].referral)
+ assert.equal(recommend(data.jobs,'不要猎头','').rows.length,1)
+})
+test('feed limits topic age, excludes requests for referrals and non-employer links',()=>{
+ const xml=(title,date)=>'<entry><title>'+title+'</title><link href="https://www.v2ex.com/t/123"/><published>'+date+'</published></entry>'
+ const items=community(xml('SHEIN 内推 上海 Java',date)+xml('求内推',date)+xml('内推','2025-12-20'),now)
+ assert.equal(items.length,1);assert.ok(items[0].large&&items[0].referral&&visible(items[0],'community',date,now))
+ const record={title:'Backend Engineer',location:{name:'Shanghai, China'},id:5,absolute_url:'https://jobs.example.org/1'}
+ assert.deepEqual(board('stripe',{jobs:[record]}),[])
+ const jobs=board('stripe',{jobs:[{...record,absolute_url:'https://stripe.com/jobs/1'}]})
+ assert.equal(jobs[0].city,'上海');assert.equal(recommend(jobs,'上海后端','').rows.length,1)
+ assert.equal(recommend(jobs,'渣打','').rows.length,0)
+})
+test('private records persist, feed refresh deduplicates, failures preserve previous results',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cj-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ let count=0
+ const record={title:'Backend Engineer',location:{name:'Shanghai'},id:5,absolute_url:'https://stripe.com/jobs/1'}
+ const store=create(dir,async url=>{count++;return {ok:url.includes('/stripe/'),json:async()=>({jobs:[record,record]})}})
+ await store.refresh()
+ assert.equal(count,0)
+ const grant={subject:'stripe',scope:'collect',reviewed:true,holder:'测试',evidence:'测试凭据',from:'2025-01-01',until:'2099-01-01'}
+ const proof=path.join(dir,'clean-jobs-grants.json')
+ fs.writeFileSync(proof,JSON.stringify([grant]))
+ await Promise.all([store.refresh(),store.refresh()]);assert.equal(count,1)
+ await store.handle({op:'company',name:'测试公司'})
+ const file=path.join(dir,'clean-jobs-feeds.json'),cache=JSON.parse(fs.readFileSync(file));cache.at=0;fs.writeFileSync(file,JSON.stringify(cache))
+ const next=create(dir,async()=>{throw Error()});await next.refresh()
+ assert.equal(next.read().companies.length,1);assert.equal(next.read().external.filter(j=>j.feed==="stripe").length,1)
+ assert.ok(next.read().info.find(s=>s.name==='Stripe').failed)
+ assert.ok(next.read().external.every(j=>!j.commercial))
+ const display={...grant,subject:'stripe:stripe-5',scope:'commercial-display'}
+ for(const change of [{until:'2025-01-02'},{from:'2098-01-01'},{reviewed:false},{holder:''},{evidence:' '},{subject:'stripe'},{scope:'collect'}]){
+   fs.writeFileSync(proof,JSON.stringify([{...display,...change}]))
+   assert.ok(next.read().external.every(j=>!j.commercial))
+ }
+ fs.writeFileSync(proof,JSON.stringify([display]))
+ assert.deepEqual(next.read().external.filter(j=>j.commercial).map(j=>j.id),['stripe-5'])
+ assert.ok(next.read().info.every(s=>!s.collect))
+})

@@ -26,3 +26,20 @@
 浏览器用本地词表识别城市、岗位方向、技能、办公方式和排除项。岗位方向以标题为依据，技能看标题及已提取词。薪资、加班等缺失信息单独提示，不能判为满足。只展示当前库中可匹配的记录，简历模式要求至少一个方向或技能重合，按重合项数排序。柱条是相关结果条数，不是录取概率。简历可以先用来匹配，找到目标后再做版式并导出。
 
 局限是本地词表不能覆盖所有说法，复杂组合可能漏识别。数据范围沿用上述快照，没有接入全网检索。没有调用大模型、外发简历或自动投递。
+
+## 2026-12-28 私人双端试用与商用核查（更新上述样品范围）
+
+同一登录工作台内切换招聘方与求职者。企业登记、内推和大厂标签由发布者自报，猎头单独标识。发布或确认后展示 14 天。简历匹配在浏览器进行，只有确认站内投递才保存称呼与简历正文到工作台数据库，撤回删除该申请。外部岗位跳原站。未开放独立企业账号、公开发布或自动投递。
+
+本次检查公开说明、接口文档与条款中有关商用、复制、转载及采集的范围。初次本地读取 7 个企业职位板 859 条、社区 43 条，另有渣打 77 条历史快照。记录数不代表在招数。以下 9 个来源均未找到覆盖本产品的商业转载许可，未查到合同或作者逐条授权。未覆盖小红书、微信、脉脉及其他国家的本地法律审查。
+
+|来源与核查入口|核查结果|
+|---|---|
+|[V2EX](https://v2ex.com/about)|订阅可读，未确认平台能转授权各作者正文|
+|[渣打](https://www.sc.com/en/global-careers/experienced-hire/hiring-process/faqs/)|申请说明未授予聚合分发权，内推帖也不能替银行授权|
+|[MongoDB](https://www.mongodb.com/legal/terms-of-use)、[Riot](https://www.riotgames.com/en/terms-of-service)、[Duolingo](https://www.duolingo.com/terms)、[Reddit](https://redditinc.com/policies/user-agreement)|通用网站或产品条款适用范围各异，不能据此推定职位板获准转载|
+|[Agoda](https://careersatagoda.com/privacy-statement/)、[Airbnb](https://careers.airbnb.com/)、[Stripe](https://stripe.com/legal/publishing)|招聘隐私说明、招聘入口或产品发布规则未确认此项许可|
+
+上述七家职位板通过 [Greenhouse](https://docs.greenhouse.io/job-board.html) 读取。公开 GET 是访问方式。核查时要区分职位事实、原创描述和批量数据利用。依据[著作权法第二十六、三十五条](https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html)，受保护表达通常需许可，报刊转载条款不能直接套用到招聘网站。另查[最高法数据案例](https://www.court.gov.cn/zixun/xiangqing/474431.html)及[五部门招聘通知](https://www.cac.gov.cn/2026-01/15/c_1770207718756257.htm)。公开运营还需核查资质、账号和来源标注。
+
+服务端只认部署机 CONF_DIR 同级的 CONF_DIR-jobs/clean-jobs-grants.json 数组。运营者核对授权方权利、平台条款、地域、期限、可用字段及用途后才可录入。每条含 holder、evidence（可追溯凭据）、reviewed 为 true、from 和 until（ISO 起含止不含）。scope 为 collect 时 subject 是来源键，commercial-display 时是来源键加冒号和精确岗位 ID（站内用 internal）。分开审批，刷新页面重查。没有凭据时不发采集请求，已存记录仅在私人界面核查。授权标签不构成投广告或第三方再分发许可。
