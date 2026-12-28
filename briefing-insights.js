@@ -45,10 +45,7 @@ function analyze(row) {
   return {intent:intents.find(([,re])=>re.test(combined.trim()))?.[0] || (text.length<6?'短讯':'分享'),
     summary:summary || '仅链接或媒体', subjects:labels(combined)};
 }
-const {detail}=require('./briefing-specials');
-function canonical(url){
-  return typeof url==='string'?url.replace(/^(https:\/\/www\.v2ex\.com\/t\/\d+)#reply\d+$/,'$1'):url;
-}
+const {detail,canonical}=require('./briefing-specials');
 function enrich(feed) {
   const terms=new Map();
   for(const s of feed.sources)for(const r of s.rows){

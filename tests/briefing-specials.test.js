@@ -53,3 +53,10 @@ test('agent coaching surfaces a usable suggestion and no account status is infer
   assert.match(row.benefit,/回归测试/);
   assert.equal(inspect('额度为什么变了？').evidence,'');
 });
+test('collapse reply counters before applying the source cap',()=>{
+  const source={name:'V2EX',origin:'https://www.v2ex.com'};
+  const rows=Array.from({length:30},(_,i)=>({url:source.origin+'/t/1#reply'+i,at:990}));
+  const next={url:source.origin+'/t/2',at:900};
+  const f=supplement({sources:[{...source,rows}]},[{sources:[{...source,rows:[next]}]}],1000);
+  assert.deepEqual(f.sources[0].rows.map(r=>r.at),[990,900]);
+});

@@ -48,6 +48,9 @@ function detail(row,source){
   const evidence=offer?[promotion?'商家推广':'社区分享',!window&&row.timingText!==undefined?'订阅正文未列明可计算的截止时间':''].filter(Boolean).join(' · '):'';
   return {tags,benefit,chips,focus,evidence,promotion,deadline:window};
 }
+function canonical(url){
+  return typeof url==='string'?url.replace(/^(https:\/\/www\.v2ex\.com\/t\/\d+)#reply\d+$/,'$1'):url;
+}
 function supplement(feed,extra,now){
   const sources=extra.flatMap(f=>f?.sources||[]).map(s=>({...s,
     rows:s.rows.filter(r=>r.at>=now-30*86400&&r.at<=now+60)}));
@@ -57,12 +60,12 @@ function supplement(feed,extra,now){
     const prior=merged.get(s.name);
     if(!prior){merged.set(s.name,s);continue;}
     if(prior.origin!==s.origin)continue;
-    const rows=new Map(prior.rows.map(row=>[row.url,row]));
-    for(const row of s.rows)rows.set(row.url,{...rows.get(row.url),...row});
+    const rows=new Map(prior.rows.map(row=>[canonical(row.url),row]));
+    for(const row of s.rows)rows.set(canonical(row.url),{...rows.get(canonical(row.url)),...row});
     merged.set(s.name,{...prior,checked:Math.max(prior.checked||0,s.checked||0),
       rows:[...rows.values()].sort((a,b)=>b.at-a.at).slice(0,30)});
   }
   const ascend=extra.find(x=>x?.ascend)?.ascend;
   return {...(feed||{at:Math.max(...extra.map(x=>x?.at||0))}),ascend,sources:[...merged.values()]};
 }
-module.exports={detail,supplement};
+module.exports={detail,supplement,canonical};
