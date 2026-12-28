@@ -395,3 +395,7 @@
 .gh .gh-ai-btn{background:#f0ecff;color:#5636c1;border-color:#ddd6ff;font-weight:600}
 .gh .gh-ai-btn:is(:hover,.is-active){background:#5835bd;color:white}
 @media(max-width:900px){.gh-menu{mask-image:linear-gradient(to right,#000 calc(100% - 14px),transparent);padding-right:14px}}
+
+.gh:has(.gh-link.is-active[href="/"]) .gh-link.is-active{background:var(--ws-action)}
+.gh:has(.gh-link.is-active[href="/"]) .gh-ai-btn{color:var(--ws-blue);background:var(--ws-wash);border-color:var(--ws-line)}
+.gh:has(.gh-link.is-active[href="/"]) .gh-ai-btn:is(:hover,.is-active){color:white;background:var(--ws-action)}

@@ -1,3 +1,4 @@
+import './workspace.css';
 /* ===== 轻量 History API 路由（零新增依赖）：内部页面切换不整页刷新，空闲预取分包 ===== */
 import React, { useEffect, useState } from 'react';
 import { ConfigProvider, App as AntApp, theme } from 'antd';

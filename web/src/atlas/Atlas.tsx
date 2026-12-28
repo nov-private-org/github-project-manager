@@ -198,11 +198,11 @@ export default function Atlas({ board = false }: { board?: boolean }) {
             total > 0 ? (
               <>
                 <div className="at-kicker">
-                  {name(id)} · 2024 年{verb}额最高的品类
+                  <strong className="at-country">{name(id)}</strong>2024 年{verb}额最高的品类
                 </div>
                 <h3>{labels[+top[0]]}</h3>
-                <p className="at-answer">
-                  这一类占全部{verb}额的 {share.toFixed(1)}%。
+                <p className="at-answer" style={{'--share':share+'%'} as React.CSSProperties}>
+                  <strong>{share.toFixed(1)}%</strong><span>商品{verb}额占比</span>
                 </p>
                 {examples[+top[0]] && <p className="at-example">这类商品包括{examples[+top[0]]}等。</p>}
                 <button

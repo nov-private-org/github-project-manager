@@ -1,8 +1,8 @@
 .atlas {
-  color: #23221f;
-  background: #fffefb;
-  border: 1px solid #e6e2d9;
-  border-radius: 19px;
+  color: var(--ws-title);
+  background: var(--ws-paper);
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
   padding: 18px 28px 15px;
   margin-bottom: 20px;
   min-width: 0;
@@ -32,16 +32,16 @@
   flex-wrap: wrap;
 }
 .at-heading {
-  border-bottom: 1px solid #edeae4;
+  border-bottom: 1px solid var(--ws-line);
   padding-bottom: 14px;
 }
 .atlas .at-heading h2 {
   font-size: 19px;
-  color: #212122;
+  color: var(--ws-title);
   margin: 0;
 }
 .at-heading h2 .anticon {
-  color: #dc5428;
+  color: var(--ws-blue);
   vertical-align: -2px;
 }
 .at-heading .ant-select {
@@ -49,7 +49,7 @@
 }
 .atlas.atlas button:not(.ant-btn) {
   background: transparent;
-  color: #45443f;
+  color: var(--ws-ink);
   cursor: pointer;
   font-size: 14px;
   border: none;
@@ -57,7 +57,7 @@
 }
 .at-tabs {
   padding: 3px;
-  background: #f2f0ea;
+  background: var(--ws-mute);
   gap: 2px;
   border-radius: 10px;
 }
@@ -67,24 +67,24 @@
 .at-tabs .anticon {
   margin-right: 6px;
 }
-.atlas.atlas button:not(.ant-btn):hover {
-  background: #eeeae3;
-  color: #1c1a16;
+.atlas.atlas button:not(.ant-btn):not([aria-pressed="true"]):hover {
+  background: var(--ws-wash);
+  color: var(--ws-title);
 }
 .atlas.atlas button[aria-pressed='true'],
 .atlas.atlas .at-detail button.at-action {
-  background: #242424;
+  background: var(--ws-action);
   color: white;
   font-weight: 600;
 }
 .atlas.atlas .at-detail button.at-action {
   padding: 12px 19px;
-  margin-top: 16px;
+  margin-top: 22px;
   border-radius: 9px;
 }
 .atlas.atlas .at-detail button.at-action:hover,
 .atlas.atlas .at-tabs button[aria-pressed='true']:hover {
-  background: #414141;
+  background: var(--ws-hover);
   color: white;
 }
 .at-body {
@@ -92,7 +92,7 @@
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   align-items: center;
   gap: 12px 28px;
-  padding: 8px 4%;
+  padding: 12px 4%;
 }
 .at-sphere {
   grid-column: 2;
@@ -116,7 +116,7 @@
 .atlas footer,
 .atlas small,
 .at-entries small {
-  color: #706e68;
+  color: var(--ws-caption);
   font-weight: 400;
   font-size: 13px;
 }
@@ -125,35 +125,36 @@
   padding: 5px 0;
 }
 .at-kicker {
-  font-size: 17px;
-  color: #a43b18;
+  font-size: 15px;
+  color: var(--ws-blue);
   font-weight: 600;
 }
 .atlas .at-detail h3 {
-  font-size: clamp(30px, 3vw, 44px);
-  margin: 10px 0 14px;
-  letter-spacing: -0.045em;
+  font-size: clamp(30px, 3.15vw, 46px);
+  margin: 15px 0 12px;
+  font-weight: 700;
+  letter-spacing: -.03em;
   line-height: 1.27;
-  color: #20201e;
+  color: var(--ws-title);
 }
 .atlas .at-detail p.at-answer {
-  font-size: 18px;
-  color: #302e29;
+  font-size: 16px;
+  color: var(--ws-caption);
   line-height: 1.65;
   margin: 0 0 7px;
 }
 .atlas .at-detail p.at-example {
   font-size: 15px;
-  color: #696761;
+  color: var(--ws-caption);
   margin: 0 0 9px;
 }
 .atlas footer {
-  border-top: 1px solid #edeae4;
+  border-top: 1px solid var(--ws-line);
   padding-top: 12px;
 }
 .atlas footer a,
 .atlas .at-detail button.at-toggle {
-  color: #475c91;
+  color: var(--ws-blue);
 }
 .at-body.comparing {
   align-items: start;
@@ -195,7 +196,7 @@
 .at-bar > span + span {
   display: block;
   height: 6px;
-  background: #edeef3;
+  background: var(--ws-mute);
   border-radius: 4px;
   margin-top: 5px;
 }
@@ -205,7 +206,7 @@
   border-radius: inherit;
 }
 .at-body aside {
-  border-left: 1px solid #edeae4;
+  border-left: 1px solid var(--ws-line);
   padding-left: 22px;
   min-width: 0;
 }
@@ -235,12 +236,12 @@
 .at-entries a {
   display: block;
   padding: 10px 0;
-  color: #292925;
-  border-top: 1px solid #eeeae3;
+  color: var(--ws-ink);
+  border-top: 1px solid var(--ws-line);
   overflow-wrap: anywhere;
 }
 .at-entries a:hover {
-  color: #304fac;
+  color: var(--ws-blue);
 }
 .at-entries small {
   display: block;
@@ -254,26 +255,26 @@
 }
 .atlas .at-places button:not(.ant-btn) {
   padding: 6px 10px;
-  background: #f4f2ed;
+  background: var(--ws-wash);
   font-size: 13px;
 }
 .atlas .at-places button[aria-pressed='true'] {
-  background: #242424;
+  background: var(--ws-action);
 }
 .at-check {
   font-size: 13px;
 }
 .at-check input {
-  accent-color: #222;
+  accent-color: var(--ws-ink);
 }
 .atlas button:focus-visible {
-  outline: 2px solid #dd643c;
+  outline: 2px solid var(--ws-focus);
   outline-offset: -2px;
 }
 .rw-main:has(> .atlas) {
   overflow: auto;
   padding: 0 12px;
-  background: #f7f6f2;
+  background: var(--ws-page);
 }
 .rw-main > .atlas {
   max-width: 1250px;
@@ -349,7 +350,49 @@
 
 .at-sphere .at-credit {
   display: block;
-  color: #73716a;
-  font-size: 10px;
+  color: var(--ws-caption);
+  font-size: 12px;
   margin-bottom: 4px;
+}
+
+.atlas:has(.at-body:not(.comparing)) {
+  background:radial-gradient(ellipse 42% 68% at 73% 48%,#deecff 0%,#f1f7ff 56%,transparent 100%),var(--ws-paper);
+}
+.atlas .at-kicker .at-country {
+  display:inline-block;
+  padding:4px 11px;
+  margin-right:10px;
+  border-radius:6px;
+  background:var(--ws-wash);
+  color:var(--ws-blue);
+}
+.atlas .at-kicker {color:var(--ws-caption);font-weight:500}
+.atlas .at-answer strong {
+  margin-right:10px;
+  font:700 32px/1.4 ui-sans-serif,system-ui,sans-serif;
+  letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;
+  color:var(--ws-blue);
+  vertical-align:middle;
+}
+.atlas .at-answer span{vertical-align:middle}
+.atlas .at-answer:after {
+  content:'';
+  display:block;
+  margin:7px 0 15px;
+  width:min(100%,340px);
+  height:6px;
+  border-radius:3px;
+  background:linear-gradient(90deg,#3567e8 var(--share),#e4ebf6 var(--share));
+}
+.atlas .at-places button[aria-pressed=true]:not(.ant-btn){background:var(--ws-action);color:white}
+.atlas .at-ranking button[aria-pressed=true] small{color:white}
+.atlas .at-detail .at-toggle{color:var(--ws-blue)}
+.atlas button:focus-visible{outline-offset:2px}
+@media(max-width:710px){
+ .atlas:has(.at-body:not(.comparing)){
+  background:radial-gradient(ellipse 72% 34% at 50% 68%,#e0edff,transparent),white;
+ }
+ .atlas .at-answer strong{font-size:27px}
+ .atlas .at-kicker .at-country{padding:2px 7px;margin-right:6px}
 }
