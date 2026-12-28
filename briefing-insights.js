@@ -46,11 +46,23 @@ function analyze(row) {
     summary:summary || '仅链接或媒体', subjects:labels(combined)};
 }
 const {detail}=require('./briefing-specials');
+function canonical(url){
+  return typeof url==='string'?url.replace(/^(https:\/\/www\.v2ex\.com\/t\/\d+)#reply\d+$/,'$1'):url;
+}
 function enrich(feed) {
+  const terms=new Map();
+  for(const s of feed.sources)for(const r of s.rows){
+    if(r.timingText!==undefined)terms.set(canonical(r.url),r.timingText);
+  }
   const authors = new Map();
   const sources = feed.sources.map(s=>{
     const social=['X','发现'].includes(s.kind);
-    const rows = s.rows.map(row=>{
+    const seen=new Set();
+    const rows = s.rows.flatMap(original=>{
+      const url=canonical(original.url);
+      if(url&&seen.has(url))return [];
+      seen.add(url);
+      const row={...original,url,timingText:terms.get(url)};
       const details = analyze(row);
       for(const topic of social?details.subjects:[]){
         if(!authors.has(topic)) authors.set(topic,new Set());
@@ -62,7 +74,7 @@ function enrich(feed) {
   });
   const shared = Array.from(authors,([topic,set])=>({topic,count:set.size}))
     .filter(t=>t.count>=2).sort((a,b)=>b.count-a.count);
-  return {...feed,sources,shared};
+  return {...feed,sources,shared,hot:feed.hot?.map(canonical)};
 }
 
 // Editorial references stay separate from the subscription timeline and notifications.

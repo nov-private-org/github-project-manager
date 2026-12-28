@@ -38,3 +38,18 @@ test('desktop release fallback fills a failed cloud feed once and retains fresh 
   const f=supplement(null,[{at:900,sources:[blank]},{at:900,sources:[fresh]}],1000);
   assert.deepEqual(f.sources,[fresh]);
 });
+test('reply counters do not inflate deal counts and RSS conditions follow the original',()=>{
+  const url='https://www.v2ex.com/t/345',title='[推广] GPU 优惠';
+  const rows=[0,1,2,3].map(i=>({title,url:url+'#reply'+i,at:600}));
+  const feed=enrich({hot:[rows[1].url],sources:[{kind:'社区',rows},{kind:'社区',rows:[{url,title,at:600,timingText:'仅剩 2 小时'}]}]});
+  assert.equal(feed.sources[0].rows.length,1);
+  assert.equal(feed.hot[0],url);
+  assert.equal(feed.sources[0].rows[0].deadline,7800);
+  assert.equal(feed.sources[0].rows[0].promotion,true);
+});
+test('agent coaching surfaces a usable suggestion and no account status is inferred',()=>{
+  const row=inspect('whenever you find yourself correcting your agent, tell it to "shift left"');
+  assert.ok(row.tags.includes('提示词'));
+  assert.match(row.benefit,/回归测试/);
+  assert.equal(inspect('额度为什么变了？').evidence,'');
+});

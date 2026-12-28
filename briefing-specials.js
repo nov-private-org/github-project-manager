@@ -33,15 +33,20 @@ function detail(row,source){
     (row.topics||[]).includes(name)).map(([name])=>name);
   if((source.kind==='AI'||row.topics?.includes('AI'))&&!tags.includes('AI 应用'))tags.push('AI 应用');
   if(/口径|对不上|怎么收费|计算器|为什么扣/.test(text)&&tags.includes('薅羊毛'))tags.splice(tags.indexOf('薅羊毛'),1);
+  const coaching=/\bshift left\b/i.test(raw)&&/agent/i.test(raw);
+  if(coaching&&!tags.includes('提示词'))tags.unshift('提示词');
   const offer=tags.includes('薅羊毛'), reset=tags.includes('额度重置');
-  const benefit=offer?rules[2][2]:row.experiment||(!reset&&!tags.includes('提示词')&&tips.find(([re])=>re.test(text))?.[1])||
+  const benefit=coaching?'把反复纠正的点改成提交前的检查。可直接说“把这次错误写成回归测试，修完先跑测试再交付”。':offer?rules[2][2]:row.experiment||(!reset&&!tags.includes('提示词')&&tips.find(([re])=>re.test(text))?.[1])||
     rules.find(([name])=>tags.includes(name))?.[2];
   const chips=[...new Set(raw.match(/(?:[昇升]腾|Ascend)\s*(?:310|910|950|960)[A-Z0-9-]*|\b(?:H100|H200|B200|A100)\b/gi)||[])];
   const primary=rules.find(([name])=>tags.includes(name));
   const sentence=primary&&[clean(row.zh),raw].flatMap(str=>str.split(/(?<=[。！？])|(?<=[.!?])\s+|\n+/))
     .find(part=>primary[1].test(part)&&part.length>=8);
-  const focus=sentence&&Array.from(sentence).slice(0,125).join('')+(sentence.length>125?'…':'');
-  return {tags,benefit,chips,focus,deadline:offer||reset?deadline(raw,row.at):undefined};
+  const focus=coaching?'纠正 AI 后，让它把检查提前，避免下次再犯。':sentence&&Array.from(sentence).slice(0,125).join('')+(sentence.length>125?'…':'');
+  const promotion=offer&&/推广|广告|充值|注册.*送|进群/.test(raw);
+  const window=offer||reset?deadline(raw,row.at)??deadline(row.timingText||'',row.at):undefined;
+  const evidence=offer?[promotion?'商家推广':'社区分享',!window&&row.timingText!==undefined?'订阅正文未列明可计算的截止时间':''].filter(Boolean).join(' · '):'';
+  return {tags,benefit,chips,focus,evidence,promotion,deadline:window};
 }
 function supplement(feed,extra,now){
   const sources=extra.flatMap(f=>f?.sources||[]).map(s=>({...s,
@@ -57,6 +62,7 @@ function supplement(feed,extra,now){
     merged.set(s.name,{...prior,checked:Math.max(prior.checked||0,s.checked||0),
       rows:[...rows.values()].sort((a,b)=>b.at-a.at).slice(0,30)});
   }
-  return {...(feed||{at:Math.max(...extra.map(x=>x?.at||0))}),sources:[...merged.values()]};
+  const ascend=extra.find(x=>x?.ascend)?.ascend;
+  return {...(feed||{at:Math.max(...extra.map(x=>x?.at||0))}),ascend,sources:[...merged.values()]};
 }
 module.exports={detail,supplement};

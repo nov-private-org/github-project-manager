@@ -6,9 +6,9 @@ import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
-type Post = { focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
+type Post = { evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
-type Feed = { shared?:{topic:string;count:number}[]; at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
+type Feed = { ascend?:{at:number;url:string;excerpt:string}; shared?:{topic:string;count:number}[]; at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   quota:null|{plan?:string;used:number;reset:number;at:number} };
 const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -51,28 +51,23 @@ function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
   const {data,now,error}=feed;
   const q=data?.quota, s=data?.signal;
   const valid=q && q.reset>now;
-  const confidence=error?'待复核':resetConfidence(s??null,data?.sources.find(a=>a.name==='Tibo'),now);
+  const announced=!error&&resetConfidence(s??null,data?.sources.find(a=>a.name==='Tibo'),now)==='高';
   return <>
     {error && <p role="alert">额度同步失败，请检查登录状态。</p>}
     {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
-    <section className="bf-summary" aria-label="Codex 额度与重置">
+    <section className="bf-summary bf-account" aria-label="Codex 额度与重置">
       <div>
         <div className="bf-line"><strong>{q?.plan?'ChatGPT '+q.plan:'GPT 订阅'} · Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
         <h2>{valid?'剩余 '+Number((100-q.used).toFixed(1))+'%':data?'等待用量更新':error?'暂不可用':'读取中…'}</h2>
         {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor={window.QuotaKit.batteryColor((100-q.used)/100)}/>}
         <small>{q?'Mac 记录于 '+date(q.at)+(now-q.at>1800?' · 可能已变化':''):'暂无本机记录'}</small>
       </div>
-      <div><strong>常规重置 · 北京时间</strong><h2>{valid?date(q.reset):'待更新'}</h2>
-        <small>{valid?'还剩 '+remaining(q.reset,now):'以账号用量页为准'}</small></div>
-      <div><div className="bf-line"><strong>Tibo 额外重置 · 北京时间</strong><a {...external} href="https://codex-reset.com.cn/">重置日历 ↗</a></div>
-        <h2>{s?(s.at>now?'预计 '+date(s.at)+' 前':date(s.at)+' 已过'):'暂无可核实预告'}</h2>
-        {s && <small><a {...external} href={s.url}>Tibo 原帖 ↗</a>{s.at>now?' · 距预计时限 '+remaining(s.at,now):' · 北京时间'}</small>}
-      </div>
-      <div><strong>预告置信度</strong>
-        <h2>{confidence}</h2>
-        <small>{!s?'暂无可评估的时间':s.at<=now?'请核对账号是否到账':
-          confidence==='高'?'原帖明确给出时限，个人覆盖待确认':'缺少近期核验，暂不判断到账时间'}</small>
-      </div>
+      {valid&&<div><strong>常规重置 · 北京时间</strong><h2>{date(q.reset)}</h2>
+        <small>还剩 {remaining(q.reset,now)}</small></div>}
+      {s&&s.at>now&&<div><strong>额外重置 · 北京时间</strong>
+        <h2>{announced?'预计 '+date(s.at)+' 前':'日历有预告'}</h2>
+        <small><a {...external} href={s.url}>Tibo 原帖 ↗</a>{announced?' · 距预计时限 '+remaining(s.at,now):' · 未计入账户余额'}</small>
+      </div>}
     </section>
   </>;
 }
@@ -135,13 +130,13 @@ function AskPosts({shared}:{shared:Feed['shared']}){
 
 const specials=['薅羊毛','额度重置','算力芯片','提示词','性能实测','前端','后端','AI 应用'];
 function timing(r:Item,now:number){
-  if(!r.deadline)return r.tags?.includes('薅羊毛')?'时限待核实':r.tags?.includes('额度重置')?'到账待核实':'';
+  if(!r.deadline)return r.evidence||'';
   if(r.deadline<=now)return '原帖时限已过';
-  return '按原帖估算还剩 '+remaining(r.deadline,now)+' · '+date(r.deadline)+' 北京时间';
+  return (r.evidence?r.evidence+' · ':'')+'按原帖估算还剩 '+remaining(r.deadline,now)+' · '+date(r.deadline)+' 北京时间';
 }
 function Highlights({rows,now}:{rows:Item[];now:number}){
   const distinct=new Set<string>();
-  const picks=rows.filter(r=>r.benefit&&r.tags?.length&&(!r.deadline||r.deadline>now))
+  const picks=rows.filter(r=>!r.promotion&&r.benefit&&r.tags?.length&&(!r.deadline||r.deadline>now))
     .sort((a,b)=>(a.deadline||Infinity)-(b.deadline||Infinity))
     .filter(r=>{
       const label=r.tags![0];
@@ -233,6 +228,10 @@ export default function Briefing(){
             {['',...specials].map(t=><button key={t} type="button" aria-pressed={topic===t} onClick={()=>{setTopic(t);setLimit(25);}}>
               {t||'全部专项'} <span>{t?pool.filter(r=>r.tags?.includes(t)).length:pool.length}</span></button>)}
           </div>
+          {(topic==='算力芯片'||topic==='薅羊毛')&&data?.ascend&&<p className="bf-hint">
+            <a {...external} href={data.ascend.url}>华为云昇腾官方页 ↗</a> · {date(data.ascend.at)} 检查
+            {now-data.ascend.at>1800?'（缓存）':''} · {data.ascend.excerpt||'该页未检出明确的每小时优惠价或折扣'}
+          </p>}
           <Highlights rows={rows} now={now}/>
           {tab==='发现' && <p className="bf-hint">技术作者的公开实践，每小时检查。下方实验建议由 GPM 提供，点击查看作者原帖。这里的动态不发飞书。</p>}
           {tab==='热门' && <p className="bf-hint">{order.size?'近 72 小时 · 综合技术相关性、互动量、近期增速和时效，分散同一来源。仅限已订阅内容。':'暂无热度数据，按发布时间展示技术快讯。'}</p>}
@@ -247,7 +246,6 @@ export default function Briefing(){
             <button type="button" onClick={()=>{select(s.name);setQuery('');window.scrollTo(0,0);}}>{s.kind==='发现'?'发现 · ':s.kind==='X'?'𝕏 · ':''}{s.name}</button>
             <small>{!s.checked?'未取到':(s.kind==='发现'?now-s.checked>3900:now-s.checked>1800)?'缓存':s.rows.length+' 条'}</small>
             <a {...external} aria-label={s.name+' 原站'} href={s.origin}>↗</a></div>)}
-          <p><a {...external} href="https://x.com/search?q=Aaron%20AI&f=user">Aaron · 待确认账号 ↗</a></p>
           <small>FxTwitter 和 RSSHub 定期检查公开原帖，可能遗漏部分动态。保留近 30 天每源最多 30 条。云端检查 X，离线来源沿用缓存。优惠是公开线索，未核实库存、价格和到账情况。</small>
         </aside>
       </div>
