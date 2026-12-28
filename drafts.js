@@ -106,7 +106,7 @@ function withPolish(dir,base) {
   return validate(issue);
 }
 
-function serve(req,res,url,dir,sync) {
+function serve(req,res,url,dir,sync,remaining) {
   const send=(code,obj)=>{
     res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
     res.end(JSON.stringify(obj));
@@ -134,7 +134,7 @@ function serve(req,res,url,dir,sync) {
   const line=url.searchParams.get('line') || (lines.baxian?'baxian':Object.keys(lines).sort()[0]) || 'baxian';
   const dates=lines[line]||[];
   const selected=url.searchParams.get('date') ?? dates[0];
-  if (!selected) return send(200,{today:day,line,lines,dates,sync,draft:null});
+  if (!selected) return send(200,{today:day,line,lines,dates,sync,remaining,draft:null});
   if (!dates.includes(selected)) return send(404,{error:'当天暂无稿件'});
   const name=fileOf(line,selected);
   const events=require('./draft-feedback').history(dir,selected).filter(e=>e.line===line);
@@ -142,7 +142,7 @@ function serve(req,res,url,dir,sync) {
     const file=path.join(folder,name);
     if (!fs.existsSync(file)) return null;
     const raw=validate(JSON.parse(fs.readFileSync(file,'utf8')));
-    const d=folder===daily?withPolish(folder,raw):raw;
+    const d=line==='quick'?{...raw,progress:require('./quick-drafts').status(raw)}:folder===daily?withPolish(folder,raw):raw;
     if (d.line!==line || d.date!==selected || (d.images||[]).some(n=>!/^[a-f0-9]{64}\.png$/.test(n))) throw Error('稿件不完整');
     // 老页面仍可将 platforms 当作字符串表读取。
     const versions={}, platforms={};
@@ -155,8 +155,8 @@ function serve(req,res,url,dir,sync) {
     return {...d,versions,platforms,edition,history,images:(d.images||[]).filter(n=>fs.existsSync(path.join(dir,n)))};
   }
   const edition=load(daily), original=load(dir);
-  if(edition?.models) edition.reviews=require('./draft-review').summary(dir,{...edition,platforms:edition.versions});
-  return send(200,{today:day,line,lines,dates,sync,draft:edition||original,previous:edition&&original});
+  if(line==='video-transcriber'&&edition?.models) edition.reviews=require('./draft-review').summary(dir,{...edition,platforms:edition.versions});
+  return send(200,{today:day,line,lines,dates,sync,remaining,draft:edition||original,previous:edition&&original});
 
 }
 module.exports={validate,withPolish,validLine,validDay,install,serve,today,digest,normalize,fileOf};

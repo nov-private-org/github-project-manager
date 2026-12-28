@@ -30,3 +30,43 @@ test('usable 拒绝空/重复/编造营销词文案', () => {
   assert.equal(qd.usable(['一条文案', '一条文案', '一条文案'], 'douyin'), false);
   assert.equal(qd.usable(['今天上线免费下载', '营收破万', '包售后'], 'douyin'), false);
 });
+
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const drafts=require('../drafts');
+const topic='声声探，支持解析出合集和博主作品，快来试试吧';
+const response={texts:['一张截图配一句钩子讲清训练记录怎么用','第二步把动作库点开就能看到组数','最后说清限制：还没上架 App Store'],model:'demo'};
+function fixture(t){
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),'gpm-quick-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  return {home,read:()=>JSON.parse(fs.readFileSync(path.join(home,'drafts','daily',drafts.fileOf('quick',drafts.today())),'utf8'))};
+}
+test('顺序生成，实时状态、部分成功、单平台重试保留其他版本',async t=>{
+  const {home,read}=fixture(t);
+  let resolve;
+  const wait=new Promise(r=>{resolve=r});
+  let i=0;
+  const task=qd.start({home,topic,platforms:['douyin','xiaohongshu'],write:()=>++i===1?wait:undefined});
+  assert.equal(qd.status(read()).current,'douyin');
+  assert.deepEqual(qd.status(read()).waiting,['xiaohongshu']);
+  assert.throws(()=>qd.start({home,topic}),/进行/);
+  resolve(response);
+  await task.done;
+  const doc=read();
+  assert.equal(qd.status(doc),undefined);
+  assert.equal(doc.methods.douyin,'AI');
+  assert.equal(doc.methods.xiaohongshu,'模板');
+  assert.match(doc.problems.xiaohongshu,/合格/);
+  assert.throws(()=>qd.start({home,topic,retry:'douyin'}),/变化/);
+  await qd.start({home,topic,retry:'xiaohongshu',write:()=>({...response,texts:response.texts.map(s=>'新文案'+s)})}).done;
+  assert.deepEqual(read().platforms.douyin,doc.platforms.douyin);
+  assert.equal(read().methods.xiaohongshu,'AI');
+});
+test('停止显示过期进度，额度不足只保留原文，不循环填充句子',async t=>{
+  const {home,read}=fixture(t);
+  await qd.start({home,topic,write:()=>{throw Error('quota')}}).done;
+  for(const p of qd.ALLOWED){
+    assert.match(read().problems[p],/次数/);
+    assert.equal(read().platforms[p].split(topic).length,2);
+  }
+  assert.equal(qd.status({progress:{started:Date.now()-105000}}),undefined);
+});

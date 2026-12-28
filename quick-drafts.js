@@ -36,56 +36,74 @@ function usable(list, platform) {
     new Set(list.map(key)).size === 3;
 }
 
-async function generate({ topic, platforms, home, chatWithFallback, parseJsonLoose, logger = console }) {
-  const cleanTopic = String(topic || '').trim().slice(0, 120);
-  if (cleanTopic.length < 4) throw Object.assign(new Error('请写清楚要备稿的产品或想法（至少 4 个字）'), { status: 400 });
-  const picked = [...new Set(Array.isArray(platforms) ? platforms.map(String) : ALLOWED)]
-    .filter(p => ALLOWED.includes(p));
-  if (!picked.length) throw Object.assign(new Error('至少选一个平台'), { status: 400 });
-  if (typeof chatWithFallback !== 'function') throw Object.assign(new Error('模型网关不可用'), { status: 503 });
-
-  const dir = path.join(home, 'drafts', 'daily');
-  const date = drafts.today();
-  const versions = {};
-  const methods = {};
-  const models = {};
-  for (const platform of picked) {
-    const messages = promptFor(platform, cleanTopic);
-    let res = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        res = await chatWithFallback(messages, {
-          maxTokens: 1800, temperature: 0.3, timeout: 90000, noThinking: true,
-          providerId: 'modelscope', model: process.env.GPM_GROUP_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
-          strictProvider: true,
-        });
-        break;
-      } catch (e) {
-        if (attempt === 0 && /指定的供应商不可调用|没有可调用的模型/.test(String(e.message || e))) {
-          await new Promise(r => setTimeout(r, 2000));
-          continue;
-        }
-        logger.warn?.('[quick-drafts] 模型失败:', platform, String(e.message || e).slice(0, 140));
-      }
-    }
-    const json = res && parseJsonLoose ? parseJsonLoose(res.text) : null;
-    const texts = json && Array.isArray(json.texts) ? json.texts : null;
-    if (!texts || !usable(texts, platform)) {
-      // 模型不可用时用事实模板兜底，保证仍有原始形态可发
-      versions[platform] = (STYLES[platform] || []).map(c => ({ style: c.name, text: String(c.template || '').replace(/\{(\w+)\}/g, cleanTopic) }));
-      methods[platform] = '模板';
-      continue;
-    }
-    versions[platform] = (STYLES[platform] || []).map((c, i) => ({ style: c.name, text: texts[i].trim() }));
-    methods[platform] = 'AI';
-    models[platform] = res.model || '';
+const active=new Map();
+const fail=(msg,status=400)=>{throw Object.assign(Error(msg),{status})};
+function start({topic,platforms,home,write,retry,date=drafts.today()}){
+  if(!drafts.validDay(date)||date!==drafts.today())fail('请切换到今天再生成');
+  if(active.has(date))fail('本次生成还在进行，请等待完成',409);
+  const dir=path.join(home,'drafts','daily');
+  const target=path.join(dir,drafts.fileOf('quick',date));
+  const prior=fs.existsSync(target)?drafts.validate(JSON.parse(fs.readFileSync(target,'utf8'))):null;
+  if(status(prior))fail('已有任务在生成，请稍后刷新',409);
+  const source=String(retry?(prior?.sourceText||prior?.topic||''):topic||'').trim();
+  if(source.length<4||source.length>120)fail('请填写 4 到 120 字的想法');
+  if(require('./draft-feedback').sensitive(source))fail('请移除敏感信息');
+  const picked=retry?[retry]:[...new Set(Array.isArray(platforms)?platforms:ALLOWED)];
+  if(!picked.length||picked.some(p=>!ALLOWED.includes(p)))fail('请选择有效平台');
+  if(retry&&(!prior?.platforms[retry]||prior.methods?.[retry]==='AI'||source!==topic))fail('稿件已变化，请刷新查看',409);
+  const doc=retry?prior:{line:'quick',date,topic:source.slice(0,48),platforms:{},methods:{},models:{},sources:[]};
+  doc.sourceText=source;
+  doc.problems??={};
+  doc.models??={};
+  doc.batch??=require('node:crypto').randomUUID();
+  for(const p of picked){
+    doc.platforms[p]=NAMES[p]+' · '+source;
+    doc.methods[p]='模板';
+    delete doc.problems[p];
   }
-
-  const doc = { line: 'quick', date, topic: cleanTopic.slice(0, 48), platforms: versions, methods, models, sources: [] };
-  const target = path.join(dir, drafts.fileOf('quick', date));
-  try { fs.unlinkSync(target); } catch { /* 首次 */ }
-  drafts.install(dir, doc, []);
-  return { ok: true, line: 'quick', date, platforms: picked, methods, models };
+  const save=()=>{
+    drafts.validate(doc);
+    fs.mkdirSync(dir,{recursive:true,mode:0o700});
+    const tmp=target+'.tmp';
+    fs.writeFileSync(tmp,JSON.stringify(doc),{mode:0o600});
+    fs.renameSync(tmp,target);
+  };
+  if(prior&&!retry){
+    const backup=path.join(home,'drafts','quick-history');
+    fs.mkdirSync(backup,{recursive:true,mode:0o700});
+    fs.writeFileSync(path.join(backup,date+'-'+require('node:crypto').randomUUID()+'.json'),JSON.stringify(prior),{mode:0o600});
+  }
+  const progress={waiting:[...picked],current:''};
+  active.set(date,progress);
+  const done=(async()=>{
+    for(const p of picked){
+      progress.current=progress.waiting.shift();
+      progress.started=Date.now();
+      doc.progress=progress;
+      save();
+      let timer;
+      try{
+        const result=await Promise.race([write(promptFor(p,source),texts=>usable(texts,p)),
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),90000)})]);
+        if(!usable(result?.texts,p))doc.problems[p]='没有得到三份合格文案';
+        else{
+          const versions=STYLES[p].map((c,i)=>({style:c.name,text:result.texts[i].trim()}));
+          drafts.validate({...doc,platforms:{...doc.platforms,[p]:versions}});
+          doc.platforms[p]=versions;doc.methods[p]='AI';doc.models[p]=result.model||'AI';
+        }
+      }catch(e){
+        doc.problems[p]=e.message==='timeout'?'等待超过 90 秒':e.message==='quota'?'免费模型未开启或今日次数已用完':'模型调用失败';
+      }finally{clearTimeout(timer)}
+      if(JSON.parse(fs.readFileSync(target,'utf8')).batch!==doc.batch)return;
+    }
+    delete doc.progress;
+    save();
+  })().finally(()=>active.delete(date));
+  done.catch(()=>console.warn('随手备稿已停止，请检查存储服务'));
+  return {date,batch:doc.batch,done};
 }
-
-module.exports = { generate, ALLOWED, NAMES, promptFor, usable };
+function status(doc){
+  const task=doc?.progress;
+  if(task&&Date.now()-task.started<100000)return {...task,elapsed:Math.max(0,Math.floor((Date.now()-task.started)/1000))};
+}
+module.exports={start,status,ALLOWED,NAMES,promptFor,usable};

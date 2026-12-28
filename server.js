@@ -2671,6 +2671,10 @@ const syncOwner=draftConfig().syncOwner;
 const draftSync=syncOwner?require('./draft-sync').create({
   dir:draftDir,gh,login:currentLogin,repo:ensureSyncRepo,owner:syncOwner,mark:SYNC_MARK
 }):null;
+function draftRemaining(){
+  const writer=draftConfig().writer;
+  return writer?.free===true&&Number.isInteger(writer.dailyLimit)?Math.max(0,writer.dailyLimit-(usageToday()['daily-magpie']||0)):0;
+}
 function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
   const id=video?'video-magpie':'daily-magpie';
   if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
@@ -2927,7 +2931,7 @@ const server = http.createServer(async (req, res) => {
       } catch { return json(res, { error: '附件服务不可用' }, 404); }
     }
     if (p.startsWith('/drafts/images/') || p === '/api/drafts') {
-      return require('./drafts').serve(req, res, url, draftDir, draftSync?.status());
+      return require('./drafts').serve(req, res, url, draftDir, draftSync?.status(),draftRemaining());
     }
     if (req.method==='GET' && /^\/video-preview\/[a-f0-9-]{36}$/.test(p)) {
       if(needAuth(res))return;
@@ -2960,10 +2964,17 @@ const server = http.createServer(async (req, res) => {
         return json(res,POST?await draftSync.run():draftSync.status());
       }
       if (p === '/api/drafts/quick' && POST) {
-        return json(res, await require('./quick-drafts').generate({
-          topic: body.topic, platforms: body.platforms, home: CONF_DIR,
-          chatWithFallback, parseJsonLoose, logger: console,
-        }));
+        if((body.retry?1:new Set(Array.isArray(body.platforms)?body.platforms:require('./quick-drafts').ALLOWED).size)>draftRemaining())
+          throw bad('今日备稿次数不足，请减少平台数量或稍后再试',409);
+        const {date,batch}=require('./quick-drafts').start({
+          topic:body.topic,platforms:body.platforms,retry:body.retry,date:body.date,home:CONF_DIR,
+          write:(messages,accept)=>{
+            const task=writeDraft(draftConfig().writer,messages,accept,{temperature:0.3,maxTokens:1800});
+            if(!task)throw Error('quota');
+            return task;
+          }
+        });
+        return json(res,{ok:true,date,batch},202);
       }
       if (p === '/api/drafts/feedback' && POST) {
         const event=await draftFeedback.change(draftDir,body,(messages,accept)=>

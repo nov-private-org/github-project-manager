@@ -6,6 +6,7 @@ import {DraftApproval,type Decision} from './DraftApproval';
 
 type Version={style:string;text:string};
 type Issue={
+  sourceText?:string;problems?:Record<string,string>;progress?:{current:string;waiting:string[];elapsed:number};
   date:string; line:string; topic:string; platforms:Record<string,string>;
   versions:Record<string,Version[]>; methods?:Record<string,string>;
   edition:'daily'|'original'; history:Revision[];
@@ -14,7 +15,7 @@ type Issue={
   cards?:{title:string}[]; images?:string[];
   sources?:{date:string;name:string;url:string}[];
 };
-type Archive={sync?:SyncInfo;today:string;line:string;lines:Record<string,string[]>;dates:string[];draft:Issue|null;previous?:Issue|null};
+type Archive={remaining?:number;sync?:SyncInfo;today:string;line:string;lines:Record<string,string[]>;dates:string[];draft:Issue|null;previous?:Issue|null};
 
 const LINES:Record<string,string>={
   'baxian':'八仙读数据','aiblog':'AI博主日常','video-transcriber':'视频转文字',
@@ -90,8 +91,8 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
     save(base+':choice',next,'');
   }
   if(pending) return <section className="bx-pending">
-    <h2>素材已备好，等待 AI 润色</h2>
-    <p>暂时没有可审核的 AI 稿。服务会在当天自动重试，稍后刷新查看。</p>
+    <h2>尚未生成可审核的文案</h2>
+    <p>{today?'页面每 30 秒检查一次更新。可以先看其他平台的稿件。':'这期只有模板素材。'}</p>
     <details><summary>查看模板素材</summary>{variants.map(v=><p key={v.style}>
       <b>{v.style}</b>{'\n'}{stored(keyOf(v),v.text)}
     </p>)}</details>
@@ -262,6 +263,75 @@ function Gallery({issue}:{issue:Issue}) {
   </aside>;
 }
 
+function QuickDesk({issue,platform,choose,today,retry,busy,error,remaining}:{
+  remaining?:number;issue:Issue;platform:string;choose:(p:string)=>void;today:boolean;retry:(p:string)=>void;busy:boolean;error:string
+}){
+  const channels=Object.keys(issue.platforms);
+  const ready=(p:string)=>issue.methods?.[p]==='AI';
+  const count=channels.filter(ready).length;
+  const task=issue.progress;
+  const state=(p:string)=>ready(p)?'已生成':task?.current===p?'生成中':task?.waiting.includes(p)?'排队中':'未生成';
+  const current=state(platform);
+  const running=current==='生成中'||current==='排队中';
+  const source=issue.sourceText||issue.topic;
+  return <div className="qd">
+    <div className="qd-summary">
+      <div><div className="bx-date">随手备稿　/　{issue.date}</div><h1>{source}</h1></div>
+      <div className="qd-progress" role="status">
+        <strong>{count} / {channels.length} 个平台已生成</strong>
+        <progress max={channels.length} value={count} aria-label="已生成平台数"/>
+        <span>{task?pub(task.current).name+'正在生成 · 已用 '+(task.elapsed||0)+' 秒':count===channels.length?'可选择平台查看文案':'生成已结束 · 未生成的可单独重试'}</span>
+      </div>
+    </div>
+    <div className="qd-layout">
+      <aside aria-label="选择发布平台">
+        <h2>发布平台</h2>
+        {channels.map(p=><button key={p} aria-pressed={p===platform} onClick={()=>choose(p)}>
+          <b>{pub(p).name}</b><span data-state={state(p)}>{state(p)}</span>
+        </button>)}
+      </aside>
+      <section className="qd-main">
+        <div className="qd-head"><h2>{pub(platform).name}文案</h2>
+          {!ready(platform)&&today&&remaining!==undefined&&<small className="qd-quota">今日备稿剩余 {remaining} 次</small>}
+          {!ready(platform)&&today&&<button className="bx-copy" disabled={busy||!!task||remaining===0} onClick={()=>retry(platform)}>
+            {running?current:busy?'提交中…':'重新生成'+pub(platform).name+'稿'}</button>}
+        </div>
+        {error&&<p role="alert">{error}</p>}
+        <p aria-live="polite">{ready(platform)?'选择一个版本，修改后复制到平台。':running?'每 3 秒自动更新，本平台最多等待 90 秒。手动编辑的内容会保留在「我的手稿」。':
+          (issue.problems?.[platform]||'上次未生成可用文案')+'。'+(task?'本轮结束后可重试。':'')+'可直接编辑下方原文。'}</p>
+        <QuickEditor key={JSON.stringify([issue.date,source,platform])} issue={issue} platform={platform} ready={ready(platform)} source={source}/>
+      </section>
+    </div>
+  </div>;
+}
+function QuickEditor({issue,platform,ready,source}:{issue:Issue;platform:string;ready:boolean;source:string}){
+  const [choice,pick]=useState<number>();
+  const index=choice??(ready?0:-1);
+  const variants=ready?issue.versions[platform]:[];
+  const selected=variants[index];
+  const initial=selected?.text||source;
+  const id=JSON.stringify([issue.date,platform,source,index,initial]);
+  return <>
+    {ready&&<div className="qd-versions">
+      {variants.map((v,i)=><button key={v.style} aria-pressed={index===i} onClick={()=>pick(i)}>{'ABC'[i]} · {v.style}</button>)}
+      <button aria-pressed={!selected} onClick={()=>pick(-1)}>我的手稿</button>
+    </div>}
+    <QuickText key={id} storageKey={'gpm:quick:'+id} onEdit={()=>pick(index)} initial={initial} platform={platform}/>
+  </>;
+}
+function QuickText({storageKey,initial,platform,onEdit}:{storageKey:string;initial:string;platform:string;onEdit:()=>void}){
+  const [text,set]=useState(()=>stored(storageKey,initial));
+  const [error,warn]=useState(false);
+  return <div className="qd-text">
+    <Editor name={pub(platform).name} value={text} original={initial} allowCopy onBlur={()=>{}} onChange={value=>{
+      onEdit();set(value);
+      try{localStorage.setItem(storageKey,value);warn(false)}catch{warn(true)}
+    }}/>
+    <div className="qd-bottom"><small>{error?'本机保存失败，请先复制':text===initial?'修改仅保存在此浏览器':'修改已保存在此浏览器'}</small>
+      <a href={pub(platform).url} target="_blank" rel="noreferrer">去{pub(platform).name}手动发布 ↗</a></div>
+  </div>
+}
+
 export default function Drafts(){
   const [date,selectDate]=useState('');
   const [line,selectLine]=useState(()=>new URLSearchParams(location.search).get('line')||'');
@@ -285,19 +355,27 @@ export default function Drafts(){
       .then(async r=>{
         if(!r.ok)throw Error(r.status===403?'登录已过期，请刷新后登录。':'暂时无法载入稿件。');
         const result=await r.json();
-        if(!ctl.signal.aborted)set(result);
+        if(!ctl.signal.aborted){set(result);fail('')}
       }).catch(e=>{if(!ctl.signal.aborted)fail(e.message)});
     return ()=>ctl.abort();
   },[date,line,reload]);
-  async function submitQuick(){
+  const polling=!!archive?.draft?.progress;
+  const dailyPending=archive?.draft?.line==='video-transcriber'&&archive.draft.date===archive.today&&Object.values(archive.draft.methods||{}).includes('模板');
+  useEffect(()=>{
+    if(!polling&&!dailyPending)return;
+    const timer=setTimeout(()=>bumpReload(n=>n+1),polling?3000:30000);
+    return ()=>clearTimeout(timer);
+  },[polling,dailyPending,archive]);
+  async function submitQuick(retry?:string){
     if(quickBusy)return;
     setQuickBusy(true);setQuickErr('');
     try{
       const r=await fetch('/api/drafts/quick',{method:'POST',headers:{'x-repo-board':'1','Content-Type':'application/json'},
-        body:JSON.stringify({topic:quickTopic,platforms:quickPlats})});
+        body:JSON.stringify(retry?{retry,date:issue?.date,topic:issue?.sourceText||issue?.topic}:{topic:quickTopic,platforms:quickPlats})});
       const d=await r.json();
       if(!r.ok)throw Error(d.error||'生成失败');
-      setQuickOpen(false);setQuickTopic('');
+      if(retry){bumpReload(n=>n+1);return}
+      choose(quickPlats[0]);setQuickOpen(false);setQuickTopic('');
       selectLine('quick');selectDate('');showPrevious(false);set(undefined);
       bumpReload(n=>n+1);
       history.replaceState(null,'','/drafts?line=quick');
@@ -315,47 +393,54 @@ export default function Drafts(){
   const issue=previous?archive?.previous:archive?.draft;
   useEffect(()=>{document.title='备稿中心 · GitHub Project Manager'},[]);
   const platforms=issue?Object.keys(issue.platforms):[];
-  const activePlatform=platforms.includes(platform)?platform:platforms[0];
+  const activePlatform=platforms.includes(platform)?platform:platforms.find(p=>issue?.methods?.[p]==='AI')||platforms[0];
+  useEffect(()=>{
+    if(issue&&activePlatform&&!platform)choose(activePlatform);
+  },[issue,activePlatform,platform]);
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
   return <><GlobalHeader current="drafts"/><div className="bx"><header><nav>
-    <span>备稿中心</span>
+    <span>备稿中心</span><div className="qd-tools">
     <a className="bx-quick-btn" href="/drafts/tech">技术口播</a>
-    <button className="bx-quick-btn" onClick={()=>{setQuickErr('');setQuickOpen(true)}}>随手备稿</button>
+    <button className="bx-quick-btn" onClick={()=>{setQuickErr('');if((archive?.remaining??5)<5)setQuickPlats(['xiaohongshu']);setQuickOpen(true)}}>＋ 新建草稿</button></div>
     {issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>{selectDate(e.target.value);showPrevious(false);set(undefined)}}>
       {archive!.dates.map(day=><option key={day} value={day}>{day===archive!.today?'今天 · ':''}{day}</option>)}
     </select>}
   </nav>
-  <div className="bx-lines">{lineSlugs.map(slug=>{
+  <div className="bx-lines"><strong>稿件分类</strong>{lineSlugs.map(slug=>{
     const has=(archive?.lines?.[slug]||[]).length>0;
     return <button key={slug} className={(archive?.line===slug?'on':'')+(has?'':' empty')}
-      onClick={()=>{if(slug===line&&!date)return;selectLine(slug);selectDate('');showPrevious(false);set(undefined);fail('');history.replaceState(null,'','/drafts?line='+encodeURIComponent(slug))}}>
+      onClick={()=>{if(slug===archive?.line&&!date)return;choose('');setQuickErr('');selectLine(slug);selectDate('');showPrevious(false);set(undefined);fail('');history.replaceState(null,'','/drafts?line='+encodeURIComponent(slug))}}>
       {lineName(slug)}{!has&&<span> · 待备稿</span>}</button>;
   })}</div>
   </header>
   <main>{error?<p role="alert">{error} <a href="/drafts">重新加载</a></p>:!issue?
-    <p>{archive?'「'+lineName(archive.line)+'」今天还没有备稿。':'正在取稿…'}</p>:<>
+    <p>{archive?'「'+lineName(archive.line)+'」今天还没有备稿。':'正在取稿…'}</p>:issue.line==='quick'?
+    <QuickDesk issue={issue} platform={activePlatform} choose={p=>{choose(p);setQuickErr('')}} today={issue.date===archive!.today}
+      remaining={archive?.remaining} busy={quickBusy} error={quickOpen?'':quickErr} retry={p=>void submitQuick(p)}/>:<>
     <div className="bx-row"><div className="bx-date">{issue.date===archive!.today?'今日备稿':date?'历史稿件':'今日尚未出稿，最近一期'}　/　{issue.date}</div><SyncIndicator initial={archive?.sync}/></div>
     <div className="bx-heading"><h1>{issue.topic}</h1>
       {archive?.previous && <button onClick={()=>showPrevious(!previous)}>{previous?'返回三稿对比':'查看旧稿'}</button>}
     </div>
     <div className="bx-tabs">{platforms.map(p=>
-      <button key={p} aria-pressed={activePlatform===p} onClick={()=>choose(p)}>{pub(p).name}</button>)}
+      <button key={p} aria-pressed={activePlatform===p} onClick={()=>choose(p)}>{pub(p).name}{issue.methods?.[p]==='模板'?' · 未生成':''}</button>)}
     </div>
-    {activePlatform && <Review key={[issue.line,issue.date,activePlatform,previous].join(':')}
+    {activePlatform && <Review key={[issue.line,issue.date,activePlatform,issue.methods?.[activePlatform],previous].join(':')}
       issue={issue} platform={activePlatform} today={issue.date===archive!.today} remember={remember}/>}
     </>}</main></div>
     {quickOpen && <div className="bx-modal" role="dialog" aria-label="随手备稿">
       <div className="bx-modal-card">
-        <h2>随手备稿 · 原始形态优先</h2>
-        <p>写一句产品/想法，按平台生成三份「一张截图+钩子 / 纯文字 / 一镜到底屏录」草稿，不要求精致视频。</p>
-        <textarea rows={3} value={quickTopic} onChange={e=>setQuickTopic(e.target.value)} placeholder="例如：健身 APP，周末用 Swift 做一个训练记录原型，试上架 App Store"/>
+        <h2>新建随手稿</h2>
+        <p>写下产品或想法。每个平台生成三个版本，完成后自动更新。</p>
+        {archive?.lines.quick?.includes(archive.today)&&<p>新稿会替换今天展示的随手稿，旧稿将归档。</p>}
+        <textarea maxLength={120} rows={3} value={quickTopic} onChange={e=>setQuickTopic(e.target.value)} placeholder="例如：健身 APP，周末用 Swift 做一个训练记录原型，试上架 App Store"/>
         <div className="bx-modal-plats">{QUICK_PLATFORMS.map(p=>
           <label key={p}><input type="checkbox" checked={quickPlats.includes(p)} onChange={e=>
             setQuickPlats(list=>e.target.checked?[...list,p]:list.filter(x=>x!==p))}/>{pub(p).name}</label>)}
         </div>
+        {archive?.remaining!==undefined&&<p>今日剩余 {archive.remaining} 次，每个平台用 1 次。{quickPlats.length>archive.remaining?'请减少平台数量或稍后再试。':''}</p>}
         {quickErr && <p className="bx-modal-err">{quickErr}</p>}
         <div className="bx-modal-actions"><button onClick={()=>setQuickOpen(false)}>取消</button>
-          <button className="on" disabled={quickBusy||quickTopic.trim().length<4||!quickPlats.length} onClick={()=>void submitQuick()}>
+          <button className="on" disabled={quickBusy||quickPlats.length>(archive?.remaining??5)||quickTopic.trim().length<4||!quickPlats.length} onClick={()=>void submitQuick()}>
             {quickBusy?'生成中…':'生成草稿'}</button></div>
       </div>
     </div>}
