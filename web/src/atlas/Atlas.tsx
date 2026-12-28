@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Select } from 'antd';
-import { GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, FlagOutlined, BulbOutlined } from '@ant-design/icons';
+
 import Globe from './Globe';
 import { readBoard, places, areas, type Entry } from './regions';
 import trade from './trade.json';
 import './atlas.css';
 
 const flows = { M: '买什么', X: '卖什么', tasks: '我的任务', ideas: '我的灵感' };
-const icons = [ArrowDownOutlined, ArrowUpOutlined, FlagOutlined, BulbOutlined];
+
 type Mode = keyof typeof flows;
 const labels = [
   '食品及活畜',
@@ -152,31 +152,14 @@ export default function Atlas({ board = false }: { board?: boolean }) {
   const located = (records || []).filter((r) =>
     Object.keys(direct && r.primary ? r.primary : r.hits).some((k) => places[k]),
   ).length;
-  const examples = [
-    '谷物、肉类和水果',
-    '酒类和烟草',
-    '木材、棉花和金属矿石',
-    '原油、天然气和煤',
-    '植物油和动物油脂',
-    '药品、化肥和塑料原料',
-    '钢材、纸张和纺织品',
-    '芯片、电脑和汽车',
-    '服装、家具和鞋类',
-    '',
-  ];
-
   return (
     <section className="atlas" aria-label="全球市场">
       <div className="at-heading">
-        <h2>
-          <GlobalOutlined /> 全球市场
-        </h2>
+        <h2>全球市场</h2>
         <div className="at-tabs">
-          {(Object.keys(flows) as Mode[]).map((m, i) => {
-            const Icon = icons[i];
+          {(Object.keys(flows) as Mode[]).map((m) => {
             return (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => change(m)}>
-                <Icon />
                 {flows[m]}
               </button>
             );
@@ -198,13 +181,12 @@ export default function Atlas({ board = false }: { board?: boolean }) {
             total > 0 ? (
               <>
                 <div className="at-kicker">
-                  <strong className="at-country">{name(id)}</strong>2024 年{verb}额最高的品类
+                  {name(id)} · 2024 年{verb}额最高的品类
                 </div>
-                <h3>{labels[+top[0]]}</h3>
-                <p className="at-answer" style={{'--share':share+'%'} as React.CSSProperties}>
-                  <strong>{share.toFixed(1)}%</strong><span>商品{verb}额占比</span>
+                <h3 className="at-lead">{labels[+top[0]]}</h3>
+                <p className="at-answer">
+                  {verb}额 {money(top[1])}美元，占商品{verb}总额的 {share.toFixed(1)}%。
                 </p>
-                {examples[+top[0]] && <p className="at-example">这类商品包括{examples[+top[0]]}等。</p>}
                 <button
                   className="at-action"
                   type="button"
@@ -215,7 +197,7 @@ export default function Atlas({ board = false }: { board?: boolean }) {
                     more(false);
                   }}
                 >
-                  {compare ? '收起明细 ↑' : '看其他品类和全球排名 →'}
+                  {compare ? '收起明细 ↑' : '查看品类和全球排名 →'}
                 </button>
                 {compare && (
                   <div className="at-numbers">
@@ -348,7 +330,7 @@ export default function Atlas({ board = false }: { board?: boolean }) {
       <footer>
         {flow ? (
           <>
-            <span>{compare ? '排名按所选品类的金额计算' : '金色轮廓标出所选地区'} · 按已报货物金额计算</span>
+            <span>{compare ? '排名按所选品类的金额计算' : '金色边线为选中地区'} · 按已报货物金额计算</span>
             <a
               href={
                 dataset[id]
@@ -362,7 +344,7 @@ export default function Atlas({ board = false }: { board?: boolean }) {
               target="_blank"
               rel="noreferrer"
             >
-              数据来源 · 联合国商品贸易统计 ↗
+              联合国贸易统计 ↗
             </a>
           </>
         ) : (

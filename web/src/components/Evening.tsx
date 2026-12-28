@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button } from 'antd';
+import { Button, Dropdown } from 'antd';
 import {
-  ArrowRightOutlined, CheckOutlined, RightOutlined, BranchesOutlined,
-  PlaySquareOutlined, FileTextOutlined, RadarChartOutlined, CalendarOutlined, OrderedListOutlined, ClockCircleOutlined, AppstoreOutlined,
+  ArrowRightOutlined, DownOutlined, RightOutlined, BranchesOutlined,
+  PlaySquareOutlined, FileTextOutlined, RadarChartOutlined, CalendarOutlined, OrderedListOutlined,
 } from '@ant-design/icons';
 import { useBoard } from '../store';
 import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type Night } from './eveningPlan';
@@ -41,14 +41,16 @@ export default function Evening({all}:{all:()=>void}) {
   function move(delta:-1|1) { go(index+delta); }
   if(schedule) return <Schedule all={all} back={()=>setSchedule(false)}/>;
   const step=launchSteps[index];
-  const doneCount=Math.min(index,launchSteps.length);
+
   const upcoming=launchSteps.slice(index+1,index+4).map((s,k)=>({s,n:index+2+k}));
-  const today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
+  const now=new Date();
+  const today=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'});
+  const weekday=now.toLocaleDateString('zh-CN',{weekday:'long'});
   return <div className="pl-root"><main className="ev-home">
     <div className="ev-home-head">
       <div>
-        <h1>我的工作台</h1>
-        <div className="ev-eyebrow">{today}</div>
+        <h1>{today}</h1>
+        <div className="ev-eyebrow">{weekday}</div>
       </div>
       <div className="ev-head-actions">
         <Button icon={<CalendarOutlined/>} onClick={()=>setSchedule(true)}>晚间三件事</Button>
@@ -56,11 +58,21 @@ export default function Evening({all}:{all:()=>void}) {
       </div>
     </div>
 
-    <Suspense fallback={<p>正在加载地球…</p>}><Atlas/></Suspense>
     <div className="ev-home-grid">
       <div className="ev-desk">
         <section className="ev-panel ev-current-panel" aria-live="polite">
-          <div className="ev-panel-meta"><span className="ev-step-tag">{step ? `当前任务 · 第 ${index+1} 步` : '全部完成'}</span><span className="ev-muted">视频转文字 · 首发</span></div>
+          <div className="ev-panel-meta">
+            <span>视频转文字 / 上线清单</span>
+            <Dropdown trigger={['click']} menu={{
+              selectable:true, selectedKeys:[String(index)],
+              items:launchSteps.map(([title],i)=>({key:String(i),label:(i+1)+'. '+title})),
+              onClick:({key})=>go(Number(key))
+            }}>
+              <Button type="text" title="切换步骤，进度保存在本机">
+                {step ? `第 ${index+1} / ${launchSteps.length} 步` : '全部完成'} <DownOutlined/>
+              </Button>
+            </Dropdown>
+          </div>
           <h2>{step?.[0] || '视频转文字首发已完成'}</h2>
           <p className="ev-current-desc">{step?.[1] || '可以回到原排期，查看八仙和健身 App。'}</p>
           <div className="ev-current-actions">
@@ -70,37 +82,16 @@ export default function Evening({all}:{all:()=>void}) {
           </div>
           {error && <p role="alert" className="ev-error">{error}</p>}
         </section>
-        <section className="ev-prog-card" aria-label="首发进度">
-          <div className="ev-prog-top">
-            <span className="ev-prog-title">上线前检查清单</span>
-            <span className="ev-prog-count">已完成 <b>{doneCount}</b> / {launchSteps.length}</span>
-          </div>
-          <div className="ev-steps">
-            {launchSteps.map((s,i)=>{
-              const state=i<index?'is-done':i===index?'is-current':'';
-              return <button type="button" key={s[0]} className={'ev-step '+state}
-                aria-label={`第 ${i+1} 步，${s[0]}${i<index?'，已完成':''}`} aria-current={i===index?'step':undefined} title={`${i+1}. ${s[0]}`} onClick={()=>go(i)}>
-                {i<index?<CheckOutlined/>:i+1}
-              </button>;
-            })}
-          </div>
-          <div className="ev-prog-foot">
-            <span>{index>=launchSteps.length?'首发步骤全部走完，可回到甘特复盘':`当前聚焦：${step?.[0]||''}`}</span>
-            <span>进度仅存本浏览器，跨天保留</span>
-          </div>
-        </section>
-      </div>
-      <aside className="ev-side">
-        <section className="ev-panel">
-          <h3><ClockCircleOutlined/> 接下来做什么</h3>
+        <section className="ev-next">
+          <h3>后续步骤</h3>
           {upcoming.length?upcoming.map(({s,n})=>
             <button type="button" key={s[0]} className="ev-next-item" onClick={()=>go(n-1)}>
-              <span className="ev-next-num">{n}</span><span className="ev-next-title">{s[0]}</span><RightOutlined className="ev-next-arrow"/>
+              <span className="ev-next-num">{String(n).padStart(2,'0')}</span><span className="ev-next-title">{s[0]}</span><RightOutlined className="ev-next-arrow"/>
             </button>
           ):<p className="ev-empty-note">后面没有更多首发步骤了。</p>}
         </section>
         <section className="ev-panel ev-quick-panel">
-          <h3><AppstoreOutlined/> 常用入口</h3>
+
           <div className="ev-quick-grid">
             <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
             <a href="/radar#inbox"><FileTextOutlined/><span>灵感收件</span></a>
@@ -108,6 +99,9 @@ export default function Evening({all}:{all:()=>void}) {
             <a href="/radar#radar"><RadarChartOutlined/><span>创业雷达</span></a>
           </div>
         </section>
+      </div>
+      <aside className="ev-side">
+        <Suspense fallback={<p>正在加载地球…</p>}><Atlas/></Suspense>
       </aside>
     </div>
     <BriefingPreview />
