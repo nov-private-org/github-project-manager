@@ -213,9 +213,24 @@ function vocabulary(jobs: Job[]): Term[] {
     })),
   ];
 }
-export function recommend(jobs: Job[], query: string, resume: string) {
+export function recommend(jobs: Job[], query: string, resume: string, now = Date.now()) {
   const q = query.trim().normalize('NFKC');
   const rules = vocabulary(jobs);
+  // Compare published/updated dates from the source, never the time of ingestion.
+  const day = (ago: number) => new Date(now + 8 * 3600000 - ago * 86400000).toISOString().slice(0, 10);
+  const age =
+    /(?:近|过去|最近)\s*(7天|七天|一周|两周|14天|十四天|30天|三十天)(?:内)?(?:发布|更新)?|(?:今天|今日)(?:发布|更新)/;
+  const period = q.match(age);
+  if (period) {
+    const days = !period[1] ? 1 : /两周|14|十四/.test(period[1]) ? 14 : /30|三十/.test(period[1]) ? 30 : 7;
+    const since = day(days - 1),
+      today = day(0);
+    rules.push({
+      label: days === 1 ? '今日发布或更新' : '近' + days + '天发布或更新',
+      pattern: age,
+      test: (j) => j.start >= since && j.start <= today,
+    });
+  }
   const companies = new Set(
     jobs
       .flatMap((j) =>

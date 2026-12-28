@@ -60,3 +60,7 @@
 [试用](https://gpm.quads.ltd/?view=jobs)可直接搜“国内远程后端”“美国远程后端，薪资透明”或“全球远程”。点击原链接不计投递，自己标记后的外站跟踪仅保存在本浏览器，删除记录不会撤销外部申请。站内和外站分开统计。
 
 对照[职先机](https://jobs.ultraai.site/sources)、[Indeed](https://docs.indeed.com/job-sync-xml/xml-feed)、[Teal](https://www.tealhq.com/tools/job-tracker)及[千里策](https://www.v2ex.com/t/1262909)。详细检索、抽样、价格、反例及判决保留在 competitor-flow 的 docs/1228/clean-jobs-sourcing.md。无公开注册、投放或外发简历。
+
+### 2026-12-28 按相关性补漏
+
+将初版按时间排序的美国后端样本与 [Himalayas 相关性检索](https://himalayas.app/jobs/api/search?q=backend&country=US&exclude_worldwide=true&sort=relevant) 对照，现有采样未覆盖原站前十条。增加相关性首屏和中国区前端两页，继续按源内职位标识去重。按“近 7 天”“过去两周”“最近 30 天”“今日更新”筛选时，使用来源的发布或更新日期，按北京时间自然日含当天。刷新不会把旧岗位排成新发布。仅看允许商业展示的来源可打开[已筛选的私人工作台](https://gpm.quads.ltd/?view=jobs&scope=licensed)。该筛选用于内部核查，不能替代服务端对外发布控制。

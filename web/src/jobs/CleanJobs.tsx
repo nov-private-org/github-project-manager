@@ -30,7 +30,9 @@ export default function CleanJobs() {
   const [data, update] = useState<Data>(empty),
     [failed, warn] = useState(false),
     [waiting, wait] = useState(false);
-  const [channels, choose] = useState<string[]>([]),
+  const [channels, choose] = useState<string[]>(() =>
+      new URLSearchParams(window.location.search).get('scope') === 'licensed' ? ['已获商用授权'] : [],
+    ),
     [view, open] = useState('找工作'),
     [target, setTarget] = useState<Job>(),
     [limit, more] = useState(20);
@@ -146,6 +148,7 @@ export default function CleanJobs() {
         ),
         submitted,
         resume,
+        now,
       ),
     [jobs, channels, savedOnly, saved, submitted, resume, now],
   );
@@ -460,8 +463,10 @@ export default function CleanJobs() {
               {result.missing.length > 0 && (
                 <p className="cj-warning">缺少{result.missing.join('、')}信息，暂时无法核对这部分要求。</p>
               )}
-              {waiting && !result.rows.length && <p role="status">正在读取最新岗位…</p>}
-              {!waiting && !result.rows.length && (
+              {(waiting || (!data.info.length && !failed)) && !result.rows.length && (
+                <p role="status">正在读取最新岗位…</p>
+              )}
+              {!waiting && data.info.length > 0 && !result.rows.length && (
                 <Empty
                   description={
                     channels.includes('已获商用授权')

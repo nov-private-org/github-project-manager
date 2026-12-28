@@ -206,3 +206,31 @@ test('a recheck can shorten the source deadline even on another cached page', as
   x.time += 60000;
   assert.ok(!x.api.snapshot().rows.some((j) => j.id === id));
 });
+test('a relevance result absent from recent pages is included once, without bumping its original date', async () => {
+  const x = harness();
+  x.response = (url) =>
+    url === channels.usRelevant
+      ? ok({
+          jobs: [
+            {
+              ...h,
+              locationRestrictions: ['United States'],
+              pubDate: (now - 20 * 24 * hour) / 1000,
+              guid: guid + '-old',
+              applicationLink: guid + '-old',
+            },
+          ],
+        })
+      : null;
+  await x.api.refresh();
+  const p = x.api.snapshot().rows;
+  assert.equal(recommend(p, '美国远程后端', '', now).rows.length, 2);
+  for (const query of ['近7天美国远程后端', '过去两周美国远程后端', '今日更新 美国远程后端']) {
+    const rows = recommend(p, query, '', now).rows;
+    assert.deepEqual(
+      rows.map((r) => r.job.id),
+      ['jobicy-1'],
+    );
+  }
+  assert.equal(recommend(p, '最近30天美国远程后端', '', now).rows.length, 2);
+});

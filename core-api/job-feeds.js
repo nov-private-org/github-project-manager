@@ -27,6 +27,9 @@ const channels = {
   us2: backend('US', 2),
   cn3: backend('CN', 3),
   us3: backend('US', 3),
+  usRelevant: search + 'q=backend&country=US&exclude_worldwide=true&sort=relevant',
+  cnFront: search + 'q=frontend&country=CN&exclude_worldwide=true&sort=relevant',
+  cnFront2: search + 'q=frontend&country=CN&exclude_worldwide=true&sort=relevant&page=2',
 };
 const provider = (key) => (key.startsWith('job') ? 'jobicy' : 'himalayas');
 const chinaDate = (ms) => new Date(ms + 8 * HOUR).toISOString().slice(0, 10);
