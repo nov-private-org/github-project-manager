@@ -9,11 +9,11 @@ import './briefing.css';
 type Post = { template?:{title:string;text:string}; evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
 type Feed = { ascend?:{at:number;url:string;excerpt:string}; shared?:{topic:string;count:number}[]; at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
-  quota:null|{plan?:string;used:number;reset:number;at:number} };
+  quota:null|{verified?:boolean;plan?:string;used:number;reset:number;at:number} };
 const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const date = (t:number)=>clock.format(t*1000);
-function useFeed(refreshKey=0, interval=300000){
+function useFeed(refreshKey=0, interval=60000){
   const [data,setData]=useState<Feed>();
   const [error,setError]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -21,15 +21,18 @@ function useFeed(refreshKey=0, interval=300000){
   const [now,tick]=useState(()=>Date.now()/1000);
   useEffect(()=>{
     const abort=new AbortController();
+    let pending=false;
     async function read(){
+      if(pending)return;
+      pending=true;
       setBusy(true);
       try{
-        const res=await fetch('/api/briefing',{headers:{'x-repo-board':'1'},signal:abort.signal});
+        const res=await fetch('/api/briefing',{headers:{'x-repo-board':'1'},signal:AbortSignal.any([abort.signal,AbortSignal.timeout(10000)])});
         if(!res.ok) throw Error();
         setData(await res.json());
         setError(false);
       }catch{if(!abort.signal.aborted)setError(true);}
-      finally{if(!abort.signal.aborted)setBusy(false);}
+      finally{pending=false;if(!abort.signal.aborted)setBusy(false);}
     }
     tick(Date.now()/1000);
     void read();
@@ -48,19 +51,22 @@ export function SubscriptionQuota({refreshKey}:{refreshKey:number}){
 }
 
 function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
-  const {data,now,error}=feed;
+  const {data,now,error,busy,refresh}=feed;
   const q=data?.quota, s=data?.signal;
-  const valid=q && q.reset>now;
+  const valid=q && q.reset>now && q.at<=now && Number.isFinite(q.used) && q.used>=0 && q.used<=100;
   const announced=!error&&resetConfidence(s??null,data?.sources.find(a=>a.name==='Tibo'),now)==='高';
   return <>
-    {error && <p role="alert">额度同步失败，请检查登录状态。</p>}
+    {error && <p role="alert">读取失败或超时，请重试。</p>}
     {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
     <section className="bf-summary bf-account" aria-label="Codex 额度与重置">
       <div>
         <div className="bf-line"><strong>{q?.plan?'ChatGPT '+q.plan:'GPT 订阅'} · Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
-        <h2>{valid?'剩余 '+Number((100-q.used).toFixed(1))+'%':data?'等待用量更新':error?'暂不可用':'读取中…'}</h2>
+        <h2 role="status">{valid?(error||now-q.at>1800?'上次剩余 ':'剩余 ')+Number((100-q.used).toFixed(1))+'%':error?'暂不可用':q?(q.reset<=now?'上周记录已过期':'额度记录异常'):data?'尚无周额度记录':'读取中…'}</h2>
         {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor={window.QuotaKit.batteryColor((100-q.used)/100)}/>}
-        <small>{q?'Mac 记录于 '+date(q.at)+(now-q.at>1800?' · 可能已变化':''):'暂无本机记录'}</small>
+        <small>{q?(q.verified?'已核验':'会话记录')+' · '+date(q.at)+' 采集':data?'快讯已读取，额度尚未同步':''}
+          {data && ' · 每分钟检查'}
+          <Button type="link" size="small" loading={busy} onClick={refresh}>重新读取</Button>
+        </small>
       </div>
       {valid&&<div><strong>常规重置 · 北京时间</strong><h2>{date(q.reset)}</h2>
         <small>还剩 {remaining(q.reset,now)}</small></div>}

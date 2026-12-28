@@ -81,3 +81,15 @@ test('model internals do not become prompt or web development tips',()=>{
   assert.ok(!a.tags.includes('提示词')&&!a.tags.includes('前端'));
   assert.ok(!inspect('提示词缓存成本').tags.includes('提示词'));
 });
+
+test('weekly mirror only supplies a missing verified display meter',()=>{
+  const {withWeekly}=require('../briefing-specials');
+  const q={verified:true,at:90,reset:200,used:0,plan:'Pro'};
+  const feed={sources:[]};
+  assert.deepEqual(withWeekly(feed,{...q,private:1},100).quota,q);
+  assert.equal(withWeekly(null,{...q,used:100},100).quota.used,100);
+  const primary={...feed,quota:{used:8}};
+  assert.equal(withWeekly(primary,q,100),primary);
+  for(const change of [{verified:false},{at:101},{reset:100},{used:null},{used:101},{used:-1},{reset:9999999}])
+    assert.equal(withWeekly(feed,{...q,...change},100),feed);
+});

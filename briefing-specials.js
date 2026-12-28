@@ -97,3 +97,13 @@ function supplement(feed,extra,now){
   return {...(feed||{at:Math.max(...extra.map(x=>x?.at||0))}),ascend,sources:[...merged.values()]};
 }
 module.exports={detail,supplement,canonical};
+
+// Display only. Never substitute a mirror for the owner's primary reading.
+function withWeekly(feed, q, now) {
+  if (feed?.quota || q?.verified !== true || !Number.isInteger(q.at) || q.at <= 0 ||
+      q.at > now || !Number.isInteger(q.reset) || q.reset <= now || q.reset > q.at+604860 ||
+      !Number.isFinite(q.used) || q.used < 0 || q.used > 100) return feed;
+  const {plan,used,reset,at}=q;
+  return {...(feed || {at,sources:[]}),quota:{plan,used,reset,at,verified:true}};
+}
+module.exports.withWeekly=withWeekly;
