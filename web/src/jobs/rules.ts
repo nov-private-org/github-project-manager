@@ -48,3 +48,214 @@ export function matchingSkills(job: Job, resume: string) {
       .every((k) => words.has(k)),
   );
 }
+
+// Group synonyms into a single requirement. Only evidence on a job can satisfy it.
+type Term = { label: string; pattern: RegExp; test: (j: Job) => boolean; kind?: 'city' | 'role' };
+const cityNames = [
+  '广州',
+  '天津',
+  '深圳',
+  '上海',
+  '北京',
+  '杭州',
+  '重庆',
+  '成都',
+  '武汉',
+  '南京',
+  '厦门',
+  '长沙',
+  '西安',
+  '苏州',
+  '珠海',
+  '香港',
+  '大连',
+  '青岛',
+  '东莞',
+  '佛山',
+  '郑州',
+  '合肥',
+  '济南',
+  '福州',
+  '无锡',
+  '宁波',
+  '南宁',
+  '沈阳',
+  '昆明',
+  '贵阳',
+  '哈尔滨',
+  '长春',
+  '南昌',
+  '石家庄',
+  '海口',
+  '太原',
+  '兰州',
+  '乌鲁木齐',
+  '银川',
+  '呼和浩特',
+  '西宁',
+  '拉萨',
+  '台北',
+  '澳门',
+];
+const roles: [string, RegExp, RegExp][] = [
+  ['后端', /后端|后台开发|服务端|back[ -]?end/i, /back[ -]?end|java engineer|server.side/i],
+  ['前端', /前端|front[ -]?end/i, /front[ -]?end|react|angular|typescript/i],
+  ['全栈', /全栈|full[ -]?stack/i, /full[ -]?stack/i],
+  ['数据分析', /数据分析|data analyst/i, /data analyst|analytics|business intelligence/i],
+  ['数据工程', /大数据|数据工程|data engineer/i, /data|spark/i],
+  ['业务分析', /业务分析|商业分析|business analyst/i, /business analyst/i],
+  ['产品', /产品经理|产品岗|产品负责人|product (manager|owner)/i, /product (manager|owner)|\bPO\b/i],
+  ['设计', /设计师|交互设计|用户体验|UI设计|UX设计/i, /designer|UI.?UX|user experience/i],
+  ['测试', /测试|\bQA\b/i, /test|\bQA\b/i],
+  ['运维', /运维|\bSRE\b/i, /support|\bSRE\b|devops/i],
+  ['软件开发', /软件工程师|软件开发|程序员|开发岗/i, /software|developer|backend|frontend|java|fullstack/i],
+  ['风控', /风控|风险管理/i, /\brisk\b/i],
+  ['人工智能', /人工智能|机器学习|大模型|\bAI\b/i, /\b(ai|ml|llm)\b/i],
+  ['架构', /架构师|架构岗/i, /architect/i],
+  ['运营', /运营岗|做运营|新媒体运营/i, /operations|marketing/i],
+  ['销售', /销售/i, /sales/i],
+  ['财务', /会计|财务/i, /accountant|finance/i],
+];
+function vocabulary(jobs: Job[]): Term[] {
+  const skillSet = new Set([
+    ...jobs.flatMap((j) => j.skills),
+    'Go',
+    'Golang',
+    'PHP',
+    'Rust',
+    'Vue',
+    'Redis',
+    'MySQL',
+    'Node.js',
+  ]);
+  return [
+    ...cityNames.map((label) => ({
+      label,
+      pattern: new RegExp(label),
+      test: (j: Job) => j.city === label,
+      kind: 'city' as const,
+    })),
+    ...roles.map(([label, pattern, re]) => ({
+      label,
+      pattern,
+      kind: 'role' as const,
+      test: (j: Job) => re.test(j.title),
+    })),
+    ...Array.from(skillSet)
+      .filter((s) => s !== 'AI')
+      .map((label) => ({
+        label,
+        pattern: new RegExp('(?<![a-z0-9])' + label.replace(/[+.]/g, '\\$&') + '(?![a-z0-9])', 'i'),
+        test: (j: Job) => matchingSkills({ ...j, skills: [label] }, j.title + ' ' + j.skills.join(' ')).length > 0,
+      })),
+    {
+      label: '完全远程',
+      pattern: /全(?:职|程|部)?远程|纯远程|只(?:要|能)远程|完全远程|远程办公全职/,
+      test: (j) => /^Remote/i.test(j.work),
+    },
+    { label: '混合办公', pattern: /混合|居家|在家办公|远程|hybrid/i, test: (j) => /Hybrid|Remote/i.test(j.work) },
+    { label: '坐班', pattern: /坐班|办公室办公|现场办公/, test: (j) => /Office/i.test(j.work) },
+    { label: '猎头', pattern: /猎头/, test: (j) => j.source === 'headhunter' },
+    { label: '直聘', pattern: /直聘|直招/, test: (j) => j.source !== 'headhunter' },
+    { label: 'HR 近期活跃', pattern: /活跃|最近在线/i, test: (j) => j.source !== 'official' && !!j.verified },
+    {
+      label: '渣打',
+      pattern: /渣打|standard chartered/i,
+      test: (j) => j.url.startsWith('https://jobs.standardchartered.com/'),
+    },
+    ...[4, 5, 6, 7, 8].map((n) => ({
+      label: 'Band ' + n,
+      pattern: new RegExp('band\\s*' + n, 'i'),
+      test: (j: Job) => j.band === n,
+    })),
+  ];
+}
+export function recommend(jobs: Job[], query: string, resume: string) {
+  const q = query.trim().normalize('NFKC');
+  const rules = vocabulary(jobs);
+  const positive: Term[] = [],
+    negative: Term[] = [],
+    profile: Term[] = [];
+  const missing: string[] = [];
+  const cityList = new RegExp('(?:(?:' + cityNames.join('|') + ')(?:、|和|或|以及|跟))+$');
+  const full = rules.find((r) => r.label === '完全远程')!.pattern.test(q);
+  for (const r of rules) {
+    const m = r.pattern.exec(q);
+    if (m && !(full && r.label === '混合办公')) {
+      const prefix = q.slice(Math.max(0, m.index - 40), m.index);
+      const before = r.kind === 'city' ? prefix.replace(cityList, '') : prefix;
+      const excluded =
+        /(?:不要|排除|不想|不去|不考虑|不做|拒绝|不接受|不看|不含|不需要|非)(?:去|在|做|找|看|的是|做的|考虑|任何|的|\s){0,4}$/.test(
+          before,
+        );
+      (excluded ? negative : positive).push(r);
+    }
+    if (
+      resume &&
+      (r.kind === 'role' || (!r.kind && /^[a-z]/i.test(r.label) && !r.label.startsWith('Band'))) &&
+      r.pattern.test(resume) &&
+      !/(不会|不熟悉|没有学过|未使用过)\s*$/.test(resume.slice(0, resume.search(r.pattern)))
+    )
+      profile.push(r);
+  }
+  for (const [name, re] of [
+    ['薪资', /薪|工资|待遇|\d+\s*[kKwW万]|[一二三四五六七八九十两]万|\d{4,}元/],
+    ['经验要求', /经验|应届|校招|实习|[一二三四五六七八九十两\d]+年/],
+    ['加班与休假', /双休|加班|995|996|大小周|朝九晚五/],
+    ['学历', /学历|本科|大专|硕士|博士/],
+    ['外包性质', /外包|派遣/],
+    ['居家天数', /周.{0,6}[一二三四五两\d]天/],
+    ['公司类型', /外企|国企|央企|大厂/],
+  ] as const)
+    if (re.test(q)) missing.push(name);
+  // Never turn a recognized city alone into a match for an unrelated occupation.
+  const unmatched = [...positive, ...negative]
+    .reduce((text, r) => text.replace(r.pattern, ''), q)
+    .replace(
+      /(?:不想|想要|希望|想|要|能|可以|最好|在|只看|看看|居家|混合办公|远程办公|都行|或者|有|工作|职位|岗位|招聘|找个|找一份|一份|找|去|上班|的|做|一个|到|市|全职|兼职|哪里|什么|帮我|我|适合|附近|不限|都可以|不要|排除|需要|不考虑|不接受|不看|非|不去|不做|或|和|跟|以及|能否|不|要求|专业|求职|开发|方向|工程师|技术岗|办公|全国|\s|[，,。！？、!?])/g,
+      '',
+    );
+
+  const city = positive.filter((r) => r.kind === 'city');
+  const placeOnly =
+    city.length > 0 && !positive.some((r) => r.kind === 'role' || /^[a-z]/i.test(r.label)) && !missing.length;
+  const required = positive.filter((r) => r.kind !== 'city');
+  const either = required.filter((t) => t.kind === 'role' || /^[a-z]/i.test(t.label));
+  const any =
+    either.length >= 2 &&
+    /或|任选|都可以/.test(
+      city.reduce((text, t) => text.replace(t.pattern, '#'), q).replace(/#\s*或(者)?\s*#/g, ''),
+    );
+  const id = q.match(/^(?:#)?(\d{5,})$/)?.[1];
+  const literal =
+    q && !id && !positive.length && !negative.length && !missing.length && !/^(全国|所有岗位|全部|不限)$/.test(q);
+  const rows = jobs
+    .flatMap((j) => {
+      if (
+        (id && j.id !== id) ||
+        (literal && !matches(j, q)) ||
+        negative.some((t) => t.test(j)) ||
+        (city.length && !city.some((t) => t.test(j)))
+      )
+        return [];
+      if (!any && required.some((t) => !t.test(j))) return [];
+      if (any && (!either.some((t) => t.test(j)) || required.some((t) => !either.includes(t) && !t.test(j))))
+        return [];
+      if (placeOnly && unmatched.length >= 2 && !matches(j, unmatched)) return [];
+      if (missing.length && !positive.length && !negative.length && !resume.trim()) return [];
+      const hits = profile.filter((t) => t.test(j)).map((t) => t.label);
+      if (resume.trim() && !hits.length) return [];
+      const reasons = positive.filter((t) => t.test(j)).map((t) => t.label);
+      return [{ job: j, hits, reasons }];
+    })
+    .sort(
+      (a, b) =>
+        b.hits.length - a.hits.length || b.reasons.length - a.reasons.length || a.job.end.localeCompare(b.job.end),
+    );
+  return {
+    rows,
+    missing,
+    criteria: [...positive.map((r) => r.label), ...negative.map((r) => '排除' + r.label)],
+    profile: profile.map((t) => t.label),
+  };
+}

@@ -30,3 +30,29 @@ test('multi-keyword filtering and local skill matching',()=>{
   assert.ok(!matches(job,'天津 java'));
   assert.deepEqual(matchingSkills(job,'JavaScript C++ email'),['JavaScript','C++']);
 });
+
+const {recommend}=require('../web/src/jobs/rules.ts');
+const pool=jobs.map(j=>({...j,source:'official'}));
+test('one sentence combines city, role, skills, work mode and exclusions',()=>{
+  const {rows,criteria}=recommend(pool,'我想在广州做 Java 后端，能居家，不要猎头','');
+  assert.ok(criteria.includes('排除猎头'));
+  assert.equal(rows.length,4);
+  assert.ok(rows.every(({job})=>job.city==='广州'&&job.work.includes('Hybrid')&&job.skills.includes('Java')));
+  for(const q of ['深圳 Java','我想在广州做厨师','只要远程','排除广州和天津的产品经理']){
+    assert.equal(recommend(pool,q,'').rows.length,0,q);
+  }
+});
+test('mixed evidence and unsupported terms do not imply a verified match',()=>{
+  const r=recommend(pool,'广州或天津都可以，想做 Java，月薪两万以上，双休','');
+  assert.deepEqual(r.missing,['薪资','加班与休假']);
+  assert.deepEqual(new Set(r.rows.map(({job})=>job.city)),new Set(['广州','天津']));
+  assert.ok(r.rows.every(({job})=>job.skills.includes('Java')||job.title.includes('Java')));
+  assert.equal(recommend(pool,'广州 Java 不要猎头','').rows.length,14);
+});
+test('resume-first output excludes zero overlap and sorts by overlap, no unrelated default results',()=>{
+  const r=recommend(pool,'','后端开发 Java Python SQL');
+  assert.ok(r.rows.length>0&&r.rows.length<pool.length);
+  assert.ok(r.rows.every((x,i)=>x.hits.length&&(!i||x.hits.length<=r.rows[i-1].hits.length)));
+  assert.equal(recommend(pool,'','西点师').rows.length,0);
+  assert.equal(recommend(pool,'','不会Java').rows.length,0);
+});
