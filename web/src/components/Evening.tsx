@@ -9,7 +9,7 @@ import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type
 import { BriefingPreview } from './Briefing';
 import './evening.css';
 
-const Atlas=lazy(()=>import('../atlas/Atlas'));
+
 const Finder=lazy(()=>import('../atlas/Finder'));
 const key = 'repo-board:evenings:1';
 function read():Journal {
@@ -59,9 +59,9 @@ export default function Evening({all}:{all:()=>void}) {
       </div>
     </div>
 
+    <Suspense fallback={null}><Finder/></Suspense>
     <div className="ev-home-grid">
       <div className="ev-desk">
-        <Suspense fallback={null}><Finder/></Suspense>
         <section className="ev-panel ev-current-panel" aria-live="polite">
           <div className="ev-panel-meta">
             <span>视频转文字 / 上线清单</span>
@@ -103,10 +103,9 @@ export default function Evening({all}:{all:()=>void}) {
         </section>
       </div>
       <aside className="ev-side">
-        <Suspense fallback={<p>正在加载地球…</p>}><Atlas/></Suspense>
+        <BriefingPreview />
       </aside>
     </div>
-    <BriefingPreview />
   </main></div>;
 }
 

@@ -50,3 +50,28 @@ test('city lookup uses longitude then latitude, with Chinese and Latin search la
   assert.ok(hz&&hz[3]>119&&hz[3]<121&&hz[4]>29&&hz[4]<31);
   assert.ok(cities.some(([zh,en,code])=>zh==='东京'&&en==='Tokyo'&&code==='JPN'));
 });
+
+test('workspace search never manufactures a city, product or location from a query',()=>{
+  const { find }=require('../web/src/atlas/find.ts');
+  for(const q of ['杭州','汽车进口','芯片','Tokyo']) assert.deepEqual(find(q,[]),[]);
+  const board=['杭州 AI 写作工具','深圳代码仓库','北京工厂模式','杭州门店选址'].map((title,i)=>({
+    title,id:String(i),body:title,url:'/radar',task:true,
+  }));
+  const hits=find('杭州',board);
+  assert.equal(hits.length,2);
+  assert.deepEqual(hits[0].contexts,[]);
+  assert.deepEqual(hits[1].contexts,['杭州门店选址']);
+  for(const q of ['深圳','北京']) assert.deepEqual(find(q,board)[0].contexts,[]);
+  assert.equal(find('杭门址',board)[0].title,'杭州门店选址');
+});
+
+test('AI keywords retrieve records but cannot supply geographic evidence',()=>{
+  const { find }=require('../web/src/atlas/find.ts');
+  const hits=find('杭州选址',[],{intent:{keywords:['杭州门店']},results:{
+    inspirations:[{id:'a b',title:'写作助手',module_id:'m'}],
+    modules:[{id:'m',title:'物流工具',summary:'代码仓库迁移'}],
+  }});
+  assert.equal(hits.length,2);
+  assert.ok(hits.every(r=>!r.contexts.length));
+  assert.equal(hits[0].url,'/radar?inspiration=a%20b#inbox');
+});

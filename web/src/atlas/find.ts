@@ -1,12 +1,10 @@
-import raw from './cities.json?raw';
-import { evidence, places, type Entry } from './regions';
-import { dataset, labels, money } from './products';
+import type { Entry } from './regions';
 export type Spot = { key: string; title: string; country: string; point: number[]; city?: boolean; info: string };
 export type Result = {
   key: string;
   title: string;
   kind: string;
-  spots: Spot[];
+  contexts: string[];
   text: string;
   url?: string;
   score: number;
@@ -29,74 +27,34 @@ const norm = (s: string) =>
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[\u0300-\u036f\s，。、,.!?？-]/g, '');
-const countries: Spot[] = Object.entries(places).map(([country, p]) => ({
-  key: country,
-  country,
-  title: p.name,
-  point: p.center,
-  info: p.en,
-}));
-const country = new Map(countries.map((p) => [p.key, p]));
-const cities: Spot[] = (JSON.parse(raw) as [string, string, string, number, number, string][]).map(
-  ([title, en, code, x, y, state], i) => ({
-    key: 'c' + i,
-    country: code,
-    point: [x, y],
-    title: title || en,
-    info: [en, state, places[code]?.name || code].filter(Boolean).join(' · '),
-    city: true,
-  }),
-);
-const index = [...countries, ...cities].map((s) => ({
-  s,
-  terms: [s.title, s.info.split(' · ')[0], s.city ? '' : s.key].filter(Boolean).map(norm),
-}));
-const aliases = new Map<string, Spot>();
-for (const p of cities) {
-  if (p.title.length >= 2 && !aliases.has(p.title)) aliases.set(p.title, p);
-  const en = p.info.split(' · ')[0].toLowerCase();
-  if (en.length >= 4 && !aliases.has(en)) aliases.set(en, p);
-}
-const names = new Map<string, Spot[]>();
-for (const word of aliases.keys()) {
-  const head = word.slice(0, 2);
-  const list = names.get(head) || [];
-  list.push(aliases.get(word)!);
-  names.set(head, list);
-}
-const locationCache = new Map<string, Spot[]>();
-function locate(body: string) {
-  const cached = locationCache.get(body);
-  if (cached) return cached;
-  const text = body
+// Only the record itself can supply a location. Keep the physical action and place in the same clause.
+function physicalContexts(content: string) {
+  const found = new Set<string>();
+  for (const part of content
     .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/北京时间/g, '')
-    .toLowerCase();
-  const found = new Map<string, Spot>();
-  for (let i = 0; i < text.length - 1; i++) {
-    for (const s of names.get(text.slice(i, i + 2)) || []) {
-      const en = s.info.split(' · ')[0].toLowerCase();
+    .replace(/北京时间|纽约时报|中国日报/g, '')
+    .split(/[。！？；;\n]/)) {
+    for (const m of part.matchAll(
+      /选址|开店|门店|实体店|线下活动|线下展会|到店|实地考察|拜访客户|看房|租房|厂址|建厂|工厂|仓储|仓库|物流园|港口|码头|发货到|运往|出口到|进口自|配送至|\b(?:warehouse|factory|store location|ship to)\b/gi,
+    )) {
+      const context = part.slice(Math.max(0, m.index! - 18), m.index! + m[0].length + 18);
       if (
-        text.startsWith(s.title, i) ||
-        (!/[a-z]/.test(text[i - 1] || '') && text.startsWith(en, i) && !/[a-z]/.test(text[i + en.length] || ''))
+        /代码仓库|软件仓库|数据仓库|仓库管理系统|工厂模式|虚拟工厂|开店教程|线上开店|网店|模拟经营|游戏开发/i.test(
+          context,
+        )
       )
-        found.set(s.key, s);
+        continue;
+      found.add(context);
     }
   }
-  const ids = new Set([...found.values()].map((s) => s.country));
-  for (const code of Object.keys(evidence(body)))
-    if (!ids.has(code) && country.has(code)) found.set(code, country.get(code)!);
-  const result = [...found.values()];
-  if (locationCache.size >= 1200) locationCache.clear();
-  locationCache.set(body, result);
-  return result;
+  return [...found.values()];
 }
 function score(q: string, t: string) {
   if (!q || !t) return 0;
   if (q === t) return 100;
   if (t.startsWith(q)) return 85;
   if (t.includes(q)) return 70;
-  if (q.length >= 2 && t.length >= 2 && q.includes(t)) return 55;
+
   if (q.length < 3) return 0;
   let i = 0;
   for (const c of t) if (q[i] === c && ++i === q.length) return 40;
@@ -109,32 +67,35 @@ function score(q: string, t: string) {
   }
   return 0;
 }
-const kinds: Record<string, string> = { modules: '灵感', inspirations: '收件箱', videos: '视频', repos: '仓库' };
-function record(key: string, title: string, kind: string, body: string, url: string, rank: number): Result {
-  const spots = locate(body);
-  const at = spots.length ? body.indexOf(spots[0].title) : -1;
+const kinds: Record<string, string> = {
+  modules: '创业雷达',
+  inspirations: '灵感收件箱',
+  videos: '视频',
+  repos: '仓库',
+};
+function record(
+  key: string,
+  title: string,
+  kind: string,
+  body: string,
+  url: string,
+  rank: number,
+  query: string,
+  content = body,
+): Result {
+  const contexts = kind === '仓库' ? [] : physicalContexts(content);
+  body = body.startsWith(title) ? body.slice(title.length).trim() : body;
+  const at = body.toLowerCase().indexOf(query.toLowerCase());
   return {
     key,
     title,
     kind,
-    spots,
-    text: body.slice(Math.max(0, at - 16), Math.max(0, at - 16) + 85),
+    contexts,
+    text: (at > 35 ? '…' : '') + body.slice(Math.max(0, at - 35), Math.max(0, at - 35) + 145),
     url,
     score: rank,
   };
 }
-const examples = [
-  '粮食 小麦 牛肉 大米 水果',
-  '烟酒',
-  '木材 棉花 矿石',
-  '石油 天然气 煤炭 能源',
-  '植物油',
-  '化工 药品 化肥 塑料',
-  '钢材 纸张 纺织',
-  '芯片 电脑 汽车 电子 机械 半导体',
-  '服装 家具 鞋类',
-  '',
-];
 export function find(query: string, board: Entry[], remote?: Remote) {
   const q = norm(query);
   if (!q) return [];
@@ -147,44 +108,40 @@ export function find(query: string, board: Entry[], remote?: Remote) {
   const add = (r: Result) => {
     if (r.score > (results.get(r.key)?.score || 0)) results.set(r.key, r);
   };
-  const original = q.replace(/市$/, '') || q;
-  for (const { s, terms } of index) {
-    const n = Math.max(...terms.map((t) => score(original, t)));
-    if (
-      n === 55 &&
-      s.city &&
-      original !== terms[0] &&
-      original !== terms[1] &&
-      !query.includes(s.title) &&
-      !query.toLowerCase().includes(terms[1])
-    )
-      continue;
-    if (n >= 32 && (!s.city || q.length > 1))
-      add({
-        key: s.key,
-        title: s.title,
-        kind: s.city ? '城市' : '国家或地区',
-        spots: [s],
-        text: s.info,
-        score: n,
-      });
-  }
   for (const r of board) {
     const body = norm(r.body);
-    const n = body.includes(q) ? 91 : extras.some((k) => body.includes(k)) ? 85 : score(q, norm(r.title));
-    if (n) add(record((r.task ? 'tasks' : 'modules') + r.id, r.title, r.task ? '任务' : '灵感', r.body, r.url, n));
+    const n = Math.max(
+      score(q, norm(r.title)),
+      body.includes(q) ? 76 : extras.some((k) => body.includes(k)) ? 65 : 0,
+    );
+    if (n)
+      add(
+        record(
+          (r.task ? 'tasks' : 'modules') + r.id,
+          r.title,
+          r.task ? '任务看板' : '创业雷达',
+          r.body,
+          r.url,
+          n,
+          query,
+          r.content,
+        ),
+      );
   }
   for (const [type, hits] of Object.entries(remote?.results || {})) {
     for (const r of hits) {
+      if (results.has(type + r.id)) continue;
       const text = [r.title, r.summary, r.description, r.preview].filter(Boolean).join(' ');
-      const module = type === 'modules' ? r.id : r.module_id;
+      const module = type === 'modules' ? r.id : undefined;
       const url = module
         ? '/radar?module=' + encodeURIComponent(module) + '#radar'
         : type === 'repos'
-          ? '/?view=table'
+          ? /^[\w.-]+\/[\w.-]+$/.test(r.id)
+            ? 'https://github.com/' + r.id
+            : '/?view=table'
           : type === 'videos'
             ? '/video#archive/note/' + encodeURIComponent(r.id)
-            : '/radar#inbox';
+            : '/radar?inspiration=' + encodeURIComponent(r.id) + '#inbox';
       add(
         record(
           type + r.id,
@@ -192,40 +149,11 @@ export function find(query: string, board: Entry[], remote?: Remote) {
           kinds[type],
           text,
           url,
-          remote?.intent ? 98 : norm(text).includes(q) ? 90 : 65,
+          remote?.intent ? 82 : norm(text).includes(q) ? 76 : 42,
+          query,
         ),
       );
     }
-  }
-  const flow = /出口|卖给|卖什么/.test(query) ? 'X' : 'M';
-  const category = labels.findIndex((label, i) =>
-    [label, ...examples[i].split(' ')].some(
-      (term) =>
-        term.length > 1 && [q, ...extras].some((k) => k.length >= 2 && (k.includes(term) || term.includes(k))),
-    ),
-  );
-  if (category >= 0) {
-    const filtered = Object.keys(evidence(query)).filter((k) => places[k]);
-    const rows = countries
-      .filter((p) => (!filtered.length || filtered.includes(p.key)) && dataset[p.key]?.[flow]?.[category] != null)
-      .sort((a, b) => dataset[b.key][flow]![category] - dataset[a.key][flow]![category]);
-    rows.forEach((s, i) =>
-      add({
-        key: 'goods' + s.key,
-        title: s.title,
-        spots: [s],
-        kind: '贸易',
-        text:
-          '2024 年 · ' +
-          labels[category] +
-          ' ' +
-          (flow === 'M' ? '进口' : '出口') +
-          ' ' +
-          money(dataset[s.key][flow]![category]) +
-          '美元（大类合计）',
-        score: 82 - i * 0.08,
-      }),
-    );
   }
   return [...results.values()].sort((a, b) => b.score - a.score);
 }

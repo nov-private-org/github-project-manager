@@ -57,6 +57,7 @@ export type Entry = {
   url: string;
   hits: Record<string, string>;
   task: boolean;
+  content?: string;
   primary?: Record<string, string>;
 };
 export function evidence(text: string) {
@@ -91,7 +92,10 @@ export async function readBoard(signal: AbortSignal, task: boolean) {
           body: [q.title, q.project, q.instruction, q.acceptance, q.deliverable_desc, q.economics?.product].join(
             ' ',
           ),
-          title: q.economics?.product || q.title,
+          title: q.title || q.economics?.product || "未命名任务",
+          content: [q.title, q.instruction, q.acceptance, q.deliverable_desc, q.economics?.product]
+            .filter(Boolean)
+            .join('。'),
           task,
           url: '/radar?quest=' + encodeURIComponent(q.id) + '#quests',
           primary,
@@ -108,6 +112,7 @@ export async function readBoard(signal: AbortSignal, task: boolean) {
         records.set(m.id, {
           id: m.id,
           title: m.title,
+          content: [m.title, m.summary].filter(Boolean).join('。'),
           body: [m.title, m.summary, ...(m.keywords || [])].join(' '),
           task,
           url: '/radar?module=' + encodeURIComponent(m.id) + '#radar',

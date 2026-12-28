@@ -84,3 +84,6 @@
  .ev-next{margin-top:24px}
  .ev-quick-grid{display:grid;grid-template-columns:1fr 1fr}
 }
+.ev-home .ev-side .bf-preview{border:0;margin:0;padding:0}
+.ev-side .bf-preview .bf-post{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ev-side .bf-preview .bf-post time{margin-left:auto}

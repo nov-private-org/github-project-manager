@@ -197,7 +197,7 @@ export default function Globe({
         ref={canvas}
         width="800"
         height="800"
-        aria-label="拖动旋转地球，点击选择国家或地区，也可使用地区搜索"
+        aria-label={focus ? "拖动旋转地球，点击标牌定位" : "拖动旋转地球，点击选择国家或地区，也可使用地区搜索"}
         onPointerDown={(e) => {
           cancelAnimationFrame(frame.current);
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -239,7 +239,7 @@ export default function Globe({
           }
         }}
       />
-      <span>{places[hover]?.name || '拖动地球，点击国家查看'}</span>
+      <span>{focus ? '拖动旋转，点击标牌定位' : places[hover]?.name || '拖动地球，点击国家查看'}</span>
       <a className="at-credit" href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">
         Solar System Scope · CC BY 4.0
       </a>

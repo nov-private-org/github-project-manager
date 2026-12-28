@@ -69,6 +69,21 @@ export default function InboxPanel() {
       const r: { items: InspirationItem[]; next_cursor: string | null; receipt?: Receipt | null } = await v2Req(endpoint + '&receipt=1');
       setFailed(false);
       setReceipt(r.receipt ?? null);
+      const target = !videoOnly && params.get('inspiration');
+      if (target) {
+        let item = r.items.find(i => i.id === target);
+        if (!item) {
+          try {
+            const data = await v2Req<{ inspiration: InspirationItem }>('/api/v2/inspirations/' + encodeURIComponent(target));
+            item = data.inspiration;
+            r.items.unshift(item);
+          } catch { setNotice('这条灵感无法打开。'); }
+        }
+        if (!silent && item) {
+          setBucket(bucketOf(item));
+          setSelected(item.id);
+        }
+      }
       setItems(r.items || []);
       if (videoOnly) setSelected(prev => {
         const id = prev || params.get('inspiration');

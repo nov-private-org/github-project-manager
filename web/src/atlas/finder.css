@@ -1,208 +1,132 @@
-.geo-find {
-  margin: 0 0 24px;
+.work-find {
+  margin: 22px 0 0;
+}
+.work-find form,
+.work-sources {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.work-find form {
+  max-width: 780px;
+  flex-wrap: nowrap;
+}
+.work-find form .ant-input-affix-wrapper,
+.work-find form .ant-btn {
+  height: 42px;
+  border-radius: 7px;
+}
+.work-find form .ant-input-affix-wrapper {
   min-width: 0;
 }
-.geo-left form,
-.geo-status,
-.geo-kinds,
-.geo-caption,
-.geo-controls,
-.geo-row > div {
+.work-find .ant-input-prefix {
+  color: #566573;
+  margin-right: 10px;
+}
+.work-find form .ant-btn-primary:not(:disabled) {
+  background: #202c3c;
+  color: white;
+}
+.work-find.searching + .ev-home-grid {
+  display: none;
+}
+.work-sources {
+  margin: 20px 0 8px;
+  border-bottom: 1px solid #dce1e7;
+  padding-bottom: 10px;
+}
+.work-sources .ant-btn {
+  color: #526171;
+  padding: 0 10px;
+}
+.work-sources .ant-btn[aria-pressed='true'] {
+  background: #ebeff6;
+  color: #182941;
+  font-weight: 600;
+}
+.work-find [role='status'] {
+  color: #55647a;
+  font-size: 14px;
+}
+.work-results article {
+  padding: 18px 0;
+  border-bottom: 1px solid #e1e6ed;
+  overflow-wrap: anywhere;
+}
+.work-results a {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  color: #17263b;
+  font-size: 17px;
+}
+.work-results a:hover strong {
+  text-decoration: underline;
+}
+.work-results small {
+  color: #445f85;
+  font-size: 13px;
+  flex: none;
+  width: 78px;
+}
+.work-results p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #495668;
+  margin: 6px 0 0 92px;
+  max-width: 74ch;
+}
+.work-results article > .ant-btn {
+  margin: 10px 6px 0 0;
+}
+.work-results article > .ant-btn:first-of-type {
+  margin-left: 92px;
+}
+.work-results aside {
+  margin: 15px auto;
+  max-width: 540px;
+  text-align: center;
+}
+.work-results aside > div:first-child {
   display: flex;
   gap: 8px;
   align-items: center;
 }
-.geo-left form .ant-input-affix-wrapper {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
-  border-radius: 6px;
-}
-.geo-left form .ant-btn {
-  height: 40px;
-  border-radius: 6px;
-}
-.geo-find .ant-btn-primary {
-  background: #192839;
-}
-.geo-find .ant-btn-primary:disabled {
-  background: #f3f5f7;
-}
-.ev-home-grid:has(.geo-active),
-.ev-home-grid:has(.geo-active) .ev-desk {
-  display: block;
-}
-.ev-home-grid:has(.geo-active) .ev-side,
-.ev-desk:has(.geo-active) > :not(.geo-find) {
-  display: none;
-}
-.geo-active {
-  display: grid;
-  grid-template-columns: minmax(370px, 43%) minmax(0, 1fr);
-  gap: 3%;
-}
-.geo-status,
-.geo-caption {
-  justify-content: space-between;
-  color: #536178;
-  font-size: 13px;
-  padding: 14px 0;
-}
-.pl-root .geo-find button:not(.ant-btn) {
-  color: #245299;
-  padding: 3px 5px;
-  background: none;
-}
-.geo-kinds {
-  flex-wrap: wrap;
-  border-bottom: 1px solid #d9e2ec;
-}
-.pl-root .geo-find .geo-kinds button {
-  color: #455467;
-  border-bottom: 2px solid transparent;
-  padding: 7px 5px;
-}
-.pl-root .geo-find .geo-kinds button[aria-pressed='true'] {
-  border-color: #192839;
-  color: #142133;
-  font-weight: 600;
-}
-.geo-list {
-  max-height: 560px;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.geo-row {
-  padding: 14px 10px;
-  border-bottom: 1px solid #e2e7ec;
-}
-.geo-row.highlighted {
-  background: #f1f6ff;
-  box-shadow: inset 3px 0 #2550a6;
-}
-.geo-row:hover {
-  background: #f6f8fb;
-}
-.pl-root .geo-row > button:not(.ant-btn) {
-  display: block;
-  text-align: left;
-  color: #182238;
-  width: 100%;
-  overflow-wrap: anywhere;
-  padding: 0;
-}
-.pl-root .geo-row > button:disabled {
-  cursor: default;
-}
-.geo-find small {
-  display: block;
-  font-size: 13px;
-  color: #536178;
-  line-height: 1.6;
-  margin-top: 4px;
-}
-.geo-row > div {
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.geo-row a {
+.work-results aside > div:first-child .ant-btn {
   margin-left: auto;
-  font-size: 13px;
 }
-.geo-map {
-  min-width: 0;
-  position: relative;
-  border-left: 1px solid #dce3ea;
-  padding-left: 5%;
-  text-align: center;
-}
-.geo-caption {
-  padding: 0 0 8px;
-  text-align: left;
-  min-height: 41px;
-}
-.geo-caption strong {
-  font-size: 21px;
-  color: #172236;
-  margin-right: 6px;
-}
-.geo-map .at-sphere canvas {
-  max-width: min(100%, 56vh, 550px);
-  border-radius: 50%;
-}
-.geo-map .at-sphere span {
-  font-size: 13px;
-  color: #546071;
-}
-.geo-controls {
-  justify-content: center;
-  margin: 10px 0;
-}
-.geo-street iframe {
-  width: 100%;
-  height: clamp(320px, 58vh, 620px);
-  border: 1px solid #dce4ea;
-}
-.geo-street a {
+.work-results canvas {
   display: block;
-  margin: 14px 0;
+  width: 100%;
+  height: auto;
+  touch-action: none;
 }
-.ev-home-grid:not(:has(.geo-active)) {
-  grid-template-columns: minmax(0, 1.16fr) minmax(370px, 1fr);
-}
-.ev-side .at-sphere canvas {
-  max-width: 355px;
-}
-@media (max-width: 900px) {
-  .ev-home-grid:not(:has(.geo-active)),
-  .geo-active {
-    grid-template-columns: 1fr;
+@media (max-width: 640px) {
+  .work-find form {
+    gap: 5px;
   }
-  .geo-active {
-    gap: 12px;
+  .work-find form .ant-btn {
+    padding: 0 9px;
   }
-  .geo-left {
-    display: contents;
+  .work-find form .anticon-thunderbolt {
+    display: none;
   }
-  .geo-left form {
-    grid-row: 1;
+  .work-results a {
+    display: block;
   }
-  .geo-map {
-    grid-row: 2;
-    padding: 0;
-    border: 0;
+  .work-results small {
+    display: block;
+    margin-bottom: 4px;
   }
-  .geo-map .at-sphere canvas {
-    max-width: min(80vw, 330px);
-  }
-  .geo-status {
-    padding: 0;
-  }
-  .geo-list {
-    max-height: none;
+  .work-results p,
+  .work-results article > .ant-btn:first-of-type {
+    margin-left: 0;
   }
 }
-@media (max-width: 540px) {
-  .geo-left form {
-    flex-wrap: wrap;
-  }
-  .geo-left form .ant-input-affix-wrapper {
-    flex-basis: 100%;
-  }
-  .geo-left form .ant-btn {
-    flex: 1;
-  }
-  .geo-caption {
-    flex-wrap: wrap;
-  }
-}
-.geo-find .ant-input::placeholder {
-  color: #5b6878;
-}
-.geo-find .ant-btn:disabled {
-  color: #566473;
-  border-color: #d9e0e9;
-}
-.geo-find .ant-input-prefix {
-  color: #435677;
+.work-results .at-credit {
+  display: block;
+  font-size: 12px;
+  color: #566579;
+  margin: 6px 0;
 }

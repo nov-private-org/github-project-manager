@@ -1,43 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Input, Button } from 'antd';
 import { SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { v2Req } from '../v2';
-import { places, readBoard, type Entry } from './regions';
+import { readBoard, type Entry } from './regions';
 import { find, type Remote, type Spot } from './find';
-import Globe from './Globe';
+const Globe = lazy(() => import('./Globe'));
 import './finder.css';
 
-function Streets({ spot }: { spot: Spot }) {
-  const [x, y] = spot.point;
-  const bounds = [x - 0.013, y - 0.009, x + 0.013, y + 0.009].join(',');
-  return (
-    <div className="geo-street">
-      <iframe
-        title={spot.title + '街道图'}
-        referrerPolicy="origin"
-        src={
-          'https://www.openstreetmap.org/export/embed.html?bbox=' + bounds + '&layer=mapnik&marker=' + y + ',' + x
-        }
-      />
-      <a href={'https://www.openstreetmap.org/#map=15/' + y + '/' + x} target="_blank" rel="noreferrer">
-        在 OpenStreetMap 查看道路和地名 ↗
-      </a>
-    </div>
-  );
-}
 export default function Finder() {
   const [input, edit] = useState('');
-  const [query, run] = useState('');
+  const query = input.trim();
   const [board, save] = useState<Entry[]>();
   const [partial, warn] = useState(false);
   const [remote, merge] = useState<Remote>();
-  const [pending, busy] = useState(false);
+  const [pending, busy] = useState<false | 'keyword' | 'ai'>(false);
   const [error, fail] = useState('');
   const [kind, filter] = useState('全部');
   const [chosen, chooseRow] = useState('');
   const [focus, setFocus] = useState<Spot>();
   const [zoom, scale] = useState(1);
-  const [street, streets] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
   const [limit, show] = useState(30);
   const request = useRef<AbortController | null>(null);
   const active = !!input.trim();
@@ -53,21 +35,25 @@ export default function Finder() {
     });
     return () => c.abort();
   }, [active, board]);
-  useEffect(() => () => request.current?.abort(), []);
-  useEffect(() => {
-    const timer = setTimeout(() => run(input.trim()), 220);
-    return () => clearTimeout(timer);
-  }, [input]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      request.current?.abort();
+    },
+    [],
+  );
   function reset() {
     chooseRow('');
     setFocus(undefined);
-    streets(false);
+
     scale(1);
     show(30);
   }
   function change(q: string) {
+    window.clearTimeout(timer.current);
+
+    if (q.trim()) timer.current = window.setTimeout(() => void submit(false, q.trim()), 350);
     if (!q.trim()) {
-      run('');
       save(undefined);
       warn(false);
     }
@@ -79,13 +65,15 @@ export default function Finder() {
     filter('全部');
     reset();
   }
-  async function submit(ai: boolean) {
-    const q = input.trim();
-    if (!q || pending) return;
-    run(q);
-    reset();
-    filter('全部');
-    busy(true);
+  async function submit(ai: boolean, q = input.trim()) {
+    if (!q) return;
+    window.clearTimeout(timer.current);
+    request.current?.abort();
+    if (ai) {
+      reset();
+      filter('全部');
+    }
+    busy(ai ? 'ai' : 'keyword');
     fail('');
     merge(undefined);
     const ctrl = new AbortController();
@@ -106,183 +94,149 @@ export default function Finder() {
       if (!ctrl.signal.aborted) busy(false);
     }
   }
-  const list = useMemo(() => find(query, board || [], remote), [query, board, remote]);
+  const [locations, setLocations] = useState<typeof import('./locations')>();
+  const matches = useMemo(() => find(query, board || [], remote), [query, board, remote]);
+  const needsLocations = matches.some((r) => r.contexts.length > 0);
+  useEffect(() => {
+    if (needsLocations && !locations)
+      void import('./locations').then(setLocations).catch(() => fail('地点信息加载失败，仍可打开原记录。'));
+  }, [needsLocations, locations]);
+  const list = useMemo(
+    () =>
+      matches.map((r) => ({
+        ...r,
+        spots: locations
+          ? Array.from(new Map(r.contexts.flatMap(locations.locate).map((s) => [s.key, s])).values())
+          : [],
+      })),
+    [matches, locations],
+  );
   const options = ['全部', ...new Set(list.map((r) => r.kind))];
   const rows = useMemo(
     () => (kind === '全部' || !list.some((r) => r.kind === kind) ? list : list.filter((r) => r.kind === kind)),
     [kind, list],
   );
-  const spots = useMemo(
-    () => Array.from(new Map(rows.flatMap((r) => r.spots.map((p) => [p.key, p] as const))).values()),
-    [rows],
-  );
-  const selected = focus || spots[0];
-  const colors = useMemo(() => Object.fromEntries(spots.map((p) => [p.country, '#829fc8'])), [spots]);
-  const row = rows.find((r) => r.key === chosen);
-  function fly(s: Spot, key = '') {
+  const row = rows.find((r) => r.key === chosen && r.spots.some((p) => p.key === focus?.key));
+  const colors = useMemo(() => Object.fromEntries((row?.spots || []).map((p) => [p.country, '#829fc8'])), [row]);
+  function fly(s: Spot, key: string) {
     chooseRow(key);
     setFocus({ ...s });
-    streets(false);
-    scale(s.city ? 1.65 : 1.12);
-    if (matchMedia('(max-width:900px)').matches)
-      document.querySelector('.geo-map')?.scrollIntoView({ block: 'nearest' });
-  }
-  function country(id: string) {
-    const p = places[id];
-    if (p) fly({ title: p.name, info: p.en, key: id, country: id, point: p.center });
+    scale(1);
   }
   return (
-    <section className={'geo-find' + (active ? ' geo-active' : '')} aria-label="搜索并定位">
-      <div className="geo-left">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit(false);
+    <section className={'work-find' + (active ? ' searching' : '')} aria-label="工作台搜索">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(false);
+        }}
+      >
+        <Input
+          prefix={<SearchOutlined />}
+          id="workspace-query"
+          aria-label="搜索任务、雷达和灵感"
+          placeholder="搜任务、创业雷达、灵感或点子"
+          maxLength={200}
+          allowClear
+          value={input}
+          onChange={(e) => change(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') change('');
           }}
+        />
+        <Button type="primary" htmlType="submit" disabled={!active}>
+          搜索
+        </Button>
+        <Button
+          onClick={() => void submit(true)}
+          disabled={!active}
+          loading={pending === 'ai'}
+          icon={<ThunderboltOutlined />}
         >
-          <Input
-            prefix={<SearchOutlined />}
-            aria-label="搜索城市、商品和任务"
-            maxLength={200}
-            allowClear
-            value={input}
-            placeholder="搜城市、商品、任务或灵感"
-            onChange={(e) => change(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') change('');
-            }}
-          />
-          <Button htmlType="submit" type="primary" disabled={!active || pending}>
-            搜索
-          </Button>
-          <Button
-            disabled={!active || pending}
-            title="手动调用现有 AI 搜索，可能消耗模型额度"
-            icon={<ThunderboltOutlined />}
-            onClick={() => void submit(true)}
-          >
-            AI 搜索
-          </Button>
-        </form>
-        {active && (
-          <>
-            <div className="geo-status" role="status">
-              {pending
-                ? '正在检索…'
-                : rows.length + ' 条结果 · ' + spots.length + ' 个地点' + (!board ? ' · 正在查任务和灵感' : '')}
-              <button type="button" onClick={() => change('')}>
-                返回工作台
-              </button>
-            </div>
-            {partial && <p>部分看板记录未加载</p>}
-            {error && <p>{error}</p>}
-            {remote?.intent && <p>AI 关键词　{remote.intent.keywords.join('、')}</p>}
-            <div className="geo-kinds">
-              {options.map((k) => (
-                <button
-                  type="button"
-                  aria-pressed={kind === k}
-                  key={k}
-                  onClick={() => {
-                    filter(k);
-                    reset();
-                  }}
-                >
-                  {k}
-                </button>
-              ))}
-            </div>
-            <div className="geo-list" key={kind + query}>
+          AI 搜索
+        </Button>
+      </form>
+      {active && (
+        <>
+          <div className="work-sources">
+            {options.map((k) => (
+              <Button
+                key={k}
+                type="text"
+                aria-pressed={kind === k}
+                onClick={() => {
+                  reset();
+                  filter(k);
+                }}
+              >
+                {k} {k === '全部' ? list.length : list.filter((r) => r.kind === k).length}
+              </Button>
+            ))}
+          </div>
+          <div role="status">
+            {!board || pending || (!remote && !error)
+              ? '正在搜索…'
+              : !list.length
+                ? '没有找到相关记录，试试缩短关键词。'
+                : null}
+            {partial && ' 部分看板记录未能读取。'} {error}
+            {remote?.intent?.keywords?.length ? 'AI 扩展词　' + remote.intent.keywords.join('、') : null}
+          </div>
+          <div className={'work-results' + (row ? ' locating' : '')}>
+            <div>
               {rows.slice(0, limit).map((r) => (
-                <div
-                  key={r.key}
-                  className={
-                    'geo-row' +
-                    (r.key ===
-                    (row?.key || rows.find((item) => item.spots.some((p) => p.key === selected?.key))?.key)
-                      ? ' highlighted'
-                      : '')
-                  }
-                >
-                  <button type="button" disabled={!r.spots.length} onClick={() => fly(r.spots[0], r.key)}>
-                    <strong>{r.title}</strong>
-                    <small>
-                      {r.kind} · {r.text}
-                    </small>
-                  </button>
-                  <div>
-                    {r.spots.length ? (
-                      r.spots.map((p) => (
-                        <button key={p.key} onClick={() => fly(p, r.key)}>
-                          {p.title}
-                        </button>
-                      ))
-                    ) : (
-                      <small>未识别出具体地点</small>
-                    )}
-                    {r.url && <a href={r.url}>看原文 ↗</a>}
-                  </div>
-                </div>
+                <article key={r.key} aria-current={row === r}>
+                  <a href={r.url}>
+                    <small>{r.kind}</small>
+                    <strong>{r.title} ↗</strong>
+                  </a>
+                  {r.text && <p>{r.text}</p>}
+                  {r.spots.map((s) => (
+                    <Button key={s.key} size="small" onClick={() => fly(s, r.key)}>
+                      定位{s.title}
+                    </Button>
+                  ))}
+                  {row === r && focus && (
+                    <aside>
+                      <div>
+                        <strong>{focus.title}</strong> · 参考位置 <Button onClick={reset}>收起地球</Button>
+                      </div>
+                      <Suspense fallback={<p>正在定位…</p>}>
+                        <Globe
+                          selected={focus.country}
+                          focus={focus}
+                          marks={row.spots}
+                          zoom={zoom}
+                          colors={colors}
+                          choose={(id) => {
+                            const s = row.spots.find((p) => p.country === id);
+                            if (s) fly(s, row.key);
+                          }}
+                          onSpot={(s) => fly(s, row.key)}
+                        />
+                      </Suspense>
+                      <Button
+                        aria-label="缩小地球"
+                        disabled={zoom <= 1}
+                        onClick={() => scale(Math.max(1, zoom / 1.4))}
+                      >
+                        −
+                      </Button>
+                      <Button
+                        aria-label="放大地球"
+                        disabled={zoom >= 5}
+                        onClick={() => scale(Math.min(5, zoom * 1.4))}
+                      >
+                        ＋
+                      </Button>
+                    </aside>
+                  )}
+                </article>
               ))}
               {rows.length > limit && <Button onClick={() => show(limit + 30)}>加载更多</Button>}
-              {!rows.length && !pending && board && <p>没有匹配结果。可试试“杭州”“东京”或“汽车进口”。</p>}
             </div>
-          </>
-        )}
-      </div>
-      {active && (
-        <div className="geo-map">
-          <div className="geo-caption">
-            <div>
-              <strong>{selected?.title || '全球'}</strong> {selected?.info}
-            </div>
-            {selected?.city && (
-              <Button type="primary" onClick={() => streets(!street)}>
-                {street ? '返回地球' : '查看街道'}
-              </Button>
-            )}
           </div>
-          {street && selected?.city ? (
-            <Streets spot={selected} />
-          ) : (
-            <>
-              <Globe
-                selected={selected?.country || ''}
-                colors={colors}
-                choose={country}
-                focus={selected}
-                marks={row?.spots || spots}
-                onSpot={(s) => fly(s, chosen)}
-                zoom={zoom}
-              />
-              <div className="geo-controls">
-                <Button aria-label="缩小地球" disabled={zoom <= 1} onClick={() => scale(Math.max(1, zoom / 1.4))}>
-                  −
-                </Button>
-                <Button
-                  onClick={() => {
-                    chooseRow('');
-                    scale(1);
-                    setFocus(selected ? { ...selected } : undefined);
-                  }}
-                >
-                  全部地点
-                </Button>
-                <Button aria-label="放大地球" disabled={zoom >= 4} onClick={() => scale(Math.min(4, zoom * 1.4))}>
-                  ＋
-                </Button>
-              </div>
-            </>
-          )}
-          <small>
-            {selected?.city
-              ? '城市标记为中心参考点，非任务地址。街道图由 OpenStreetMap 提供。'
-              : selected
-                ? '仅定位到国家或地区。搜索城市可查看街道。'
-                : '没有具体地点，暂不定位。'}{' '}
-            地名来自文字匹配。
-          </small>
-        </div>
+        </>
       )}
     </section>
   );

@@ -34,10 +34,15 @@ export default function GlobalHeader({
   const [poolAlerts, setPoolAlerts] = useState(0);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  function openSearch() {
+    const input = document.getElementById('workspace-query');
+    if (input) input.focus();
+    else setSearchOpen(true);
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -125,7 +130,7 @@ export default function GlobalHeader({
         </nav>
 
         <div className="gh-right">
-          <button type="button" className="gh-search-btn" onClick={() => setSearchOpen(true)} aria-label="全局搜索">
+          <button type="button" className="gh-search-btn" onClick={() => openSearch()} aria-label="全局搜索">
             <SearchOutlined aria-hidden="true" /><span className="gh-search-label">搜索</span><kbd>⌘K</kbd>
           </button>
           {onToggleAi ? (
