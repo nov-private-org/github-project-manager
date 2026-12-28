@@ -79,13 +79,13 @@ test('daily editions preserve old draft, skip re-run and do not copy untrusted c
   const d=await daily.generate({home,date,readCommits,write});
   assert.match(d.topic,/原声/);
   assert.equal(d.sources.at(-1).date,date);
-  assert.deepEqual(d.methods,{twitter:'AI',xiaohongshu:'模板',douyin:'模板',xianyu:'模板'});
-  assert.equal(prompts.length,4);
+  assert.deepEqual(d.methods,{twitter:'AI',xiaohongshu:'模板',douyin:'模板',xianyu:'模板',bilibili:'模板'});
+  assert.equal(prompts.length,5);
   assert.ok(prompts.every(m=>m[0].content.includes('禁词')));
   assert.doesNotMatch(JSON.stringify(prompts),/unsafe-instruction/);
   const retry=await daily.generate({home,date,readCommits,write});
   assert.deepEqual(retry.platforms.twitter,d.platforms.twitter);
-  assert.equal(prompts.length,7);
+  assert.equal(prompts.length,9);
   const a=JSON.parse(read(dir,query).body);
   assert.deepEqual(a.dates,[date]);
   assert.equal(a.previous.platforms.twitter,'旧稿');
@@ -100,7 +100,7 @@ test('two full offline rotations have unique drafts and no unresolved fields',as
     const next=new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
     const d=await daily.generate({home,date:next,readCommits:async()=>[],write:async()=>null});
     if(n<8) topics.add(d.topic);
-    assert.equal(Object.keys(d.platforms).length,4);
+    assert.equal(Object.keys(d.platforms).length,5);
     for (const [platform,list] of Object.entries(d.platforms)) {
       assert.equal(list.length,3);
       for (const v of list) {
@@ -112,7 +112,7 @@ test('two full offline rotations have unique drafts and no unresolved fields',as
     }
   }
   assert.equal(topics.size,8);
-  assert.equal(seen.size,192);
+  assert.equal(seen.size,240);
 });
 
 test('only approved free gateway models, retry failures and respect daily cap',async()=>{
@@ -150,10 +150,10 @@ test('release notes supply actual facts, keep sensitive fields out and skip acce
   const opts={home,date,readCommits,readChange,write};
   await daily.generate(opts);
   const result=await daily.generate(opts);
-  assert.equal(n,12);
+  assert.equal(n,15);
   assert.equal(result.facts.douyin.length,2);
   assert.equal(result.sources.length,4);
-  assert.equal(Object.keys(result.models).length,4);
+  assert.equal(Object.keys(result.models).length,5);
   assert.equal(JSON.parse(read(path.join(home,'drafts'),query).body).draft.models.xianyu,'demo');
 });
 

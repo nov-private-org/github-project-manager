@@ -2968,6 +2968,11 @@ const server = http.createServer(async (req, res) => {
         draftSync?.schedule();
         return json(res,{event});
       }
+      if (p === '/api/drafts/publish' && POST) {
+        if (!settings().accessPass && !siteGate.localBypass(req)) throw bad('需要工作台登录',403);
+        try { return json(res,await require('./draft-publish').api(body)); }
+        catch(e) { throw e.status===409?e:bad('发布队列暂不可用',503); }
+      }
       if (p === '/api/drafts/review' && POST) {
         const {config,provider,used}=imageSettings();
         const cloud=draftImages.allowed(config,provider)&&used<config.dailyLimit;

@@ -1,3 +1,4 @@
+import {XhsPublish} from './XhsPublish';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 
 type Plan={kind:'local'|'cloud'|'upload';prompt:string;direction?:string;frame?:string;count?:number;style?:string};
@@ -192,12 +193,13 @@ export function DraftApproval({date,platform,index,text,onRestore,children}:Prop
             {active.slots.map((s,i)=><Picture key={s.id} slot={s} index={i} view={view} act={act}/>)}
           </div>
           {!active.approvedAt&&ready&&<>
-            <label><input type="checkbox" checked={final} onChange={e=>checkFinal(e.target.checked)}/> 我已逐项核对最终正文、图片和隐私，确认可以手动发布</label>
+            <label><input type="checkbox" checked={final} onChange={e=>checkFinal(e.target.checked)}/> 我已逐项核对最终正文、图片和隐私，确认可以发布</label>
             <button className="bx-copy" disabled={!final} onClick={()=>act('approve',{confirmed:final})}>本人终审通过</button>
           </>}
         </fieldset>}
       </>}
     </section>
+    {platform==='xiaohongshu'&&<XhsPublish key={date+':'+(active?.revision||'')} date={date} decision={active}/>}
     {active?.approvedAt&&children(active.slots.map(s=>s.image!))}
   </>;
 }

@@ -173,7 +173,7 @@ async function gatewayWrite({config,used,bump,chat,video=false},messages,accept)
 }
 
 function start({home,readCommits,readChange,write,onSaved}) {
-  let busy=false,finished='',retryAt=0;
+  let busy=false,finished='',retryAt=0,pool;
   const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',hourCycle:'h23'});
   async function tick() {
     const date=drafts.today();
@@ -181,16 +181,22 @@ function start({home,readCommits,readChange,write,onSaved}) {
     const file=path.join(home,'daily-drafts.json');
     if (!fs.existsSync(file)) return;
     busy=true;
+    let lease;
     try {
       const config=JSON.parse(fs.readFileSync(file,'utf8'));
       if (config.enabled!==true) return;
       retryAt=Date.now()+30*60000;
+      // Local and cloud boards share one database. Only one may select today's topic.
+      pool??=require('./core-api/db').createPool();
+      lease=await pool.connect();
+      const lock=await lease.query("SELECT pg_try_advisory_lock(hashtext('gpm-daily-drafts')) AS acquired");
+      if(!lock.rows[0].acquired)return;
       const issue=await generate({home,date,readCommits,readChange,onSaved,write:(...args)=>write(config.writer,...args)});
       const missing=Object.keys(platforms).filter(p=>issue.methods[p]==='模板');
       if (!missing.length) finished=date;
-      console.log('每日备稿',date,missing.length?'待 AI 润色 '+missing.join(','):'四平台 AI 稿就绪');
+      console.log('每日备稿',date,missing.length?'待 AI 润色 '+missing.join(','):'各平台 AI 稿就绪');
     } catch (e) { console.error('每日备稿失败，将重试',e.code||e.name); }
-    finally { busy=false; }
+    finally { lease?.release(true); busy=false; }
   }
   tick();
   setInterval(tick,60000).unref();

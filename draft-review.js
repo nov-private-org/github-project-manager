@@ -5,7 +5,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const drafts=require('./drafts');
 const line='video-transcriber';
-const sizes={twitter:[1152,768],xiaohongshu:[864,1152],douyin:[720,1280],xianyu:[1024,1024]};
+const sizes={twitter:[1152,768],xiaohongshu:[864,1152],douyin:[720,1280],xianyu:[1024,1024],bilibili:[864,1152]};
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const stamp=()=>new Date().toISOString();
 function scope(dir,date,p) {

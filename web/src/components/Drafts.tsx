@@ -107,7 +107,7 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
     </details>}
     {multi && <div className="bx-review">
       <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 离开编辑框自动保存 · 发布仍需本人终审</span>
-      <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}手动发布</small>
+      <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}{platform==='xiaohongshu'&&model?'可定时发布':'手动发布'}</small>
     </div>}
     {warning && <p role="alert">{warning}</p>}
     <div className={multi?'bx-compare':'bx-columns'}>
