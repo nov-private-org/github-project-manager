@@ -1,14 +1,13 @@
 .atlas {
-  background:
-    radial-gradient(ellipse at 14% 48%, #142e74 0, transparent 44%),
-    linear-gradient(110deg, #0a1437, #101a3b 66%, #161e43);
-  color: #f6f9ff;
-  border-radius: 20px;
-  padding: 20px 24px 14px;
+  color: #23221f;
+  background: #fffefb;
+  border: 1px solid #e6e2d9;
+  border-radius: 19px;
+  padding: 18px 28px 15px;
   margin-bottom: 20px;
   min-width: 0;
   font:
-    14px/1.5 system-ui,
+    14px/1.55 system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
 }
@@ -20,7 +19,8 @@
 .atlas footer,
 .at-bar > span:first-child,
 .at-ranking button,
-.atlas h4 {
+.atlas h4,
+.at-places {
   display: flex;
   align-items: center;
 }
@@ -28,132 +28,157 @@
 .atlas footer,
 .atlas h4 {
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 .at-heading {
-  border-bottom: 1px solid #ffffff21;
+  border-bottom: 1px solid #edeae4;
   padding-bottom: 14px;
 }
 .atlas .at-heading h2 {
-  font-size: 20px;
-  color: white;
+  font-size: 19px;
+  color: #212122;
   margin: 0;
 }
 .at-heading h2 .anticon {
-  color: #89bfff;
-  margin-right: 5px;
+  color: #dc5428;
+  vertical-align: -2px;
 }
 .at-heading .ant-select {
-  width: 172px;
+  width: 160px;
 }
 .atlas.atlas button:not(.ant-btn) {
   background: transparent;
-  color: #c6d4f5;
+  color: #45443f;
   cursor: pointer;
-  font-size: 13px;
-  border: 0;
-  border-radius: 8px;
+  font-size: 14px;
+  border: none;
+  border-radius: 7px;
 }
 .at-tabs {
-  padding: 4px;
-  background: #060d26aa;
+  padding: 3px;
+  background: #f2f0ea;
   gap: 2px;
-  border-radius: 11px;
+  border-radius: 10px;
 }
 .atlas .at-tabs button {
-  padding: 8px 15px;
+  padding: 8px 16px;
 }
-.atlas .at-tabs .anticon {
+.at-tabs .anticon {
   margin-right: 6px;
 }
-.atlas.atlas button:not(.ant-btn):hover,
-.atlas.atlas button:not(.ant-btn)[aria-pressed='true'] {
-  background: #ffffff16;
-  color: white;
+.atlas.atlas button:not(.ant-btn):hover {
+  background: #eeeae3;
+  color: #1c1a16;
 }
-.atlas.atlas .at-tabs button[aria-pressed='true'] {
-  background: #3865fb;
+.atlas.atlas button[aria-pressed='true'],
+.atlas.atlas .at-detail button.at-action {
+  background: #242424;
   color: white;
   font-weight: 600;
 }
+.atlas.atlas .at-detail button.at-action {
+  padding: 12px 19px;
+  margin-top: 16px;
+  border-radius: 9px;
+}
+.atlas.atlas .at-detail button.at-action:hover,
+.atlas.atlas .at-tabs button[aria-pressed='true']:hover {
+  background: #414141;
+  color: white;
+}
 .at-body {
   display: grid;
-  grid-template-columns: 36% minmax(0, 1fr) 25%;
-  gap: 26px;
-  align-items: start;
-  padding: 21px 0;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 28px;
+  padding: 8px 4%;
 }
 .at-sphere {
-  align-self: center;
-  position: relative;
-  isolation: isolate;
+  grid-column: 2;
+  grid-row: 1;
   text-align: center;
-  background-image:
-    radial-gradient(#b8d4ff69 0.8px, transparent 1px), radial-gradient(#ffffff55 0.7px, transparent 1px);
-  background-size:
-    47px 49px,
-    31px 69px;
-  background-position:
-    10px 1px,
-    0 13px;
+  position: relative;
 }
 .at-sphere canvas {
-  width: 100%;
-  max-width: 367px;
   display: block;
+  width: 100%;
+  max-width: 380px;
   margin: auto;
   cursor: grab;
   touch-action: none;
-  filter: drop-shadow(0 0 16px #4877ff88);
+  filter: drop-shadow(0 11px 13px #15274435);
 }
 .at-sphere canvas:active {
   cursor: grabbing;
 }
-.at-sphere span {
-  display: inline-block;
-  font-size: 12px;
-  color: #bfcef1;
-}
-.at-kicker,
+.at-sphere span,
 .atlas footer,
 .atlas small,
-.atlas h3 span {
-  font-size: 12px;
-  color: #b1c3ee;
+.at-entries small {
+  color: #706e68;
   font-weight: 400;
+  font-size: 13px;
 }
-.atlas h3 {
-  color: white;
-  margin: 6px 0;
-  font-size: 25px;
-}
-.atlas h3 span {
+.at-sphere span {
   display: inline-block;
-  color: #ccdeff;
-  padding: 3px 9px;
-  background: #4864ac55;
-  border-radius: 6px;
-  vertical-align: middle;
+  padding: 5px 0;
+}
+.at-kicker {
+  font-size: 17px;
+  color: #a43b18;
+  font-weight: 600;
+}
+.atlas .at-detail h3 {
+  font-size: clamp(30px, 3vw, 44px);
+  margin: 10px 0 14px;
+  letter-spacing: -0.045em;
+  line-height: 1.27;
+  color: #20201e;
+}
+.atlas .at-detail p.at-answer {
+  font-size: 18px;
+  color: #302e29;
+  line-height: 1.65;
+  margin: 0 0 7px;
+}
+.atlas .at-detail p.at-example {
+  font-size: 15px;
+  color: #696761;
+  margin: 0 0 9px;
+}
+.atlas footer {
+  border-top: 1px solid #edeae4;
+  padding-top: 12px;
+}
+.atlas footer a,
+.atlas .at-detail button.at-toggle {
+  color: #475c91;
+}
+.at-body.comparing {
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  padding-block: 20px;
+}
+.comparing .at-sphere {
+  display: none;
+}
+.at-numbers {
+  margin-top: 18px;
 }
 .at-total {
-  font-size: 30px;
-  line-height: 1.2;
-  font-weight: 650;
-  color: white;
+  font-size: 23px;
+  font-weight: 600;
 }
 .atlas .at-detail button.at-bar {
   display: block;
   width: 100%;
-  padding: 7px 4px;
-  margin: 3px 0;
-  color: white;
+  padding: 8px 5px;
   text-align: left;
 }
 .at-bar > span:first-child,
 .at-ranking button {
-  gap: 7px;
-  font-size: 13px;
+  gap: 8px;
 }
 .atlas i {
   display: inline-block;
@@ -168,158 +193,163 @@
   white-space: nowrap;
 }
 .at-bar > span + span {
-  height: 6px;
-  border-radius: 4px;
-  margin-top: 7px;
-  background: #ffffff18;
-}
-.at-bar > span + span {
   display: block;
+  height: 6px;
+  background: #edeef3;
+  border-radius: 4px;
+  margin-top: 5px;
 }
 .at-bar > span + span > span {
   display: block;
   height: 100%;
   border-radius: inherit;
 }
-.atlas .at-detail button.at-toggle {
-  color: #a7caff;
-  padding: 3px 0;
-}
 .at-body aside {
+  border-left: 1px solid #edeae4;
+  padding-left: 22px;
   min-width: 0;
-  border-left: 1px solid #ffffff21;
-  padding-left: 18px;
-}
-.atlas h4 {
-  font-size: 15px;
-  margin: 0 0 10px;
-  color: white;
 }
 .at-body aside .ant-select {
   width: 100%;
-  margin-bottom: 12px;
+}
+.atlas h4 {
+  font-size: 16px;
+  margin: 15px 0 7px;
 }
 .at-ranking,
-.at-entries {
-  max-height: 303px;
+.at-entries,
+.at-places {
+  max-height: 420px;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #41578e transparent;
 }
 .atlas .at-ranking button {
-  padding: 10px 8px;
+  padding: 10px;
   text-align: left;
   width: 100%;
 }
-.atlas .at-ranking button[aria-pressed='true'] {
-  box-shadow: inset 3px 0 #79acff;
-}
 .at-entries {
-  max-height: 240px;
+  max-height: 184px;
+  margin-top: 10px;
 }
 .at-entries a {
   display: block;
-  padding: 11px 0;
-  color: white;
-  border-top: 1px solid #ffffff22;
+  padding: 10px 0;
+  color: #292925;
+  border-top: 1px solid #eeeae3;
   overflow-wrap: anywhere;
 }
-.at-entries a:hover,
-.atlas footer a {
-  color: #9eceff;
+.at-entries a:hover {
+  color: #304fac;
 }
 .at-entries small {
   display: block;
   margin-top: 4px;
 }
-.atlas footer {
-  border-top: 1px solid #ffffff21;
-  padding-top: 12px;
+.at-places {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  max-height: 120px;
+}
+.atlas .at-places button:not(.ant-btn) {
+  padding: 6px 10px;
+  background: #f4f2ed;
+  font-size: 13px;
+}
+.atlas .at-places button[aria-pressed='true'] {
+  background: #242424;
+}
+.at-check {
+  font-size: 13px;
+}
+.at-check input {
+  accent-color: #222;
+}
+.atlas button:focus-visible {
+  outline: 2px solid #dd643c;
+  outline-offset: -2px;
+}
+.rw-main:has(> .atlas) {
+  overflow: auto;
+  padding: 0 12px;
+  background: #f7f6f2;
 }
 .rw-main > .atlas {
   max-width: 1250px;
   margin: 18px auto;
 }
-@media (max-width: 1060px) {
-  .at-body {
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-  }
-  .at-body aside {
-    grid-column: 1/-1;
-    border-left: 0;
-    padding: 0;
-  }
-  .at-ranking {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    max-height: 145px;
-  }
+@media (max-width: 970px) {
   .at-heading .at-tabs {
     order: 3;
     width: 100%;
   }
   .at-heading .at-tabs button {
     flex: 1;
+    padding: 8px 2px;
+  }
+  .at-body {
+    padding: 14px 0;
+    gap: 12px;
+  }
+  .at-body.comparing {
+    grid-template-columns: 1fr;
+  }
+  .at-body aside {
+    border: none;
+    padding: 0;
   }
 }
-@media (max-width: 690px) {
+@media (max-width: 710px) {
   .atlas {
     padding: 14px;
-    border-radius: 14px;
   }
   .at-heading .ant-select {
-    width: 128px;
+    width: 122px;
   }
   .atlas .at-heading h2 {
     font-size: 17px;
   }
   .atlas .at-tabs button {
-    padding: 7px 0;
-    font-size: 12px;
+    font-size: 13px;
   }
-  .at-heading .at-tabs .anticon {
+  .at-tabs .anticon {
     display: none;
   }
-  .at-body,
-  .at-ranking {
+  .at-body {
     grid-template-columns: 1fr;
+    padding: 18px 0;
+  }
+  .at-sphere {
+    grid-column: 1;
+    grid-row: 2;
   }
   .at-sphere canvas {
-    max-width: 272px;
+    max-width: 260px;
+  }
+  .at-kicker,
+  .atlas .at-detail p.at-answer {
+    font-size: 15px;
+  }
+  .atlas .at-detail h3 {
+    font-size: 27px;
+  }
+  .atlas .at-detail button.at-action {
+    margin-top: 6px;
+    padding: 10px 13px;
   }
   .at-bar > span:first-child {
     font-size: 12px;
+    flex-wrap: wrap;
   }
-  .at-body {
-    padding: 12px 0;
+  .atlas footer {
+    font-size: 12px;
   }
 }
-.rw-main:has(> .atlas) {
-  overflow: auto;
-  padding: 0 12px;
-  background: #f3f5fb;
+
+.at-sphere .at-credit {
+  display: block;
+  color: #73716a;
+  font-size: 10px;
+  margin-bottom: 4px;
 }
-.rw-tabs:has(~ .rw-main > .atlas) .rw-tab {
-  white-space: nowrap;
-}
-.atlas .at-detail p {
-  color: #bfcff8;
-  font-size: 13px;
-}
-.atlas .at-detail p button.at-toggle {
-  padding: 4px;
-}
-.at-check {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  color: #d6e2ff;
-  font-size: 13px;
-}
-.at-check input {
-  accent-color: #4c78ff;
-}
-.atlas button:focus-visible {outline:2px solid #ffcc82;outline-offset:-2px}
-.atlas .at-tabs button:focus-visible {outline-offset:1px}
-.atlas .at-detail button.at-bar[aria-pressed=true]{background:#ffffff20}

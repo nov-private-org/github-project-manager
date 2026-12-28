@@ -31,8 +31,8 @@
 @media(max-width:720px){.ev-row{grid-template-columns:1fr;gap:9px;padding:16px}.ev-row b,.ev-row small{display:inline;margin-right:8px}.pl-root main.evening{padding:15px}.evening h1{font-size:22px}}
 
 /* Vincent T83 · 复用证据编辑室的纸白、墨色、梅子色和深色工具条 */
-.pl-root:has(> .ev-home){background:#f3f5fb}
-.pl-root main.ev-home{width:100%;max-width:1240px;margin:auto;padding:26px 32px 48px;color:#172345}
+.pl-root:has(> .ev-home){background:#f7f6f2}
+.pl-root main.ev-home{width:100%;max-width:1240px;margin:auto;padding:26px 32px 48px;color:#252523}
 .ev-home-head,.ev-home-head>div,.ev-panel-meta,.ev-current-actions,.ev-prog-top,.ev-prog-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ev-home-head,.ev-prog-top,.ev-prog-foot{justify-content:space-between}
 .ev-home-head{margin-bottom:20px}
@@ -40,29 +40,29 @@
 .ev-eyebrow{color:#54636d;border-left:1px solid #c7d1d1;padding-left:14px}
 .ev-head-actions .ant-btn{background:white;height:36px}
 .ev-home-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(325px,1fr);gap:20px;margin-bottom:20px}
-.ev-desk,.ev-side,.ev-home .bf-preview{min-width:0;border:1px solid #dee3f2;border-radius:16px;background:#fff;overflow:hidden}
+.ev-desk,.ev-side,.ev-home .bf-preview{min-width:0;border:1px solid #e6e2d9;border-radius:16px;background:#fff;overflow:hidden}
 .ev-desk,.ev-side{display:flex;flex-direction:column}
-.ev-current-panel{position:relative;flex:1;padding:28px 30px;background:linear-gradient(90deg,#141d51 5%,#17266ad9 54%,transparent 86%),url(./summit.svg) right center/cover}
-.ev-step-tag{display:inline-flex;background:#ffffff24;color:#fff;padding:5px 10px;border-radius:6px;font-weight:650;font-size:13px}
-.ev-muted{color:#dee8ff;font-size:13px}
-.ev-home .ev-current-panel h2{margin:18px 0 10px;font-size:clamp(22px,2vw,28px);line-height:1.4;letter-spacing:-.02em;color:#fff;max-width:74%}
-.ev-current-desc{text-wrap:pretty;font-size:15px;color:#ecf0ff;line-height:1.75;margin:0 0 24px;max-width:74%;white-space:pre-wrap}
+.ev-current-panel{position:relative;flex:1;padding:28px 30px;background:#fffefb}
+.ev-step-tag{display:inline-flex;background:#ffeadf;color:#ac3913;padding:5px 10px;border-radius:6px;font-weight:650;font-size:13px}
+.ev-muted{color:#696761;font-size:13px}
+.ev-home .ev-current-panel h2{margin:18px 0 10px;font-size:clamp(22px,2vw,28px);line-height:1.4;letter-spacing:-.02em;color:#212121;max-width:100%}
+.ev-current-desc{text-wrap:pretty;font-size:15px;color:#43423f;line-height:1.75;margin:0 0 24px;max-width:100%;white-space:pre-wrap}
 .ev-current-actions{gap:9px;position:relative}
 .ev-current-actions .ant-btn{font-size:14px}
 .ev-current-actions .ant-btn-default:not(:disabled){background:#fff;border-color:#c4d6d4}
-.ev-error{color:#ffceac}
-.ev-prog-card{background:#141c45;padding:18px 28px;color:#fff}
+.ev-error{color:#b03b28}
+.ev-prog-card{background:#f4f2ec;padding:18px 28px;color:#272622}
 .ev-prog-title{font-weight:600}
-.ev-prog-count,.ev-prog-foot{font-size:12px;color:#c9d6db}
-.ev-prog-count b{color:#c7d9ff;font-size:16px}
+.ev-prog-count,.ev-prog-foot{font-size:12px;color:#5b5956}
+.ev-prog-count b{color:#333;font-size:16px}
 .ev-steps{display:grid;grid-template-columns:repeat(10,1fr);gap:7px;margin:12px 0}
-.pl-root .ev-steps button.ev-step{height:36px;background:#273360;color:#e5eef1;border:1px solid #414e7f;font-weight:600;border-radius:7px}
-.pl-root .ev-steps button.is-current{background:#ffcd85;color:#30281c;border-color:#ffcd85}
+.pl-root .ev-steps button.ev-step{height:36px;background:white;color:#544f47;border:1px solid #e1ddd4;font-weight:600;border-radius:7px}
+.pl-root .ev-steps button.is-current{background:#242424;color:white;border-color:#242424}
 .pl-root .ev-steps button.is-done{background:#2a408c;color:#c9e4ff;border-color:#607dd1}
-.pl-root .ev-steps button.ev-step:is(:hover,:focus-visible){outline:2px solid #fff;outline-offset:1px}
+.pl-root .ev-steps button.ev-step:is(:hover,:focus-visible){outline:2px solid #dd643c;outline-offset:1px}
 .ev-side{padding:0 21px}
 .ev-side .ev-panel{padding:19px 0}
-.ev-side h3{margin:0 0 12px;color:#172345;font-size:16px}
+.ev-side h3{margin:0 0 12px;color:#252523;font-size:16px}
 .ev-side h3 .anticon{margin-right:5px;color:#664ddb}
 .pl-root .ev-panel button.ev-next-item{display:flex;gap:10px;align-items:center;background:transparent;text-align:left;width:100%;padding:10px 0;font-size:14px;border-radius:6px}
 .ev-next-num{background:#efedff;color:#5146b7;display:grid;place-items:center;border-radius:6px;width:25px;height:25px;font-size:13px;font-weight:600}
@@ -97,11 +97,4 @@
   .ev-current-actions .ant-btn{padding-inline:10px;font-size:13px}
   .ev-steps{grid-template-columns:repeat(5,1fr)}
   .ev-prog-foot{gap:4px}
-}
-.ev-current-actions .ant-btn-primary{background:#fff;color:#192a5c}
-.ev-current-actions .ant-btn-primary:hover{background:#dce7ff!important;color:#15234f!important}
-.ev-current-actions .ant-btn-default:not(:disabled){color:white;background:#101d4b88;border-color:#ffffff80}
-.ev-current-actions .ant-btn-default:not(:disabled):hover{background:#182664;color:white}
-@media(max-width:680px){
-.ev-current-panel{background-image:linear-gradient(90deg,#141d51f0,#162053ae),url(./summit.svg)}
 }

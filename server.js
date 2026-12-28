@@ -3822,7 +3822,7 @@ const server = http.createServer(async (req, res) => {
       if (!fp.startsWith(path.join(__dirname, 'web', 'dist')) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
         return json(res, { error: 'not found' }, 404);
       }
-      const mime = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.html': 'text/html' }[path.extname(fp)] || 'application/octet-stream';
+      const mime = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.html': 'text/html' }[path.extname(fp)] || 'application/octet-stream';
       res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=31536000, immutable' });
       return res.end(fs.readFileSync(fp));
     }

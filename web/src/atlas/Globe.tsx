@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { geoGraticule10, geoOrthographic, geoPath } from './sphere';
+import { drawEarth, loadEarth, type Maps } from './earth';
 import { places } from './regions';
 const grid = geoGraticule10();
 export default function Globe({
@@ -11,16 +12,53 @@ export default function Globe({
   colors: Record<string, string>;
   choose: (id: string) => void;
 }) {
+  const [maps, setMaps] = useState<Maps>();
+  const [moving, drag] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadEarth()
+      .then((d) => {
+        if (active) setMaps(d);
+      })
+      .catch(() => {
+        /* vector fallback */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [pose, setPose] = useState([102, 29]);
+  const [pose, setPose] = useState(places[selected]?.center || [102, 29]);
+  const frame = useRef(0);
+  const current = useRef(pose);
   const start = useRef<number[]>([]);
   const hits = useRef(new Map<number, string>());
   const [hover, setHover] = useState('');
   const [pick] = useState(() => document.createElement('canvas'));
   useEffect(() => {
-    if (places[selected]) setPose(places[selected].center);
+    const dest = places[selected]?.center;
+    drag(false);
+    if (!dest) return;
+    const [lon, lat] = current.current;
+    const dx = ((((dest[0] - lon) % 360) + 540) % 360) - 180,
+      dy = dest[1] - lat;
+    if (Math.abs(dx) + Math.abs(dy) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPose(dest);
+      return;
+    }
+    const t = performance.now();
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - t) / 480));
+      const u = k * k * (3 - 2 * k);
+      drag(k < 1);
+      setPose([lon + dx * u, lat + dy * u]);
+      if (k < 1) frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame.current);
   }, [selected]);
   useEffect(() => {
+    current.current = pose;
     const el = canvas.current!,
       index = pick;
     index.width = index.height = 800;
@@ -30,31 +68,36 @@ export default function Globe({
     const path = geoPath(proj, ctx),
       hit = geoPath(proj, mask);
     ctx.clearRect(0, 0, 800, 800);
-    const ocean = ctx.createRadialGradient(300, 240, 10, 400, 400, 375);
-    ocean.addColorStop(0, '#244db6');
-    ocean.addColorStop(0.83, '#0c235f');
-    ocean.addColorStop(1, '#2454ad');
-    ctx.beginPath();
-    path({ type: 'Sphere' });
-    ctx.fillStyle = ocean;
-    ctx.fill();
-    ctx.strokeStyle = '#8ad5ff';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    path(grid);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = '#83bcff49';
-    ctx.stroke();
+    if (maps) drawEarth(ctx, maps, pose, moving);
+    else {
+      const ocean = ctx.createRadialGradient(300, 240, 10, 400, 400, 375);
+      ocean.addColorStop(0, '#fbfdff');
+      ocean.addColorStop(0.83, '#dcebf9');
+      ocean.addColorStop(1, '#cadaee');
+      ctx.beginPath();
+      path({ type: 'Sphere' });
+      ctx.fillStyle = ocean;
+      ctx.fill();
+      ctx.strokeStyle = '#bfd2ea';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      path(grid);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#89abcf50';
+      ctx.stroke();
+    }
     hits.current.clear();
     Object.entries(places).forEach(([id, p], i) => {
       const shape = p.shape || { type: 'Point', coordinates: p.center };
       ctx.beginPath();
       path(shape);
-      ctx.fillStyle = colors[id] || '#657699';
-      ctx.fill();
-      ctx.strokeStyle = '#142b66';
-      ctx.lineWidth = 1.5;
+      if (!maps || (colors[id] && colors[id] !== '#829fc8')) {
+        ctx.fillStyle = (colors[id] || '#ccd0d7') + (maps ? '96' : 'ff');
+        ctx.fill();
+      }
+      ctx.strokeStyle = maps ? '#ffffff58' : '#f7fafe';
+      ctx.lineWidth = maps ? 1 : 1.5;
       ctx.stroke();
       mask.beginPath();
       hit(shape);
@@ -62,21 +105,15 @@ export default function Globe({
       mask.fill();
       hits.current.set(i + 1, id);
     });
-    const shade = ctx.createRadialGradient(333, 259, 95, 400, 400, 378);
-    shade.addColorStop(0, '#fff2');
-    shade.addColorStop(0.7, '#05135a11');
-    shade.addColorStop(0.94, '#06103d80');
-    shade.addColorStop(1, '#74e6ff75');
-    ctx.beginPath();
-    path({ type: 'Sphere' });
-    ctx.fillStyle = shade;
-    ctx.fill();
     if (places[selected]) {
       const p = places[selected];
       ctx.beginPath();
       path(p.shape || { type: 'Point', coordinates: p.center });
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'white';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#3b1d27ad';
+      ctx.stroke();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#ffbb64';
       ctx.stroke();
       const [x, y] = proj(p.center);
       const rad = Math.PI / 180;
@@ -87,13 +124,14 @@ export default function Globe({
       ) {
         ctx.beginPath();
         ctx.arc(x, y, 10, 0, 7);
-        ctx.fillStyle = '#ffb327';
+        ctx.fillStyle = '#ff642f';
+        ctx.strokeStyle = 'white';
         ctx.fill();
         ctx.lineWidth = 4;
         ctx.stroke();
       }
     }
-  }, [pose, colors, selected, pick]);
+  }, [pose, colors, selected, pick, moving, maps]);
   function at(x: number, y: number) {
     const rect = canvas.current!.getBoundingClientRect();
     return (
@@ -112,6 +150,7 @@ export default function Globe({
         height="800"
         aria-label="拖动旋转地球，点击选择国家或地区，也可使用地区搜索"
         onPointerDown={(e) => {
+          cancelAnimationFrame(frame.current);
           e.currentTarget.setPointerCapture(e.pointerId);
           start.current = [e.clientX, e.clientY, ...pose];
         }}
@@ -121,16 +160,19 @@ export default function Globe({
             setHover(at(e.clientX, e.clientY));
             return;
           }
+          drag(true);
           setHover('');
           const k = 140 / e.currentTarget.clientWidth;
           setPose([lon - (e.clientX - x) * k, Math.min(89, Math.max(-89, lat + (e.clientY - y) * k))]);
         }}
         onPointerLeave={() => setHover('')}
         onPointerCancel={() => {
+          drag(false);
           start.current = [];
         }}
         onPointerUp={(e) => {
           const [x, y] = start.current;
+          drag(false);
           start.current = [];
           if (Math.hypot(x - e.clientX, y - e.clientY) < 6) {
             const id = at(e.clientX, e.clientY);
@@ -138,7 +180,10 @@ export default function Globe({
           }
         }}
       />
-      <span>{places[hover]?.name || '拖动旋转 · 点击选区'}</span>
+      <span>{places[hover]?.name || '拖动地球，点击国家查看'}</span>
+      <a className="at-credit" href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">
+        Solar System Scope · CC BY 4.0
+      </a>
     </div>
   );
 }
