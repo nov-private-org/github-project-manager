@@ -20,6 +20,7 @@ const loadMobile = () => import('./components/MobileApp');
 
 const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
+const JobHub = React.lazy(() => import('./jobs/JobHub'));
 const CleanJobs = React.lazy(() => import('./jobs/CleanJobs'));
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
@@ -32,7 +33,10 @@ const LazyMobile = React.lazy(loadMobile);
 const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|m)?\/?$/;
 
 function PageFor({ pathname }: { pathname: string }) {
-  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') return <CleanJobs />;
+  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') {
+    const params = new URLSearchParams(location.search);
+    return params.get('scope') === 'licensed' || params.get('mode') === 'classic' ? <CleanJobs /> : <JobHub />;
+  }
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
   if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile />;

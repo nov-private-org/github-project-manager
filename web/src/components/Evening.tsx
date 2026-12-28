@@ -5,6 +5,8 @@ import {
   PlaySquareOutlined, FileTextOutlined, RadarChartOutlined, CalendarOutlined, OrderedListOutlined,
 } from '@ant-design/icons';
 import { useBoard } from '../store';
+import { v2Req } from '../v2';
+import { newPicks, previousPicks } from '../jobs/arrivals';
 import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type Night } from './eveningPlan';
 import { BriefingPreview } from './Briefing';
 import './evening.css';
@@ -18,6 +20,28 @@ function read():Journal {
 const focusKey='repo-board:video-launch:1';
 function currentStep() {
   try { return focusIndex(localStorage.getItem(focusKey)); } catch { return 0; }
+}
+
+function JobsLink() {
+  const [hint,setHint]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    let timer=0;
+    const load=async(update:boolean)=>{
+      try{
+        const data=await v2Req<{ids:string[];refreshing:boolean}>('/api/clean-jobs',{
+          method:'POST',signal:controller.signal,body:{op:'cityHighlights',update},
+        });
+        if(controller.signal.aborted)return;
+        const count=newPicks(data.ids,previousPicks()).size;
+        setHint(count?'新入选 '+count:data.ids.length?'已核 '+data.ids.length:data.refreshing?'更新中':'');
+        if(data.refreshing)timer=window.setTimeout(()=>load(false),10000);
+      }catch{ /* Job data must never block the rest of the workbench. */ }
+    };
+    void load(true);
+    return ()=>{controller.abort();window.clearTimeout(timer)};
+  },[]);
+  return <a href="/?view=jobs"><SolutionOutlined/><span>纯净招聘</span>{hint&&<small className="ev-job-count">{hint}</small>}</a>;
 }
 
 export default function Evening({all}:{all:()=>void}) {
@@ -98,7 +122,7 @@ export default function Evening({all}:{all:()=>void}) {
             <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
             <a href="/radar#inbox"><FileTextOutlined/><span>灵感收件</span></a>
             <a href="/video"><PlaySquareOutlined/><span>视频提取</span></a>
-            <a href="/?view=jobs"><SolutionOutlined/><span>纯净招聘</span></a>
+            <JobsLink/>
             <a href="/radar#radar"><RadarChartOutlined/><span>创业雷达</span></a>
           </div>
         </section>

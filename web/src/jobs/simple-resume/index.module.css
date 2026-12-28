@@ -1,0 +1,421 @@
+.root {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem 2.5rem;
+    color: var(--resume-text);
+    transition: color 0.42s ease;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+        "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+}
+
+.header {
+    margin-bottom: 1.75rem;
+}
+
+.headerAlignCenter {
+    text-align: center;
+}
+
+.headerAlignLeft {
+    text-align: left;
+}
+
+.headerAlignRight {
+    text-align: right;
+}
+
+.metaRowCenter {
+    justify-content: center;
+}
+
+.metaRowLeft {
+    justify-content: flex-start;
+}
+
+.metaRowRight {
+    justify-content: flex-end;
+}
+
+.name {
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    margin: 0 0 0.75rem;
+    color: var(--resume-h1);
+}
+
+.metaRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    font-size: 0.875rem;
+    color: var(--resume-text-soft);
+}
+
+.metaItem {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.metaIcon {
+    width: 16px;
+    height: 16px;
+    opacity: 0.75;
+}
+
+/* 联系信息 SVG 为黑色描边 img，深色应用外观下反相为浅色 */
+:global(html[data-theme="dark"]) .metaIcon {
+    filter: brightness(0) invert(1);
+    opacity: 0.9;
+}
+
+.intention {
+    display: flex;
+    align-items: baseline;
+    gap: 0.15rem;
+    margin-top: 0.65rem;
+    font-size: 0.9375rem;
+    color: var(--resume-text);
+}
+
+.intentionLabel {
+    flex: 0 0 auto;
+}
+
+.section {
+    margin-bottom: 1.75rem;
+}
+
+.sectionTitle {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    margin: 0 0 0.35rem;
+    letter-spacing: 0.02em;
+    color: var(--resume-h2);
+}
+
+.rule {
+    border: none;
+    border-top: 2px solid var(--resume-h2);
+    margin: 0 0 1rem;
+}
+
+.workHead {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem 1rem;
+    margin-bottom: 0.65rem;
+}
+
+.workCompany {
+    font-weight: 700;
+    flex: 0 0 34%;
+    min-width: 0;
+    color: var(--resume-h3);
+}
+
+.workRole {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    font-weight: 400;
+    color: var(--resume-text-soft);
+}
+
+.workWhen {
+    flex: 0 0 26%;
+    min-width: 0;
+    text-align: right;
+    color: var(--resume-text-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.squareList {
+    margin: 0 0 0.65rem;
+    /* 为 marker 预留宽度；marker 由 li 绘制，勿在 li 上 display:flex（易丢圆点/被 overflow 裁切） */
+    padding-inline-start: 1.35em;
+    list-style-type: square;
+}
+
+.squareList li {
+    margin-bottom: 0.35rem;
+    color: var(--resume-text-softer);
+}
+
+.techLine {
+    display: flex;
+    align-items: baseline;
+    gap: 0.15rem;
+    font-size: 0.875rem;
+    color: var(--resume-text-softer);
+    margin-bottom: 1.25rem;
+}
+
+.techLabel {
+    flex-shrink: 0;
+    font-weight: 700;
+}
+
+.projectBlock {
+    margin-bottom: 1.5rem;
+}
+
+.projectHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.5rem;
+}
+
+.projectName {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--resume-h3);
+}
+
+.projectWhen {
+    color: var(--resume-text-soft);
+    white-space: nowrap;
+    font-size: 0.875rem;
+}
+
+.subLabel {
+    font-weight: 700;
+    margin: 0.65rem 0 0.35rem;
+    font-size: 0.9375rem;
+    color: var(--resume-h3);
+}
+
+.customTitledItem {
+    margin-bottom: 0.8rem;
+}
+
+.customItemTitle {
+    margin-bottom: 0.2rem;
+    font-weight: 700;
+    color: var(--resume-h3);
+}
+
+.paragraph {
+    margin: 0 0 0.5rem;
+    color: var(--resume-text-softer);
+    text-align: justify;
+}
+
+.numbered {
+    margin: 0;
+    /* 有序列表数字区需明显宽于无序列表，双位数序号才不会「压住」首字 */
+    padding-inline-start: 2.25em;
+    list-style-type: decimal;
+}
+
+.numbered li {
+    margin-bottom: 0.45rem;
+    color: var(--resume-text-softer);
+    text-align: start;
+}
+
+.eduRow {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+}
+
+.eduSchool {
+    font-weight: 700;
+    flex-shrink: 0;
+    color: var(--resume-h3);
+}
+
+.previewHot {
+    border-radius: 6px;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.previewHotActive {
+    cursor: pointer;
+}
+
+.previewHotActive:hover {
+    background-color: color-mix(in srgb, var(--resume-h3) 6%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--resume-h3) 22%, transparent);
+}
+
+.inlineEditable {
+    display: inline-block;
+    min-width: 1ch;
+    border-radius: 4px;
+    padding: 0 2px;
+    white-space: pre-wrap;
+    transition:
+        background-color 0.18s ease,
+        box-shadow 0.18s ease,
+        color 0.18s ease;
+}
+
+.inlineEditableActive {
+    cursor: text;
+}
+
+.inlineEditableActive:hover {
+    background: color-mix(in srgb, var(--resume-h3) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--resume-h3) 24%, transparent);
+}
+
+.inlineEditableEmpty {
+    color: var(--resume-text-soft);
+    font-style: italic;
+}
+
+.inlineEditor {
+    width: min(100%, 22rem);
+    max-width: 100%;
+    min-width: 6rem;
+    padding: 0.2rem 0.45rem;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--resume-h3) 36%, transparent);
+    background: color-mix(in srgb, white 88%, var(--resume-h3) 6%);
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--resume-h3) 10%, transparent);
+    outline: none;
+}
+
+.inlineEditorArea {
+    display: block;
+    width: 100%;
+    resize: vertical;
+}
+
+.inlineBlock {
+    display: block;
+    width: 100%;
+}
+
+.inlineFill {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+}
+
+.inlineSeparator {
+    display: inline-block;
+    padding: 0 0.2rem;
+}
+
+.eduMid {
+    flex: 1 1 auto;
+    text-align: left;
+    color: var(--resume-text-soft);
+    padding: 0 0.5rem;
+}
+
+.eduDates {
+    flex-shrink: 0;
+    color: var(--resume-text-soft);
+    white-space: nowrap;
+}
+
+/* li 使用 .listRow：保持默认 list-item；勿对 li 写 display:flex，否则易丢圆点/序号 */
+.listRow::marker {
+    color: inherit;
+}
+
+.listRowMain {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+}
+
+/* flex 子项默认 min-width:auto，长文可能溢出；放开收缩以便换行 */
+.listRowMain > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.listRowAction,
+.listAddBtn {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    font-size: 0.75rem;
+    line-height: 1.65;
+    color: var(--resume-text-soft);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.12em;
+    white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .listRowMain:not(:hover):not(:focus-within) .listRowAction {
+        opacity: 0;
+    }
+}
+
+.listRowAction:hover,
+.listAddBtn:hover {
+    color: var(--resume-h3);
+}
+
+.listAddBtn {
+    margin-top: 0.2rem;
+}
+
+@media print {
+    .root {
+        max-width: none;
+        padding: 0;
+        color: #000 !important;
+        --resume-text: #000 !important;
+        --resume-text-soft: #000 !important;
+        --resume-text-softer: #000 !important;
+        --resume-h1: #000 !important;
+        --resume-h2: #000 !important;
+        --resume-h3: #000 !important;
+    }
+
+    .metaIcon {
+        filter: none !important;
+        opacity: 1 !important;
+    }
+
+    .listRowAction,
+    .listAddBtn {
+        display: none !important;
+    }
+
+    /* 屏幕上的省略在 PDF 里会变成「缺字」 */
+    .workWhen,
+    .projectWhen {
+        overflow: visible !important;
+        text-overflow: clip !important;
+        white-space: normal !important;
+    }
+
+    /* 打印引擎对两端对齐 + 中文断行偶发异常，简历以可读优先 */
+    .paragraph {
+        text-align: start !important;
+    }
+
+    .squareList {
+        padding-inline-start: 1.45em;
+    }
+
+    .numbered {
+        padding-inline-start: 2.5em;
+    }
+}

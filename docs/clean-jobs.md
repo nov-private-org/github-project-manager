@@ -64,3 +64,44 @@
 ### 2026-12-28 按相关性补漏
 
 将初版按时间排序的美国后端样本与 [Himalayas 相关性检索](https://himalayas.app/jobs/api/search?q=backend&country=US&exclude_worldwide=true&sort=relevant) 对照，现有采样未覆盖原站前十条。增加相关性首屏和中国区前端两页，继续按源内职位标识去重。按“近 7 天”“过去两周”“最近 30 天”“今日更新”筛选时，使用来源的发布或更新日期，按北京时间自然日含当天。刷新不会把旧岗位排成新发布。仅看允许商业展示的来源可打开[已筛选的私人工作台](https://gpm.quads.ltd/?view=jobs&scope=licensed)。该筛选用于内部核查，不能替代服务端对外发布控制。
+
+## 2026-12-29 · 私人五城开发岗与简历
+
+[GPM 纯净招聘](https://gpm.quads.ltd/?view=jobs)默认显示「优先看」。工作台在访问时按需更新，首次进入显示本次通过复核的数量，此后提示这台浏览器里新入选的编号。新入选不代表新发布。没有定时爬取、外部消息或自动申请。旧工具保留在[原版](https://gpm.quads.ltd/?view=jobs&mode=classic)。本页仅限个人登录工作台，未开放商用展示。
+
+### 怎样筛选和核验
+
+- 北京、上海、广州、深圳、杭州，以官网注明的工作地点为准。一个多地岗位可出现在多座城市。按发布方职位编号去重，标题相同但有独立编号的岗位可能代表不同编制。方向依据标题和开发职责，可多选归类。排除标题明确的猎头、外包、非研发、实习等。无法从标题保证实际签约主体或识别全部外包。
+- 有日期的岗位需在北京时间近 14 个自然日内发布或更新。优先看还要求近 6 小时列表和单岗回查的编号、标题、城市一致，且无明确过期或停招信号。已知首发已满 30 天或有长期重复记录的降到全部线索。刷新日期本身不会把原有岗位变成新岗。14 天和 30 天是经验阈值，未用真实招聘回复率训练或校准。
+- 只有官网列表、无日期、详情暂时读不到、超出优先时限的进「全部线索」。明确关闭、到截止时间、从完整新列表消失，或列表超过 24 小时未成功读到，均从当前结果移除。未查全时，旧页的未重读条目降级，禁止以缺页判定停招。官网有记录仍可能冻结编制，无法确认企业是否阅读或处理了简历。
+- 操作时点开岗位重核，单岗缓存 5 分钟。打开工作台或进入岗位页触发过期来源的一轮更新。成功来源间隔 6 小时，手动更新至少间隔 30 分钟，失败来源 15 分钟后重试，限流按返回时间延后。每个源顺序分页，通用上限 60 页，蚂蚁上限 80 页，每轮分页最多 4 分钟，网易遇页间重叠才用另一种分页补查一次。每个来源每轮最多复核 60 条近期候选，连续两次无法判断或超过 3 分钟即停止该来源的自动复核。未完成的不进入优先看。
+- 采集只用固定来源和公开职位字段。回查小红书用官网职位原名，其他站用原始编号。无登录态、求职输入和简历外发。仅保存筛选字段和简短职责片段，原文和申请均回企业官网。服务端缓存写在配置目录同级的独立 jobs 目录，不跟随代码发布。
+
+### 当日核对范围
+
+下表为北京时间 12 月 29 日早晨本地实测。官网总数含其他城市和非开发岗，不能当作推荐数量。采样会变化，以界面显示的读取时间和筛选依据为准。
+
+| 官网 | 不同编号 / 官网总数 | 回查依据 |
+| --- | ---: | --- |
+| [腾讯](https://careers.tencent.com/search.html) | 1893 / 1893 | 列表有效标识及同编号详情 |
+| [网易](https://hr.163.com/job-list.html?workType=0) | 1895 / 1895 | 社招、招聘人数及同编号详情 |
+| [美团](https://zhaopin.meituan.com/web/social) | 2831 / 2831 | 社招状态、截止日期及详情首发时间 |
+| [蚂蚁集团](https://talent.antgroup.com/) | 1202 / 1204 | 同编号详情。两种分页均差 2 个编号，可能漏岗 |
+| [小红书](https://job.xiaohongshu.com/social) | 874 / 874 | 用官网标题重查，要求原编号及招聘中状态 |
+| [携程](https://job.ctrip.com/#/experienced/jobList) | 377 / 377 | 按官网投递编号回查职位 |
+
+另查 12 个官网页面，未能取得可靠日期的只列线索。来源包括 [YouNavi](https://younavi.me/careers)、[授客 AI](https://www.soke.cn/careers)、[MemoryLake](https://www.memorylake.ai/zh/careers)、[光启无界](https://lumicross.ai/zh/careers)、[飞派科技](https://www.flypai.com/jobs.html)、[杰诺科技](https://jienor.com/join/)、[DTNS.OS](https://www.dtns.top/join.html)、[EverMind](https://evermind.ai/zh/careers)、[LiblibAI](https://www.liblib.art/us/joinus)、[风铃 AI](https://wbellai.com/careers)、[具影智能](https://www.joiningsim.com/pages/careers/frontend-engineer.html)、[优码云](https://www.umayun.com/careers)。
+
+共 688 条五城开发岗线索，210 条近期岗位回查一致，其中 20 条已知首发满 30 天，余下 190 条进入优先看。例如[美团券平台岗位](https://zhaopin.meituan.com/web/position/detail?highlightType=social&jobUnionId=4104208400)显示 12 月 28 日刷新，详情首发为 1 月 15 日。无证据证明其已经停招。[百度](https://talent.baidu.com/jobs/list?recruitType=SOCIAL)本轮返回未授权，[小米](https://hr.xiaomi.com/)的公开查询拒绝请求，京东的筛选结果未能可靠复现。未覆盖字节、阿里各业务线、需要登录的站点和全网中小企业。不能估算全网召回率。
+
+### 简历与同步
+
+[我的简历](https://gpm.quads.ltd/?view=jobs&tab=resume)可导入 Simple Resume 或简历工坊备份，DOCX、TXT、Markdown 以正文方式导入。针对岗位复制基础简历，重排已有经历，缺少的技能只提醒。可点预览文字改动、备份单份 JSON 或打印为 PDF。浏览器本地存储版本、收藏、投递进度及入选历史。同一设备上不同域名的数据也不互通。跳到官网不记录投递，投完再手动标记。
+
+Simple Resume 以同级 simple-resume 目录的编辑器为准。Vite 开发监听组件、样式、两个图标、类型、迁移和字段路径工具，共 7 个文件。构建前再同步，运行 `node scripts/sync-simple-resume.mjs --check` 可对照。独立检出缺少上游时使用仓内已同步的组件。新增应用依赖、跨库接口变动需重新适配并验证。线上版本随 GPM 正常构建发布更新，单独发布 Simple Resume 不会热替换线上资源。用户数据、账户、设置与模型请求不复制。
+
+### 实现参考与反例
+
+2026-12-29 在 GitHub 搜索 “careers Tencent job board China portal API” “社招 官网 分页 职位” “job board stale ghost jobs status reposted” “local resume tailoring version PDF”。复核 9 个直接相关实现。[Hiring-Radar](https://github.com/simonlin1212/Hiring-Radar)、[AILabsWatch](https://github.com/iFurySt/AILabsWatch/blob/main/docs/references/chinese-ai-labs-jobs.md)、[career-ops-ui](https://github.com/Fighter90/career-ops-ui/blob/main/server/lib/sources/tencent.mjs)、[job-pro](https://github.com/HA7CH/job-pro/tree/main/cli/src)、[JobHunt-CLI](https://github.com/Enzoding/JobHunt-CLI/tree/main/src/sites)用于核对公开来源和分页差异。[SignalCheck](https://github.com/jonokane/signalcheck)、[jobs](https://github.com/galason/jobs/blob/main/docs/agents/job-lifecycle.md)用于查证页面可达但已关闭、分页截断的反例，另参考 [Google 的过期职位处理](https://developers.google.com/search/docs/appearance/structured-data/job-posting)。[Reactive Resume](https://github.com/reactive-resume/reactive-resume)、[Rizzume](https://github.com/katpadi/rizzume)用于比较简历版本和导出。直接复用自有简历工坊和 Simple Resume，公开仓库只参考方法，自行实现固定的只读来源和核验逻辑，未安装其依赖。
+
+X 公开索引及站点检索覆盖“[僵尸岗位 反复刷新](https://x.com/search?q=%E5%83%B5%E5%B0%B8%E5%B2%97%E4%BD%8D%20%E5%88%B7%E6%96%B0)” “job board stale postings” “resume tailoring per job”，有效原帖 0，未覆盖登录后内容。没有把搜索缺失当成没有需求或同行。未试投、未联络招聘方，未调用第三方推理。

@@ -1,0 +1,220 @@
+.jobhub {
+  --ink:#0f172a;
+  --blue:#0369a1;
+  --line:#e2e8f0;
+  --soft:#f0f7fc;
+  --muted:#475569;
+  min-height:100dvh;
+  color:var(--ink);
+  background:#f5f7fa;
+  font:14px/1.55 var(--rb-font);
+}
+.jobhub .jh-shell {width:min(1296px,94%);margin:auto}
+.jobhub main.jh-shell {padding:20px 0 64px}
+.jobhub :where(button:not(.ant-btn)) {font:inherit;color:inherit;border:0;background:transparent;padding:0;cursor:pointer}
+.jobhub :focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.jobhub a {color:var(--blue)}
+.jobhub a:hover {text-decoration:underline}
+.jobhub :where(p,h1,h2) {margin:0}
+.jobhub .ant-btn {box-shadow:none}
+.jobhub a.ant-btn:hover {text-decoration:none}
+.jh-top {background:white;border-bottom:1px solid var(--line)}
+.jh-top .jh-shell,.jh-brand,.jh-home,.jh-top nav,.jh-top nav button,.jh-toolbar,.jh-choices,.jh-count,.jh-count button,.jh-row,.jh-company,.jh-tags,.jh-actions,.jh-cvbar,.jh-line,.jh-target,.jh-track .cj-actions {display:flex;align-items:center}
+.jh-top .jh-shell {height:65px;gap:24px}
+.jh-brand {font-weight:700;font-size:19px;letter-spacing:.04em;gap:10px}
+.jh-brand .anticon {padding:6px;border-radius:9px;background:#0c4a6e;color:white;font-size:21px}
+.jh-top .jh-classic,.jh-top .jh-home {gap:6px;color:var(--muted);font-size:13px}
+.jh-top .jh-home {border-right:1px solid var(--line);padding-right:20px}
+.jh-top .jh-classic {margin-left:auto}
+.jh-top nav {margin-left:30px;height:100%;gap:26px}
+.jobhub .jh-top nav button {gap:7px;color:var(--muted);height:100%;position:relative;font-size:15px}
+.jh-top nav button small {background:var(--soft);font-size:12px;border-radius:5px;padding:0 6px}
+.jobhub .jh-top nav button[aria-current],.jobhub .jh-top nav button:hover {color:var(--blue);font-weight:600}
+.jh-top nav [aria-current]::after {content:"";position:absolute;inset:auto 0 0;height:3px;background:currentColor;border-radius:4px 4px 0 0}
+.jh-filters,.jh-results,.jh-detail,.jh-form,.jh-track,.jh-target,.jh-cvbar {background:white;border:1px solid var(--line);border-radius:12px}
+.jh-filters {padding:17px 22px 11px}
+.jh-toolbar {gap:12px;margin-bottom:10px}
+.jh-toolbar .ant-input-affix-wrapper {max-width:500px;min-width:0;height:40px;background:#f8fafc;border-color:var(--line)}
+.jh-toolbar .ant-input-prefix {color:#64748b;margin-right:8px}
+.jh-toolbar .ant-select {width:175px;height:40px;flex-shrink:0}
+.jh-toolbar .ant-btn {height:40px}
+.jobhub .jh-scope {margin-left:auto;color:var(--blue);font-size:13px;white-space:nowrap;min-height:40px}
+.jh-sources {width:min(318px,75vw);font-size:13px;line-height:1.7;color:#475569}
+.jh-sources b {color:#0f172a}
+.jh-sources p {margin:4px 0 10px}
+.jobhub .jh-order {min-height:40px;white-space:nowrap;font-size:13px;color:var(--muted)}
+.jh-order:hover {text-decoration:underline}
+.jh-focus {color:#334155;font-size:14px;line-height:1.8;padding-top:6px}
+.jh-choices {flex-wrap:wrap;gap:5px;margin:5px 0}
+.jh-choices>span {font-size:13px;color:var(--muted);margin-right:12px}
+.jobhub .jh-choices button {font-size:14px;padding:5px 14px;border-radius:7px;transition:background .14s}
+.jobhub .jh-choices button:hover,.jobhub .jh-count button:hover {background:#f5f7fa}
+.jobhub .jh-choices button[aria-pressed=true],.jobhub .jh-count button[aria-pressed=true] {color:var(--blue);background:#e4f2fc;font-weight:600}
+.jh-columns {display:grid;grid-template-columns:minmax(355px,43fr) minmax(0,57fr);gap:16px;margin-top:16px;height:max(525px,calc(100dvh - 345px))}
+.jh-results,.jh-detail {min-height:0;min-width:0;overflow:hidden}
+.jh-results {display:flex;flex-direction:column}
+.jh-count {gap:5px;padding:8px 14px 8px 20px;min-height:52px;border-bottom:1px solid var(--line)}
+.jh-count {flex-wrap:wrap}
+.jh-switch {display:flex;gap:4px;margin-right:auto}
+.jh-count .jh-switch b {font-size:13px}
+.jh-row-main small {margin-left:auto;font-size:12px;white-space:nowrap;color:#047857}
+.jh-row-main small.jh-uncertain {color:var(--muted)}
+.jobhub .jh-count button {border-radius:6px;color:var(--muted);gap:5px;padding:7px 10px;font-size:13px}
+.jh-list,.jh-detail,.jh-form,.jh-preview {overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+.jh-list {flex:1}
+.jh-list .jh-row {border-bottom:1px solid #edf1f5;padding:0 10px 0 0;transition:background .14s}
+.jh-row:hover {background:#f8fafc}
+.jh-row.jh-current {background:#eff7fd;box-shadow:3px 0 0 var(--blue) inset}
+.jobhub .jh-row-main {flex:1;min-width:0;text-align:left;padding:11px 14px 11px 20px;overflow-wrap:anywhere;outline-offset:-3px}
+.jh-row-main strong {font-size:15px;font-weight:600;line-height:1.5;display:block}
+.jh-current strong {color:var(--blue)}
+.jh-row-main>span {font-size:13px;display:flex;align-items:center;gap:10px;margin-top:5px;color:var(--muted)}
+.jh-row-main i {background:#94a3b8;width:3px;height:3px;border-radius:50%}
+.jh-row-main em {font-size:12px;color:#047857;font-style:normal}
+.jobhub .jh-star {font-size:18px;color:#64748b;min-width:44px;height:44px;display:grid;place-items:center;border-radius:8px}
+.jobhub .jh-star:hover {background:#e0edf9}
+.jobhub .jh-star[aria-pressed=true] {color:#b46b04}
+.jh-skeleton,.jh-detail {padding:26px}
+.jh-sheet {overflow-wrap:anywhere}
+.jh-detail:focus {outline:none}
+.jh-company {gap:12px}
+.jh-mark {font-weight:700;background:#e5f1fa;color:#125678;width:46px;height:46px;display:grid;place-items:center;font-size:20px;border-radius:12px}
+.jh-company p,.jh-tip,.jh-foot,.jh-preview .jh-line span,.jh-status,.jh-target p,.jh-track p {color:var(--muted);font-size:13px}
+.jh-company .jh-star {margin-left:auto}
+.jh-company b {font-size:16px}
+.jh-sheet h1 {font-size:clamp(20px,1.65vw,25px);line-height:1.4;margin:22px 0 12px;font-weight:650}
+.jh-tags,.jh-actions,.jh-track .cj-actions {flex-wrap:wrap;gap:8px}
+.jh-tags span {border-radius:5px;padding:3px 10px;color:#075985;background:#eaf4fb;font-size:13px}
+.jh-proof {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:15px;color:#04634c;font-size:13px}
+.jh-proof b::before {content:'';display:inline-block;width:7px;height:7px;border-radius:100%;background:currentColor;margin-right:7px;vertical-align:2px}
+.jh-proof p {color:var(--muted);font-size:12px;margin-top:4px}
+.jh-proof.jh-review {color:#92400e}
+.jh-actions {margin:17px 0 12px}
+.jh-actions .ant-btn {min-height:38px}
+.jh-sheet dl {border-top:1px solid var(--line);display:grid;grid-template-columns:70px 1fr;gap:12px;margin:20px 0 0;padding:20px 0}
+.jh-sheet dt {color:var(--muted)}
+.jh-sheet dd {margin:0}
+.jh-match {padding:14px 16px;background:#f5f8fb;border-radius:9px;margin:0 0 16px}
+.jh-match p {color:#334155;font-size:13px;margin-top:5px;line-height:1.75}
+.jh-foot {margin-top:12px}
+.jh-alert {margin:12px 0;border-radius:8px;padding:10px 16px;background:#fff7e6;color:#854d0e}
+.jh-track {max-width:880px;margin:auto;padding:26px}
+.jh-track .cj-post {margin-top:12px;border-top:1px solid var(--line);padding:14px 0}
+.jh-track .cj-post b {font-size:16px}
+.jh-track p {margin:6px 0 12px}
+.jh-track .ant-select {width:140px}
+.jh-cvbar,.jh-line,.jh-target {gap:10px}
+.jh-cvbar {padding:12px 16px;margin-bottom:14px}
+.jh-version {width:min(42%,480px)}
+.jh-status {margin-right:auto}
+.jobhub .jh-mobile-preview {display:none}
+.jh-line,.jh-target {justify-content:space-between}
+.jh-target {padding:14px 20px;margin-bottom:12px;border-left:4px solid var(--blue)}
+.jh-target .jh-actions {margin:0}
+.jh-editor {display:grid;grid-template-columns:minmax(345px,37fr) minmax(0,63fr);gap:18px;height:max(510px,calc(100dvh - 228px))}
+.jh-target+.jh-editor {height:max(510px,calc(100dvh - 308px))}
+.jh-form {padding:19px 20px}
+.jh-form h2 {font-size:17px}
+.jh-form .jh-line {margin-bottom:10px}
+.jh-form details {padding:14px 0;border-bottom:1px solid var(--line)}
+.jh-form summary {font-weight:600;cursor:pointer}
+.jh-form details[open] summary {margin-bottom:12px}
+.jh-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.jh-field {display:block;font-size:13px;color:var(--muted);flex:1}
+.jh-field>.ant-input {display:block;margin-top:4px;font-size:14px;padding:7px 9px;resize:vertical}
+.jh-part {padding-top:8px;margin-bottom:12px}
+.jh-part>.jh-field {margin-top:10px}
+.jh-form .jh-match {margin-top:12px}
+.jh-line input[type=color] {border:0;background:white;vertical-align:middle;cursor:pointer}
+.jh-preview {padding:0 6px 24px}
+.jh-preview .jh-line {margin:0 4px 10px;color:var(--muted)}
+.jh-paper {
+ background:white;border:1px solid var(--line);border-radius:5px;margin:0 auto;min-height:800px;
+ --resume-text:#0f172a;--resume-text-soft:#334155;--resume-text-softer:#475569;
+ overflow-wrap:anywhere;box-shadow:0 3px 9px #0f172a08;
+}
+.jh-blank {color:var(--muted);text-align:center;padding:100px 12px}
+.jh-blank b {display:block;font-size:19px;margin:14px 0 8px;color:var(--ink)}
+.jh-blank .anticon {font-size:32px;color:var(--blue)}
+@media(max-width:1000px){
+ .jh-top .jh-shell {gap:14px}
+ .jh-top nav {margin-left:8px}
+ .jh-detail {padding:18px}
+ .jh-choices {gap:0}
+ .jh-count {padding:4px 8px;gap:2px}
+ .jobhub .jh-count button {padding:6px}
+ .jh-toolbar .ant-select {width:130px}
+ .jobhub .jh-choices button {padding:6px 9px}
+ .jh-editor {grid-template-columns:minmax(320px,42fr) minmax(0,58fr)}
+}
+@media(max-width:800px){
+ .jobhub .jh-shell {width:100%}
+ .jobhub main.jh-shell {padding:12px 10px 60px}
+ .jh-top .jh-shell {padding:10px 16px 0;flex-wrap:wrap;gap:6px 12px;height:auto}
+ .jh-top .jh-home {padding-right:12px}
+ .jh-top .jh-brand {font-size:17px}
+ .jh-brand .anticon {font-size:18px;padding:5px}
+ .jh-top nav {order:4;width:100%;height:46px;justify-content:space-around;gap:0;margin:0}
+ .jobhub .jh-top nav button {font-size:14px}
+ .jh-toolbar {display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:4px}
+ .jh-toolbar .ant-input-affix-wrapper {grid-column:1/-1;max-width:none;height:44px}
+ .jh-toolbar .ant-select {width:100%;min-width:0}
+ .jh-toolbar .ant-input {font-size:16px}
+ .jh-toolbar .ant-btn {padding:6px 10px}
+ .jobhub .jh-order,.jobhub .jh-scope {font-size:12px;margin:0}
+ .jobhub .jh-scope {grid-row:3;grid-column:1/-1;text-align:left;min-height:26px}
+ .jh-toolbar .ant-select {grid-row:2}
+ .jobhub .jh-order {grid-row:2}
+ .jh-toolbar .ant-btn {grid-row:2}
+ .jh-filters {padding:12px 12px 5px}
+ .jh-choices {margin:2px 0;align-items:center;gap:2px}
+ .jh-choices>span {display:none}
+ .jobhub .jh-choices button {font-size:13px;min-width:44px;min-height:40px;padding:5px 9px}
+ .jh-choices+.jh-choices {border-top:1px solid var(--line);padding-top:4px}
+ .jh-columns,.jh-editor,.jh-target+.jh-editor {display:block;height:auto;margin-top:12px}
+ .jh-count {padding:4px 8px 4px 14px}
+ .jobhub .jh-count button {padding:6px;min-height:44px}
+ .jh-list,.jh-detail,.jh-form,.jh-preview {overflow:visible;overscroll-behavior:auto}
+ .jh-detail,.jh-detail-open .jh-filters,.jh-detail-open .jh-results,.jh-detail-open .jh-foot {display:none}
+ .jh-detail-open .jh-detail {display:block}
+ .jh-company {margin-top:14px}
+ .jh-sheet h1 {margin-top:17px}
+ .jh-track {padding:17px}
+ .jh-cvbar,.jh-target {flex-wrap:wrap;padding:10px;gap:8px}
+ .jh-version {flex:1;max-width:calc(100% - 85px);min-width:60%}
+ .jh-status {order:3;width:100%;font-size:12px}
+ .jobhub .jh-mobile-preview {display:inline-flex}
+ .jh-cvbar .ant-btn,.jh-actions .ant-btn {padding:5px 11px;min-height:40px}
+ .jh-form {padding:15px}
+ .jh-preview,.jh-previewing .jh-form {display:none}
+ .jh-previewing .jh-preview {display:block;padding:0}
+ .jh-paper {min-height:390px}
+ .jh-line {flex-wrap:wrap}
+ .jh-form summary {padding:7px 0}
+ .jh-field>.ant-input {font-size:16px}
+}
+@media(max-width:365px){
+ .jh-top nav .anticon,.jh-brand .anticon {display:none}
+ .jh-cvbar .ant-btn {padding:3px 8px;font-size:13px}
+ .jh-grid {grid-template-columns:1fr}
+ .jh-toolbar .ant-btn .anticon {display:none}
+ .jh-choices button {flex:auto}
+ .jh-switch {width:100%}
+ .jh-switch button {flex:1;justify-content:center}
+ .jh-row-main>span {gap:5px;font-size:12px}
+ .jh-row-main small {font-size:11px}
+ .jh-proof {flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+ .jobhub * {transition:none!important;animation:none!important}
+}
+@media print{
+ @page {size:A4;margin:13mm}
+ body:has(.jh-studio),body:has(.jh-studio) #root,.jobhub,.jobhub main.jh-shell,.jh-studio,.jh-editor,.jh-preview,.jh-paper {
+   display:block!important;overflow:visible!important;background:white!important;padding:0!important;
+   margin:0!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;box-shadow:none;border:0!important;
+ }
+ .jobhub header.jh-top,.jh-board,.jh-form,.jh-cvbar,.jh-target,.jh-preview>.jh-line,.jh-alert,.jh-blank,.ant-message,.ant-tooltip,.ant-popover,.ant-modal-root {display:none!important}
+ .jh-paper h2,.jh-paper h3 {break-after:avoid}
+ .jh-paper li,.jh-paper header {break-inside:avoid}
+}

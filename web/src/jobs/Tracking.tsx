@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { App, Button, Select } from 'antd';
 import type { Job } from './rules';
 
@@ -16,7 +16,7 @@ function read(): Entry[] {
     return [];
   }
 }
-export function useTracking() {
+export function useTracking(action?: (id:string)=>ReactNode) {
   const [list, set] = useState<Entry[]>(read);
   const { message } = App.useApp();
   function update(next: Entry[]) {
@@ -28,6 +28,7 @@ export function useTracking() {
     }
   }
   return {
+    list,
     has: (id: string) => list.some((item) => item.id === id),
     mark: (j: Job) =>
       update([
@@ -54,6 +55,7 @@ export function useTracking() {
                 options={steps.map((value) => ({ value }))}
                 onChange={(step) => update(list.map((x) => (x.id === t.id ? { ...x, step } : x)))}
               />
+              {action?.(t.id)}
               <Button type="text" onClick={() => update(list.filter((x) => x.id !== t.id))}>
                 移除记录
               </Button>

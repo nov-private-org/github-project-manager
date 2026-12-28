@@ -87,3 +87,4 @@
 .ev-home .ev-side .bf-preview{border:0;margin:0;padding:0}
 .ev-side .bf-preview .bf-post{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .ev-side .bf-preview .bf-post time{margin-left:auto}
+.ev-quick-grid .ev-job-count{color:#0369a1;font-size:12px;white-space:nowrap}

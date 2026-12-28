@@ -184,7 +184,7 @@ export default function CleanJobs() {
         <a href="/" aria-label="回工作台">
           ← 工作台
         </a>
-        <strong>纯净招聘</strong>
+        <a href="/?view=jobs">纯净招聘 · 五城岗位</a>
         {!editor && saved.length > 0 && (
           <Button
             type="text"

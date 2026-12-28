@@ -306,6 +306,12 @@ function create(dir, request = fetch, localDir = dir) {
     request,
     skills,
   });
+  const cityFile = path.join(localDir, 'clean-jobs-cities.json');
+  const city = require('./city-jobs').cityJobs({
+    read: () => load(cityFile, {}),
+    save: (data) => save(cityFile, data),
+    request,
+  });
   let refreshing;
   function refresh() {
     if (refreshing) return refreshing;
@@ -384,6 +390,11 @@ function create(dir, request = fetch, localDir = dir) {
     };
   }
   async function handle(b) {
+    if (b?.op === 'cities') return city.snapshot();
+    if (b?.op === 'cityHighlights') return city.highlights(b.update === true);
+    if (b?.op === 'openCities') return city.start(true);
+    if (b?.op === 'refreshCities') return b.wait === false ? city.start() : city.refresh();
+    if (b?.op === 'checkCityJob') return city.verify(b.id);
     if (b?.op === 'partners') await api.refresh();
     else if (b?.op === 'verify') await api.verify(b.id);
     else if (b?.op === 'refresh') await Promise.all([refresh(), api.refresh()]);

@@ -46,12 +46,14 @@ export function termsFor(r:Resume){
 export function has(body:string,t:string){
  return new RegExp((/^[a-z]/i.test(t)?'(?<![a-z0-9])':'')+t.replace(/\s+/g,' ').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+(/[a-z]$/i.test(t)?'(?![a-z0-9])':''),'i').test(body.replace(/\s+/g,' '))
 }
+export function rankEvidence<T>(lines:T[], terms:string[], text:(line:T)=>string):T[] {
+ return lines.map(x=>({x,n:terms.filter(t=>has(text(x),t)).length})).sort((a,b)=>b.n-a.n).map(o=>o.x)
+}
 export function tailor(r:Resume,label:string,role:string,jd:string):Resume {
  const copy={...r,label,role,jd,terms:r.jd===jd?r.terms:'',logs:[]}
  const terms=termsFor(copy)
  function sort(lines:string[]){
-  const score=(s:string)=>terms.filter(t=>has(s,t)).length
-  return lines.map(x=>({x,n:score(x)})).sort((a,b)=>b.n-a.n).map(o=>o.x)
+  return rankEvidence(lines,terms,line=>line)
  }
  for(const key of ['projects','work'] as const){
   const entries=r[key].split(/\n\s*\n/).map(block=>{
