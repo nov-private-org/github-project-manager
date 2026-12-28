@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Image } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { v2Req, type InspirationItem } from '../v2';
+import VideoSummaries from './VideoSummaries';
 import './RadarInbox.css';
 
 type Bucket = 'unprocessed' | 'retry' | 'processed';
@@ -31,12 +32,15 @@ const bucketOf = (i: InspirationItem): Bucket =>
 function systemReason(i: InspirationItem): string {
   if (i.triage_status === 'draft_pending') return '这条消息已转成待审任务，可在「任务看板」查看。';
   if (i.triage_status !== 'unprocessed') return `${DONE[i.triage_status] || i.triage_status}，无需再处理。`;
-  if (i.needs_retry) return '后台蒸馏未成功（本地 CLI 用量上限或外链暂不可读）；自动整理会按时间连续想法把它归入模块并沉淀任务，无需你给原因或重试。';
+  if (i.needs_retry) return '上次整理未完成，原消息已保留。后台会自动重试。';
   if (i.module_id) return `消息已归入点子「${i.module_title || '见创业雷达'}」，等点子王筛选。`;
-  return '新到素材，等内置阅读岗位归入点子；无需人工逐条处理。';
+  return '原消息已保存，等待后台归入点子。';
 }
 
 export default function InboxPanel() {
+  const params = new URLSearchParams(location.search);
+  const videoOnly = params.get('view') === 'videos';
+  const endpoint = BASE + (videoOnly ? '&video_only=1' : '');
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [failed, setFailed] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -62,14 +66,18 @@ export default function InboxPanel() {
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const r: { items: InspirationItem[]; next_cursor: string | null; receipt?: Receipt | null } = await v2Req(BASE + '&receipt=1');
+      const r: { items: InspirationItem[]; next_cursor: string | null; receipt?: Receipt | null } = await v2Req(endpoint + '&receipt=1');
       setFailed(false);
       setReceipt(r.receipt ?? null);
       setItems(r.items || []);
+      if (videoOnly) setSelected(prev => {
+        const id = prev || params.get('inspiration');
+        return r.items.find(i => i.id === id)?.id || r.items[0]?.id || null;
+      });
       setCursor(r.next_cursor);
     } catch { setFailed(true); }
     finally { setLoading(false); }
-    void loadStats();
+    if (!videoOnly) void loadStats();
   };
   useEffect(() => {
     void load();
@@ -81,14 +89,14 @@ export default function InboxPanel() {
     if (!cursor || moreBusy) return;
     setMoreBusy(true);
     try {
-      const r: { items: InspirationItem[]; next_cursor: string | null } = await v2Req(BASE + '&cursor=' + encodeURIComponent(cursor));
+      const r: { items: InspirationItem[]; next_cursor: string | null } = await v2Req(endpoint + '&cursor=' + encodeURIComponent(cursor));
       setItems(prev => [...prev, ...(r.items || []).filter(x => !prev.some(p => p.id === x.id))]);
       setCursor(r.next_cursor);
     } catch { /* 保留 */ }
     finally { setMoreBusy(false); }
   };
 
-  const rows = useMemo(() => items.filter(i => bucketOf(i) === bucket), [items, bucket]);
+  const rows = useMemo(() => videoOnly ? items : items.filter(i => bucketOf(i) === bucket), [items, bucket, videoOnly]);
   const latest = items.find(i => i.id === receipt?.latestId);
   const cur = items.find(i => i.id === selected) || null;
 
@@ -108,7 +116,10 @@ export default function InboxPanel() {
       <div className="ri-split">
         <div className="ri-list" ref={list}>
           <div className="ri-filters">
-            {([['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([k, label]) => (
+            {videoOnly ? <>
+              <a className="ri-bucket" href="/radar#inbox">全部收件</a>
+              <strong className="ri-bucket is-active">视频总结 <b>{items.length}{cursor ? '+' : ''}</b></strong>
+            </> : ([['unprocessed', '未处理'], ['retry', '待重试'], ['processed', '已处理']] as const).map(([k, label]) => (
               <button key={k} type="button" className={'ri-bucket' + (bucket === k ? ' is-active' : '')}
                 aria-pressed={bucket === k} onClick={() => { setBucket(k); setSelected(null); setNotice(''); }}>
                 {label} <b>{buckets[k]}</b>
@@ -126,16 +137,18 @@ export default function InboxPanel() {
               setBucket(bucketOf(latest)); setSelected(latest.id); setNotice('');
               list.current?.scrollTo({ top: 0 }); detail.current?.scrollTo({ top: 0 });
             }}>查看最新消息 {clock.format(new Date(latest.source_created_at))} · {DONE[latest.triage_status] || (latest.needs_retry ? '待重试' : '未处理')}</button>}
-            <div>已加载 {items.length} 条{total !== null && items.length < total ? ` / 共 ${total} 条` : ''}，含视频处理记录</div>
+            {videoOnly
+              ? <a href="/video#usage">查看转写和回填进度 →</a>
+              : <div>已加载 {items.length} 条{total !== null && items.length < total ? ` / 共 ${total} 条` : ''}　<a href="/radar?view=videos#inbox">视频总结 →</a></div>}
           </div>
           {rows.map(i => (
             <button key={i.id} type="button" className={'ri-row' + (selected === i.id ? ' is-selected' : '')}
-              onClick={() => { setSelected(i.id); setNotice(''); }}>
+              onClick={() => { setSelected(i.id); setNotice(''); detail.current?.scrollTo({ top: 0 }); }}>
               <span className="ri-row-top">
                 <b>{i.needs_retry && i.triage_status === 'unprocessed' ? '待重试' : DONE[i.triage_status] || (i.module_id ? '已归点子' : '未处理')}</b>
                 <time>{new Date(i.source_created_at).toLocaleString('zh-CN', { hour12: false })}</time>
               </span>
-              <span className="ri-row-text">{i.summary || i.title || '（无文字内容）'}</span>
+              <span className="ri-row-text">{(videoOnly && i.video_summaries?.find(n => n.videoId)?.summary.split('\n')[0]) || i.summary || i.title || '（无文字内容）'}</span>
             </button>
           ))}
           {!rows.length && <p className="ri-empty">{loading ? '读取中…' : '这一类没有消息'}</p>}
@@ -145,9 +158,10 @@ export default function InboxPanel() {
         </div>
         <section className="ri-detail" ref={detail}>
           {!cur ? <p className="ri-empty">点左边一条，看系统给出的原因</p> : <>
+            <VideoSummaries notes={cur.video_summaries} />
             <div className="ri-why">
               <span className="ri-why-label">系统给出的原因</span>
-              <b>{bucket === 'retry' ? '待重试' : DONE[cur.triage_status] || '未处理'}</b>
+              <b>{bucketOf(cur) === 'retry' ? '待重试' : DONE[cur.triage_status] || '未处理'}</b>
               <p>{systemReason(cur)}</p>
             </div>
             <div className="ri-content">
@@ -162,7 +176,7 @@ export default function InboxPanel() {
             </div>
             <div className="ri-act">
               {cur.triage_status === 'draft_pending' && <Button type="primary" onClick={() => { location.hash = '#quests'; }}>去任务看板决定做不做</Button>}
-              {bucket === 'retry' && <Button loading={busy} onClick={() => void retryNow()}>让内置岗位立即重试</Button>}
+              {bucketOf(cur) === 'retry' && <Button loading={busy} onClick={() => void retryNow()}>让内置岗位立即重试</Button>}
               {notice && <div className="ri-ok">{notice}</div>}
             </div>
           </>}

@@ -64,6 +64,16 @@ function publicRecord({summaryDraft,legacy,...row}){
 function create({summarize,archive,history,run=source}) {
   const sessions=new Map(), cache=new Map(), queue=[];
   let busy=false;
+  // Background feedback writes to the durable archive. A cached text-only
+  // job must not mask or later overwrite that result.
+  function current(key,record){
+    const job=cache.get(key);
+    if(job&&record?.summary&&record.text===job.text&&!job.summary&&
+       !['正在转写','正在总结','排队中','正在归档'].includes(job.status)){
+      Object.assign(job,record,{status:'完成'});
+    }
+    return job;
+  }
   async function processQueue() {
     if(busy)return;
     busy=true;
@@ -151,7 +161,8 @@ function create({summarize,archive,history,run=source}) {
           if(!item||!cleanUrl(item.url)||!require('./video-history').valid(item.id))invalid('作品解析失败');
         }
         const key=owner+':'+item.id;
-        const record=cache.get(key)||history?.get(owner,item.id);
+        const stored=history?.get(owner,item.id);
+        const record=current(key,stored)||stored;
         const job=record||{item:{...item,origin:'feishu'},at:now};
         if(record && job.item.origin!=='feishu' && !job.item.fromInbox){
           job.item={...job.item,fromInbox:true};
@@ -175,7 +186,7 @@ function create({summarize,archive,history,run=source}) {
       const record=history.get(owner,body.videoId);
       if(!record)invalid('未找到视频归档');
       const key=owner+':'+record.item.id;
-      const job=cache.get(key)||{...record,at:now,status:'未开始'};
+      const job=current(key,record)||{...record,at:now,status:'未开始'};
       if(action==='refine'){
         if(!record.text?.trim()||record.method==='未识别到语音')invalid('归档中没有原文，请先转写');
         if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status) && (!job.summaryInfo||!job.saved)){
@@ -223,7 +234,7 @@ function create({summarize,archive,history,run=source}) {
       if(queue.length+body.ids.length>30)invalid('队列已满，请等待已有任务完成');
       for(const id of new Set(body.ids)){
         const key=owner+':'+id;
-        let job=cache.get(key);
+        let job=current(key,history?.get(owner,id));
         if(!job){
           const record=history?.get(owner,id);
           const v=all.get(id);

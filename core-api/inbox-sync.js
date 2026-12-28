@@ -130,7 +130,8 @@ function buildItemContext(row, p, enrichIndex) {
         vids.push({
           url: u,
           title: clipClean(m.title, 140),
-          summary: clipClean(m.summary || m.text, 700),
+          summary: clipClean(m.summary, 700),
+          ...(!m.summary && m.text ? { transcript: clipClean(m.text, 700) } : {}),
           method: clipClean(m.method, 40),
         });
       }
@@ -296,6 +297,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
         maxCreated = Math.max(maxCreated, item.sourceCreatedMs);
         // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
         const needsRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
+        require('./video-feedback').retainVideos(item, existing.get(item.externalKey));
         if (unchanged(existing.get(item.externalKey), item, needsRetry)) continue;
         await client.query(
           `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry)

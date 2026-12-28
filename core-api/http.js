@@ -215,7 +215,7 @@ function createCoreApi(options = {}) {
         const [page, receipt] = await Promise.all([
           service.listInspirations({
             limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
-            ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'), isOwner: principal.type==='owner',
+            ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'), videoOnly: q.get('video_only') === '1', isOwner: principal.type==='owner',
           }),
           withReceipt ? inbox.receipt().catch(() => null) : undefined,
         ]);

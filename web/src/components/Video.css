@@ -362,7 +362,8 @@ body:has(.vp){margin:0}
 .vf-toggle>span:last-child{margin-left:auto;color:#245bdb}
 .vf-log :is(a,button):focus-visible{outline:2px solid #3370ff;outline-offset:2px}
 .vf-help{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 0 10px}
-.vf-row{border-top:1px solid var(--line);display:grid;align-items:center;gap:12px;grid-template-columns:100px minmax(0,1fr) auto 60px;padding:10px 0}
+.vf-links{display:flex;gap:4px 10px;flex-wrap:wrap;justify-content:flex-end}
+.vf-row{border-top:1px solid var(--line);display:grid;align-items:center;gap:12px;grid-template-columns:100px minmax(0,1fr) auto 110px;padding:10px 0}
 .vf-log a{color:#245bdb}
 .vf-original{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vf-log .ant-pagination{justify-content:flex-end;margin:4px 0 12px}

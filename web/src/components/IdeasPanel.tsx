@@ -4,12 +4,13 @@ import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem } from '../v2';
 import { questHref } from '../desire';
 import './IdeasPanel.css';
+import VideoSummaries from './VideoSummaries';
 
 /* 灵感模块与创业雷达点子合并：这里只决定「做 / 不做」，不在这里改模块 */
 export default function IdeasPanel() {
   const { message } = App.useApp();
   const [modules, setModules] = useState<ModuleItem[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get('module'));
   const [detail, setDetail] = useState<ModuleDetail | null>(null);
   const [sources, setSources] = useState<string[]>([]);
   const [title, setTitle] = useState('');
@@ -20,7 +21,7 @@ export default function IdeasPanel() {
     try {
       const r: { items: ModuleItem[] } = await v2Req('/api/v2/modules?limit=100');
       setModules(r.items || []);
-      setSelected(prev => prev && (r.items || []).some(m => m.id === prev) ? prev : (r.items || [])[0]?.id || null);
+      setSelected(prev => prev || r.items?.[0]?.id || null);
     } catch (e) { setError(e instanceof Error ? e.message : '加载失败'); }
   };
   useEffect(() => { void load(); }, []);
@@ -122,6 +123,7 @@ export default function IdeasPanel() {
                   </Checkbox>}
                   <b>{m.title || m.summary || m.detail?.slice(0, 60) || '素材'}</b>
                   {m.detail && m.detail !== m.title && <p>{m.detail}</p>}
+                  <VideoSummaries notes={m.video_summaries} />
                   {m.image_insight && <p>{m.image_insight}</p>}
                   {m.digest_lesson && <p>{m.digest_lesson}</p>}
                 </div>

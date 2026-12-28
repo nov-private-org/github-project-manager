@@ -21,7 +21,7 @@ function readRoute() {
   const h = location.hash.slice(1);
   const search = location.search;
   const desire = new URLSearchParams(search).get('view') === 'desire';
-  const tab: Tab = h === 'inbox' || h === 'radar' || h === 'runs' ? h : !h && desire ? 'radar' : 'quests';
+  const tab: Tab = h === 'inbox' || h === 'radar' || h === 'runs' ? h : !h && (desire || new URLSearchParams(search).has('module')) ? 'radar' : 'quests';
   return { tab, search, desire: tab === 'radar' && desire };
 }
 
@@ -70,7 +70,7 @@ export default function RadarWorkspace() {
         ))}
       </div>
       <main className="rw-main">
-        {tab === 'inbox' && <InboxPanel />}
+        {tab === 'inbox' && <InboxPanel key={search} />}
         {tab === 'radar' && <div className="rw-research">
           <nav className="rw-views" aria-label="创业雷达视图">
             <a href="/radar#radar" aria-current={!desire ? 'page' : undefined}>创业点子</a>

@@ -1,0 +1,14 @@
+.inbox-note {
+  margin: 8px 0 12px; padding: 14px 16px; border: 1px solid #dce6f5;
+  border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.75;
+  overflow-wrap: anywhere; color: #1f2329;
+}
+.inbox-note header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.inbox-note header strong { font-size: 12px; color: #245bdb; }
+.inbox-note header a { font-size: 13px; color: #245bdb; }
+.inbox-note header a:hover { text-decoration: underline; }
+.inbox-note.inbox-note h4 { font-size: 15px; margin: 8px 0 4px; color: #1f2329; }
+.inbox-note.inbox-note p { margin: 4px 0; white-space: pre-wrap; font-size: 14px; line-height: 1.75; }
+.inbox-note ol { margin: 6px 0 0; padding-left: 1.5em; color: #475569; }
+.inbox-note li { padding-left: 2px; margin: 5px 0; font-size: 13px; }
+.inbox-note li::marker { font-variant-numeric: tabular-nums; color: #245bdb; }

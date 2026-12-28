@@ -12,13 +12,14 @@ type CallUsage={device?:"desktop"|"cloud";tokenLimit?:number;creditLimit?:number
 type RecordData={
   previewPart?:{part:number;overview:string;points:{detail:string;quote:string}[]}
   status?:string;progress?:{done:number;total:number;stage:string;model?:string;calls?:number}
-  summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number;usage?:CallUsage[]}
+  summaryInfo?:{models:string[];sections:number;quotes:number;calls?:number;usage?:CallUsage[];
+    origin?:string;selectedChars?:number;sourceChars?:number;extracts?:number;perf?:{ms:number}}
   item:Item;at:number;text?:string;summary?:string;method?:string;saved?:string}
 type Mode='text'|'summary'
 type Job=RecordData & {status:string;mode:Mode}
 type Tab='season'|'parts'|'works'
 type Data={id:string;url:string;loading:boolean;complete?:boolean;error?:string;main?:Item;profile?:string;author?:string;collection?:string;rows:Item[];list:Tab;counts:Record<Tab,number>;known:number;page:number;matchCount:number;total?:number;jobs:Job[]}
-type Receipt={url:string;receivedAt:number;stage:string;method?:string;title?:string;videoId?:string;done?:boolean;failed?:boolean;blocked?:boolean;retryAt?:number}
+type Receipt={linked?:number;inspirationId?:string;origin?:string;url:string;receivedAt:number;stage:string;method?:string;title?:string;videoId?:string;done?:boolean;failed?:boolean;blocked?:boolean;retryAt?:number}
 type Library={days:{date:string;count:number}[];day:string;archiveTotal:number;today:string;total:number;page:number;rows:(RecordData&{desktop?:boolean;day:string;hasText:boolean;hasSummary:boolean;preview:string;tags?:string[]})[];tracks?:string[];warning?:string;syncing?:boolean;feishu?:Receipt[]}
 type Query={page:number;filter:string;sort:'likes'|'views';list?:Tab}
 const initial:Query={page:1,filter:'',sort:'likes'}
@@ -227,6 +228,11 @@ function UsageDetails({rows}:{rows?:CallUsage[]}){
 function SummaryState({entry}:{entry:RecordData}){
   const p=entry.progress,info=entry.summaryInfo
   if(!p&&!info)return null
+  if(info?.origin)return <div className="vp-proof">
+    <span>{info.origin==='local-cpu'?'服务器离线总结 · ':''}{info.models.join('、')} · {info.quotes} 处原文引用</span>
+    {info.origin==='local-cpu'&&<span>处理 {info.sections} 段{info.sourceChars&&info.selectedChars!==info.sourceChars?' · 节选 '+info.selectedChars+'/'+info.sourceChars+' 字':''}
+      {!!info.extracts&&' · '+info.extracts+' 条保留原文'}{info.perf?.ms?' · 用时 '+Math.round(info.perf.ms/1000)+' 秒':''}</span>}
+  </div>
   if(info)return <div className="vp-proof">
     <span>已复查 {info.sections} 段 · {info.quotes} 处原文引用{info.calls?' · 使用 '+info.calls+' 次':''}</span>
     <span>{gateway} · {info.models.join('、')}</span>
@@ -240,7 +246,7 @@ function SummaryState({entry}:{entry:RecordData}){
     <strong>{active?(p.model?'正在用 '+p.model+' 总结':'正在准备总结'):'总结暂停，已保存进度'}</strong>
     <span>{gateway} · {p.done<p.total?'第 '+(p.done+1)+' / '+p.total+' 段 · ':''}{p.stage}</span>
     <progress max={steps} value={done} aria-label="已完成的总结步骤"/>
-    {!active&&<span>模型未返回可用结果或免费额度已用完，可稍后继续。</span>}
+    {!active&&<span>本轮未完成，可从已保存的进度继续。</span>}
   </div>
 }
 function SummaryNote({summary}:{summary:string}){
@@ -281,7 +287,7 @@ function Reading({entry,onOpen,preferText,onRefine}:{entry:RecordData;onRefine?:
       <p>{entry.previewPart.overview}</p>
       <ol>{entry.previewPart.points.map((p,i)=><li key={i}>{p.detail}<blockquote>{p.quote}</blockquote></li>)}</ol>
     </details>}
-    {onRefine&&entry.text&&<div className="vp-refine">
+    {onRefine&&entry.text&&!entry.summaryInfo?.origin&&<div className="vp-refine">
       {running(entry)?<span><Spin size="small"/> {entry.status}</span>
         :(!entry.summaryInfo||!entry.saved)&&<Button onClick={onRefine}>{entry.summaryInfo?'重试私仓同步':entry.progress?'继续精读':entry.summary?'用原文重新精读':'精读并总结'}</Button>}
       {!entry.summaryInfo&&entry.summary&&<span>旧版总结未记录模型</span>}
@@ -367,6 +373,7 @@ function VideoReceipts({rows=[],expanded=false}:{rows?:Receipt[];expanded?:boole
   const blocked=issues.filter(row=>row.blocked).length
   const failed=issues.length-blocked
   const done=rows.filter(row=>row.done).length
+  const linked=rows.filter(row=>row.done&&row.linked).length
   const active=rows.length-issues.length-done
   const filtered=needsAttention&&issues.length?issues:rows
   const size=5,current=Math.min(page,Math.ceil(filtered.length/size))
@@ -374,11 +381,12 @@ function VideoReceipts({rows=[],expanded=false}:{rows?:Receipt[];expanded?:boole
     <button type="button" className="vf-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}>
       <strong>飞书视频处理记录</strong>
       <span>最新收件 {received(rows[0].receivedAt)}</span>
-      <span>已归档 {done}{active>0&&' · 待处理或转写中 '+active}{blocked>0&&' · 需登录 '+blocked}{failed>0&&<b className="vu-fail"> · 失败 {failed}</b>}</span>
+      <span>已完成 {done} · 已回填 {linked}{active>0&&' · 处理中 '+active}{blocked>0&&' · 需登录 '+blocked}{failed>0&&<b className="vu-fail"> · 失败 {failed}</b>}</span>
       <span>{open?'收起':'展开'} <RightOutlined rotate={open?90:0}/></span>
     </button>
     {open&&<>
-      <div className="vf-help">按收件时间排列，重复链接只列一次。平台字幕、离线转写和图文提取不计入总结调用。
+      <div className="vf-help"><span>按收件时间排列，同一链接只列一次。转写、会话补录和离线总结不计入外部模型调用。</span>
+        <a href="/radar?view=videos#inbox">查看原灵感与总结 →</a>
         {!!issues.length&&<Checkbox checked={needsAttention} onChange={e=>{setNeedsAttention(e.target.checked);setPage(1)}}>{blocked?'只看需处理':'只看失败'}</Checkbox>}
       </div>
       {filtered.slice((current-1)*size,current*size).map(row=><div className="vf-row" key={row.url}>
@@ -386,8 +394,11 @@ function VideoReceipts({rows=[],expanded=false}:{rows?:Receipt[];expanded?:boole
         <a className="vf-original" href={row.url} target="_blank" rel="noreferrer" title={row.title||row.url}>
           {row.title||row.url} <ExportOutlined/>
         </a>
-        <span className={row.failed?'vu-fail':''}>{row.method||row.stage}{row.retryAt?' · '+received(row.retryAt)+' 重试':row.failed?' · 已暂停':''}</span>
-        {row.videoId&&<a href={'#archive/note/'+encodeURIComponent(row.videoId)}>{row.method==='未识别到语音'?'查看详情':'查看原文'}</a>}
+        <span className={row.failed?'vu-fail':''}>{row.linked||!row.done?row.stage:row.method||row.stage}{row.retryAt?' · '+received(row.retryAt)+' 重试':row.failed?' · 已暂停':''}</span>
+        {row.videoId&&<div className="vf-links">
+          <a href={'#archive/note/'+encodeURIComponent(row.videoId)}>{row.linked?'查看总结':row.method==='未识别到语音'?'查看详情':'查看原文'}</a>
+          {row.inspirationId&&<a href={'/radar?view=videos&inspiration='+encodeURIComponent(row.inspirationId)+'#inbox'}>原灵感</a>}
+        </div>}
       </div>)}
       {filtered.length>size&&<Pagination current={current} total={filtered.length} pageSize={size} showSizeChanger={false} size="small" simple onChange={setPage}/>}
     </>}
@@ -513,7 +524,7 @@ function Archive({onOpen}:{onOpen:(url:string)=>void}){
         {entry?<section className="vp-card vp-detail">
           <div className="vd-timestamp"><ClockCircleOutlined/> {entry.at?fullDay(new Date(entry.at).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}))+' '+clock(entry.at)+' 归档':'历史导入 · 日期未知'}</div>
           <h2>{entry.item.title}</h2>
-          <QuotaBar ids={[entry.item.id]} refine activity={activityOf(entry)}/>
+          {!entry.summaryInfo?.origin&&<QuotaBar ids={[entry.item.id]} refine activity={activityOf(entry)}/>}
           <Reading key={entry.item.id+!!entry.summaryInfo} entry={entry} onOpen={onOpen} onRefine={()=>read(entry.item.id,'refine')}/>
         </section>:<div className="vd-list">
           {list?.rows.map(row=><button className="vp-entry" key={row.item.id} onClick={()=>row.desktop?

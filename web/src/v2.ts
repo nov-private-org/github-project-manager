@@ -54,11 +54,15 @@ export interface QuestDetail {
   untrusted_notice?: string;
 }
 
+export interface VideoSummary {
+  url: string; title: string; summary: string; videoId?: string; origin?: string;
+}
+
 export interface InspirationItem {
   id: string; title: string; summary: string; detail?: string; tags: string[]; urls: string[];
   kind: string; source_created_at: string; triage_status: string; quest_count: number;
   module_id?: string | null; module_title?: string | null; handling_state?: string;
-  attachment_urls?: string[]; needs_retry?: boolean;
+  attachment_urls?: string[]; needs_retry?: boolean; video_summaries?: VideoSummary[];
 }
 
 export interface Stats {
@@ -81,7 +85,7 @@ export interface ModuleMember {
   id: string; external_key?: string; kind: string; title: string; summary: string; detail: string;
   urls: string[]; tags: string[]; attachments: string[]; attachment_urls: string[];
   source_created_at: string; triage_status: string; handling_state: string; outcomes?: unknown[];
-  image_insight?: string; video_summaries?: { url: string; title: string; summary: string }[];
+  image_insight?: string; video_summaries?: VideoSummary[];
   digest_title?: string; digest_lesson?: string;
 }
 

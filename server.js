@@ -2871,6 +2871,8 @@ const taskPools=require('./task-pool').create({
 });
 const ideaRelay=require('./idea-relay').create({
   panel:videoPanel,pool:taskPools,history:videoHistory,
+  feedback:(request,record)=>require('./core-api/video-feedback').complete(
+    getCoreApi().pool,request,record,require('./video-local-summary').summarize),
   read:owner=>readJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),{}),
   save:(owner,data)=>writeJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),data)
 });

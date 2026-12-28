@@ -27,7 +27,7 @@ function createHistory(root) {
   function metadata(record) {
     const {item, at, method, saved, summary} = record;
     const text=method==='未识别到语音'?'':record.text;
-    return {item,at,chars:text?.length,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
+    return {item,at,chars:text?.length,day:dayKey(at),method,saved,completeUsage:!!record.summaryInfo?.usage?.length,calls:record.summaryInfo?.usage||record.summaryDraft?.usage,usage:require('./video-usage').totals(record.summaryInfo?.usage||record.summaryDraft?.usage),hasText:!!text,hasSummary:!!summary,preview:(summary||text||'').slice(0,130)};
   }
   function index(owner) {
     const dir=directory(owner);
