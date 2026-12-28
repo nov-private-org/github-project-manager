@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button } from 'antd';
 import {
   ArrowRightOutlined, CheckOutlined, RightOutlined, BranchesOutlined,
@@ -9,6 +9,7 @@ import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type
 import { BriefingPreview } from './Briefing';
 import './evening.css';
 
+const Atlas=lazy(()=>import('../atlas/Atlas'));
 const key = 'repo-board:evenings:1';
 function read():Journal {
   return JSON.parse(localStorage.getItem(key) || '{}');
@@ -55,26 +56,10 @@ export default function Evening({all}:{all:()=>void}) {
       </div>
     </div>
 
+    <Suspense fallback={<p>正在加载地球…</p>}><Atlas/></Suspense>
     <div className="ev-home-grid">
       <div className="ev-desk">
         <section className="ev-panel ev-current-panel" aria-live="polite">
-          <svg className="ev-art" aria-hidden="true" viewBox="0 0 200 160" fill="none">
-            <circle cx="102" cy="80" r="74" stroke="#b8d4ce" strokeDasharray="3 5"/>
-            <g transform="rotate(14 110 80)">
-              <rect x="81" y="25" width="90" height="111" rx="9" fill="#8ecbc0" stroke="#325959" strokeWidth="2"/>
-              <path d="M98 42h53m-53 10h39" stroke="#397e74" strokeWidth="3"/>
-            </g>
-            <g transform="rotate(-9 80 84)">
-              <rect x="40" y="32" width="91" height="113" rx="9" fill="#27363e"/>
-              <rect x="36" y="27" width="91" height="113" rx="9" fill="#fffefa" stroke="#27363e" strokeWidth="2"/>
-              <rect x="62" y="20" width="39" height="14" rx="4" fill="#ffc675" stroke="#27363e" strokeWidth="2"/>
-              {[54,78,102].map(y=><g key={y} transform={`translate(50 ${y})`} strokeWidth="3" strokeLinecap="round">
-                <path d="M0 0l4 4 8-9" stroke="#167a6a"/><path d="M23 0h36" stroke="#51646c"/>
-              </g>)}
-            </g>
-            <circle cx="137" cy="116" r="25" fill="#27363e" stroke="#fff" strokeWidth="3"/>
-            <path d="M127 116l7 7 14-15" stroke="#89ead3" strokeWidth="4" strokeLinecap="round"/>
-          </svg>
           <div className="ev-panel-meta"><span className="ev-step-tag">{step ? `当前任务 · 第 ${index+1} 步` : '全部完成'}</span><span className="ev-muted">视频转文字 · 首发</span></div>
           <h2>{step?.[0] || '视频转文字首发已完成'}</h2>
           <p className="ev-current-desc">{step?.[1] || '可以回到原排期，查看八仙和健身 App。'}</p>

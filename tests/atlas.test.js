@@ -1,0 +1,39 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const world=require('../web/src/atlas/world.json');
+const trade=require('../web/src/atlas/trade.json');
+
+test('every market has geometry or a valid label point and a unique Comtrade reporter',()=>{
+  const ids=new Set();
+  for(const [code,r] of Object.entries(trade)){
+    assert.ok(world[code],code);
+    assert.ok(Number.isInteger(r.id)&&!ids.has(r.id));
+    ids.add(r.id);
+    for(const f of ['M','X']){
+      const rows=Object.entries(r[f]||{});
+      assert.ok(rows.length>0&&rows.length<=10,code+f);
+      for(const [k,v] of rows) assert.ok(/^[0-9]$/.test(k)&&Number.isFinite(v)&&v>=0,code+f+k);
+    }
+  }
+  for(const p of Object.values(world)){
+    assert.ok(Math.abs(p.center[0])<=180&&Math.abs(p.center[1])<=90,p.name);
+    assert.ok(!p.shape||['Polygon','MultiPolygon'].includes(p.shape.type));
+  }
+});
+
+test('2024 SITC Rev.4 China machinery import, export and share agree with source',()=>{
+  assert.equal(trade.CHN.id,156);
+  assert.equal(trade.CHN.M['7'],849342115631);
+  assert.equal(trade.CHN.X['7'],1741756299333);
+  assert.equal((100*trade.CHN.M['7']/Object.values(trade.CHN.M).reduce((a,b)=>a+b,0)).toFixed(1),'32.9');
+  assert.equal(trade.USA.id,842);
+});
+
+test('the vendored D3 orthographic projection rotates the chosen location to the centre',async()=>{
+  const {geoOrthographic}=await import('../web/src/atlas/sphere.js');
+  for(const {center:[lon,lat]} of Object.values(world)){
+    const proj=geoOrthographic().scale(375).translate([400,400]).rotate([-lon,-lat]);
+    const [x,y]=proj([lon,lat]);
+    assert.ok(Math.hypot(x-400,y-400)<1e-5);
+  }
+});

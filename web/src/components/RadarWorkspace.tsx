@@ -7,13 +7,15 @@ import { v2Req, type Stats } from '../v2';
 import { desireHref } from '../desire';
 import './RadarWorkspace.css';
 
+const Atlas=lazy(()=>import('../atlas/Atlas'));
 const BlueRuns = lazy(() => import('./BlueRuns'));
 const DesirePanel = lazy(() => import('./DesirePanel'));
-type Tab = 'inbox' | 'radar' | 'quests' | 'runs';
+type Tab = 'inbox' | 'radar' | 'quests' | 'atlas' | 'runs';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'inbox', label: '收件箱' },
   { key: 'radar', label: '创业雷达' },
   { key: 'quests', label: '任务看板' },
+  { key: 'atlas', label: '全球覆盖' },
   { key: 'runs', label: '执行监控' },
 ];
 
@@ -21,7 +23,7 @@ function readRoute() {
   const h = location.hash.slice(1);
   const search = location.search;
   const desire = new URLSearchParams(search).get('view') === 'desire';
-  const tab: Tab = h === 'inbox' || h === 'radar' || h === 'runs' ? h : !h && (desire || new URLSearchParams(search).has('module')) ? 'radar' : 'quests';
+  const tab: Tab = h === 'atlas' || h === 'inbox' || h === 'radar' || h === 'runs' ? h : !h && (desire || new URLSearchParams(search).has('module')) ? 'radar' : 'quests';
   return { tab, search, desire: tab === 'radar' && desire };
 }
 
@@ -51,7 +53,7 @@ export default function RadarWorkspace() {
     setRoute(readRoute());
   };
   const count = (t: Tab): number | null => {
-    if (!stats || t === 'runs') return null;
+    if (!stats || t === 'atlas' || t === 'runs') return null;
     if (t === 'inbox') return stats.raw.pending + stats.raw.retry;
     if (t === 'radar') return stats.modules.total - stats.modules.dismissed;
     return stats.quests.pending_approval + stats.quests.available + stats.quests.claimed + stats.quests.submitted;
@@ -81,6 +83,7 @@ export default function RadarWorkspace() {
           {desire ? <Suspense fallback={<p>正在读取买家证据…</p>}><DesirePanel search={search} /></Suspense> : <IdeasPanel />}
         </div>}
         {tab === 'quests' && <Quests embedded desireCount={stats?.radar?.desire} />}
+        {tab === 'atlas' && <Suspense fallback={<p>正在加载地球…</p>}><Atlas board /></Suspense>}
         {tab === 'runs' && <Suspense fallback={<p>正在读取执行记录…</p>}><BlueRuns /></Suspense>}
       </main>
     </>

@@ -28,7 +28,7 @@ body:has(.rw-main) { overflow: hidden; }
 @media (max-width: 720px) {
   .rw-tabs { padding: 6px 10px 0; overflow-x: auto; scrollbar-width: none; }
   .rw-tabs::-webkit-scrollbar { display: none; }
-  .rw-tab { padding: 7px 10px; }
+  .rw-tab { padding: 7px 10px; white-space:nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .rw-tab { transition: none; } }
 

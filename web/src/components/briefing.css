@@ -63,12 +63,12 @@
 .bf-refine button,.bf-template button{min-height:32px}
 .bf-related{display:block;width:fit-content;padding:5px 0}
 
-.bf-box .bf-summary.bf-account{padding:16px 18px;background:#e9f4f1;border-radius:10px;gap:18px}
-.bf-account>div:first-child h2{color:#145f52}
-.bf-account>div:nth-child(2) h2{color:#734b68}
+.bf-box .bf-summary.bf-account{padding:16px 18px;background:#edf3ff;border-radius:10px;gap:18px}
+.bf-account>div:first-child h2{color:#2348ab}
+.bf-account>div:nth-child(2) h2{color:#7641b1}
 .bf-account>div:nth-child(3) h2{color:#885115}
-.bf-preview .bf-post>span{color:#734b68;font-weight:600}
-.bf-preview .bf-post:hover{background:#f5f8f7}
+.bf-preview .bf-post>span{color:#7641b1;font-weight:600}
+.bf-preview .bf-post:hover{background:#f5f7fc}
 .bf-preview .bf-post:last-child{padding-bottom:0}
 @media(max-width:600px){.bf-box .bf-summary.bf-account{padding:14px 12px}}
 .bf-box .bf-account[data-tone="low"]{background:#fff0ee}

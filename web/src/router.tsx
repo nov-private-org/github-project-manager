@@ -116,9 +116,9 @@ export default function Root() {
         components: {
           Button: {
             fontWeight: 600, defaultShadow: 'none', primaryShadow: 'none',
-            colorPrimary: '#27363e', colorPrimaryHover: '#405760', colorPrimaryActive: '#17272f',
-            defaultBg: '#f3f6f6', defaultColor: '#33434c', defaultBorderColor: '#d7e0e0',
-            defaultHoverBg: '#e7eceb', defaultHoverColor: '#203941', defaultHoverBorderColor: '#98afaf',
+            colorPrimary: '#18213d', colorPrimaryHover: '#354572', colorPrimaryActive: '#0f1731',
+            defaultBg: '#f4f6fb', defaultColor: '#334164', defaultBorderColor: '#dbe0ef',
+            defaultHoverBg: '#eaf0ff', defaultHoverColor: '#20346c', defaultHoverBorderColor: '#859bda',
           },
           Table: { headerBg: '#f8f9fb', headerColor: '#4e5969', headerSplitColor: 'transparent', rowHoverBg: '#f7faff', cellPaddingBlockSM: 10 },
           Tag: { borderRadiusSM: 4 },
