@@ -297,6 +297,8 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
       lastRun = { running: false, last: { ...res, at: new Date().toISOString() } };
       return res;
     }
+    const inboxDb = process.env.GPM_INBOX_DB || require('./inbox-sync').DEFAULT_INBOX_DB;
+    await require('./image-ocr').prepare(pool, rows, path.dirname(inboxDb));
     const gapMin = Number(body.gapMin) || Number(process.env.GPM_STREAM_GAP_MIN) || DEFAULT_GAP_MIN;
     const streams = splitTimeStreams(rows, { gapMin });
     // 备份旧模块归属，便于回滚

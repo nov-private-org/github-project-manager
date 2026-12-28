@@ -305,7 +305,9 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
            ON CONFLICT (external_key) DO UPDATE SET
              title=EXCLUDED.title, summary=EXCLUDED.summary, detail=EXCLUDED.detail, urls=EXCLUDED.urls,
              tags=EXCLUDED.tags, kind=EXCLUDED.kind, attachments=EXCLUDED.attachments,
-             context=CASE WHEN EXCLUDED.context <> '{}'::jsonb THEN (inspirations.context || EXCLUDED.context) ELSE inspirations.context END,
+             context=CASE WHEN inspirations.attachments IS DISTINCT FROM EXCLUDED.attachments AND inspirations.context ? 'image_ocr'
+                     THEN (inspirations.context - 'image_ocr' - 'image_insight') || EXCLUDED.context
+                     ELSE coalesce(inspirations.context,'{}'::jsonb) || EXCLUDED.context END,
              needs_retry=EXCLUDED.needs_retry,
              retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
              WHERE inspirations.kind<>'radar'`,

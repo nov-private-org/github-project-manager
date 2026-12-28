@@ -430,7 +430,9 @@ function createCoreApi(options = {}) {
     started = true;
     try { await ensureReady(); } catch (e) { started = false; throw e; }
     if (options.desktopMonitor) blueMonitor = require('./blue-monitor').start(pool, logger);
-    const runSync = () => inbox.syncOnce({ limit: 200 }).catch(e => logger.warn('[inbox-sync] 同步失败:', e.message));
+    const runSync = () => inbox.syncOnce({ limit: 200 })
+      .then(result => !result.skipped && require('./image-ocr').refresh(pool, inbox.inboxDbPath))
+      .catch(e => logger.warn('[inbox-sync] 同步或离线识字失败:', e.message));
     const runReap = () => service.reapExpiredLeases().catch(e => logger.warn('[quest-reaper] 回收失败:', e.message));
     if (enableTimers) {
       timer1 = setInterval(runSync, 60000); timer1.unref();
