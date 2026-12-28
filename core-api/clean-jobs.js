@@ -2,6 +2,7 @@
 const fs = require('node:fs'),
   path = require('node:path'),
   { randomUUID } = require('node:crypto');
+const { publicFeeds } = require('./job-feeds');
 const day = 86400000;
 const dateCN = (ms) => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
 const sources = {
@@ -298,6 +299,13 @@ function create(dir, request = fetch, localDir = dir) {
   }
   const cache = path.join(dir, 'clean-jobs-feeds.json'),
     file = path.join(dir, 'clean-jobs-private.json');
+  const partnerFile = path.join(localDir, 'clean-jobs-public.json');
+  const api = publicFeeds({
+    read: () => load(partnerFile, {}),
+    save: (data) => save(partnerFile, data),
+    request,
+    skills,
+  });
   let refreshing;
   function refresh() {
     if (refreshing) return refreshing;
@@ -333,6 +341,7 @@ function create(dir, request = fetch, localDir = dir) {
   }
   function read() {
     const { at = 0, feeds = {} } = combined();
+    const partner = api.snapshot();
     const grants = proof();
     const now = Date.now(),
       all = new Map(),
@@ -366,15 +375,18 @@ function create(dir, request = fetch, localDir = dir) {
       commercial: allowed(grants, (j.feed || 'internal') + ':' + j.id, 'commercial-display', now),
     });
     return {
-      at,
-      info,
+      at: Math.max(at, ...partner.info.map((x) => x.at)),
+      partnerDue: partner.due,
+      info: [...partner.info, ...info],
       ...data,
       jobs: data.jobs.map(annotate),
-      external: [...all.values(), ...bank].map(annotate),
+      external: [...partner.rows, ...[...all.values(), ...bank].map(annotate)],
     };
   }
   async function handle(b) {
-    if (b?.op === 'refresh') await refresh();
+    if (b?.op === 'partners') await api.refresh();
+    else if (b?.op === 'verify') await api.verify(b.id);
+    else if (b?.op === 'refresh') await Promise.all([refresh(), api.refresh()]);
     else if (b) {
       const data = load(file, { companies: [], jobs: [], applications: [] });
       modify(data, b, Date.now());

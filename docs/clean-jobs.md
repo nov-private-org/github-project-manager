@@ -43,3 +43,20 @@
 上述七家职位板通过 [Greenhouse](https://docs.greenhouse.io/job-board.html) 读取。公开 GET 是访问方式。核查时要区分职位事实、原创描述和批量数据利用。依据[著作权法第二十六、三十五条](https://fjca.miit.gov.cn/zwgk/zcwj/wjfb/art/2020/art_3fd5e3c5e6624d95af229036f95e20d3.html)，受保护表达通常需许可，报刊转载条款不能直接套用到招聘网站。另查[最高法数据案例](https://www.court.gov.cn/zixun/xiangqing/474431.html)及[五部门招聘通知](https://www.cac.gov.cn/2026-01/15/c_1770207718756257.htm)。公开运营还需核查资质、账号和来源标注。
 
 服务端只认部署机 CONF_DIR 同级的 CONF_DIR-jobs/clean-jobs-grants.json 数组。运营者核对授权方权利、平台条款、地域、期限、可用字段及用途后才可录入。每条含 holder、evidence（可追溯凭据）、reviewed 为 true、from 和 until（ISO 起含止不含）。scope 为 collect 时 subject 是来源键，commercial-display 时是来源键加冒号和精确岗位 ID（站内用 internal）。分开审批，刷新页面重查。没有凭据时不发采集请求，已存记录仅在私人界面核查。授权标签不构成投广告或第三方再分发许可。
+
+## 2026-12-28 竞品对照后接入的两家职位源
+
+沿用已有 9 个外部来源的权限。以下是新增的两个接口，首轮实测的来源许可仅覆盖按条款在自营产品展示。此前 9 个来源的核查结论不变。
+
+|来源|采用的接入方式|保留的限制|
+|---|---|---|
+|[Himalayas 第 113 条](https://himalayas.app/terms)及[API](https://himalayas.app/api)|公开免密接口，可用于自营应用商业展示。按中国、美国和不限地区取样。中国和美国后端各最多 3 页，另取中国最新、全球最新各 1 页|使用原样 applicationLink，标明可点击来源，到期下架。不得向其他聚合站转供，不生成招聘结构化数据。按需查询原站状态，404 或 410 隐藏，网络故障不标已关闭|
+|[Jobicy 公平使用条款及商业使用问答](https://jobicy.com/jobs-rss-feed)|公开免密接口，可用于商业项目。最近 7 天的最新职位和美国后端各最多 100 条，逐批核对状态|不传任何密钥，不使用付费的原始 ATS 地址。显示来源并回链 Jobicy。只显示返回 active 的记录|
+
+访问找工作页有到期缓存才更新，不常驻轮询。两家均在服务端按固定条件取样，简历与用户搜索词不交给职位源。每个查询成功后复用一小时，失败后五分钟内不重复拉取，限流按 Retry-After 且至少一小时退避。仅连接固定域名，禁止重定向，详情核验只接受当前缓存内 ID。独立保存在部署机的 CONF_DIR-jobs/clean-jobs-public.json。旧记录超过六小时或达到截止时刻即隐藏。
+
+授权来源按源内永久标识去重，跨网站没有相同凭据时不合并。名单的国家条件与全球远程分开。多地区职位可进入多个国家筛选，人数不能相加。来源未限制地区不等于无需签约资格。薪资不换算币种或月薪。正文只取技能和待核对的居住地、时段、许可、到岗提示，提示本身不判断申请资格。状态只表示读取当时的源站结果。站内仍按发布者确认后的 14 天有效期展示。
+
+[试用](https://gpm.quads.ltd/?view=jobs)可直接搜“国内远程后端”“美国远程后端，薪资透明”或“全球远程”。点击原链接不计投递，自己标记后的外站跟踪仅保存在本浏览器，删除记录不会撤销外部申请。站内和外站分开统计。
+
+对照[职先机](https://jobs.ultraai.site/sources)、[Indeed](https://docs.indeed.com/job-sync-xml/xml-feed)、[Teal](https://www.tealhq.com/tools/job-tracker)及[千里策](https://www.v2ex.com/t/1262909)。详细检索、抽样、价格、反例及判决保留在 competitor-flow 的 docs/1228/clean-jobs-sourcing.md。无公开注册、投放或外发简历。

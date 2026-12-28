@@ -17,7 +17,16 @@ export type Data = {
   applications: Application[];
   jobs: Job[];
   external: Job[];
-  info: { collect: boolean; name: string; at?: number; count: number; failed: boolean }[];
+  partnerDue?: boolean;
+  info: {
+    terms?: string;
+    next?: number;
+    collect: boolean;
+    name: string;
+    at?: number;
+    count: number;
+    failed: boolean;
+  }[];
   at: number;
 };
 export type Action = (b: Record<string, unknown>) => Promise<boolean>;
@@ -101,7 +110,17 @@ function Review({ entry: a, act }: { entry: Application; act: Action }) {
     </details>
   );
 }
-export function Desk({ data, act, employer }: { data: Data; act: Action; employer: boolean }) {
+export function Desk({
+  data,
+  act,
+  employer,
+  children,
+}: {
+  data: Data;
+  act: Action;
+  employer: boolean;
+  children?: React.ReactNode;
+}) {
   const [name, setName] = useState(''),
     [agency, agent] = useState(false),
     [cid, setCid] = useState('');
@@ -120,7 +139,8 @@ export function Desk({ data, act, employer }: { data: Data; act: Action; employe
     return (
       <main className="cj-desk">
         <h1>我的投递</h1>
-        <p>仅记录本站投递。官网和内推原帖的申请进度请到原平台查看。</p>
+        {children}
+        <h2>站内投递</h2>
         {!data.applications.length && <p>还没有站内投递。</p>}
         {data.applications.map((a) => {
           const j = data.jobs.find((x) => x.id === a.jobId);

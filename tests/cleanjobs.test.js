@@ -115,5 +115,5 @@ test('private records persist, feed refresh deduplicates, failures preserve prev
  }
  fs.writeFileSync(proof,JSON.stringify([display]))
  assert.deepEqual(next.read().external.filter(j=>j.commercial).map(j=>j.id),['stripe-5'])
- assert.ok(next.read().info.every(s=>!s.collect))
+ assert.ok(next.read().info.filter(s=>!s.terms).every(s=>!s.collect))
 })

@@ -442,3 +442,37 @@
     display: none;
   }
 }
+.cj-sources details {
+  min-width: 0;
+  flex: 1;
+}
+.cj-sources details p {
+  margin-block: 5px;
+  font-size: 13px;
+}
+.cj-meta a,
+.cj-check .ant-btn {
+  color: #0369a1;
+  font-weight: 600;
+}
+.cj-check .ant-btn {
+  padding-inline: 0;
+}
+.cj-check {
+  font-size: 13px;
+  color: #475569;
+}
+.cj-desk h2 {
+  margin: 20px 0 8px;
+  font-size: 18px;
+}
+.cj .cj-desk .ant-select {
+  min-width: 130px;
+}
+.cj .cj-post .cj-actions .ant-btn {
+  padding-inline: 10px;
+}
+.cj :is(button, a, summary):focus-visible {
+  outline: 2px solid #0369a1;
+  outline-offset: 3px;
+}

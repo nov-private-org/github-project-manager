@@ -14,18 +14,27 @@ export type Job = {
   closed?: boolean;
   feed?: string;
   commercial?: boolean;
+  sourceName?: string;
+  hideAt?: number;
+  checkedAt?: number;
+  notices?: string[];
+  multiRegion?: boolean;
   band?: number;
   end: string;
   start: string;
   work: string;
   skills: string[];
-  source: 'official' | 'direct' | 'headhunter' | 'internal' | 'community';
+  source: 'official' | 'direct' | 'headhunter' | 'internal' | 'community' | 'partner';
   activeAt?: string;
   verified?: boolean;
 };
+export const inRegion = (job: Job, region: string) =>
+  job.region === region || (job.region === '多国' && (region === '国内' || region === '美国'));
 export function visible(job: Job, channel: string, today: string, now: number) {
+  if (job.hideAt && now >= job.hideAt) return false;
   if (job.closed || (job.end && job.end < today) || job.start > today) return false;
-  if (job.source === 'official' || job.source === 'community') return channel === job.source;
+  if (job.source === 'official' || job.source === 'community' || job.source === 'partner')
+    return channel === job.source;
   if (!job.verified && job.source !== 'internal') return false;
   const elapsed = now - Date.parse(job.activeAt || '');
   return channel === job.source && elapsed >= 0 && elapsed < 14 * 86400000;
@@ -145,8 +154,17 @@ function vocabulary(jobs: Job[]): Term[] {
   return [
     { label: '内推', pattern: /内推/, test: (j) => !!j.referral },
     { label: '大厂', pattern: /大厂/, test: (j) => !!j.large },
-    { label: '美国', pattern: /美国|美区/, test: (j) => j.region === '美国' },
-    { label: '国内', pattern: /国内|中国大陆/, test: (j) => j.region === '国内' },
+    { label: '美国', pattern: /美国|美区/, test: (j) => inRegion(j, '美国') },
+    { label: '国内', pattern: /国内|中国(?:大陆)?/, test: (j) => inRegion(j, '国内') },
+    { label: '全球远程', pattern: /全球|不限地区|全球远程|不限国家|worldwide/i, test: (j) => j.region === '全球' },
+    { label: '已获商用授权', pattern: /商用|授权来源/, test: (j) => !!j.commercial },
+    {
+      label: '仅限中国',
+      pattern: /仅限中国|只限中国/,
+      test: (j) => j.source === 'partner' && j.region === '国内' && !j.multiRegion,
+    },
+    { label: '有薪资', pattern: /有薪资|标明薪资|薪资透明|有工资|有薪酬|显示薪资/, test: (j) => !!j.pay },
+    { label: '海外', pattern: /海外|国外/, test: (j) => ['美国', '其他'].includes(j.region || '') },
     { label: '站内', pattern: /站内/, test: (j) => j.source === 'internal' },
     { label: '官网', pattern: /官网/, test: (j) => j.source === 'official' },
     ...cityNames.map((label) => ({
@@ -169,17 +187,18 @@ function vocabulary(jobs: Job[]): Term[] {
         test: (j: Job) => matchingSkills({ ...j, skills: [label] }, j.title + ' ' + j.skills.join(' ')).length > 0,
       })),
     {
-      label: '完全远程',
-      pattern: /全(?:职|程|部)?远程|纯远程|只(?:要|能)远程|完全远程|远程办公全职/,
+      label: '远程',
+      pattern: /全(?:职|程|部)?远程|纯远程|只(?:要|能)远程|完全远程|远程|\bremote\b/i,
       test: (j) => /^Remote/i.test(j.work),
     },
-    { label: '混合办公', pattern: /混合|居家|在家办公|远程|hybrid/i, test: (j) => /Hybrid|Remote/i.test(j.work) },
+    { label: '混合办公', pattern: /混合|hybrid/i, test: (j) => /Hybrid/i.test(j.work) },
+    { label: '可居家', pattern: /居家|在家办公/, test: (j) => /Hybrid|Remote/i.test(j.work) },
     { label: '坐班', pattern: /坐班|办公室办公|现场办公/, test: (j) => /Office/i.test(j.work) },
     { label: '猎头', pattern: /猎头/, test: (j) => j.source === 'headhunter' || !!j.agency },
     {
       label: '直聘',
       pattern: /直聘|直招/,
-      test: (j) => j.source !== 'headhunter' && !j.agency && j.source !== 'community',
+      test: (j) => ['official', 'direct', 'internal'].includes(j.source) && !j.agency,
     },
     { label: 'HR 近期活跃', pattern: /活跃|最近在线/i, test: (j) => j.source !== 'official' && !!j.verified },
     {
@@ -199,23 +218,29 @@ export function recommend(jobs: Job[], query: string, resume: string) {
   const rules = vocabulary(jobs);
   const companies = new Set(
     jobs
-      .flatMap((j) => (j.company || '').split(/\s+/))
+      .flatMap((j) =>
+        j.source === 'partner' ? [j.company || '', j.sourceName || ''] : (j.company || '').split(/\s+/),
+      )
       .filter((x) => x.length > 1 && !['社区招聘', 'Games', 'Standard', 'Chartered', '渣打银行'].includes(x)),
   );
   for (const label of companies) {
     if (!q.toLowerCase().includes(label.toLowerCase())) continue;
     const pattern = new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    rules.push({ label, pattern, test: (j) => pattern.test(j.company || '') });
+    if (
+      rules.some((r) => r.label.toLowerCase() === label.toLowerCase()) ||
+      (/^[a-z ]+$/i.test(label) && !new RegExp('(?<![a-z])' + label + '(?![a-z])', 'i').test(q))
+    )
+      continue;
+    rules.push({ label, pattern, test: (j) => pattern.test(j.company || '') || j.sourceName === label });
   }
   const positive: Term[] = [],
     negative: Term[] = [],
     profile: Term[] = [];
   const missing: string[] = [];
   const cityList = new RegExp('(?:(?:' + cityNames.join('|') + ')(?:、|和|或|以及|跟))+$');
-  const full = rules.find((r) => r.label === '完全远程')!.pattern.test(q);
   for (const r of rules) {
     const m = r.pattern.exec(q);
-    if (m && !(full && r.label === '混合办公')) {
+    if (m) {
       const prefix = q.slice(Math.max(0, m.index - 40), m.index);
       const before = r.kind === 'city' ? prefix.replace(cityList, '') : prefix;
       const excluded =
@@ -233,7 +258,7 @@ export function recommend(jobs: Job[], query: string, resume: string) {
       profile.push(r);
   }
   for (const [name, re] of [
-    ['薪资', /薪|工资|待遇|\d+\s*[kKwW万]|[一二三四五六七八九十两]万|\d{4,}元/],
+    ['薪资', /(?<!有|标明|显示)薪(?!资透明)|(?<!有)工资|待遇|\d+\s*[kKwW万]|[一二三四五六七八九十两]万|\d{4,}元/],
     ['经验要求', /经验|应届|校招|实习|[一二三四五六七八九十两\d]+年/],
     ['加班与休假', /双休|加班|995|996|大小周|朝九晚五/],
     ['学历', /学历|本科|大专|硕士|博士/],
@@ -253,12 +278,13 @@ export function recommend(jobs: Job[], query: string, resume: string) {
   const city = positive.filter((r) => r.kind === 'city');
   const placeOnly =
     city.length > 0 && !positive.some((r) => r.kind === 'role' || /^[a-z]/i.test(r.label)) && !missing.length;
-  const required = positive.filter((r) => r.kind !== 'city');
+  const countries = positive.filter((r) => ['国内', '美国', '海外', '全球远程'].includes(r.label));
+  const required = positive.filter((r) => r.kind !== 'city' && !countries.includes(r));
   const either = required.filter((t) => t.kind === 'role' || /^[a-z]/i.test(t.label));
   const any =
     either.length >= 2 &&
     /或|任选|都可以/.test(
-      city.reduce((text, t) => text.replace(t.pattern, '#'), q).replace(/#\s*或(者)?\s*#/g, ''),
+      [...city, ...countries].reduce((text, t) => text.replace(t.pattern, '#'), q).replace(/#\s*或(者)?\s*#/g, ''),
     );
   const id = q.match(/^(?:#)?(\d{5,})$/)?.[1];
   const literal =
@@ -269,6 +295,7 @@ export function recommend(jobs: Job[], query: string, resume: string) {
         (id && j.id !== id) ||
         (literal && !matches(j, q)) ||
         negative.some((t) => t.test(j)) ||
+        (countries.length && !countries.some((t) => t.test(j))) ||
         (city.length && !city.some((t) => t.test(j)))
       )
         return [];
@@ -287,8 +314,8 @@ export function recommend(jobs: Job[], query: string, resume: string) {
         b.hits.length - a.hits.length ||
         b.reasons.length - a.reasons.length ||
         Number(b.job.source === 'internal') - Number(a.job.source === 'internal') ||
-        (a.job.end || '9999').localeCompare(b.job.end || '9999') ||
-        b.job.start.localeCompare(a.job.start),
+        b.job.start.localeCompare(a.job.start) ||
+        (a.job.end || '9999').localeCompare(b.job.end || '9999'),
     );
   return {
     rows,

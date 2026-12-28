@@ -2,18 +2,21 @@ import { useEffect, useState, useRef, useMemo } from 'react';
 import { Button, Input, Segmented, Empty, App } from 'antd';
 import { FileTextOutlined, StarOutlined, StarFilled, ArrowUpOutlined } from '@ant-design/icons';
 
-import { recommend, visible, type Job } from './rules';
+import { recommend, visible, inRegion, type Job } from './rules';
 import { readResume } from './resume';
 import { v2Req } from '../v2';
 import { Desk, Apply, mode, empty, type Data } from './Desk';
+import { useTracking } from './Tracking';
 import './jobs.css';
 const filters: Record<string, (job: Job) => boolean> = {
   内推: (j) => !!j.referral,
   大厂: (j) => !!j.large,
   站内: (j) => j.source === 'internal',
   官网: (j) => j.source === 'official',
-  国内: (j) => j.region === '国内',
-  美国: (j) => j.region === '美国',
+  国内: (j) => inRegion(j, '国内'),
+  美国: (j) => inRegion(j, '美国'),
+  全球远程: (j) => j.region === '全球',
+  有薪资: (j) => !!j.pay,
   远程: (j) => j.work.includes('Remote'),
   混合办公: (j) => j.work.includes('Hybrid'),
   猎头: (j) => !!j.agency,
@@ -31,10 +34,14 @@ export default function CleanJobs() {
     [view, open] = useState('找工作'),
     [target, setTarget] = useState<Job>(),
     [limit, more] = useState(20);
+  const tracking = useTracking();
+  const [checking, check] = useState('');
   const revision = useRef(0);
+  const initialFetch = useRef(false);
   async function act(body: Record<string, unknown>) {
     const seq = ++revision.current;
     if (body.op === 'refresh') wait(true);
+    if (body.op === 'verify') check(String(body.id));
     try {
       const d = await v2Req<Data>('/api/clean-jobs', { method: 'POST', body });
       if (seq === revision.current) {
@@ -42,13 +49,19 @@ export default function CleanJobs() {
         tick(Date.now());
         warn(false);
       }
-      if (body.op !== 'refresh') message.success('已保存');
+      if (body.op === 'verify') {
+        if (d.external.some((j) => j.id === body.id)) message.success('原站仍在展示此岗位');
+        else message.info('原站已无法查到此岗位，已从列表移除');
+      } else if (body.op !== 'refresh') message.success('已保存');
+      else if (d.info.some((x) => x.failed && x.collect)) message.warning('部分来源未更新，保留有效缓存');
+      else message.success('已读取最新可用结果，同一来源一小时内复用缓存');
       return true;
     } catch (e) {
       message.error(e instanceof Error ? e.message : '操作失败');
       return false;
     } finally {
       if (body.op === 'refresh') wait(false);
+      if (body.op === 'verify') check('');
     }
   }
   useEffect(() => {
@@ -68,6 +81,18 @@ export default function CleanJobs() {
       live = false;
     };
   }, []);
+  useEffect(() => {
+    if (!data.partnerDue || initialFetch.current) return;
+    initialFetch.current = true;
+    wait(true);
+    v2Req<Data>('/api/clean-jobs', { method: 'POST', body: { op: 'partners' } })
+      .then((d) => {
+        update((old) => ({ ...old, external: d.external, info: d.info, partnerDue: d.partnerDue, at: d.at }));
+        tick(Date.now());
+      })
+      .catch(() => warn(true))
+      .finally(() => wait(false));
+  }, [data.partnerDue]);
   const [query, search] = useState(''),
     [submitted, submit] = useState(''),
     [paste, setPaste] = useState(false);
@@ -189,7 +214,9 @@ export default function CleanJobs() {
       )}
       {target && <Apply job={target} name={name} resume={resume} act={act} close={() => setTarget(undefined)} />}
       {view !== '找工作' ? (
-        <Desk data={data} act={act} employer={view === '招聘方'} />
+        <Desk data={data} act={act} employer={view === '招聘方'}>
+          {tracking.history}
+        </Desk>
       ) : editor ? (
         <main className="cj-editor">
           <section>
@@ -320,7 +347,7 @@ export default function CleanJobs() {
                           ...old.filter(
                             (x) =>
                               ![
-                                ['国内', '美国'],
+                                ['国内', '美国', '全球远程'],
                                 ['猎头', '内推'],
                                 ['官网', '站内'],
                                 ['远程', '混合办公'],
@@ -345,29 +372,42 @@ export default function CleanJobs() {
               <summary>
                 {failed
                   ? '来源读取失败'
-                  : data.at
-                    ? '来源 · ' +
-                      new Date(data.at).toLocaleString('zh-CN', { hour12: false }) +
-                      (data.info.some((x) => x.failed) ? ' · 有来源未更新' : '')
-                    : '来源与授权'}
+                  : waiting
+                    ? '更新岗位中，已有结果可用'
+                    : data.info.length
+                      ? '来源与时效' + (data.info.some((x) => x.failed) ? ' · 部分未更新' : '')
+                      : '正在读取岗位'}
               </summary>
               {data.info.map((x) => (
                 <p key={x.name}>
-                  {x.name} · {x.count} 条 {x.collect ? '可按授权更新' : '自动采集关闭'}{' '}
-                  {x.failed ? '上次读取失败' : ''}
+                  {x.terms ? (
+                    <a href={x.terms} target="_blank" rel="noreferrer">
+                      {x.name} 展示条款 ↗
+                    </a>
+                  ) : (
+                    x.name
+                  )}
+                  {' · '}
+                  {x.count} 条{x.at ? ' · ' + new Date(x.at).toLocaleString('zh-CN', { hour12: false }) : ''}
+                  {x.failed ? ' · 读取失败' : !x.collect ? ' · 仅存档' : ''}
                 </p>
               ))}
               <p>
-                无授权记录仅限私人核查，不可据此公开转载。社区线索最多展示 14 天，外部动态来源超过 72
-                小时未更新则隐藏。大厂依据名单或站内标记，内推以原帖为准。
+                两家远程职位源每小时按需读取，超过 6 小时未更新自动隐藏。其余动态来源最多保留 72
+                小时。国内和美国按来源标明的地区匹配，多地区职位可能同时出现。来源状态不代表 HR
+                活跃。社区帖子按线索计，大厂依据名单或自报。无授权记录只供私人核对。
               </p>
             </details>
-            {data.info.some((x) => x.collect) ? (
-              <Button type="link" loading={waiting} onClick={() => act({ op: 'refresh' })}>
-                刷新许可来源
+            {failed ? (
+              <Button type="link" onClick={() => window.location.reload()}>
+                重试
               </Button>
             ) : (
-              <span>自动采集已关闭</span>
+              data.info.some((x) => x.collect) && (
+                <Button type="link" loading={waiting} onClick={() => act({ op: 'refresh' })}>
+                  刷新岗位
+                </Button>
+              )
             )}
           </div>
           {error && <p role="alert">{error}</p>}
@@ -383,7 +423,7 @@ export default function CleanJobs() {
               <div className="cj-total">
                 <b aria-live="polite">
                   {savedOnly ? '收藏中 · ' : ''}
-                  {result.rows.length} 个{result.missing.length ? '待核实岗位' : '匹配岗位'}
+                  {result.rows.length} 条{result.missing.length ? '待核实结果' : '匹配结果'}
                 </b>
                 <Button
                   type="text"
@@ -420,7 +460,8 @@ export default function CleanJobs() {
               {result.missing.length > 0 && (
                 <p className="cj-warning">缺少{result.missing.join('、')}信息，暂时无法核对这部分要求。</p>
               )}
-              {!result.rows.length && (
+              {waiting && !result.rows.length && <p role="status">正在读取最新岗位…</p>}
+              {!waiting && !result.rows.length && (
                 <Empty
                   description={
                     channels.includes('已获商用授权')
@@ -444,13 +485,34 @@ export default function CleanJobs() {
                     />
                   </div>
                   <div className="cj-meta">
+                    {j.sourceName && (
+                      <>
+                        <a href={j.url} target="_blank" rel="noreferrer">
+                          来源 · {j.sourceName} ↗
+                        </a>
+                        {' · '}
+                      </>
+                    )}
                     {[
-                      j.source === 'internal' ? '站内自报' : j.source === 'official' ? '官网' : '社区线索',
+                      j.source === 'internal'
+                        ? '站内自报'
+                        : j.source === 'official'
+                          ? '官网'
+                          : j.source === 'community'
+                            ? '社区线索'
+                            : j.multiRegion
+                              ? '覆盖多个地区'
+                              : j.region === '国内'
+                                ? '仅列中国'
+                                : j.region === '美国'
+                                  ? '仅列美国'
+                                  : '远程职位',
                       j.large && '大厂',
                       j.referral && '内推',
                       j.agency && '猎头',
                       j.feed === 'bank' && '历史快照',
-                      j.commercial ? '商用展示已授权' : '仅供私人核查',
+                      j.source !== 'partner' && (j.commercial ? '商用展示已授权' : '仅供私人核查'),
+                      j.source === 'partner' && j.start + (j.feed === 'jobicy' ? ' 发布' : ' 更新'),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -466,6 +528,33 @@ export default function CleanJobs() {
                   </h2>
                   {j.description && <p className="cj-copy">{j.description}</p>}
                   {j.location && <p>{j.location}</p>}
+                  {!!j.notices?.length && (
+                    <p className="cj-warning">原文提到{j.notices.join('、')}，投递前请核对。</p>
+                  )}
+                  {j.source === 'partner' && (
+                    <div className="cj-check">
+                      {j.checkedAt && (j.feed === 'jobicy' || now - j.checkedAt < 900000) ? (
+                        <span>
+                          原站可查 ·{' '}
+                          {new Date(j.checkedAt).toLocaleTimeString('zh-CN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          核验
+                        </span>
+                      ) : (
+                        <Button
+                          type="link"
+                          size="small"
+                          loading={checking === j.id}
+                          disabled={!!checking || waiting}
+                          onClick={() => act({ op: 'verify', id: j.id })}
+                        >
+                          核验原站状态
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {hits.length > 0 && (
                     <p>
                       与简历重合　<strong>{hits.join(' · ')}</strong>
@@ -483,8 +572,23 @@ export default function CleanJobs() {
                       )
                     ) : (
                       <a href={j.url} target="_blank" rel="noreferrer">
-                        {j.source === 'community' ? (j.referral ? '看内推原帖' : '查看招聘原帖') : '去官网投递'} ↗
+                        {j.sourceName
+                          ? '去 ' + j.sourceName + ' 投递'
+                          : j.source === 'community'
+                            ? j.referral
+                              ? '看内推原帖'
+                              : '查看招聘原帖'
+                            : '去官网投递'}{' '}
+                        ↗
                       </a>
+                    )}
+                    {j.source !== 'internal' && j.source !== 'community' && (
+                      <Button
+                        type="text"
+                        onClick={() => (tracking.has(j.id) ? open('我的投递') : tracking.mark(j))}
+                      >
+                        {tracking.has(j.id) ? '已记录 · 看进度' : '标记已投'}
+                      </Button>
                     )}
                     {j.feed === 'bank' && (
                       <a target="_blank" rel="noreferrer" href="https://www.v2ex.com/t/1268181">
