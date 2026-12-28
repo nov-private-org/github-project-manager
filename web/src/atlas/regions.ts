@@ -51,6 +51,7 @@ const pattern = new RegExp(
   'gi',
 );
 export type Entry = {
+  body: string;
   id: string;
   title: string;
   url: string;
@@ -87,6 +88,9 @@ export async function readBoard(signal: AbortSignal, task: boolean) {
         );
         records.set(q.id, {
           id: q.id,
+          body: [q.title, q.project, q.instruction, q.acceptance, q.deliverable_desc, q.economics?.product].join(
+            ' ',
+          ),
           title: q.economics?.product || q.title,
           task,
           url: '/radar?quest=' + encodeURIComponent(q.id) + '#quests',
@@ -104,6 +108,7 @@ export async function readBoard(signal: AbortSignal, task: boolean) {
         records.set(m.id, {
           id: m.id,
           title: m.title,
+          body: [m.title, m.summary, ...(m.keywords || [])].join(' '),
           task,
           url: '/radar?module=' + encodeURIComponent(m.id) + '#radar',
           hits: evidence([m.title, m.summary, ...(m.keywords || [])].join(' ')),

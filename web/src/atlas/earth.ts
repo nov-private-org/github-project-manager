@@ -24,6 +24,7 @@ export function drawEarth(
   [day, night, clouds, sea]: Maps,
   [lon, lat]: number[],
   moving: boolean,
+  zoom = 1,
 ) {
   const n = moving ? 320 : 800;
   const layer = document.createElement('canvas');
@@ -35,9 +36,9 @@ export function drawEarth(
     cos = Math.cos((lat * Math.PI) / 180);
   const offset = 1024 + (lon * 2048) / 360;
   for (let j = 0; j < n; j++) {
-    const y = (n / 2 - j - 0.5) / ((n * 375) / 800);
+    const y = (n / 2 - j - 0.5) / ((n * 375 * zoom) / 800);
     for (let i = 0; i < n; i++) {
-      const x = (i + 0.5 - n / 2) / ((n * 375) / 800);
+      const x = (i + 0.5 - n / 2) / ((n * 375 * zoom) / 800);
       const r = 1 - x * x - y * y;
       if (r <= 0) continue;
       const z = Math.sqrt(r);

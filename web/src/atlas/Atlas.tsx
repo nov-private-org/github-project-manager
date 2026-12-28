@@ -3,24 +3,12 @@ import { Select } from 'antd';
 
 import Globe from './Globe';
 import { readBoard, places, areas, type Entry } from './regions';
-import trade from './trade.json';
+import {dataset,labels,money} from './products';
 import './atlas.css';
 
 const flows = { M: '买什么', X: '卖什么', tasks: '我的任务', ideas: '我的灵感' };
 
 type Mode = keyof typeof flows;
-const labels = [
-  '食品及活畜',
-  '饮料与烟草',
-  '非食用原料（不含燃料）',
-  '矿物燃料及相关产品',
-  '动植物油脂',
-  '化学品',
-  '按材料分类的制成品',
-  '机械和运输设备',
-  '杂项制成品',
-  '其他未分类交易',
-];
 const palette = [
   '#8adc68',
   '#d8a869',
@@ -33,13 +21,6 @@ const palette = [
   '#6ddafc',
   '#adbad4',
 ];
-const dataset: Record<string, { id: number; M?: Record<string, number>; X?: Record<string, number> }> = trade;
-const money = (n: number) =>
-  n >= 1e12
-    ? (n / 1e12).toFixed(2) + ' 万亿'
-    : n >= 1e8
-      ? (n / 1e8).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' 亿'
-      : (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' 万';
 const name = (id: string) => places[id]?.name || id;
 const all = Object.keys(places);
 function stats(id: string, flow: 'M' | 'X') {

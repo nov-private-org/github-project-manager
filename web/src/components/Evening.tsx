@@ -10,6 +10,7 @@ import { BriefingPreview } from './Briefing';
 import './evening.css';
 
 const Atlas=lazy(()=>import('../atlas/Atlas'));
+const Finder=lazy(()=>import('../atlas/Finder'));
 const key = 'repo-board:evenings:1';
 function read():Journal {
   return JSON.parse(localStorage.getItem(key) || '{}');
@@ -60,6 +61,7 @@ export default function Evening({all}:{all:()=>void}) {
 
     <div className="ev-home-grid">
       <div className="ev-desk">
+        <Suspense fallback={null}><Finder/></Suspense>
         <section className="ev-panel ev-current-panel" aria-live="polite">
           <div className="ev-panel-meta">
             <span>视频转文字 / 上线清单</span>

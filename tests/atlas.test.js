@@ -37,3 +37,16 @@ test('the vendored D3 orthographic projection rotates the chosen location to the
     assert.ok(Math.hypot(x-400,y-400)<1e-5);
   }
 });
+
+test('city lookup uses longitude then latitude, with Chinese and Latin search labels',()=>{
+  const cities=require('../web/src/atlas/cities.json');
+  assert.equal(cities.length,7342);
+  for(const [zh,en,code,lon,lat] of cities){
+    assert.ok(zh || en);
+    assert.ok(code);
+    assert.ok(Number.isFinite(lon)&&Math.abs(lon)<=180&&Number.isFinite(lat)&&Math.abs(lat)<=90);
+  }
+  const hz=cities.find(([zh,en,code])=>zh==='杭州'&&en==='Hangzhou'&&code==='CHN');
+  assert.ok(hz&&hz[3]>119&&hz[3]<121&&hz[4]>29&&hz[4]<31);
+  assert.ok(cities.some(([zh,en,code])=>zh==='东京'&&en==='Tokyo'&&code==='JPN'));
+});
