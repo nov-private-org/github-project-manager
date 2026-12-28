@@ -147,6 +147,10 @@ function createCoreApi(options = {}) {
       }
 
       // Dedicated radar scopes never grant general inbox/task access.
+      if (p === '/api/v2/radar/sample' && method === 'POST') {
+        needScope('radar:read');
+        return sendJson(res, 200, require('./market-sample').summarize(body));
+      }
       if (p === '/api/v2/radar/plan' && method === 'GET') {
         needScope('radar:read');
         return sendJson(res, 200, radarInbox.plan(url.searchParams.get('topic') || undefined, {canWrite:principal.type==='owner'||principal.scopes.includes('radar:write')}));

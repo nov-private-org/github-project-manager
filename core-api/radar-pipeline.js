@@ -181,7 +181,23 @@ function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competito
   }
   if (missing.length) fail('案例来源 URL 未出现在任一阶段原始产物中，禁止把案例页链接当作流程跑通: ' + missing.join(', '));
   const bo = blueOcean(blue_ocean, candidate);
+  const sampleFiles=[path.join(competitorFlowCaseDir,'market-sample.json'),path.join(painRadarProjectDir,'data','market-sample.json')];
+  const batches=new Map();
+  for(const file of sampleFiles.filter(f=>fs.existsSync(f))){
+    const rec=readFileRecord(file,'市场样本');
+    const {scope,rows}=JSON.parse(rec.text);
+    if(!scope||!Array.isArray(rows))fail('市场样本缺少 scope 或 rows');
+    const key=JSON.stringify(['segment','region','unit','currency','from','to'].map(k=>scope[k]));
+    if(!batches.has(key))batches.set(key,{scope,rows:[],files:[]});
+    const batch=batches.get(key);
+    batch.rows.push(...rows);
+    batch.files.push({path:file,sha256:rec.sha256});
+  }
+  const samples=[...batches.values()].map(batch=>({
+    files:batch.files,...require('./market-sample').summarize(batch)
+  }));
   const manifest = {
+    samples,
     topic: topic.trim(),
     created_at: new Date().toISOString(),
     stages: collected.stages,
@@ -212,6 +228,9 @@ function prepareCandidate({topic, generalScanDir, painRadarProjectDir, competito
       `主题：${manifest.topic}`,
       `候选：${candidate.id} · ${candidate.title}`,
       `生成时间：${manifest.created_at}`,
+      '',
+      '## 先看 100 套 · 价格与绕行代价',
+      ...(samples.length?samples.map(s=>s.report):['未附同口径市场样本，不能据此判断议价区间或成本底线。']),
       '',
       '## 阶段产物',
       ...Object.entries(collected.stages).flatMap(([name, st]) => [

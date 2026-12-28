@@ -75,7 +75,15 @@ test('流水线桥接：三阶段产物齐全、来源可追溯、写入可读�
   const f = fixture();
   const dirs = makeStages(root, f);
   const out = path.join(root, 'out');
+  const scope={segment:'测试',region:'地区',unit:'次',currency:'CNY',from:'2025-01-01',to:'2025-02-01'};
+  const sample={...scope,date:scope.from,locator:'表一',conditions:'含税',url:'https://market.example.org/item'};
+  fs.writeFileSync(path.join(dirs.cf,'market-sample.json'),JSON.stringify({scope,rows:[{...sample,key:'A',seller:'A',kind:'quote',amount:3}]}));
+  fs.writeFileSync(path.join(dirs.pr,'data','market-sample.json'),JSON.stringify({scope,rows:[{...sample,key:'B',trigger:'测试',alternative:'手工',kind:'pain',minutes:2}]}));
   const r = prepareCandidate({topic: '合成赛道', generalScanDir: dirs.gs, painRadarProjectDir: dirs.pr, competitorFlowCaseDir: dirs.cf, ...f, outDir: out});
+  assert.equal(r.manifest.samples.length,1);
+  assert.equal(r.manifest.samples[0].competitor.n,1);
+  assert.equal(r.manifest.samples[0].demand.n,1);
+  assert.match(fs.readFileSync(r.files.summary,'utf8'),/耗时中位 2/);
   assert.equal(r.candidate.id, f.case.id);
   assert.equal(r.candidate.market.eligible, true);
   assert.deepEqual(Object.keys(r.manifest.stages).sort(), ['competitor_flow', 'general_scan', 'pain_radar']);

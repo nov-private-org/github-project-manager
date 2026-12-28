@@ -144,6 +144,14 @@ function plan(topic,{canWrite=true}={}){
     instructions.push(canWrite?'7. 使用 POST /api/v2/radar/inbox 提交 case 或已有 case_id（二选一）、idempotency_key、blue_ocean。GET /api/v2/radar/inbox/:case_id 回查自己的提交；不走旧研究接口、不建任务、不审批。':'7. 当前仅有雷达读取权限：GET /api/v2/radar/inbox/:case_id 回查本 Token 的候选；不提交、不建任务、不审批。');
   const evidence={claim:'证据事实及推断，注明边界',source_ids:['本案例可读来源ID'],locator:'原文出处'};
   const shape={case:base.shape,idempotency_key:'stable-case-key',blue_ocean:{audience:evidence,saturation:evidence,pain:evidence,competition:evidence,trend:evidence,cost:{team_size:1,budget_cny:0,plan:'实际成本及交付方式',evidence},validation:{hours:48,action:'可执行动作',pass:'明确通过阈值',fail:'失败则停止'}}};
-  return {topic:base.topic,queries:base.queries,instructions,playbook:base.playbook,shape,prompt:[base.topic,...base.queries,...instructions,'—— 探索手册（实体+数字双赛道/消费节点/平台检索/观察池）——',...(base.playbook||[]),'以下仅结构示意，不可复制案例或证据：',JSON.stringify(shape,null,2)].join('\n')};
+  const sampling={
+    target:{competitor:100,demand:100},batch:20,calculate:'POST /api/v2/radar/sample（仅计算，不写库）',
+    scope:'segment 场景和质量规格、region 地区、unit 计价单位、currency 三位币种、from/to 观察期 YYYY-MM-DD',
+    rows:'每条重复 segment/region/unit/currency，另含 key 稳定样本代号、url 公开 HTTPS、locator 原文定位、date 观察日、conditions 限制、kind 类型。禁止个人身份信息。金额 amount 为单位全价数字，未知不得填 0。',
+    supply:'quote 常规报价、promo 促销、deal 成交、cost 成本。必填 seller 跨平台统一商家代号、amount。deal 的 proof 限 order/receipt/contract_paid，cost 限 invoice/audited/itemized。同一商家同一报价只留一次。',
+    demand:'pain 痛点或 control 反例，必填 trigger、alternative。可填 amount 实付和 minutes 耗时。转帖沿用同一事件 key。',
+  };
+  instructions.push('按 sampling 整理样本，提交计算时只发 {scope,rows}。与入箱请求分开。'+JSON.stringify(sampling));
+  return {sampling,topic:base.topic,queries:base.queries,instructions,playbook:base.playbook,shape,prompt:[base.topic,...base.queries,...instructions,'—— 探索手册（实体+数字双赛道/消费节点/平台检索/观察池）——',...(base.playbook||[]),'以下仅结构示意，不可复制案例或证据：',JSON.stringify(shape,null,2)].join('\n')};
 }
 module.exports={blueOcean,submit,readSubmission,plan,currentGate};
