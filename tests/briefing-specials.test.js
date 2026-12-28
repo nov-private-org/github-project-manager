@@ -31,3 +31,10 @@ test('surface the actionable sentence and distinguish billing questions from off
   assert.equal(inspect('免费额度口径对不上').tags.includes('薅羊毛'),false);
   assert.ok(inspect('数据库压测结果').tags.includes('性能实测'));
 });
+test('desktop release fallback fills a failed cloud feed once and retains fresh check time',()=>{
+  const origin='https://github.com/vllm-project/vllm-ascend';
+  const blank={name:'vLLM 昇腾',kind:'AI',origin,checked:0,rows:[]};
+  const fresh={...blank,checked:900,rows:[{url:origin+'/releases/tag/v2',title:'v2',at:850}]};
+  const f=supplement(null,[{at:900,sources:[blank]},{at:900,sources:[fresh]}],1000);
+  assert.deepEqual(f.sources,[fresh]);
+});

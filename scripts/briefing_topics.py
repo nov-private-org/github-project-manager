@@ -74,13 +74,13 @@ def main():
     parser.add_argument('--publish', action='store_true')
     args = parser.parse_args()
     if args.publish and not args.community:
-        parser.error('Only public community feeds may be published')
+        parser.error('Only public desktop feeds may be published')
     os.umask(0o077)
     BASE.mkdir(parents=True, exist_ok=True)
     dest = BASE / ('community.json' if args.community else 'releases.json')
     previous = json.loads(dest.read_text()) if dest.exists() else {}
     discovery = [(name, '发现', 'https://x.com/'+uid, '') for uid, name in DISCOVERY.items()]
-    result = collect(COMMUNITY if args.community else RELEASES+discovery, previous, int(time.time()))
+    result = collect(COMMUNITY+RELEASES if args.community else RELEASES+discovery, previous, int(time.time()))
     temp = dest.with_suffix('.tmp')
     temp.write_text(json.dumps(result, ensure_ascii=False))
     temp.replace(dest)
