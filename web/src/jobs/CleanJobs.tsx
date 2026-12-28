@@ -34,7 +34,7 @@ export default function CleanJobs() {
     [style, design] = useState('简约');
   useEffect(() => {
     const old = document.title;
-    document.title = '纯净直聘 · GPM 内部试用';
+    document.title = '纯净招聘 · GPM 内部试用';
     const timer = setInterval(() => tick(Date.now()), 30000);
     return () => {
       document.title = old;
@@ -87,7 +87,7 @@ export default function CleanJobs() {
         <a href="/" aria-label="回工作台">
           ← 工作台
         </a>
-        <strong>纯净直聘</strong>
+        <strong>纯净招聘</strong>
         {!editor && saved.length > 0 && (
           <Button type="text" onClick={() => filter(!savedOnly)}>
             {savedOnly ? '全部' : '收藏 ' + saved.length}
