@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Dropdown } from 'antd';
 import {
-  ArrowRightOutlined, DownOutlined, RightOutlined, BranchesOutlined,
+  SolutionOutlined, ArrowRightOutlined, DownOutlined, RightOutlined, BranchesOutlined,
   PlaySquareOutlined, FileTextOutlined, RadarChartOutlined, CalendarOutlined, OrderedListOutlined,
 } from '@ant-design/icons';
 import { useBoard } from '../store';
@@ -98,6 +98,7 @@ export default function Evening({all}:{all:()=>void}) {
             <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
             <a href="/radar#inbox"><FileTextOutlined/><span>灵感收件</span></a>
             <a href="/video"><PlaySquareOutlined/><span>视频提取</span></a>
+            <a href="/?view=jobs"><SolutionOutlined/><span>纯净直聘</span></a>
             <a href="/radar#radar"><RadarChartOutlined/><span>创业雷达</span></a>
           </div>
         </section>

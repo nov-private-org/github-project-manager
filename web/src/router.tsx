@@ -20,6 +20,7 @@ const loadMobile = () => import('./components/MobileApp');
 
 const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
+const CleanJobs = React.lazy(() => import('./jobs/CleanJobs'));
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
 const LazyDrafts = React.lazy(loadDrafts);
@@ -31,6 +32,7 @@ const LazyMobile = React.lazy(loadMobile);
 const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|m)?\/?$/;
 
 function PageFor({ pathname }: { pathname: string }) {
+  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') return <CleanJobs />;
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
   if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile />;
@@ -43,7 +45,7 @@ function PageFor({ pathname }: { pathname: string }) {
 }
 
 export default function Root() {
-  const [pathname, setPathname] = useState(location.pathname);
+  const [pathname, setPathname] = useState(location.pathname + location.search);
   const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function Root() {
     applyLocationView();
     const sync = () => {
       applyLocationView();
-      setPathname(location.pathname);
+      setPathname(location.pathname + location.search);
     };
     window.addEventListener('popstate', sync);
 
@@ -129,7 +131,7 @@ export default function Root() {
     >
       <AntApp>
         <React.Suspense fallback={<div className="app-loading">正在打开页面…</div>}>
-          <PageFor pathname={pathname} />
+          <PageFor pathname={pathname.split("?")[0]} />
         </React.Suspense>
       </AntApp>
     </ConfigProvider>
