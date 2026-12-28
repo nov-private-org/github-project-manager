@@ -114,7 +114,12 @@ export default function Root() {
           fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif',
         },
         components: {
-          Button: { fontWeight: 500, defaultShadow: 'none', primaryShadow: 'none' },
+          Button: {
+            fontWeight: 600, defaultShadow: 'none', primaryShadow: 'none',
+            colorPrimary: '#27363e', colorPrimaryHover: '#405760', colorPrimaryActive: '#17272f',
+            defaultBg: '#f3f6f6', defaultColor: '#33434c', defaultBorderColor: '#d7e0e0',
+            defaultHoverBg: '#e7eceb', defaultHoverColor: '#203941', defaultHoverBorderColor: '#98afaf',
+          },
           Table: { headerBg: '#f8f9fb', headerColor: '#4e5969', headerSplitColor: 'transparent', rowHoverBg: '#f7faff', cellPaddingBlockSM: 10 },
           Tag: { borderRadiusSM: 4 },
           Segmented: { itemSelectedBg: '#ffffff' },

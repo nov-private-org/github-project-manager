@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Input, Progress, Segmented, Select, Tag } from 'antd';
-import { ArrowRightOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, ThunderboltFilled, ReloadOutlined } from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
 import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
@@ -58,7 +58,7 @@ function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
   return <>
     {error && <p role="alert">读取失败或超时，请重试。</p>}
     {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
-    <section className="bf-summary bf-account" aria-label="Codex 额度与重置">
+    <section className="bf-summary bf-account" data-tone={!valid||error||now-q.at>1800?'muted':q.used>70?'low':q.used>20?'medium':'ready'} aria-label="Codex 额度与重置">
       <div>
         <div className="bf-line"><strong>{q?.plan?'ChatGPT '+q.plan:'GPT 订阅'} · Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
         <h2 role="status">{valid?(error||now-q.at>1800?'上次剩余 ':'剩余 ')+Number((100-q.used).toFixed(1))+'%':error?'暂不可用':q?(q.reset<=now?'上周记录已过期':'额度记录异常'):data?'尚无周额度记录':'读取中…'}</h2>
@@ -91,10 +91,10 @@ function Rows({rows,original=false,full=false,hot=false,discover=false}:{rows:It
 export function BriefingPreview(){
   const feed=useFeed();
   const latest=posts(feed.data).filter(r=>r.source.kind==='X' && r.topics.length && r.url!==feed.data?.signal?.url);
-  return <div className="bf-box">
-    <div className="bf-line"><strong>AI 快讯</strong><a href="/briefing">查看全部 <ArrowRightOutlined/></a></div>
+  return <div className="bf-box bf-preview">
+    <div className="bf-line"><strong><ThunderboltFilled/> AI 快讯</strong><a href="/briefing">查看全部 <ArrowRightOutlined/></a></div>
     <Summary feed={feed}/>
-    <Rows rows={latest.slice(0,2)}/>
+    {latest.length ? <Rows rows={latest.slice(0,3)}/> : feed.data && <small>暂无匹配的 X 快讯</small>}
   </div>;
 }
 

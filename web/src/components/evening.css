@@ -30,53 +30,73 @@
 .ev-focus small{color:#516976}
 @media(max-width:720px){.ev-row{grid-template-columns:1fr;gap:9px;padding:16px}.ev-row b,.ev-row small{display:inline;margin-right:8px}.pl-root main.evening{padding:15px}.evening h1{font-size:22px}}
 
-/* 2026-12-23 首页工作台升级 */
-.pl-root:has(> .ev-home){display:flex;flex-direction:column;background:#f5f6f8}
-.pl-root main.ev-home{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:32px 28px 56px}
-.ev-home-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
-.ev-eyebrow{font-size:12.5px;color:#8a909c;font-weight:500;margin-bottom:6px}
-.ev-home h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-0.02em;color:#182230}
-.ev-home-head p{margin:8px 0 0;font-size:13.5px;color:#646e7d}
-.ev-head-actions{display:flex;gap:8px;flex-wrap:wrap}
-.ev-prog-card,.ev-home .ev-panel{background:#fff;border:1px solid #e6e9ef;border-radius:12px}
-.ev-prog-card{padding:20px 24px 16px;margin-bottom:20px}
-.ev-prog-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
-.ev-prog-title{font-size:14px;font-weight:600;color:#26303f}
-.ev-prog-count{font-size:12.5px;color:#8a909c;font-variant-numeric:tabular-nums}
-.ev-prog-count b{color:#3370ff;font-weight:700}
-.ev-steps{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px}
-.ev-steps .ev-step{display:flex;align-items:center;justify-content:center;height:38px;border:1px solid #e5e8ef;border-radius:8px;background:#f7f8fa;color:#6b7280;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
-.pl-root .ev-steps .ev-step:hover{background:#eef4ff;border-color:#b9ccff;color:#245bdb}
-.ev-steps .ev-step.is-done{background:#eef8f2;border-color:#cdeed9;color:#1a8a4a}
-.ev-steps .ev-step.is-current{background:#3370ff;border-color:#3370ff;color:#fff;box-shadow:0 4px 12px rgba(51,112,255,.22)}
-.pl-root .ev-steps .ev-step.is-current:hover{background:#245bdb;border-color:#245bdb;color:#fff}
-.ev-prog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#8a909c}
-.ev-home-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
-.ev-home .ev-panel{padding:24px;margin:0}
-.ev-panel-meta{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.ev-step-tag{display:inline-flex;align-items:center;height:23px;padding:0 9px;border-radius:5px;background:#eef4ff;color:#245bdb;font-size:12px;font-weight:600}
-.ev-muted{font-size:12.5px;color:#8a909c}
-.ev-current-panel{border-top:3px solid #3370ff;padding-top:22px!important}
-.ev-home .ev-current-panel h2{margin:0;font-size:22px;line-height:1.4;letter-spacing:-0.015em;color:#17202d}
-.ev-current-desc{margin:14px 0 28px;font-size:14.5px;line-height:1.85;color:#4b5565;white-space:pre-wrap}
-.ev-current-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ev-error{color:#b42318;font-size:13px;margin:14px 0 0}
-.ev-side{display:flex;flex-direction:column;gap:16px}
-.ev-home .ev-panel h3{margin:0 0 12px;font-size:14px;font-weight:600;color:#26303f}
-.ev-next-item{display:flex;align-items:center;gap:10px;width:100%;padding:11px 10px;border:0;border-radius:8px;background:transparent;text-align:left;color:#374151;cursor:pointer}
-.pl-root .ev-next-item:hover{background:#f4f7ff;color:#1f2329}
-.ev-next-num{width:22px;height:22px;border-radius:6px;background:#f1f3f7;color:#6b7280;font-size:11.5px;font-weight:600;display:inline-grid;place-items:center;flex-shrink:0}
-.ev-next-title{flex:1;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
-.ev-next-arrow{font-size:11px;color:#b0b7c3}
-.ev-empty-note{font-size:13px;color:#8a909c;margin:4px 0}
-.ev-quick-panel .ev-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ev-quick-grid button,.ev-quick-grid a{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid #eceef3;border-radius:8px;background:#fafbfc;color:#374151;font:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left}
-.pl-root .ev-quick-grid button:hover,.ev-quick-grid a:hover{background:#eef4ff;border-color:#c9d8fb;color:#245bdb}
-.ev-quick-grid .anticon{color:#5b6b85;font-size:14px}
-@media(max-width:960px){.ev-home-grid{grid-template-columns:1fr}.ev-steps{grid-template-columns:repeat(5,1fr)}}
-@media(max-width:600px){.pl-root main.ev-home{padding:20px 14px 40px}.ev-home .ev-panel{padding:18px}.ev-prog-card{padding:16px}.ev-home h1{font-size:22px}}
-/* 覆盖 planner.css 中 .pl-root button:not(.ant-btn) 的白底无边框规则 */
-.pl-root .ev-steps button.ev-step{background:#f6f7fa;border:1px solid #e5e8ef;color:#6b7280}
-.pl-root .ev-steps button.ev-step:hover{background:#eef4ff;border-color:#b9ccff;color:#245bdb}
-.pl-root .ev-steps button.ev-step.is-done{background:#eef8f2;border-color:#cdeed9;color:#1a8a4a}
-.pl-root .ev-steps button.ev-step.is-current{background:#3370ff;border-color:#3370ff;color:#fff}
+/* Vincent T83 · 复用证据编辑室的纸白、墨色、梅子色和深色工具条 */
+.pl-root:has(> .ev-home){background:#f4f6f5}
+.pl-root main.ev-home{width:100%;max-width:1240px;margin:auto;padding:26px 32px 48px;color:#243139}
+.ev-home-head,.ev-home-head>div,.ev-panel-meta,.ev-current-actions,.ev-prog-top,.ev-prog-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ev-home-head,.ev-prog-top,.ev-prog-foot{justify-content:space-between}
+.ev-home-head{margin-bottom:20px}
+.ev-home h1{margin:0;font-size:27px;letter-spacing:-.02em}
+.ev-eyebrow{color:#54636d;border-left:1px solid #c7d1d1;padding-left:14px}
+.ev-head-actions .ant-btn{background:white;height:36px}
+.ev-home-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(325px,1fr);gap:20px;margin-bottom:20px}
+.ev-desk,.ev-side,.ev-home .bf-preview{min-width:0;border:1px solid #d6e0de;border-radius:16px;background:#fff;overflow:hidden}
+.ev-desk,.ev-side{display:flex;flex-direction:column}
+.ev-current-panel{position:relative;flex:1;padding:28px 30px;background:linear-gradient(110deg,#f8fbfa,#e0f2ee)}
+.ev-art{position:absolute;right:3%;width:25%;top:13%;pointer-events:none}
+.ev-step-tag{display:inline-flex;background:#d1ede4;color:#125c4e;padding:5px 10px;border-radius:6px;font-weight:650;font-size:13px}
+.ev-muted{color:#506461;font-size:13px}
+.ev-home .ev-current-panel h2{margin:18px 0 10px;font-size:clamp(22px,2vw,28px);line-height:1.4;letter-spacing:-.02em;color:#1c3036;max-width:74%}
+.ev-current-desc{text-wrap:pretty;font-size:15px;color:#41555c;line-height:1.75;margin:0 0 24px;max-width:74%;white-space:pre-wrap}
+.ev-current-actions{gap:9px;position:relative}
+.ev-current-actions .ant-btn{font-size:14px}
+.ev-current-actions .ant-btn-default:not(:disabled){background:#fff;border-color:#c4d6d4}
+.ev-error{color:#a03130}
+.ev-prog-card{background:#27363e;padding:18px 28px;color:#fff}
+.ev-prog-title{font-weight:600}
+.ev-prog-count,.ev-prog-foot{font-size:12px;color:#c9d6db}
+.ev-prog-count b{color:#97f0da;font-size:16px}
+.ev-steps{display:grid;grid-template-columns:repeat(10,1fr);gap:7px;margin:12px 0}
+.pl-root .ev-steps button.ev-step{height:36px;background:#394c56;color:#e5eef1;border:1px solid #50626c;font-weight:600;border-radius:7px}
+.pl-root .ev-steps button.is-current{background:#ffcd85;color:#30281c;border-color:#ffcd85}
+.pl-root .ev-steps button.is-done{background:#215b54;color:#9ffde1;border-color:#42887b}
+.pl-root .ev-steps button.ev-step:is(:hover,:focus-visible){outline:2px solid #fff;outline-offset:1px}
+.ev-side{padding:0 21px}
+.ev-side .ev-panel{padding:19px 0}
+.ev-side h3{margin:0 0 12px;color:#243139;font-size:16px}
+.ev-side h3 .anticon{margin-right:5px;color:#805564}
+.pl-root .ev-panel button.ev-next-item{display:flex;gap:10px;align-items:center;background:transparent;text-align:left;width:100%;padding:10px 0;font-size:14px;border-radius:6px}
+.ev-next-num{background:#f6ebef;color:#804760;display:grid;place-items:center;border-radius:6px;width:25px;height:25px;font-size:13px;font-weight:600}
+.ev-next-title{flex:1}
+.ev-next-arrow{color:#76858c;font-size:12px}
+.ev-quick-panel{border-top:1px solid #e1e7e6;margin-top:auto}
+.ev-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pl-root .ev-quick-grid :is(a,button:not(.ant-btn)){display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink);background:var(--tint);border-radius:8px;padding:11px 12px;font-weight:550;font-size:14px}
+.ev-quick-grid>:nth-child(1){--ink:#284f97;--tint:#eaf1ff}
+.ev-quick-grid>:nth-child(2){--ink:#85491c;--tint:#fff1dc}
+.ev-quick-grid>:nth-child(3){--ink:#6547a2;--tint:#f1edff}
+.ev-quick-grid>:nth-child(4){--ink:#146353;--tint:#dff5ee}
+.pl-root .ev-quick-grid :is(a,button):hover{outline:1px solid currentColor}
+.pl-root .ev-panel button.ev-next-item:hover{background:#f7f2f4}
+.ev-home .bf-preview>.bf-line strong{font-size:17px}
+.ev-home .bf-preview .anticon-thunderbolt{color:#bb6b0c}
+@media(max-width:980px){
+  .ev-home-grid{grid-template-columns:1fr}
+  .ev-side{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .ev-quick-panel{border:none}
+}
+@media(max-width:680px){
+  .pl-root main.ev-home{padding:18px 12px 32px}
+  .ev-home h1{font-size:23px}
+  .ev-home-head{margin-bottom:14px}
+  .ev-home-head>div{gap:8px}
+  .ev-home-grid{gap:14px;margin-bottom:14px}
+  .ev-side{display:block;padding:0 16px}
+  .ev-quick-panel{border-top:1px solid #e1e7e6}
+  .ev-current-panel,.ev-prog-card,.ev-home .bf-preview{padding:18px 16px}
+  .ev-art{display:none}
+  .ev-home .ev-current-panel h2,.ev-current-desc{max-width:none}
+  .ev-current-actions .ant-btn{padding-inline:10px;font-size:13px}
+  .ev-steps{grid-template-columns:repeat(5,1fr)}
+  .ev-prog-foot{gap:4px}
+}

@@ -389,3 +389,9 @@
   .rb-kpi { min-width: 108px; flex-shrink: 0; padding: 8px 12px; }
   .rb-kpi-val { font-size: 18px; }
 }
+
+/* T83 编辑室 · 深色主操作和浅色辅助入口 */
+.gh .gh-link.is-active{background:#27363e;color:white}
+.gh .gh-ai-btn{background:#e1f3ee;color:#145d51;border-color:#c1e0d9;font-weight:600}
+.gh .gh-ai-btn:is(:hover,.is-active){background:#155e54;color:white}
+@media(max-width:900px){.gh-menu{mask-image:linear-gradient(to right,#000 calc(100% - 14px),transparent);padding-right:14px}}
