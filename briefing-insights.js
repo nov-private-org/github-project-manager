@@ -45,17 +45,18 @@ function analyze(row) {
   return {intent:intents.find(([,re])=>re.test(combined.trim()))?.[0] || (text.length<6?'短讯':'分享'),
     summary:summary || '仅链接或媒体', subjects:labels(combined)};
 }
+const {detail}=require('./briefing-specials');
 function enrich(feed) {
   const authors = new Map();
   const sources = feed.sources.map(s=>{
-    if(!['X','发现'].includes(s.kind)) return s;
+    const social=['X','发现'].includes(s.kind);
     const rows = s.rows.map(row=>{
       const details = analyze(row);
-      for(const topic of details.subjects){
+      for(const topic of social?details.subjects:[]){
         if(!authors.has(topic)) authors.set(topic,new Set());
         authors.get(topic).add(s.origin.toLowerCase());
       }
-      return {...row,...details};
+      return {...row,...details,...detail(row,s)};
     });
     return {...s,rows};
   });

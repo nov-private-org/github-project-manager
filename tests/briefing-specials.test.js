@@ -1,0 +1,33 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {detail,supplement}=require('../briefing-specials');
+const {enrich}=require('../briefing-insights');
+const inspect=title=>detail({title,at:1000},{kind:'X'});
+test('deal, chip and window only from stated duration, no claim about trial availability',()=>{
+  const d=inspect('昇腾 910B 算力限时半价，仅剩 12 小时');
+  assert.deepEqual(d.tags,['薅羊毛','算力芯片']);
+  assert.deepEqual(d.chips,['昇腾 910B']);
+  assert.equal(d.deadline,44200);
+  assert.equal(inspect('免费试用 12 小时').deadline,undefined);
+  assert.equal(inspect('限免 截至 2026-12-29 08:00 北京时间').deadline,Date.parse('2026-12-29T00:00Z')/1000);
+  assert.equal(inspect('限免 截至 2026-12-29 08:00').deadline,undefined);
+  assert.deepEqual(inspect('reset button https://a.com/prompt').tags,[]);
+});
+test('same topics and benefit across X, discovery and public feeds',()=>{
+  const sources=['X','发现','社区'].map(kind=>({kind,origin:kind,rows:[{title:'React 与 PostgreSQL 提示词',url:'https://a.test'}]}));
+  for(const s of enrich({sources}).sources){
+    assert.deepEqual(s.rows[0].tags,['提示词','前端','后端']);
+    assert.match(s.rows[0].benefit,/误分/);
+  }
+});
+test('merge preserves translations and quota, does not duplicate discovery or revive stale posts',()=>{
+  const base={quota:{used:3},sources:[{name:'A',origin:'o',rows:[{at:5000000,url:'1',zh:'翻译'}]}]};
+  const f=supplement(base,[null,{sources:[{name:'A',origin:'o',rows:[{url:'1',at:5000000,title:'new'},{url:'2',at:1}]}]}],5000001);
+  assert.equal(f.sources.length,1);assert.equal(f.sources[0].rows.length,1);
+  assert.equal(f.sources[0].rows[0].zh,'翻译');assert.equal(f.quota.used,3);
+});
+test('surface the actionable sentence and distinguish billing questions from offers',()=>{
+  assert.equal(inspect('先说两件事。下面分享提示词模板。').focus,'下面分享提示词模板。');
+  assert.equal(inspect('免费额度口径对不上').tags.includes('薅羊毛'),false);
+  assert.ok(inspect('数据库压测结果').tags.includes('性能实测'));
+});

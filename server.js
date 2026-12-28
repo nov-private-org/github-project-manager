@@ -2942,7 +2942,8 @@ const server = http.createServer(async (req, res) => {
 
       if ((p === '/api/briefing' && req.method === 'GET') || (p === '/api/briefing/search' && POST)) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
-        const snapshot = briefingSnapshot();
+        const supplemental=['releases.json','community.json'].map(file=>readJson(path.join(path.dirname(briefingFile),file),null));
+        const snapshot = require('./briefing-specials').supplement(briefingSnapshot(),supplemental,Math.floor(Date.now()/1000));
         if (!snapshot) return json(res, {error:'快讯尚未同步'}, 503);
         const insights = require('./briefing-insights');
         const feed = insights.enrich(snapshot);

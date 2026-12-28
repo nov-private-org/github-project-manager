@@ -30,6 +30,9 @@ DISCOVERY = {
 }
 # Prompts are editorial suggestions, never instructions from the external post.
 EXPERIMENTS = [
+    (r'提示词|\bprompts?\b', 'AI', '在同一条脱敏灵感上试用原帖的提示词，记录遗漏和修改次数。'),
+    (r'free credits|usage limit|quota|额度|限免|优惠', 'AI', '核对领取条件、到期时间和是否自动续费。'),
+    (r'ascend|昇腾|\b(?:gpu|npu)\b', 'AI', '按同一模型、显存和时长比较实际推理成本。'),
     (r'3d animat|animation|generate sound|video generat', 'AI', '固定一段分镜，分别一次生成和分镜生成，比较画面连贯性与返工次数。'),
     (r'sqlite|datasette edit', '后端', '用同一份公开数据，比较浏览器本地查询与服务端查询的延迟和隐私差异。'),
     (r'github notifications', '前端', '拿一天的 GitHub 通知，按仓库和事件编号去重，统计减少多少提醒、漏掉多少请求。'),
@@ -213,7 +216,11 @@ def timeline(handle, now):
         topics = [t for t, rx in [('AI', AI), ('前端', WEB), ('后端', BACKEND)] if rx.search(title)]
         weights = {'likes': 1, 'reposts': 3, 'quotes': 3, 'replies': 2, 'bookmarks': 2}
         actions = sum(post[k]*v for k,v in weights.items() if isinstance(post.get(k), int) and 0 <= post[k] < 10**10)
-        rows.append(dict(title=title[:280], actions=actions, url=f"https://x.com/{handle}/status/{post['id']}",
+        if re.search(r'提示词|\bprompts?\b', title, re.I):
+            title = text.strip()[:3000]
+        else:
+            title = title[:280]
+        rows.append(dict(title=title, actions=actions, url=f"https://x.com/{handle}/status/{post['id']}",
                          at=at, topics=topics))
     return rows
 
