@@ -2,7 +2,7 @@ import './workspace.css';
 import { readBoard } from './jobs/snapshot';
 /* ===== 轻量 History API 路由（零新增依赖）：内部页面切换不整页刷新，空闲预取分包 ===== */
 import React, { useEffect, useState } from 'react';
-import { ConfigProvider, App as AntApp, theme } from 'antd';
+import { Button, ConfigProvider, App as AntApp, Result, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { useBoard } from './store';
 
@@ -58,6 +58,27 @@ function PageFor({ route }: { route: string }) {
   if (pathname === '/drafts/tech') return <TechCues />;
   if (/^\/drafts\/?$/.test(pathname)) return <LazyDrafts key={route} />;
   return <LazyApp />;
+}
+
+// Lazy module failures otherwise unmount the entire application. Never reload
+// automatically: another tab or an editor may have unsaved work.
+class PageBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Result
+        status="warning"
+        title="页面加载失败"
+        subTitle="请重新加载当前页面，或返回工作台。"
+        extra={[
+          <Button key="reload" type="primary" onClick={() => location.reload()}>重新加载</Button>,
+          <Button key="home" onClick={() => location.assign('/')}>返回工作台</Button>,
+        ]}
+      />
+    );
+  }
 }
 
 export default function Root() {
@@ -160,9 +181,11 @@ export default function Root() {
       }}
     >
       <AntApp>
-        <React.Suspense fallback={<div className="app-loading">正在打开页面…</div>}>
-          <PageFor route={pathname} />
-        </React.Suspense>
+        <PageBoundary>
+          <React.Suspense fallback={<div className="app-loading">正在打开页面…</div>}>
+            <PageFor route={pathname} />
+          </React.Suspense>
+        </PageBoundary>
       </AntApp>
     </ConfigProvider>
   );

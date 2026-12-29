@@ -27,6 +27,9 @@ if (fs.existsSync('public')) for (const f of fs.readdirSync('public')) {
 fi
 [ -f web/dist/index.html ] || { echo "缺少 web/dist/index.html" >&2; exit 1; }
 
+# Test the exact production build, including releases that skip the build step.
+node scripts/resume-e2e.cjs
+
 echo "== 2/5 部署前备份远端代码目录与关键配置（供一键回滚）"
 BACKUP_NAME="${BACKUP_PREFIX:-repo-board-pre-batch1}-$(date +%Y%m%d-%H%M%S).tar.gz"
 [[ "$BACKUP_NAME" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo "备份名称无效" >&2; exit 1; }
@@ -34,7 +37,10 @@ $SSH "$REMOTE" "umask 077; mkdir -p ~/backups && tar -czf ~/backups/${BACKUP_NAM
 echo "远端回滚备份: ~/backups/${BACKUP_NAME}"
 
 echo "== 3/5 同步代码到云端"
-rsync -az --delete \
+# Publish immutable chunks first. Open tabs can still import older chunks after index.html changes.
+$SSH "$REMOTE" 'mkdir -p ~/repo-board/web/dist/assets'
+rsync -azc web/dist/assets/ "$REMOTE:repo-board/web/dist/assets/"
+rsync -azc --delete --exclude='/web/dist/assets/' --exclude='/.commandcode/' --exclude='/web/.playwright-cli/' \
   --exclude='/build-dmg/' --exclude='/build-release/' \
   --exclude=.git \
   --exclude=node_modules \
