@@ -15,9 +15,9 @@ import Timing from './Timing.tsx';
 import Voice from './Voice.tsx';
 import Quotes from './Quotes.tsx';
 import './shop.css';
-import './keycase.css';
-import desk from './desk.webp';
-import smallDesk from './desk-s.webp';
+import './wire.css';
+import phone from './hello-1250.webp';
+import smallPhone from './hello-620.webp';
 
 const prompts=[
   {icon:<DesktopOutlined aria-hidden="true"/>,name:'装一台台式机',detail:'哪些配件现在买贵了？',text:'我想装一台台式机，哪些配件现在买不划算？'},
@@ -33,12 +33,10 @@ function demonstration():Offer[]{
   return [row('a','d601','示例直播间',4390,0),row('b','d601','示例店乙',3990,600),row('c','ddm2-c3-g2','示例店丙',5200,0,400),row('d','cm578','示例店丁',6990,0)];
 }
 function Cover({desktop}:{desktop:boolean}){
-  const photo=<figure><img src={desktop?desk:smallDesk} alt="木桌上的机械键盘" fetchPriority="high"/>
-    <figcaption>Alexey Demidov 摄</figcaption></figure>;
-  const title=<div className="kc-title"><small>万能购　/　数码选购</small>
-    <h1>现在买，<br/><em>划算吗？</em></h1></div>;
-  return desktop?<div className="kc-poster">{photo}<div aria-hidden="true"><i>⇧</i><i>↵</i><i>Space</i></div></div>
-    :<div className="kc-mini">{title}{photo}</div>;
+  // Vincent T321 · Andrey Matveev / Pexels 14434413
+  return <figure className={desktop?'kc-poster':'kc-mini'}>
+    <img src={desktop?phone:smallPhone} alt="黄色背景上手持一部显示 Hello 的手机" fetchPriority="high"/>
+  </figure>;
 }
 export default function Shop({desktop}:{desktop:boolean}){
   const {message}=App.useApp();
@@ -95,22 +93,21 @@ export default function Shop({desktop}:{desktop:boolean}){
     </div>:<div className="kc-cover">
     {!sent&&<Cover desktop={desktop}/>}
     <div className="kc-search">
-    {!sent&&desktop&&<div className="kc-title"><small>万能购　/　数码选购</small><h1>现在买，<em>划算吗？</em></h1></div>}
+    {!sent&&<div className="kc-title"><small>万能购</small><h1>现在买，<br/>划算吗？</h1></div>}
     <section className={sent?"buy-card buy-intro has-answer":"buy-card buy-intro"} aria-label="描述购买需求">
-      <div className="buy-between">
-        <label htmlFor="buy-question">想买什么？</label>
+      <div className="buy-between kc-tools">
         <Button type="text" icon={<ShopOutlined aria-hidden="true"/>} onClick={()=>open('list')}>报价库{ledger?.offers.length?' · '+ledger.offers.length:''}</Button>
         <Tool name="safety">交易自查</Tool>
       </div>
-      <textarea ref={area} id="buy-question" maxLength={600} rows={sent?2:3} value={question}
+      <textarea ref={area} id="buy-question" aria-label="想买什么？" maxLength={600} rows={2} value={question}
         onChange={e=>{setQuestion(e.target.value);if(e.target.value!==sent)setSent('');}}
         onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submit(question);}}
-        placeholder="比如，预算五十元，给 NVMe 固态配个硬盘盒。平时只用来备份。"/>
+        placeholder="比如，预算 50 元，给 NVMe 固态配个硬盘盒"/>
       <div className="buy-submit">
         <Voice partial={s=>{setQuestion(s);setSent('');}} submit={submit} focus={()=>area.current?.focus()}/>
         <Button type="primary" icon={<ArrowRightOutlined aria-hidden="true"/>} iconPlacement="end" onClick={()=>submit(question)} disabled={!question.trim()}>帮我选</Button>
       </div>
-      <div className="buy-between buy-small"><span>浏览器听写可能使用云服务。GPM 不留录音。</span>
+      <div className="buy-between buy-small"><span>听写可能使用云服务，GPM 不留录音。</span>
         {question&&<button className="buy-link" type="button" onClick={clear}>重写</button>}</div>
       {issue&&<p className="buy-caution" role="alert">私人报价暂不可用，仅显示公开资料。<Button type="link" onClick={reload}>刷新报价</Button></p>}
     </section>
