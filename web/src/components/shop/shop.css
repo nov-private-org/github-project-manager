@@ -147,3 +147,34 @@
 .buy .buy-spikes p {font-size:13px;}
 .buy .buy-alt-read {background:#f6f1fb;color:#653798;margin-top:3px;}
 .buy .buy-trend {cursor:crosshair;}
+
+/* Channel shortcuts stay separate from private, comparable quotes. */
+.buy .buy-channels {padding-top:10px;padding-bottom:7px;}
+.buy-channels .buy-keywords {gap:0 18px;}
+.buy-channels .buy-keywords .buy-link[aria-pressed=true] {color:var(--ink);text-decoration:underline;text-underline-offset:5px;}
+.buy-channel-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 10px;}
+.buy .buy-channel-grid a {display:flex;align-items:center;flex-direction:column;justify-content:center;border:1px solid var(--divider);border-radius:9px;min-height:64px;line-height:1.35;background:#f8fafc;text-align:center;gap:4px;padding:5px 0;}
+.buy .buy-channel-grid a[aria-disabled=true],.buy-channels button:disabled {opacity:.55;cursor:default;}
+.buy-channel-grid a span {white-space:nowrap;}
+.buy-channel-grid .anticon {font-size:10px;}
+.buy .buy-channel-grid small {font-size:12px;}
+.buy .buy-channel-section {border-top:1px solid var(--divider);margin-top:8px;padding-top:3px;}
+.buy .buy-channel-section+.buy-channel-section {margin-top:2px;}
+.buy .buy-channel-section>.buy-between .ant-btn {padding-inline:0;}
+.buy .buy-channel-item {padding-top:10px;}
+.buy .buy-channel-item>p {margin-top:5px;line-height:1.6;font-size:14px;}
+.buy .buy-channel-item>p.buy-small {font-size:13px;}
+.buy .buy-channel-item+.buy-channel-item {border-top:1px solid var(--divider);}
+.buy .buy-channel-item .buy-actions {gap:0 15px;}
+.buy .buy-channel-section textarea {display:block;font:inherit;font-size:16px;width:100%;background:white;border-radius:8px;border:1px solid #cbd5e1;color:var(--ink);padding:9px 10px;min-height:86px;margin:9px 0 12px;resize:vertical;}
+@media(max-width:410px){
+  .buy .buy-channel-grid {gap:5px;}
+  .buy .buy-channel-grid a {font-size:13px;}
+  .buy .buy-channel-grid a .anticon {display:none;}
+}
+@media(max-width:355px){.buy .buy-channel-grid small{font-size:11px;}.buy .buy-channel-grid{gap:3px;}}
+@media(max-width:300px){.buy-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.buy .buy-channel-coverage summary {padding-bottom:6px;}
+.buy .buy-channel-coverage+.buy-channel-section {margin-top:1px;}
+.buy .buy-channels summary::marker {content:"＋ ";color:var(--blue);}
+.buy .buy-channels details[open]>summary::marker {content:"－ ";}

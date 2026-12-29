@@ -2948,6 +2948,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      if (p === '/api/shop/listings') {
+        if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
+            (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);
+        if (req.method !== 'GET') throw bad('只支持读取', 405);
+        if (url.search) throw bad('只核对预设的硬盘盒商品');
+        const {fetchListings} = await import('./web/src/components/shop/listing-feed.mjs');
+        res.setHeader('Cache-Control', 'private, no-store');
+        return json(res, await fetchListings());
+      }
       if (p === '/api/shop/market') {
         if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
             (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);

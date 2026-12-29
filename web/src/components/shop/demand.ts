@@ -55,14 +55,22 @@ export function parseDemand(raw:string,choice?:Choice,offers:Offer[]=[]):Request
   const m2=/m\.?2|m二/.test(positive);
   const is25=/2[.]5(?:英?寸|吋)?|二点五英?寸/.test(positive);
   const both=/双协议|两种(都|盘)|混用|双模硬盘/.test(positive)||memory&&sata;
-  const match=catalog.filter(p=>p.drive&&new RegExp('(?:^|[^a-z0-9])'+p.sku+'(?![a-z0-9])','i').test(positive));
+  // Spaces separate model numbers from following speeds and from numeric part IDs.
+  const tokens=raw.normalize('NFKC').toLowerCase().replace(/(?:不要|不需要|不买|排除|避开|不考虑|别买|别选)\s*(?:绿联\s*)?[a-z0-9+-]+/g,' ');
+  const match=catalog.filter(p=>p.drive&&new RegExp('(?:^|[^a-z0-9])'+p.sku+'(?![a-z0-9])','i').test(tokens));
+  // The retail bundle includes a second cable and has a different checkout SKU.
+  const number=(id:string)=>new RegExp('(?:^|[^a-z0-9])'+id+'(?![a-z0-9]|\\s*[元块])').test(tokens)&&
+    (/绿联|硬盘盒|ugreen/.test(positive)||tokens.trim()===id);
+  const cm400=match.some(p=>p.sku==='cm400')||number('10902');
+  const bundle=cm400&&/双线|10902\+25187|cm400-dual-cable/.test(positive);
+  const part=cm400?(bundle?'cm400-dual-cable':'cm400'):number('95846')?'d601':number('15509')?'cm578':undefined;
   const customOffers=offers.filter(x=>!x.sku);
   const custom=customOffers.filter(x=>t.includes(compact(x.category))||t.includes(compact(x.name)))
     .sort((a,b)=>b.category.length-a.category.length)[0];
   const driveMention=/硬盘盒|固态盒|硬盘外接|外置盒|转硬盘|固态.*盒|盘盒|硬盘壳|ssd盒|外接.*固态/.test(t);
   const charger=/充电头|充电器|快充头|电源适配器|氮化镓|充电插头|适配器|充电砖/.test(t);
   const rawDrive=/(?:买|找|推荐|想要)(?:1块|个|块)?(?:m\.?2)?(?:nvme|sata)?(?:固态硬盘|固态盘|ssd|固态)(?!盒|.*(?:盒子|外接|盒|扩展壳))/.test(t);
-  const disk=driveMention||!!choice||match.length>0||!custom&&!rawDrive&&!charger&&(memory||sata||m2||both||/ngff|硬盘在手|msata/.test(t));
+  const disk=driveMention||!!choice||!!part||match.length>0||!custom&&!rawDrive&&!charger&&(memory||sata||m2||both||/ngff|硬盘在手|msata/.test(t));
   const category=disk?'硬盘盒':charger?'充电器':custom?.category||'';
   const namedPower=charger?catalog.filter(x=>x.watts&&t.includes(compact(x.name))):[];
   const budget=findBudget(t);
@@ -72,7 +80,7 @@ export function parseDemand(raw:string,choice?:Choice,offers:Offer[]=[]):Request
     usb4:/usb4|雷电[345]?/.test(positive),skipUSB4:/(?:不要|不用|排除|避开|别选|不考虑)(?:上|买)?(?:usb4|雷电|40g)/.test(t),
     traits:[],avoid:[],exactSpeed:false,unmatched:[]
   };
-  const brandEntries: [RegExp,string][]=[[/绿联|ugreen/,'绿联'],[/奥睿科|奥瑞科|orico/,'奥睿科'],[/联想|thinkplus|lenovo/,'联想'],[/苹果原装|apple原装|苹果官方|苹果牌|苹果的充电器|只要苹果/,'苹果']];
+  const brandEntries: [RegExp,string][]=[[/绿联|ugreen/,'绿联'],[/奥睿科|奥瑞科|orico/,'奥睿科'],[/山泽|samzhe/,'山泽'],[/联存|linstorage/,'联存'],[/尤达大师|yottamaster/,'尤达大师'],[/麦沃|maiw(o|uo)/,'麦沃'],[/联想|thinkplus|lenovo/,'联想'],[/苹果原装|apple原装|苹果官方|苹果牌|苹果的充电器|只要苹果/,'苹果']];
   const brands=brandEntries.filter(([pattern])=>pattern.test(positive));
   if(brands.length===1)need.brand=brands[0][1];
   for(const [pattern,label] of brandEntries)if(pattern.test(t)&&!pattern.test(positive))need.avoid.push(label);
@@ -81,7 +89,8 @@ export function parseDemand(raw:string,choice?:Choice,offers:Offer[]=[]):Request
   need.toolFree=traits.includes('免工具');need.gan=traits.includes('氮化镓');
   need.traits=traits;
   if(category==='硬盘盒'){
-    if(match.length===1)need.sku=match[0].sku;
+    if(part)need.sku=part;
+    else if(match.length===1)need.sku=match[0].sku;
     const unsupported=/3\.5(?:英?寸|吋)?|msata|u\.2|sas硬盘|机械硬盘(?!.*2\.5)/.test(positive)&&!is25;
     if(unsupported||choice==='other')need.uncertain='other';
     else if(choice==='unsure')need.uncertain='help';
@@ -92,6 +101,7 @@ export function parseDemand(raw:string,choice?:Choice,offers:Offer[]=[]):Request
     else if(memory)need.drive='nvme';
     else if(sata&&m2)need.drive='sata';
     else if(sata)need.uncertain='sata';
+    else if(part)need.drive=part==='cm578'?'both':'nvme';
     else if(match.length===1)need.drive=match[0].drive;
     else need.uncertain='drive';
     const length=positive.match(/(?:^|[^\d])(2230|2242|2260|2280|22110)(?!\d|元|块)/)?.[1];

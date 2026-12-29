@@ -1,6 +1,7 @@
 import {useRef,useState} from 'react';
 import {App,Button,Input,Modal} from 'antd';
 import {PlusOutlined} from '@ant-design/icons';
+import {jdUrl,packages} from './listing-feed.mjs';
 import {catalog,bySKU,type Item} from './catalog.ts';
 import {cents,displayName,today,total,unavailable,yuan} from './compare.ts';
 import {validateOffer,type Offer,type Change} from './ledger.mjs';
@@ -12,10 +13,18 @@ function downloadCsv(rows:Offer[]){
   a.download=rows.length?'万能购-报价-'+today()+'.csv':'万能购-商家报价模板.csv';
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
 }
-type Props={all:Offer[];start?:Item|'new';save:(change:Change)=>Promise<void>;close:()=>void;search:(s:string)=>void;reload:()=>void};
-export default function Quotes({all,start,save,close,search,reload}:Props){
+type Props={all:Offer[];start?:Item|'new';jdId?:string;save:(change:Change)=>Promise<void>;close:()=>void;search:(s:string)=>void;reload:()=>void};
+export default function Quotes({all,start,jdId,save,close,search,reload}:Props){
   const {modal}=App.useApp();
-  const [row,setRow]=useState<Offer|undefined>(()=>start?initOffer(start==='new'?'':start.sku):undefined);
+  const [row,setRow]=useState<Offer|undefined>(()=>{
+    if(!start)return;
+    const o=initOffer(start==='new'?'':start.sku);
+    // Do not carry over a masked price, assumed shipping or another region's stock.
+    if(jdId&&packages[jdId]?.sku===o.sku){
+      o.seller='绿联（UGREEN）京东自营旗舰店';o.url=jdUrl(jdId);
+    }
+    return o;
+  });
   const [money,setMoney]=useState({price:'',shipping:'',discount:''});
   const [batch,setBatch]=useState<Offer[]>(),[note,warn]=useState(''),[busy,wait]=useState(false);
   const [filter,setFilter]=useState('');
@@ -58,7 +67,9 @@ export default function Quotes({all,start,save,close,search,reload}:Props){
     <div className="buy buy-quotes">
       {row?<form onSubmit={e=>{e.preventDefault();commit();}}>
         <label>商品型号<select value={row.sku} disabled={busy} onChange={e=>{
-          const p=bySKU.get(e.target.value);patch({sku:e.target.value,category:p?.category||'',name:p?.name||''});
+          const p=bySKU.get(e.target.value);
+          if(jdId&&!editing){edit(initOffer(e.target.value));return}
+          patch({sku:e.target.value,category:p?.category||'',name:p?.name||''});
         }}>
           <option value="">其他商品 · 自填品类与完整型号</option>
           {['硬盘盒','充电器'].map(c=><optgroup key={c} label={c}>

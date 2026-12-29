@@ -29,10 +29,11 @@ function demonstration():Offer[]{
 export default function Shop(){
   const {message}=App.useApp();
   const preset=new URLSearchParams(location.search).get('example');
-  const initial=preset==='history'?prompts[2].text:preset==='pc'?prompts[0].text:'';
-  const [question,setQuestion]=useState(initial),[sent,setSent]=useState(initial),[mode,setMode]=useState<'shop'|'pc'>(initial?'pc':'shop');
+  const initial=preset==='nvme'?'买一个 M.2 NVMe 硬盘盒，10Gbps，带 Type-C 线':preset==='history'?prompts[2].text:preset==='pc'?prompts[0].text:'';
+  const [question,setQuestion]=useState(initial),[sent,setSent]=useState(initial),[mode,setMode]=useState<'shop'|'pc'>(isPC(initial)?'pc':'shop');
   const [choice,pick]=useState<Choice>(),[ask,again]=useState(false),[demo,sample]=useState(false);
   const [library,open]=useState<Item|'new'|'list'>();
+  const [shopListing,listing]=useState<string>();
   const [ledger,setLedger]=useState<Ledger>(),[issue,warn]=useState('');
   const area=useRef<HTMLTextAreaElement>(null),pending=useRef<AbortController|null>(null);
   async function reload(){
@@ -88,16 +89,18 @@ export default function Shop(){
         <Button aria-pressed={mode==='shop'} onClick={()=>setMode('shop')}>{personalMatch?'商家报价':'添加或查报价'}</Button>
       </div>}
       {mode==='pc'?<Timing key={sent} raw={sent} budget={request.price}/>:<Results request={request} demo={demo} offers={offers}
-        choose={v=>{pick(v);again(false);}} add={p=>open(p)} change={()=>again(true)}/>}
+        choose={v=>{pick(v);again(false);}} add={(p,jdId)=>{listing(jdId);open(p)}} change={()=>again(true)}/>}
     </div>:<section className="buy-card buy-samples">
       <h2>试试这些需求</h2>
       {prompts.map(p=><button type="button" key={p.name} onClick={()=>submit(p.text)}>
         {p.icon}<span><b>{p.name}</b><small>{p.detail}</small></span><RightOutlined aria-hidden="true"/></button>)}
+      <button type="button" onClick={()=>submit('买一个 M.2 NVMe 硬盘盒，10Gbps，带 Type-C 线')}>
+        <ShopOutlined aria-hidden="true"/><span><b>跨平台找硬盘盒</b><small>查具体套餐、库存和公开价格</small></span><RightOutlined aria-hidden="true"/></button>
       <div className="buy-between buy-demo"><span>看多家商户如何算到手价</span>
         <button type="button" className="buy-link" onClick={()=>submit('预算 80 元，只用 NVMe 固态，想买个 10Gbps 硬盘盒',true)}>演示比价</button></div>
     </section>}
     <p className="buy-foot">公开目录覆盖硬盘盒、USB-C 充电器和装机行情。其他商品可从报价库添加。只比较已收录的资料，不代下单。</p>
-    {library&&<Quotes all={ledger?.offers||[]} start={library==='list'?undefined:library} save={save} close={()=>open(undefined)}
+    {library&&<Quotes all={ledger?.offers||[]} start={library==='list'?undefined:library} jdId={shopListing} save={save} close={()=>{open(undefined);listing(undefined)}}
       reload={reload} search={submit}/>}
   </div>;
 }

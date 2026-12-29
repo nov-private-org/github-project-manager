@@ -4,6 +4,7 @@ import {guidance,reviewed,skuLabel,type Item} from './catalog.ts';
 import {compare,total,yuan,type Row} from './compare.ts';
 import type {RequestSpec,Choice} from './demand.ts';
 import type {Offer} from './ledger.mjs';
+import SearchChannels from './SearchChannels';
 import PriceChart from './PriceChart';
 import {personalLine} from './evidence.ts';
 import {today} from './compare.ts';
@@ -41,7 +42,7 @@ function Product({row,add,demo}:{row:Row;add:(p:Item)=>void;demo:boolean}){
     </div>}
   </article>;
 }
-export default function Results({request:r,offers,choose,add,demo,change}:{request:RequestSpec;offers:Offer[];choose:(k:Choice)=>void;add:(p:Item|'new')=>void;demo:boolean;change:()=>void}){
+export default function Results({request:r,offers,choose,add,demo,change}:{request:RequestSpec;offers:Offer[];choose:(k:Choice)=>void;add:(p:Item|'new',jdId?:string)=>void;demo:boolean;change:()=>void}){
   if(r.uncertain)return <Ask ask={r.uncertain} pick={choose}/>;
   const {rows,ready,best,summary,rejected,prior,alt,hold,varied}=compare(r,offers);
   const diff=alt&&best&&alt.cost!==undefined&&best.cost!==undefined?alt.cost-best.cost:0;
@@ -60,10 +61,11 @@ export default function Results({request:r,offers,choose,add,demo,change}:{reque
       {diff>0&&<p>与{alt?.offer?.seller}的{alt?.item.name}相比，省 {yuan(diff)}。</p>}
       {prior&&<p>近 90 天，同店同款从 {prior.from} 起有 {prior.count} 天旧报价，中位价 {yuan(prior.median)}，当前相差 {pct(prior.ratio-1)}。{prior.count<3?'记录太少，暂不判断涨跌趋势。':''}</p>}
       {best&&!prior&&!demo&&<p>缺少同店同款历史，无法判断它是不是近期低价。</p>}
-      {!best&&disk&&!r.unmatched.length&&<p>目前只能核对规格。请在店铺选中相同型号和配件，再看结算总价。</p>}
+      {!best&&disk&&!r.unmatched.length&&<p>还没有含运费的完整报价。先核对套餐、配线和收货地。</p>}
       {tags.length>0&&<p className="buy-tags">{tags.join(' · ')}</p>}
       {disk&&<button type="button" className="buy-link" onClick={change}>重新选硬盘规格</button>}
     </section>
+    {!demo&&<SearchChannels key={'channels:'+r.raw+String(r.drive)} r={r} skus={rows.map(x=>x.item.sku)} add={add}/>}
     {!demo&&!!lines.length&&<PriceChart key={r.raw+String(r.drive)} initial={lines[0]} choices={lines}/>}
     {disk&&<section className="buy-card buy-tips">
       <h2>这笔钱可以省吗？</h2>
