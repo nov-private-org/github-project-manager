@@ -205,3 +205,30 @@
 .buy .buy-estimate input[type=number] {max-width:92px;}
 .buy .buy-estimate .buy-find-source {font-size:13px;}
 .buy .buy-tp-fallback {margin-inline-start:14px;}
+
+/* Standalone public supply results and the temporary, user-confirmed checkout list. */
+.buy .buy-supply {margin-top:12px;}
+.buy .buy-supply :is(a,.buy-link,summary) {min-height:44px;}
+.buy .buy-source-checks summary,.buy .buy-supply details summary {font-size:14px;}
+.buy .buy-source-checks {margin-bottom:6px;}
+.buy .buy-source-price {font-size:13px;color:var(--soft);white-space:nowrap;}
+.buy .buy-source-price b {font-size:17px;font-variant-numeric:tabular-nums;color:var(--ink);}
+.buy .buy-source-board {background:#f4f8fb;border:1px solid #dae5ee;padding:12px;border-radius:10px;scroll-margin-top:70px;}
+.buy .buy-source-board p.buy-small {margin-top:1px;}
+.buy .buy-source-row {padding-block:12px 4px;}
+.buy .buy-source-row .buy-actions {margin-top:2px;gap:0 14px;}
+.buy .buy-source-row+.buy-source-row {border-top:1px solid var(--divider);}
+.buy .buy-paid-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border-bottom:1px solid var(--divider);font-size:14px;}
+.buy .buy-checkout {display:grid;gap:8px;margin:10px 0;border-top:1px solid #dbe6ef;padding-top:12px;scroll-margin-block:74px;}
+.buy .buy-checkout label {font-size:14px;}
+.buy .buy-checkout label :is(select,input) {display:block;margin-top:4px;}
+.buy .buy-check-agree {display:flex;align-items:flex-start;gap:9px;min-height:44px;cursor:pointer;}
+.buy .buy-check-agree input[type=checkbox] {width:20px;min-height:20px;flex:none;margin-top:2px;accent-color:var(--blue);}
+.buy .buy-checkout .buy-actions {margin:0;}
+@media(max-width:359px){
+  .buy .buy-source-row .buy-actions {gap:0 10px;}
+  .buy .buy-source-row :is(a,.buy-link) {font-size:13px;}
+}
+.buy .buy-supply {scroll-margin-top:62px;}
+.buy .buy-source-order {margin-top:13px;}
+.buy .buy-review {padding-top:4px;border-bottom:1px solid var(--divider);font-size:14px;}

@@ -54,7 +54,7 @@ export function jdListing(id,body,observed=Date.now()){
     price,limited:promo!==null&&!conflict,expires:price!==null&&until>observed?until:null,
     shippingThreshold:shipping?Number(shipping[1])*100:null,observed};
 }
-async function publicPage(fetcher,url){
+export async function publicPage(fetcher,url){
   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),7200);
   try{
     const response=await fetcher(url,{method:'GET',redirect:'error',credentials:'omit',

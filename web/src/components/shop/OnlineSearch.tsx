@@ -3,6 +3,7 @@ import {Button} from 'antd';
 import {ExportOutlined,SearchOutlined} from '@ant-design/icons';
 import {markets,productLink,type Candidate,type Market} from './search-results.mjs';
 import {yuan} from './compare.ts';
+import SupplyPanel from './SupplyPanel';
 
 type Source={id:string;name:string;status:string;anonymous?:boolean;called?:boolean;terms?:string[];received?:number};
 type Channel=Source&{id:Market;kind:'direct'|'partner';label:string;count?:number;webCount?:number};
@@ -36,7 +37,7 @@ function Feedback({data}:{data:ListingSet}){
   const matched=platforms.filter(p=>items.some(item=>item.id===p.id)).map(p=>p.name);
   return <div className="buy-find-feedback">
     <div role="status">
-      <p><b>{items.length?items.length+' 条候选 · '+matched.join('、'):'没有可核对的新候选'}</b></p>
+      <p><b>{items.length?items.length+' 条候选 · '+matched.join('、'):'本次联网搜索没有新候选'}</b></p>
       <p className="buy-small">{cached?'缓存 · ':''}{date(at)} 北京时间 · 本次 {(elapsedMs/1000).toFixed(2)} 秒</p>
       <p className="buy-small">{cost.join(' · ')}</p>
       {web.status!=='ok'&&<p className="buy-caution">{web.name}{status(web.status)}。{web.status==='limited'?'请稍后再试，不自动切换到收费搜索。':'可以用下方入口直接查。'}</p>}
@@ -95,7 +96,8 @@ function EarlierOption(){
     <a className="buy-tp-fallback" href={'https://s.taobao.com/search?q='+encodeURIComponent('硕乐 TP06 NVMe 10Gbps 硬盘盒 Type-C线')} target="_blank" rel="noreferrer">搜 TP06 同款 <SearchOutlined aria-hidden="true"/></a>
   </div>;
 }
-export default function OnlineSearch({query,showExample}:{query:string;showExample:boolean}){
+export default function OnlineSearch({query,showSupply,budget,single}:{query:string;showSupply:boolean;budget?:number;single:boolean}){
+  const showExample=showSupply&&(budget===undefined||budget>=4444);
   const [platform,choose]=useState('all'),[cfg,configure]=useState<Config>();
   const [batch,setBatch]=useState<ListingSet>(),[busy,wait]=useState(false);
   const [error,setError]=useState({query:'',text:''});
@@ -153,6 +155,7 @@ export default function OnlineSearch({query,showExample}:{query:string;showExamp
     <p className="buy-small">{cfg?.web.anonymous?'Exa 免密限额 · ':''}点按才发送搜索词，请勿填个人信息。</p>
     {issue&&<p role="alert" className="buy-caution">{issue}</p>}
     {result&&<Feedback data={result}/>}
+    {showSupply&&<SupplyPanel scope={platform} budget={budget} single={single}/>}
     {showExample&&(platform==='all'||platform==='tb')&&(!result||offline)&&<EarlierOption/>}
     {cfg&&<Coverage cfg={cfg} result={result}/>}
   </div>;
