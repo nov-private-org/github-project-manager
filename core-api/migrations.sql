@@ -213,3 +213,44 @@ CREATE TABLE IF NOT EXISTS blue_run_board (
 );
 INSERT INTO blue_run_board(id) VALUES (1) ON CONFLICT DO NOTHING;
 ALTER TABLE blue_run_board ADD COLUMN IF NOT EXISTS deliveries jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- Owner-only quick drafts. A day may contain several independent topics.
+-- A model only updates variants. Human revisions are isolated by platform and version.
+CREATE TABLE IF NOT EXISTS gpm_quick_drafts (
+  id uuid PRIMARY KEY,
+  import_key text UNIQUE,
+  source text NOT NULL,
+  module_id text REFERENCES idea_modules(id) ON DELETE SET NULL,
+  day date NOT NULL,
+  variants jsonb NOT NULL DEFAULT '{}',
+  edits jsonb NOT NULL DEFAULT '{}',
+  last_slot text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gpm_quick_recent ON gpm_quick_drafts(updated_at DESC, id);
+CREATE TABLE IF NOT EXISTS gpm_quick_assets (
+  id uuid PRIMARY KEY,
+  digest text NOT NULL UNIQUE,
+  name text NOT NULL,
+  mime text NOT NULL,
+  data bytea NOT NULL CHECK (octet_length(data) BETWEEN 1 AND 33554432),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS gpm_quick_files (
+  draft_id uuid NOT NULL REFERENCES gpm_quick_drafts(id) ON DELETE CASCADE,
+  asset_id uuid NOT NULL REFERENCES gpm_quick_assets(id) ON DELETE CASCADE,
+  added_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(draft_id, asset_id)
+);
+-- A manual entry is independent of the publishing worker and snapshots the actual copy.
+CREATE TABLE IF NOT EXISTS gpm_quick_posts (
+  id uuid PRIMARY KEY,
+  draft_id uuid NOT NULL REFERENCES gpm_quick_drafts(id) ON DELETE CASCADE,
+  platform text NOT NULL,
+  version smallint NOT NULL,
+  snapshot jsonb NOT NULL,
+  url text NOT NULL DEFAULT '',
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gpm_quick_post_history ON gpm_quick_posts(draft_id,recorded_at DESC);

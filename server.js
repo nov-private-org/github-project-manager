@@ -2675,6 +2675,11 @@ function draftRemaining(){
   const writer=draftConfig().writer;
   return writer?.free===true&&Number.isInteger(writer.dailyLimit)?Math.max(0,writer.dailyLimit-(usageToday()['daily-magpie']||0)):0;
 }
+function writeQuickDraft(messages,accept){
+  const task=writeDraft(draftConfig().writer,messages,accept,{temperature:0.3,maxTokens:1800});
+  if(!task) throw Error('quota');
+  return task;
+}
 function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
   const id=video?'video-magpie':'daily-magpie';
   if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
@@ -2943,6 +2948,42 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      if (p === '/api/drafts/quick' || p === '/api/drafts/quick/media') {
+        if (/^Bearer\s/i.test(req.headers.authorization || '') ||
+            (!settings().accessPass && !siteGate.localBypass(req))) throw bad('需要工作台登录',403);
+        if (req.method!=='GET' && !POST) throw bad('只支持读取和提交',405);
+        try {
+          const media=p.endsWith('/media');
+          let item;
+          if (POST && !media) {
+            item=await readBody(req);
+            if (!item || typeof item!=='object' || Array.isArray(item)) throw bad('稿件格式不正确');
+            // Preserve the date-based contract and its original storage for old clients.
+            if (!Object.hasOwn(item,'action')) {
+              const quick=require('./quick-drafts');
+              if ((item.retry?1:new Set(Array.isArray(item.platforms)?item.platforms:quick.ALLOWED).size)>draftRemaining())
+                throw bad('今日备稿次数不足，请减少平台数量或稍后再试',409);
+              const {date,batch}=quick.start({topic:item.topic,platforms:item.platforms,retry:item.retry,date:item.date,
+                home:CONF_DIR,write:writeQuickDraft});
+              return json(res,{ok:true,date,batch},202);
+            }
+          }
+          const core = getCoreApi();
+          await core.ensureReady();
+          if (media) {
+            const assets = require('./quick-assets');
+            if (POST) return json(res,await assets.upload(core.pool,req,url));
+            return await assets.download(core.pool,url.searchParams.get('id'),draftDir,res);
+          }
+          const work = require('./quick-workspace');
+          if (!POST) return json(res,await work.read(core.pool,url,draftDir,draftRemaining));
+          const result=await work.change(core.pool,item,{dir:draftDir,remaining:draftRemaining,write:writeQuickDraft});
+          return json(res,result,result.started?202:200);
+        } catch (e) {
+          if (Number.isInteger(e.status) && e.status<500) throw e;
+          throw bad('共享稿件暂时不可用，请稍后重试',503);
+        }
+      }
       const body = (POST || req.method === 'PUT' || req.method === 'PATCH') ? await readBody(req) : {};
 
       if (p === '/api/clean-jobs' && (POST || req.method === 'GET')) {
@@ -2967,19 +3008,6 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/drafts/sync') {
         if(!draftSync) return json(res,{state:'disabled'});
         return json(res,POST?await draftSync.run():draftSync.status());
-      }
-      if (p === '/api/drafts/quick' && POST) {
-        if((body.retry?1:new Set(Array.isArray(body.platforms)?body.platforms:require('./quick-drafts').ALLOWED).size)>draftRemaining())
-          throw bad('今日备稿次数不足，请减少平台数量或稍后再试',409);
-        const {date,batch}=require('./quick-drafts').start({
-          topic:body.topic,platforms:body.platforms,retry:body.retry,date:body.date,home:CONF_DIR,
-          write:(messages,accept)=>{
-            const task=writeDraft(draftConfig().writer,messages,accept,{temperature:0.3,maxTokens:1800});
-            if(!task)throw Error('quota');
-            return task;
-          }
-        });
-        return json(res,{ok:true,date,batch},202);
       }
       if (p === '/api/drafts/feedback' && POST) {
         const event=await draftFeedback.change(draftDir,body,(messages,accept)=>

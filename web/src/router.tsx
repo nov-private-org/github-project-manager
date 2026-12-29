@@ -32,19 +32,20 @@ const LazyMobile = React.lazy(loadMobile);
 
 const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|m)?\/?$/;
 
-function PageFor({ pathname }: { pathname: string }) {
+function PageFor({ route }: { route: string }) {
+  const pathname = route.split('?')[0];
   if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') {
     const params = new URLSearchParams(location.search);
     return params.get('scope') === 'licensed' || params.get('mode') === 'classic' ? <CleanJobs /> : <JobHub />;
   }
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
   if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
-  if (/^\/m\/?$/.test(pathname)) return <LazyMobile />;
+  if (/^\/m\/?$/.test(pathname)) return <LazyMobile key={route} />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;
   if (/^\/video\/?$/.test(pathname)) return <LazyVideo />;
   if (pathname === '/blue' || pathname === '/blue/') return <BlueWorkspace />;
   if (pathname === '/drafts/tech') return <TechCues />;
-  if (/^\/drafts\/?$/.test(pathname)) return <LazyDrafts />;
+  if (/^\/drafts\/?$/.test(pathname)) return <LazyDrafts key={route} />;
   return <LazyApp />;
 }
 
@@ -135,7 +136,7 @@ export default function Root() {
     >
       <AntApp>
         <React.Suspense fallback={<div className="app-loading">正在打开页面…</div>}>
-          <PageFor pathname={pathname.split("?")[0]} />
+          <PageFor route={pathname} />
         </React.Suspense>
       </AntApp>
     </ConfigProvider>

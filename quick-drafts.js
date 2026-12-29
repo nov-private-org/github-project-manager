@@ -37,6 +37,20 @@ function usable(list, platform) {
 }
 
 const active=new Map();
+// Both legacy daily runs and the shared editor use the same free gateway and quality checks.
+async function compose(platform, source, write) {
+  let timer;
+  try {
+    const result=await Promise.race([write(promptFor(platform,source), texts=>usable(texts,platform)),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),90000)})]);
+    if(!usable(result?.texts,platform)||require('./draft-feedback').sensitive(JSON.stringify(result.texts)))
+      return {error:'没有得到三份合格文案'};
+    const versions=STYLES[platform].map((card,i)=>({style:card.name,text:result.texts[i].trim()}));
+    return {versions,model:result.model||'AI'};
+  } catch(e) {
+    return {error:e.message==='timeout'?'等待超过 90 秒':e.message==='quota'?'免费模型未开启或今日次数已用完':'模型调用失败'};
+  } finally { clearTimeout(timer); }
+}
 const fail=(msg,status=400)=>{throw Object.assign(Error(msg),{status})};
 function start({topic,platforms,home,write,retry,date=drafts.today()}){
   if(!drafts.validDay(date)||date!==drafts.today())fail('请切换到今天再生成');
@@ -81,19 +95,17 @@ function start({topic,platforms,home,write,retry,date=drafts.today()}){
       progress.started=Date.now();
       doc.progress=progress;
       save();
-      let timer;
       try{
-        const result=await Promise.race([write(promptFor(p,source),texts=>usable(texts,p)),
-          new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),90000)})]);
-        if(!usable(result?.texts,p))doc.problems[p]='没有得到三份合格文案';
+        const result=await compose(p,source,write);
+        if(result.error)doc.problems[p]=result.error;
         else{
-          const versions=STYLES[p].map((c,i)=>({style:c.name,text:result.texts[i].trim()}));
+          const {versions}=result;
           drafts.validate({...doc,platforms:{...doc.platforms,[p]:versions}});
           doc.platforms[p]=versions;doc.methods[p]='AI';doc.models[p]=result.model||'AI';
         }
       }catch(e){
-        doc.problems[p]=e.message==='timeout'?'等待超过 90 秒':e.message==='quota'?'免费模型未开启或今日次数已用完':'模型调用失败';
-      }finally{clearTimeout(timer)}
+        doc.problems[p]='没有得到三份合格文案';
+      }
       if(JSON.parse(fs.readFileSync(target,'utf8')).batch!==doc.batch)return;
     }
     delete doc.progress;
@@ -106,4 +118,4 @@ function status(doc){
   const task=doc?.progress;
   if(task&&Date.now()-task.started<100000)return {...task,elapsed:Math.max(0,Math.floor((Date.now()-task.started)/1000))};
 }
-module.exports={start,status,ALLOWED,NAMES,promptFor,usable};
+module.exports={start,status,ALLOWED,NAMES,promptFor,usable,compose};

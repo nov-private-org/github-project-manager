@@ -208,3 +208,37 @@ test('图片代理门禁与防穿越 + gpm-cli 零依赖调用', async () => {
   assert.ok(Array.isArray(parsed.items));
   assert.ok(parsed.items.some(i => i.title.includes('集成测试云端消息') || i.summary.includes('集成测试云端消息')), 'CLI 拉到同步后的云端灵感（或稍后同步后包含）');
 });
+
+test('随手稿和媒体只接受工作台会话，不接受 Agent Token 或跨站写入', async () => {
+  const route='/api/drafts/quick';
+  const headers={'x-repo-board':'1',cookie:ownerCookie};
+  const create={action:'create',id:crypto.randomUUID(),source:'手机上写一条动态'};
+  for (const url of [route,route+'/media?id='+crypto.randomUUID()]) {
+    for (const method of ['GET','POST']) {
+      for (const incomplete of [{cookie:ownerCookie},{'x-repo-board':'1',authorization:'Bearer '+createdToken},
+        {...headers,authorization:'Bearer '+createdToken}]) {
+        const r=await rawReq(method,url,{headers:incomplete,external:true,body:method==='POST'?create:undefined});
+        assert.equal(r.status,403);
+      }
+    }
+  }
+  const call = body=>rawReq('POST',route,{headers,external:true,body});
+  assert.equal((await call(create)).status,200);
+  assert.equal((await call({action:'generate',id:create.id,platforms:['twitter']})).status,409);
+  const edit={id:create.id,action:'edit',platform:'twitter',version:0,rev:0,title:'',body:'我的第一条短帖'};
+  assert.equal((await call(edit)).status,200);
+  assert.equal((await call({...edit,body:'另一个设备的旧版本'})).status,409);
+  const read=await rawReq('GET',route+'?id='+create.id,{headers,external:true});
+  assert.equal(read.headers['cache-control'],'no-store');
+  assert.equal(read.json.draft.edits['twitter:0'].body,edit.body);
+  assert.equal(read.json.draft.posts.length,0);
+});
+
+if (process.env.GPM_QUICK_BROWSER_TEST === '1') {
+  test('真实浏览器验证慢网新建、手机与电脑续编、断网冲突保留双方内容', () => {
+    execFileSync('python3', [path.join(__dirname, 'quick-ui.py')], {
+      env: {...process.env, GPM_TEST_ORIGIN:baseUrl, GPM_TEST_COOKIE:ownerCookie},
+      timeout:90000, stdio:'inherit',
+    });
+  });
+}

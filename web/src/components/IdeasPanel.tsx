@@ -102,6 +102,7 @@ export default function IdeasPanel() {
                 {cur.radar_case_id && <Tag color="purple">创业雷达点子</Tag>}
                 {cur.status === 'processed' && <Tag color="green">已转任务</Tag>}
                 <Tag>{cur.member_count} 条素材</Tag>
+                <Button href={'/drafts?line=quick&module=' + encodeURIComponent(cur.id)}>用这个点子备稿</Button>
               </div>
             </div>
             {cur.summary && <p className="ip-summary">{cur.summary}</p>}

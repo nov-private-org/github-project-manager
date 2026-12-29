@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Button, Drawer, Empty, Spin, Tag } from 'antd';
 import {
-  CloseOutlined, ExperimentOutlined, MenuOutlined, ProjectOutlined,
+  CloseOutlined, EditOutlined, ExperimentOutlined, MenuOutlined, ProjectOutlined,
   RadarChartOutlined, ReloadOutlined, RightOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem, type Quest } from '../v2';
 import './MobileApp.css';
+import QuickDesk from './quick/QuickDesk';
 
-type SectionKey = 'radar' | 'quests' | 'ideas' | 'cases';
+type SectionKey = 'radar' | 'quests' | 'ideas' | 'cases' | 'drafts';
 const SECTIONS: { key: SectionKey; label: string; desc: string; icon: React.ReactNode }[] = [
   { key: 'radar', label: '创业雷达待审', desc: '人工核读证据后决定项目/不考虑', icon: <RadarChartOutlined /> },
+  { key: 'drafts', label: '随手备稿', desc: '手机写稿，电脑续编', icon: <EditOutlined aria-hidden="true" /> },
   { key: 'quests', label: '待审批任务', desc: '审批 Agent 提交的任务草稿', icon: <ProjectOutlined /> },
   { key: 'ideas', label: '灵感模块', desc: '日常灵感与素材', icon: <ThunderboltOutlined /> },
   { key: 'cases', label: '创业案例', desc: '公开来源案例档', icon: <ExperimentOutlined /> },
@@ -22,7 +24,7 @@ type CaseRow = { id: string; title: string; topic: string; use: string; reason: 
 
 export default function MobileApp() {
   const { message, modal } = App.useApp();
-  const [section, setSection] = useState<SectionKey>('radar');
+  const [section, setSection] = useState<SectionKey>(() => new URLSearchParams(location.search).get('tab') === 'drafts' ? 'drafts' : 'radar');
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +37,7 @@ export default function MobileApp() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async (silent = false) => {
+    if (section === 'drafts') return;
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -98,12 +101,13 @@ export default function MobileApp() {
   return (
     <div className="mob-root">
       <header className="mob-header">
-        <a className="mob-brand" href="/m" aria-label="Repo Board 手机版">Repo Board</a>
+        <a className="mob-brand" href="/m" onClick={() => setSection('radar')} aria-label="Repo Board 手机版">Repo Board</a>
         <div className="mob-head-title">{current.label}</div>
         <Button className="mob-menu-btn" type="text" aria-label="打开菜单" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
       </header>
 
       <main className="mob-main">
+        {section === 'drafts' ? <QuickDesk mobile openModule={openModule} /> : <>
         <div className="mob-toolbar">
           <div><h1>{current.label}</h1><p>{current.desc}</p></div>
           <Button icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />
@@ -157,12 +161,20 @@ export default function MobileApp() {
             ))}
           </div>
         )}
+        </>}
       </main>
 
       <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} placement="right" width="min(86vw, 340px)" title="菜单" styles={{ body: { padding: 12 } }}>
         <div className="mob-menu">
           {SECTIONS.map(s => (
-            <button key={s.key} type="button" className={'mob-menu-item' + (s.key === section ? ' is-active' : '')} onClick={() => { setSection(s.key); setMenuOpen(false); }}>
+            <button key={s.key} type="button" className={'mob-menu-item' + (s.key === section ? ' is-active' : '')} onClick={() => {
+              if (s.key !== section) {
+                history.replaceState(history.state, '', s.key === 'drafts' ? '/m?tab=drafts' : '/m');
+                setSection(s.key);
+                window.scrollTo(0, 0);
+              }
+              setMenuOpen(false);
+            }}>
               <span className="mob-menu-icon">{s.icon}</span>
               <span><b>{s.label}</b><small>{s.desc}</small></span>
             </button>
@@ -181,6 +193,8 @@ export default function MobileApp() {
           <div className="mob-detail">
             <div className="mob-card-top">{statusTag(detail.module.status)}{detail.module.radar_case_id && <Tag color="purple">创业雷达</Tag>}<Tag>{detail.module.is_project === false ? '非项目' : '项目'}</Tag></div>
             <h2>{detail.module.title}</h2>
+            {section === 'drafts' ? <Button onClick={() => setDetail(null)}>返回当前草稿</Button> :
+              <Button icon={<EditOutlined aria-hidden="true" />} href={'/m?tab=drafts&module=' + encodeURIComponent(detail.module.id)}>用这个点子备稿</Button>}
             {detail.module.radar_case_id && (
               <Alert type="warning" showIcon message={detail.radar_gate?.eligible === false ? '证据失效／变更：' + detail.radar_gate.reason + '。禁止拆任务，保留历史待核查。' : '通过结构门禁，未核实真实性与盈利。人工核读原证据后确认项目并设为已处理。'} style={{ marginBottom: 10 }} />
             )}
