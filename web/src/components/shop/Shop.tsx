@@ -1,3 +1,4 @@
+import Tool from '../../fieldkit/Tool';
 import {useEffect,useRef,useState} from 'react';
 import {App,Button} from 'antd';
 import {LineChartOutlined,ArrowRightOutlined,ShopOutlined,RightOutlined,HddOutlined,DesktopOutlined,ThunderboltOutlined} from '@ant-design/icons';
@@ -76,6 +77,7 @@ export default function Shop(){
         <h1><label htmlFor="buy-question">{sent?'你的需求':'想买什么？'}</label></h1>
         <Button type="text" icon={<ShopOutlined aria-hidden="true"/>} onClick={()=>open('list')}>报价库{ledger?.offers.length?' · '+ledger.offers.length:''}</Button>
       </div>
+      <Tool name="safety">交易自查</Tool>
       <textarea ref={area} id="buy-question" maxLength={600} rows={sent?2:3} value={question}
         onChange={e=>{setQuestion(e.target.value);if(e.target.value!==sent)setSent('');}}
         onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submit(question);}}

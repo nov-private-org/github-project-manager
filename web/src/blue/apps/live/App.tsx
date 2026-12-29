@@ -1,3 +1,4 @@
+import Tool from '../../../fieldkit/Tool';
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, CircleCheck, Database, Download, FileUp, Flag, Info, Pencil, Trash2, X } from '../../icons'
 import { sendTo, useHandoff } from '../../src/bridge'
@@ -119,6 +120,7 @@ export default function App(){
     <header className="lv-row">
       <div><h1>直播复盘</h1>{isDemo&&<em>示例数据</em>}{dirty&&<small>未保存</small>}{!dirty&&message&&<small role="status">{message}</small>}</div>
       <div>
+        <Tool name="live">两场对比</Tool>
         {list.length>0&&<><button onClick={()=>{warn('');open('本机数据')}}><Database/>本机数据</button><button disabled={!selected.length} onClick={()=>{include(false);open('导出复盘')}}><Download/>导出</button></>}
         <button className="lv-primary" onClick={startImport}><FileUp/>导入场次</button>
       </div>

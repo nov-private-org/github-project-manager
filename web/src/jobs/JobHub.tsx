@@ -1,3 +1,4 @@
+import Tool from '../fieldkit/Tool';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
@@ -274,6 +275,7 @@ export default function JobHub() {
           </div>
           {tab === 'tracking' && (
             <div className="jh-track">
+              <div><Tool name="jobs">投递核对</Tool><Tool name="reply">职场回复</Tool></div>
               {tracking.history}
               {tracking.list.length === 0 && (
                 <Empty description="投递后，在岗位详情里点「标记已投」">

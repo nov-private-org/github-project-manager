@@ -127,8 +127,25 @@ async function detail(pool,id) {
   return {...row,assets:assets.rows,posts:posts.rows};
 }
 
+async function exportDrafts(pool,id) {
+  // Row order belongs to the mobile backup format, not the generation queue.
+  const channels=['xiaohongshu','bilibili','xianyu','douyin','twitter'];
+  const {rows}=await pool.query(
+    "SELECT source,edits FROM gpm_quick_drafts WHERE ($1::uuid IS NULL OR id=$1) ORDER BY updated_at DESC,id LIMIT 501",
+    [id===null?null:identifier(id)]);
+  if (!rows.length) missing();
+  if (rows.length>500) fail('稿件过多，请分篇导出',413);
+  const items=rows.map(({source,edits})=>{
+    const copies=channels.map(p=>edits[p+':0']||{title:'',body:source});
+    return {name:source,rows:copies.map(e=>[e.title,e.body]),covers:copies.map(e=>e.cover||null)};
+  });
+  if (Buffer.byteLength(JSON.stringify(items))>8_000_000) fail('备份超过 8 MB，请分篇导出',413);
+  return {items};
+}
+
 async function read(pool,url,dir,remaining) {
   const q=url.searchParams;
+  if (q.has('export')) return exportDrafts(pool,q.get('id'));
   if (q.has('legacy')) return {items:legacy(dir)};
   if (q.has('library')) return require('./quick-assets').list(pool,dir);
   const items = (await pool.query(

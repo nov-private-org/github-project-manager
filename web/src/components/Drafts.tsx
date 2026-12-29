@@ -1,3 +1,4 @@
+import Tool from '../fieldkit/Tool';
 import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useRef, useState } from 'react';
 import GlobalHeader from './GlobalHeader';
@@ -310,6 +311,7 @@ export default function Drafts(){
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
   return <><GlobalHeader current="drafts"/><div className={quick?"bx bx-quick-header":"bx"}><header><nav>
     <span>备稿中心</span><div className="qd-tools">
+    <Tool name="sponsor">商单回款</Tool>
     <a className="bx-quick-btn" href="/drafts/tech">技术口播</a>
     {!quick&&<a className="bx-quick-btn bx-new" href="/drafts?line=quick&new=1">＋ 新建草稿</a>}</div>
     {!quick&&issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>{selectDate(e.target.value);showPrevious(false);set(undefined)}}>

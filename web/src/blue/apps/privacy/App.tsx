@@ -1,3 +1,4 @@
+import Tool from '../../../fieldkit/Tool';
 import {useMemo,useRef,useState,useEffect} from 'react'
 import {Archive,ArrowRight,AtSign,Check,ChevronLeft,ChevronRight,Download,Eye,EyeOff,FileText,Fingerprint,IdCard,LockKeyhole,Mail,Plus,RotateCcw,ShieldCheck,Smartphone,Trash2,Upload,UserRound,X} from '../../icons'
 import {sendTo,useHandoff} from '../../src/bridge'
@@ -116,7 +117,7 @@ export default function App(){
     <div className={s.wrap}>
       <header className={s.head}>
         <div><h1><span className={s.logo}><Archive/></span>隐私归档</h1><p><LockKeyhole/>仅在本机内存处理，刷新即清空</p></div>
-        <div className={s.actions}>{rows.length>0&&<button onClick={()=>setModal('clear')}><Trash2/>清空</button>}{rows.length>0&&upload}</div>
+        <div className={s.actions}><Tool name="privacy">聊天脱敏</Tool>{rows.length>0&&<button onClick={()=>setModal('clear')}><Trash2/>清空</button>}{rows.length>0&&upload}</div>
       </header>
       {pending&&<Incoming accept={reset} dismiss={()=>setPending(false)}/>}
       {!rows.length?<section className={s.empty}><ShieldCheck/><h2>从聊天导出文件开始</h2><p>支持 UTF-8 文本、JSON 和 CSV，可批量选择</p><div className={s.actions}>{upload}<button onClick={()=>reset(demo)}>载入示例</button></div></section>:

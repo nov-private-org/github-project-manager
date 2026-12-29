@@ -148,3 +148,15 @@ test('分片上传原子入库、素材复用、撤下不删除原图、拒绝�
   assert.equal((await save({action:'attach',id,assetId:original})).id,assetId);
   await assert.rejects(save({action:'attach',id,assetId:'../../settings.json'}),{status:400});
 });
+
+test('原稿导出按手机备份顺序保留封面，重复导入不新增稿件',async()=>{
+  const channels=['xiaohongshu','bilibili','xianyu','douyin','twitter'];
+  const rows=Object.fromEntries(channels.map((p,i)=>[p,{title:p,body:'稿件'+i,cover:{h:p,sub:'副标题',tone:i%3}}]));
+  const input={action:'import',source:'导出测试',rows};
+  const {id}=await save({...input,id:randomUUID()});
+  const backup=await read(pool,new URL('?export=1&id='+id,url),dir);
+  assert.deepEqual(backup.items,[{name:input.source,rows:channels.map(p=>[p,rows[p].body]),covers:channels.map(p=>rows[p].cover)}]);
+  assert.equal((await save({...input,id:randomUUID()})).id,id);
+  assert.ok((await read(pool,new URL('?export=1',url),dir)).items.some(x=>x.name===input.source));
+  await assert.rejects(read(pool,new URL('?export=1&id=',url),dir));
+});

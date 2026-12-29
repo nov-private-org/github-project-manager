@@ -1,3 +1,4 @@
+import Tool from '../../fieldkit/Tool';
 import {lazy,Suspense,useEffect,useState} from 'react';
 import {App,Dropdown} from 'antd';
 import {ChevronRight,ChevronLeft,ChevronDown,ArrowUpRight,Search,ArrowUp,ArrowDown,ArrowUpDown} from '../icons';
@@ -142,6 +143,7 @@ export default function Home({route}:{route:string}){
           <button type="button">更多 <ChevronDown size={14}/></button>
         </Dropdown>
       </nav>
+      <div style={{display:"flex",gap:20,paddingInline:"var(--gutter)",paddingBottom:8}}><Tool name="curricula">课程对比</Tool><Tool name="noise">噪声日记</Tool></div>
     </div>
     <Suspense fallback={<p className="bol-fallback" role="status">加载中…</p>}>
       {runs?<div className="b20-monitor"><BlueRuns embedded initial={query.get('target')||undefined} run={query.get('run')||undefined}/></div>:

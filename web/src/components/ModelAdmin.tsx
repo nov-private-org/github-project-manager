@@ -1,3 +1,4 @@
+import Tool from '../fieldkit/Tool';
 import '../../../quota-kit/widget.js';
 import './ModelAdmin.css';
 import { channelItems, type QuotaItem } from '../../../quota-kit/dashboard.mjs';
@@ -152,6 +153,7 @@ export default function ModelAdmin(){
   const members=data?.policy?.members||[];
   return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
+        {!vt&&<Tool name="timezones">重置时间换算</Tool>}
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
         <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);if(!standalone)void load();}} loading={busy||checking}>刷新额度</Button></Space>
       <SubscriptionQuota refreshKey={refreshKey}/>

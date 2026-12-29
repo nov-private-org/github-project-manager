@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {App,Button,Checkbox,Input,Modal} from 'antd';
 import {CloudDownloadOutlined,PlusOutlined,ReloadOutlined} from '@ant-design/icons';
 import {v2Req,type ModuleDetail} from '../../v2';
+import Backup from './Backup';
 import Editor from './Editor';
 import ImportDrafts from './ImportDrafts';
 import {channels,platforms,problem,read,readLocal,RequestError,send,storeLocal,type Channel,type Desk,type Edit,type Topic} from './model';
@@ -135,6 +136,7 @@ export default function QuickDesk({mobile=false,openModule}:SourceProps & {mobil
       <div className="qw-row">
         <Button type="text" icon={<CloudDownloadOutlined aria-hidden="true"/>} disabled={busy}
           onClick={()=>{warnSave('');showImport(true);}}>导入旧稿</Button>
+        {!!data?.items.length&&<Backup current={showNew?undefined:draft.id}/>}
         {!showNew&&<Button type="primary" icon={<PlusOutlined aria-hidden="true"/>} disabled={busy} onClick={()=>begin()}>新建草稿</Button>}
       </div>
     </div>
