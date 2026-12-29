@@ -1,3 +1,4 @@
+import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useRef, useState } from 'react';
 import GlobalHeader from './GlobalHeader';
 import './drafts.css';
@@ -267,7 +268,7 @@ export default function Drafts(){
   const [date,selectDate]=useState('');
   const line=new URLSearchParams(location.search).get('line')||'';
   const [previous,showPrevious]=useState(false);
-  const [archive,set]=useState<Archive>();
+  const [archive,set]=useState(() => archiveCache.read(line));
   const [platform,choose]=useState('');
   const [error,fail]=useState('');
   const [reload,bumpReload]=useState(0);
@@ -282,7 +283,7 @@ export default function Drafts(){
       .then(async r=>{
         if(!r.ok)throw Error(r.status===403?'登录已过期，请刷新后登录。':'暂时无法载入稿件。');
         const result=await r.json();
-        if(!ctl.signal.aborted){set(result);fail('')}
+        if(!ctl.signal.aborted){if (!date) archiveCache.save(result,line);set(result);fail('')}
       }).catch(e=>{if(!ctl.signal.aborted)fail(e.message)});
     return ()=>ctl.abort();
   },[date,line,reload]);
@@ -339,3 +340,5 @@ export default function Drafts(){
     {quick&&<main><QuickDesk/></main>}
   </>;
 }
+
+const archiveCache = pageSnapshot<Archive>();

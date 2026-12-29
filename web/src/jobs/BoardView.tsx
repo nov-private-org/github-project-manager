@@ -170,7 +170,6 @@ export default function BoardView({
   const checkingList = coverage
     .filter((s) => s.verifying)
     .map((s) => s.name + ' ' + s.verifying!.checked + '/' + s.verifying!.total);
-  const confirmed = board?.jobs.filter((j) => currentListing(j, now) && !rankReason(j, now)).length || 0;
   const sourceInfo = (
     <div className="jh-sources">
       <b>优先看</b>
@@ -230,7 +229,7 @@ export default function BoardView({
   const canCheck = !!job?.postId && (!job.detailAt || now - job.detailAt >= 300000);
   useEffect(() => {
     if (!active || !job || !canCheck || busy || viewed.current === job.id) return;
-    if (!detailId && window.matchMedia('(max-width: 800px)').matches) return;
+    if (!detailId) return;
     const timer = window.setTimeout(() => {
       if (document.visibilityState !== 'visible' || viewed.current === job.id) return;
       viewed.current = job.id;
@@ -238,7 +237,7 @@ export default function BoardView({
     }, 650);
     return () => window.clearTimeout(timer);
   }, [active, job, canCheck, busy, detailId, checkJob]);
-  const loading = (!board || (busy && !all && !confirmed) || (busy && !board?.at)) && !error;
+  const loading = (!board || (busy && !board.at)) && !error;
 
   const ready = !!versions[0].updated && !!evidence(versions[0].doc);
   const cv = versions.find((v) => v.id === job?.id);

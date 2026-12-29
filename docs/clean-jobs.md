@@ -67,14 +67,14 @@
 
 ## 2026-12-29 · 私人五城开发岗与简历
 
-[GPM 纯净招聘](https://gpm.quads.ltd/?view=jobs)默认显示「优先看」。工作台在访问时按需更新，首次进入显示本次通过复核的数量，此后提示这台浏览器里新入选的编号。新入选不代表新发布。没有定时爬取、外部消息或自动申请。旧工具保留在[原版](https://gpm.quads.ltd/?view=jobs&mode=classic)。本页仅限个人登录工作台，未开放商用展示。
+[GPM 纯净招聘](https://gpm.quads.ltd/?view=jobs)默认显示「优先看」。服务端独立定时更新，首次进入显示本次通过复核的数量，此后提示这台浏览器里新入选的编号。新入选不代表新发布。没有外部消息或自动申请。旧工具保留在[原版](https://gpm.quads.ltd/?view=jobs&mode=classic)。本页仅限个人登录工作台，未开放商用展示。
 
 ### 怎样筛选和核验
 
 - 北京、上海、广州、深圳、杭州，以官网注明的工作地点为准。一个多地岗位可出现在多座城市。按发布方职位编号去重，标题相同但有独立编号的岗位可能代表不同编制。方向依据标题和开发职责，可多选归类。排除标题明确的猎头、外包、非研发、实习等。无法从标题保证实际签约主体或识别全部外包。
 - 有日期的岗位需在北京时间近 14 个自然日内发布或更新。优先看还要求近 6 小时列表和单岗回查的编号、标题、城市一致，且无明确过期或停招信号。已知首发已满 30 天或有长期重复记录的降到全部线索。刷新日期本身不会把原有岗位变成新岗。14 天和 30 天是经验阈值，未用真实招聘回复率训练或校准。
 - 只有官网列表、无日期、详情暂时读不到、超出优先时限的进「全部线索」。明确关闭、到截止时间、从完整新列表消失，或列表超过 24 小时未成功读到，均从当前结果移除。未查全时，旧页的未重读条目降级，禁止以缺页判定停招。官网有记录仍可能冻结编制，无法确认企业是否阅读或处理了简历。
-- 操作时点开岗位重核，单岗缓存 5 分钟。打开工作台或进入岗位页触发过期来源的一轮更新。成功来源间隔 6 小时，手动更新至少间隔 30 分钟，失败来源 15 分钟后重试，限流按返回时间延后。每个源顺序分页，通用上限 60 页，蚂蚁上限 80 页，每轮分页最多 4 分钟，网易遇页间重叠才用另一种分页补查一次。每个来源每轮最多复核 60 条近期候选，连续两次无法判断或超过 3 分钟即停止该来源的自动复核。未完成的不进入优先看。
+- 操作时点开岗位重核，单岗缓存 5 分钟。服务启动时及每 5 分钟检查一次到期时间，打开工作台和岗位页只读快照。成功来源间隔 1 小时，手动更新至少间隔 30 分钟，失败来源 15 分钟后重试，限流按返回时间延后。每个源顺序分页，通用上限 60 页，蚂蚁上限 80 页，每轮分页最多 4 分钟，网易遇页间重叠才用另一种分页补查一次。每个来源每轮最多复核 60 条近期候选，连续两次无法判断或超过 3 分钟即停止该来源的自动复核。未完成的不进入优先看。
 - 采集只用固定来源和公开职位字段。回查小红书用官网职位原名，其他站用原始编号。无登录态、求职输入和简历外发。仅保存筛选字段和简短职责片段，原文和申请均回企业官网。服务端缓存写在配置目录同级的独立 jobs 目录，不跟随代码发布。
 
 ### 当日核对范围
@@ -105,3 +105,9 @@ Simple Resume 以同级 simple-resume 目录的编辑器为准。Vite 开发监�
 2026-12-29 在 GitHub 搜索 “careers Tencent job board China portal API” “社招 官网 分页 职位” “job board stale ghost jobs status reposted” “local resume tailoring version PDF”。复核 9 个直接相关实现。[Hiring-Radar](https://github.com/simonlin1212/Hiring-Radar)、[AILabsWatch](https://github.com/iFurySt/AILabsWatch/blob/main/docs/references/chinese-ai-labs-jobs.md)、[career-ops-ui](https://github.com/Fighter90/career-ops-ui/blob/main/server/lib/sources/tencent.mjs)、[job-pro](https://github.com/HA7CH/job-pro/tree/main/cli/src)、[JobHunt-CLI](https://github.com/Enzoding/JobHunt-CLI/tree/main/src/sites)用于核对公开来源和分页差异。[SignalCheck](https://github.com/jonokane/signalcheck)、[jobs](https://github.com/galason/jobs/blob/main/docs/agents/job-lifecycle.md)用于查证页面可达但已关闭、分页截断的反例，另参考 [Google 的过期职位处理](https://developers.google.com/search/docs/appearance/structured-data/job-posting)。[Reactive Resume](https://github.com/reactive-resume/reactive-resume)、[Rizzume](https://github.com/katpadi/rizzume)用于比较简历版本和导出。直接复用自有简历工坊和 Simple Resume，公开仓库只参考方法，自行实现固定的只读来源和核验逻辑，未安装其依赖。
 
 X 公开索引及站点检索覆盖“[僵尸岗位 反复刷新](https://x.com/search?q=%E5%83%B5%E5%B0%B8%E5%B2%97%E4%BD%8D%20%E5%88%B7%E6%96%B0)” “job board stale postings” “resume tailoring per job”，有效原帖 0，未覆盖登录后内容。没有把搜索缺失当成没有需求或同行。未试投、未联络招聘方，未调用第三方推理。
+
+### 2026-12-29 首屏与后台更新
+
+云端 GPM 服务启动后按来源检查到期时间，无需打开浏览器。采集过程中仍可浏览已有列表。只有主动选择岗位、打开单岗深链或手动复核才按需查详情。保留原有六小时核验期限、过期隐藏与限流规则。登录工作台首页空闲时预读岗位，直达时并行读取代码和快照。列表在同一页面会话内保留五分钟，三十秒内复用，前台每五分钟读取服务器快照。其他列表（快讯、备稿、收件箱、雷达、任务）在页面切换时复用一分钟以内的内存数据，不做跨账号持久化。
+
+参考检索 GitHub 与 X / Twitter 公开索引，关键词 SWR stale while revalidate cache prefetch react、vercel swr cache preload deduplication stale。有效样本 [SWR 发布说明](https://github.com/vercel/swr/releases) 1 项，X 公开索引 0 条可核验原帖，未覆盖登录内容。借鉴提前读取、并发复用和缓存回显，在现有请求层实现，不增加依赖。

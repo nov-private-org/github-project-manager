@@ -1,3 +1,4 @@
+import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useState } from 'react';
 import { Button, Input, Progress, Segmented, Select, Tag } from 'antd';
 import { ArrowRightOutlined, ThunderboltFilled, ReloadOutlined } from '@ant-design/icons';
@@ -14,7 +15,7 @@ const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const date = (t:number)=>clock.format(t*1000);
 function useFeed(refreshKey=0, interval=60000){
-  const [data,setData]=useState<Feed>();
+  const [data,setData]=useState(() => feedCache.read());
   const [error,setError]=useState(false);
   const [busy,setBusy]=useState(false);
   const [revision,refresh]=useState(0);
@@ -29,13 +30,15 @@ function useFeed(refreshKey=0, interval=60000){
       try{
         const res=await fetch('/api/briefing',{headers:{'x-repo-board':'1'},signal:AbortSignal.any([abort.signal,AbortSignal.timeout(10000)])});
         if(!res.ok) throw Error();
-        setData(await res.json());
+        const next: Feed = await res.json();
+        if (abort.signal.aborted) return;
+        setData(feedCache.save(next));
         setError(false);
       }catch{if(!abort.signal.aborted)setError(true);}
       finally{pending=false;if(!abort.signal.aborted)setBusy(false);}
     }
     tick(Date.now()/1000);
-    void read();
+    if (revision || refreshKey || !feedCache.read('', 10000)) void read();
     const timer=setInterval(()=>tick(Date.now()/1000),60000);
     const check=()=>{if(!document.hidden){tick(Date.now()/1000);void read();}};
     const poll=setInterval(check,interval);
@@ -301,3 +304,5 @@ export default function Briefing(){
       </div>
     </main></>;
 }
+
+const feedCache = pageSnapshot<Feed>();

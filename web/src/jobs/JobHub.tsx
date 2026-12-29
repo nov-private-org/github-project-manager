@@ -7,6 +7,7 @@ import {
   SearchOutlined,
   SolutionOutlined,
 } from '@ant-design/icons';
+import { boards, readBoard } from './snapshot';
 import { v2Req } from '../v2';
 import { useTracking } from './Tracking';
 import {
@@ -30,13 +31,13 @@ const tabs = [
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
 ];
 const current = () => new URLSearchParams(location.search);
-const readBoard = (op: string, signal?: AbortSignal) =>
-  v2Req<Board>('/api/clean-jobs', { method: 'POST', body: { op, wait: false }, signal });
+
 
 export default function JobHub() {
   const { message, modal } = App.useApp();
   const [page, setPage] = useState(current);
-  const [board, setBoard] = useState<Board>();
+  const [board, setBoard] = useState<Board | undefined>(() => boards.read());
+  const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [checking, markChecking] = useState('');
@@ -47,16 +48,17 @@ export default function JobHub() {
   const tab = tabs.find((t) => t.id === page.get('tab'))?.id || 'search';
   const version = versions.find((v) => v.id === page.get('cv')) || versions[0];
   const target = board?.jobs.find((j) => j.id === page.get('target'));
-  const refresh = useCallback(async (signal?: AbortSignal, automatic = false) => {
+  const refresh = useCallback(async () => {
+    const ticket = ++revision.current;
     setBusy(true);
     setError(false);
     try {
-      const next = await readBoard(automatic ? 'openCities' : 'refreshCities', signal);
-      if (!signal?.aborted) setBoard(next);
+      const next = await v2Req<Board>('/api/clean-jobs', { method: 'POST', body: { op: 'refreshCities', wait: false } });
+      if (ticket === revision.current) setBoard(boards.save(next));
     } catch {
-      if (!signal?.aborted) setError(true);
+      setError(true);
     } finally {
-      if (!signal?.aborted) setBusy(false);
+      setBusy(false);
     }
   }, []);
   useEffect(() => {
@@ -65,44 +67,48 @@ export default function JobHub() {
     const ctrl = new AbortController();
     const pop = () => setPage(current());
     window.addEventListener('popstate', pop);
-    const read = () =>
-      readBoard('cities', ctrl.signal)
+    const read = () => {
+      const ticket = revision.current;
+      return readBoard()
         .then((next) => {
-          if (ctrl.signal.aborted) return;
+          if (ctrl.signal.aborted || ticket !== revision.current) return;
           setBoard(next);
           setError(false);
-          if (next.due && !next.refreshing) void refresh(ctrl.signal, true);
         })
         .catch(() => {
           if (!ctrl.signal.aborted) setError(true);
         });
+    };
     const resume = () => {
       if (document.visibilityState === 'visible') void read();
     };
     document.addEventListener('visibilitychange', resume);
+    const timer = window.setInterval(resume, 300000);
     void read();
     return () => {
+      clearInterval(timer);
       ctrl.abort();
       document.removeEventListener('visibilitychange', resume);
       document.title = old;
       window.removeEventListener('popstate', pop);
     };
-  }, [refresh]);
+  }, []);
 
   useEffect(() => {
     if (!board?.refreshing || error || document.visibilityState === 'hidden') return;
     const ctrl = new AbortController();
     const timer = window.setTimeout(
       () => {
-        readBoard('cities', ctrl.signal)
+        const ticket = revision.current;
+        readBoard(true)
           .then((data) => {
-            if (!ctrl.signal.aborted) setBoard(data);
+            if (!ctrl.signal.aborted && ticket === revision.current) setBoard(data);
           })
           .catch(() => {
             if (!ctrl.signal.aborted) setError(true);
           });
       },
-      board.jobs.some((j) => !j.review) ? 10000 : 3000,
+      board.jobs.some((j) => !j.review) ? 30000 : 5000,
     );
     return () => {
       clearTimeout(timer);
@@ -126,16 +132,17 @@ export default function JobHub() {
           message.warning(job.company + ' · ' + job.title + ' 已从当前列表移除');
         else if (result.state === 'unknown') message.warning('暂时无法确认详情，已放到全部线索');
         else if (result.job?.review && !job.review) message.info(result.job.review + '，已移到全部线索');
-        setBoard(
-          (prev) =>
-            prev && {
-              ...prev,
-              jobs: prev.jobs.flatMap((j) => {
-                if (j.id !== job.id || j.url !== job.url || j.checkedAt > job.checkedAt) return [j];
-                return result.job ? [result.job] : [];
-              }),
-            },
-        );
+        revision.current++;
+        const update = (prev?: Board) => prev && {
+          ...prev,
+          jobs: prev.jobs.flatMap((j) => {
+            if (j.id !== job.id || j.url !== job.url || j.checkedAt > job.checkedAt) return [j];
+            return result.job ? [result.job] : [];
+          }),
+        };
+        const cached = update(boards.read());
+        if (cached) boards.save(cached);
+        setBoard(update);
       } catch {
         message.warning('未能连接工作台，请稍后核验');
       } finally {

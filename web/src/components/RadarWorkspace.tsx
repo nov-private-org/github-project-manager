@@ -1,3 +1,4 @@
+import { pageSnapshot } from '../pageSnapshot';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import GlobalHeader from './GlobalHeader';
 import InboxPanel from './RadarInbox';
@@ -29,7 +30,7 @@ function readRoute() {
 
 export default function RadarWorkspace() {
   const [{ tab, search, desire }, setRoute] = useState(readRoute);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [stats, setStats] = useState<Stats | null>(() => statsCache.read() ?? null);
 
   useEffect(() => {
     document.title = (desire ? '欲望雷达 · ' : '') + '创业雷达 · GitHub Project Manager';
@@ -41,7 +42,7 @@ export default function RadarWorkspace() {
   }, [tab, desire]);
 
   useEffect(() => {
-    const load = () => v2Req<Stats>('/api/v2/stats').then(setStats).catch(() => {});
+    const load = () => v2Req<Stats>('/api/v2/stats').then(data => setStats(statsCache.save(data))).catch(() => {});
     void load();
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 60000);
     return () => clearInterval(timer);
@@ -89,3 +90,5 @@ export default function RadarWorkspace() {
     </>
   );
 }
+
+const statsCache = pageSnapshot<Stats>();

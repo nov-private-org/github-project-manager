@@ -1,4 +1,5 @@
 import './workspace.css';
+import { readBoard } from './jobs/snapshot';
 /* ===== 轻量 History API 路由（零新增依赖）：内部页面切换不整页刷新，空闲预取分包 ===== */
 import React, { useEffect, useState } from 'react';
 import { ConfigProvider, App as AntApp, theme } from 'antd';
@@ -20,7 +21,17 @@ const loadMobile = () => import('./components/MobileApp');
 
 const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
-const JobHub = React.lazy(() => import('./jobs/JobHub'));
+const loadJobs = () => import('./jobs/JobHub');
+const JobHub = React.lazy(loadJobs);
+function warmJobs() {
+  void loadJobs().catch(() => {});
+  void readBoard().catch(() => {});
+}
+function isJobs(url: URL) {
+  return url.pathname === '/' && url.searchParams.get('view') === 'jobs' &&
+    url.searchParams.get('scope') !== 'licensed' && url.searchParams.get('mode') !== 'classic';
+}
+if (isJobs(new URL(location.href))) warmJobs();
 const CleanJobs = React.lazy(() => import('./jobs/CleanJobs'));
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
@@ -87,18 +98,32 @@ export default function Root() {
     };
     document.addEventListener('click', onClick);
 
-    // 首屏空闲后预取其余页面分包，后续切页不再等下载
+    // Load on intent instead of competing with the first screen for bandwidth.
+    const warm = (event: Event) => {
+      const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!link || link.origin !== location.origin) return;
+      if (isJobs(new URL(link.href))) return warmJobs();
+      const loaders: Record<string, () => Promise<unknown>> = {
+        '': loadApp, video: loadVideo, drafts: loadDrafts, radar: loadRadar, m: loadMobile,
+        ideas: loadRadar, pools: loadRadar, quests: loadRadar, briefing: () => import('./components/Briefing'),
+        blue: () => import('./blue/src/main'),
+      };
+      const key = link.pathname.split('/')[1];
+      if (Object.hasOwn(loaders, key)) void loaders[key]().catch(() => {});
+    };
+    document.addEventListener('pointerover', warm);
+    document.addEventListener('focusin', warm);
+    document.addEventListener('pointerdown', warm);
     const prefetchTimer = setTimeout(() => {
-      void loadApp();
-      void loadVideo();
-      void loadDrafts();
-      void loadRadar();
-      void loadMobile();
-    }, 600);
+      if (!document.hidden && location.pathname === '/' && !location.search) warmJobs();
+    }, 1500);
 
     return () => {
       window.removeEventListener('popstate', sync);
       document.removeEventListener('click', onClick);
+      document.removeEventListener('pointerover', warm);
+      document.removeEventListener('focusin', warm);
+      document.removeEventListener('pointerdown', warm);
       clearTimeout(prefetchTimer);
     };
   }, []);

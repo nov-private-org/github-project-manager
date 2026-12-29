@@ -1,3 +1,4 @@
+import { pageSnapshot } from '../pageSnapshot';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, App, Button, Pagination, Descriptions, Drawer, Input, InputNumber, Modal, Radio, Select, Space, Spin, Table, Tabs, Tag, Timeline, Tooltip,
@@ -49,9 +50,9 @@ function ModuleStatusTag({ status }: { status: string }) {
 
 export default function Quests({ embedded = false, desireCount }: { embedded?: boolean; desireCount?: number }) {
   const { message, modal } = App.useApp();
-  const [quests, setQuests] = useState<Quest[]>([]);
+  const [quests, setQuests] = useState<Quest[]>(() => questCache.read()?.quests || []);
   const [approval, setApproval] = useState<'all' | 'pending' | 'approved'>('all');
-  const [inspirations, setInspirations] = useState<InspirationItem[]>([]);
+  const [inspirations, setInspirations] = useState<InspirationItem[]>(() => questCache.read()?.inspirations || []);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -92,6 +93,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
         allQuests(v2Req),
         v2Req<{ items: InspirationItem[] }>('/api/v2/inspirations/unprocessed?triage_status=all&limit=100'),
       ]);
+      questCache.save({ quests: q, inspirations: ins.items || [] });
       setQuests(q);
       setInspirations(ins.items || []);
       setError('');
@@ -129,7 +131,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
     document.title = embedded ? '创业雷达 · GitHub Project Manager' : '任务看板 · GitHub Project Manager';
     const qid = new URLSearchParams(location.search).get('quest');
     if (qid) void openDetail(qid);
-    void load();
+    void load(!!questCache.read());
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
     }, 60000);
@@ -667,3 +669,5 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
     </>
   );
 }
+
+const questCache = pageSnapshot<{ quests: Quest[]; inspirations: InspirationItem[] }>();

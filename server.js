@@ -2236,6 +2236,18 @@ async function publishLocalProjectWork(input, emit) {
 }
 
 /* ===== HTTP ===== */
+// Only compress read-only snapshots. Keep authenticated responses out of HTTP caches.
+function snapshotJson(req, res, data) {
+  if (!/(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers['accept-encoding'] || '')) return json(res, data);
+  const text = JSON.stringify(data);
+  require('node:zlib').gzip(text, { level: 4 }, (err, bytes) => {
+    if (res.destroyed) return;
+    if (err) return json(res, data);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8',
+      'Content-Encoding': 'gzip', 'Cache-Control': 'private, no-store', Vary: 'Accept-Encoding' });
+    res.end(bytes);
+  });
+}
 function json(res, data, code = 200) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
@@ -3050,7 +3062,9 @@ const server = http.createServer(async (req, res) => {
 
       if (p === '/api/clean-jobs' && (POST || req.method === 'GET')) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res,{error:'需要工作台登录'},403);
-        return json(res, await cleanJobs.handle(POST ? body : null));
+        const result = await cleanJobs.handle(POST ? body : null);
+        if (POST && ['cities','openCities','refreshCities'].includes(body?.op)) return snapshotJson(req,res,result);
+        return json(res, result);
       }
       if ((p === '/api/briefing' && req.method === 'GET') || (p === '/api/briefing/search' && POST)) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
@@ -3062,7 +3076,7 @@ const server = http.createServer(async (req, res) => {
         if (!snapshot) return json(res, {error:'快讯尚未同步'}, 503);
         const insights = require('./briefing-insights');
         const feed = insights.enrich(snapshot);
-        if (!POST) return json(res, feed);
+        if (!POST) return snapshotJson(req,res,feed);
         if (typeof body?.q !== 'string' || !body.q.trim() || body.q.length>240)
           return json(res, {error:'请输入 1 至 240 字的问题'}, 400);
         return json(res, {rows:insights.search(feed, body.q)});
@@ -3937,6 +3951,9 @@ if (!/^127\.|^::1$|^localhost$/.test(BIND_HOST) && !String(settings().accessPass
   process.exit(1);
 }
 server.listen(PORT, BIND_HOST, () => {
+  if (settings().accessPass || fs.existsSync(path.join(CONF_DIR + '-jobs', 'clean-jobs-cities.json'))) {
+    server.once('close', cleanJobs.scheduleCities());
+  }
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
   ensureConf();
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});

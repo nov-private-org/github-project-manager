@@ -391,8 +391,8 @@ function create(dir, request = fetch, localDir = dir) {
   }
   async function handle(b) {
     if (b?.op === 'cities') return city.snapshot();
-    if (b?.op === 'cityHighlights') return city.highlights(b.update === true);
-    if (b?.op === 'openCities') return city.start(true);
+    if (b?.op === 'cityHighlights') return city.highlights();
+    if (b?.op === 'openCities') return city.snapshot();
     if (b?.op === 'refreshCities') return b.wait === false ? city.start() : city.refresh();
     if (b?.op === 'checkCityJob') return city.verify(b.id);
     if (b?.op === 'partners') await api.refresh();
@@ -405,6 +405,6 @@ function create(dir, request = fetch, localDir = dir) {
     }
     return read();
   }
-  return { read, refresh, handle };
+  return { read, refresh, handle, scheduleCities: city.schedule };
 }
 module.exports = { create, modify, board, community, allowed };

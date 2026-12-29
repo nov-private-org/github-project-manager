@@ -143,9 +143,18 @@ test('same source ID is deduplicated, repeated refresh coalesces, failed sources
   assert.deepEqual(results[0].failed, []);
   await api.refresh();
   assert.equal(calls, first);
-  now += 3600000;
+  now += 3599999;
+  await api.refresh(true);
+  assert.equal(calls, first);
+  now += 1;
+  assert.equal(api.snapshot().due, true);
+  api.highlights(true);
+  assert.equal(calls, first, 'opening the homepage cannot trigger a scan');
   fail = true;
-  const fallback = await api.refresh();
+  const stop = api.schedule();
+  const fallback = await api.refresh(true);
+  stop();
+  assert.equal(calls, 2 * first, 'background and concurrent refresh share a pass');
   assert.equal(fallback.jobs[0].stale, true);
   assert.equal(fallback.jobs[0].checkedAt, at);
   assert.ok(fallback.failed.includes('腾讯'));
@@ -531,4 +540,15 @@ test('a changed city or title cannot inherit details and an earlier list deadlin
   assert.equal((await api.verify(pick.id)).job.review, '');
   advance(2 * 3600000);
   assert.deepEqual(api.snapshot().jobs, []);
+});
+
+test('page snapshots stay within their view, age limit and explicit invalidation', () => {
+  const { pageSnapshot } = require('../web/src/pageSnapshot.ts');
+  const cache = pageSnapshot();
+  const first = cache.save({ count: 3 }, 'jobs');
+  assert.equal(cache.read('jobs'), first);
+  assert.equal(cache.read('inbox'), undefined);
+  assert.equal(cache.read('jobs', 0), undefined);
+  cache.clear();
+  assert.equal(cache.read('jobs'), undefined);
 });

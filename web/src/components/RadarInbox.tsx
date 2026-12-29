@@ -1,3 +1,4 @@
+import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Image } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
@@ -45,7 +46,7 @@ export default function InboxPanel() {
   const [failed, setFailed] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
-  const [items, setItems] = useState<InspirationItem[]>([]);
+  const [items, setItems] = useState<InspirationItem[]>(() => inboxCache.read(endpoint) || []);
   const [cursor, setCursor] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [buckets, setBuckets] = useState({ unprocessed: 0, retry: 0, processed: 0 });
@@ -67,6 +68,7 @@ export default function InboxPanel() {
     if (!silent) setLoading(true);
     try {
       const r: { items: InspirationItem[]; next_cursor: string | null; receipt?: Receipt | null } = await v2Req(endpoint + '&receipt=1');
+      inboxCache.save([...r.items], endpoint);
       setFailed(false);
       setReceipt(r.receipt ?? null);
       const target = !videoOnly && params.get('inspiration');
@@ -200,3 +202,5 @@ export default function InboxPanel() {
     </div>
   );
 }
+
+const inboxCache = pageSnapshot<InspirationItem[]>();

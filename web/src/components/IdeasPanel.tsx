@@ -1,3 +1,4 @@
+import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Checkbox, Input, Tag } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
@@ -9,7 +10,7 @@ import VideoSummaries from './VideoSummaries';
 /* 灵感模块与创业雷达点子合并：这里只决定「做 / 不做」，不在这里改模块 */
 export default function IdeasPanel() {
   const { message } = App.useApp();
-  const [modules, setModules] = useState<ModuleItem[]>([]);
+  const [modules, setModules] = useState<ModuleItem[]>(() => moduleCache.read() || []);
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get('module'));
   const [detail, setDetail] = useState<ModuleDetail | null>(null);
   const [sources, setSources] = useState<string[]>([]);
@@ -20,7 +21,7 @@ export default function IdeasPanel() {
   const load = async () => {
     try {
       const r: { items: ModuleItem[] } = await v2Req('/api/v2/modules?limit=100');
-      setModules(r.items || []);
+      setModules(moduleCache.save(r.items || []));
       setSelected(prev => prev || r.items?.[0]?.id || null);
     } catch (e) { setError(e instanceof Error ? e.message : '加载失败'); }
   };
@@ -144,3 +145,5 @@ export default function IdeasPanel() {
     </div>
   );
 }
+
+const moduleCache = pageSnapshot<ModuleItem[]>();

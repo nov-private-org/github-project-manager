@@ -27,18 +27,18 @@ function JobsLink() {
   useEffect(()=>{
     const controller=new AbortController();
     let timer=0;
-    const load=async(update:boolean)=>{
+    const load=async()=>{
       try{
         const data=await v2Req<{ids:string[];refreshing:boolean}>('/api/clean-jobs',{
-          method:'POST',signal:controller.signal,body:{op:'cityHighlights',update},
+          method:'POST',signal:controller.signal,body:{op:'cityHighlights'},
         });
         if(controller.signal.aborted)return;
         const count=newPicks(data.ids,previousPicks()).size;
         setHint(count?'新入选 '+count:data.ids.length?'已核 '+data.ids.length:data.refreshing?'更新中':'');
-        if(data.refreshing)timer=window.setTimeout(()=>load(false),10000);
+        timer=window.setTimeout(load,data.refreshing?30000:300000);
       }catch{ /* Job data must never block the rest of the workbench. */ }
     };
-    void load(true);
+    void load();
     return ()=>{controller.abort();window.clearTimeout(timer)};
   },[]);
   return <a href="/?view=jobs"><SolutionOutlined/><span>纯净招聘</span>{hint&&<small className="ev-job-count">{hint}</small>}</a>;

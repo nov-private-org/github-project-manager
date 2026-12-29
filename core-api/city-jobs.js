@@ -143,7 +143,7 @@ function cityJobs({ read, save, request, clock = Date.now, detailLimit = 60 }) {
         scanning = progress.get(key);
       at = Math.max(at, p?.at || 0);
       retryAt = Math.min(retryAt, next(p));
-      if (now >= next(p) && (!p || p.failed || now >= p.at + 6 * hour)) due = true;
+      if (now >= next(p) && (!p || p.failed || now >= p.at + hour)) due = true;
       const stats = scanning || p;
       coverage.push({
         name,
@@ -296,7 +296,7 @@ function cityJobs({ read, save, request, clock = Date.now, detailLimit = 60 }) {
       now = clock();
     const pending = feeds.filter(({ key }) => {
       const part = db.parts[key];
-      return now >= next(part) && (!automatic || !part || part.failed || now >= part.at + 6 * hour);
+      return now >= next(part) && (!automatic || !part || part.failed || now >= part.at + hour);
     });
     if (!pending.length) return snapshot();
     busy = Promise.all(pending.map(collect))
@@ -367,11 +367,18 @@ function cityJobs({ read, save, request, clock = Date.now, detailLimit = 60 }) {
     checking.set(id, action);
     return action;
   }
-  function highlights(update) {
-    let current = snapshot();
-    if (update && current.due && !current.refreshing) current = start(true);
+  function highlights() {
+    const current = snapshot();
     return { ids: current.jobs.filter((x) => !x.review).map((x) => x.id), refreshing: current.refreshing };
   }
-  return { snapshot, refresh, start, verify, highlights };
+  // One timer per server. Checking the local due times does not contact employers.
+  function schedule() {
+    const tick = () => refresh(true).catch(() => console.warn('岗位后台更新失败，下轮重试。'));
+    const timer = setInterval(tick, 5 * minute);
+    timer.unref();
+    void tick();
+    return () => clearInterval(timer);
+  }
+  return { snapshot, refresh, start, verify, highlights, schedule };
 }
 module.exports = { cityJobs, eligibility, ...parsers };
