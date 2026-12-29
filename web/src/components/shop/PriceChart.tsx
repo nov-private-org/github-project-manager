@@ -66,7 +66,7 @@ function TimePlot({primary,peer,unit,from,to,target,limit,flagged}:{flagged:bool
         return <text key={t} x={52+span*t} y={178} textAnchor={t===1?'end':t===0?'start':'middle'}>
           {long?String(Number(from.slice(0,4))+Math.round(t*5)):date.slice(5,10)}</text>;
       })}
-      {target!==undefined&&<line x1="52" x2={span+52} y1={y(target)} y2={y(target)} stroke="#047857" strokeDasharray="5 4" strokeWidth="1.8"/>}
+      {target!==undefined&&<line x1="52" x2={span+52} y1={y(target)} y2={y(target)} stroke="#5251cc" strokeDasharray="5 4" strokeWidth="1.8"/>}
       {limit!==undefined&&<line x1="52" x2={span+52} y1={y(limit)} y2={y(limit)} stroke="#bf5700" strokeDasharray="2 3" strokeWidth="2"/>}
       {group(peer,true)}{group(primary)}
       {flagged&&primary.length>0&&<circle cx={x(primary.at(-1)!.date)} cy={y(primary.at(-1)!.price)} r="7" stroke="#b45309" strokeWidth="2" fill="none"><title>末次价格异常，先核实</title></circle>}
@@ -75,7 +75,7 @@ function TimePlot({primary,peer,unit,from,to,target,limit,flagged}:{flagged:bool
     </svg>
     <div className="buy-legend">{[...new Set(primary.map(a=>a.source))].map(src=><span key={src}><i style={{background:palette[src]}}/>{origin[src]}</span>)}
       {peer.length>0&&<span><i style={{background:'#7c3eb0'}}/>对比款</span>}
-      {target!==undefined&&<span><i style={{background:'#047857'}}/>历史低位线</span>}
+      {target!==undefined&&<span><i style={{background:'#5251cc'}}/>历史低位线</span>}
       {limit!==undefined&&<span><i style={{background:'#bf5700'}}/>我的理想价</span>}
     </div>
     <output className="buy-between buy-inspect"><span>{stamp(active)} · {origin[active.source]}{active.source==='promo'||active.source==='report'?'（'+active.n+' 天）':''}</span><b>{fmt(active.price)} {unit}</b></output>

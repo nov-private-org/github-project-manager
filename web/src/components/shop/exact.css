@@ -11,7 +11,7 @@
 .exact-key {display:flex;justify-content:space-between;color:var(--soft);font-size:13px;padding:7px 0;}
 .exact-entry {padding:12px 0 3px;border-top:1px solid var(--divider);}
 .exact-entry h3 {font-size:16px;}
-.exact-entry h3 span {color:#065f46;background:#ecfdf5;padding:2px 6px;border-radius:4px;margin-left:8px;font-size:12px;font-weight:600;}
+.exact-entry h3 span {color:#224fb4;background:#edf3ff;padding:2px 6px;border-radius:4px;margin-left:8px;font-size:12px;font-weight:600;}
 .exact-entry>.buy-small {margin-top:2px;}
 .exact-pending {color:var(--soft);font-size:14px;}
 .exact-actions {display:grid;position:relative;grid-template-columns:max-content 1fr;column-gap:clamp(14px,6vw,40px);}
@@ -32,7 +32,7 @@
 .exact-form .ant-input {font-size:16px;min-height:44px;}
 .exact-form small {display:block;margin-top:5px;line-height:1.6;}
 .exact-form .ant-checkbox-wrapper {margin:12px 0 16px;line-height:1.6;}
-.exact-form .exact-preview {padding:10px;border-radius:8px;background:#ecfdf5;color:#065f46;margin-top:12px;}
+.exact-form .exact-preview {padding:10px;border-radius:8px;background:#edf3ff;color:#224fb4;margin-top:12px;}
 @media(max-width:400px) {
   .exact-view .exact-table {padding-inline:12px;}
   .exact-view .exact-table h2 {font-size:16px;}

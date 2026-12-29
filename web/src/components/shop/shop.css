@@ -52,7 +52,7 @@
 }
 .buy-samples>button>.anticon:first-child {width:42px;height:42px;border-radius:12px;background:#e6f4ff;color:#075985;font-size:20px;display:flex;justify-content:center;}
 .buy-samples>button:nth-of-type(2)>.anticon:first-child {background:#f0f1fb;color:#4f46a8;}
-.buy-samples>button:nth-of-type(3)>.anticon:first-child {background:#e6f7f2;color:#0f766e;}
+.buy-samples>button:nth-of-type(3)>.anticon:first-child {background:#ebf1ff;color:#275acb;}
 .buy-samples>button>.anticon:last-child {color:#64748b;font-size:12px;}
 .buy-samples b,.buy-samples small,.buy-history small {display:block;}
 .buy .buy-samples {padding-bottom:9px;}
@@ -69,7 +69,7 @@
 .buy :is(.buy-spec,.buy-calc) {font-size:14px;color:#075985;}
 .buy .buy-tone {color:#475569;font-size:13px;padding:4px 9px;border-radius:6px;background:#eef2f7;font-weight:600;}
 .buy .buy-tone.wait {background:#fff0e6;color:#a13805;}
-.buy .buy-tone.consider {background:#def7ed;color:#096748;}
+.buy .buy-tone.consider {background:#e8efff;color:#264ec3;}
 .buy .buy-tone.cautious {background:#eaf4fe;color:#075985;}
 .buy-numbers {color:var(--soft);font-size:13px;}
 .buy-numbers b {color:var(--ink);font-size:23px;font-variant-numeric:tabular-nums;}
@@ -123,7 +123,7 @@
 .buy-period button[aria-pressed=true] {background:#fff;color:#075985;font-weight:650;border-color:#c9d8e5;}
 .buy-price-grid {grid-template-columns:1fr 1fr;}
 .buy-price-grid b {font-size:20px;display:block;font-variant-numeric:tabular-nums;}
-.buy-price-grid>div+div {border-left:1px solid #e2e8f0;padding-left:12px;color:#047857;}
+.buy-price-grid>div+div {border-left:1px solid #e2e8f0;padding-left:12px;color:#5251cc;}
 .buy-trend {display:block;width:100%;max-height:300px;overflow:visible;}
 .buy-trend text {fill:#526275;font-size:11px;font-family:inherit;font-variant-numeric:tabular-nums;}
 .buy-legend {display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;font-size:12px;color:#475569;margin:6px 0 10px;}
@@ -143,7 +143,7 @@
 .buy .buy-graph select {max-width:100%;}
 
 .buy .buy-spikes {margin-top:14px;border-top:1px solid #41516a;padding-top:12px;}
-.buy .buy-spikes b {color:#ffdb9c;}
+.buy .buy-spikes b {color:#d4e5ff;}
 .buy .buy-spikes p {font-size:13px;}
 .buy .buy-alt-read {background:#f6f1fb;color:#653798;margin-top:3px;}
 .buy .buy-trend {cursor:crosshair;}
