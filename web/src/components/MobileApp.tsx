@@ -6,6 +6,7 @@ import {
 } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem, type Quest } from '../v2';
 import './MobileApp.css';
+import GlobalHeader from './GlobalHeader';
 import Shop from './shop/Shop';
 import QuickDesk from './quick/QuickDesk';
 
@@ -27,6 +28,7 @@ type CaseRow = { id: string; title: string; topic: string; use: string; reason: 
 export default function MobileApp() {
   const { message, modal } = App.useApp();
   const [section, setSection] = useState<SectionKey>(() => {
+    if (location.pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return 'shop';
     const tab = new URLSearchParams(location.search).get('tab');
     return tab === 'drafts' || tab === 'shop' ? tab : 'radar';
   });
@@ -100,19 +102,28 @@ export default function MobileApp() {
     finally { setBusy(false); }
   };
 
+  const [wide, setWide] = useState(() => matchMedia('(min-width: 960px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(min-width: 960px)');
+    const resize = () => setWide(media.matches);
+    media.addEventListener('change',resize);
+    return () => media.removeEventListener('change',resize);
+  }, []);
+  const desktopShop = section === 'shop' && wide;
   const current = SECTIONS.find(s => s.key === section)!;
   const statusTag = (s: string) => { const m = MODULE_STATUS[s] || { text: s, color: 'default' }; return <Tag color={m.color}>{m.text}</Tag>; };
 
   return (
-    <div className="mob-root">
+    <div className={section === 'shop' ? 'case-shop ' + (wide ? 'case-pc' : 'case-h5') : 'mob-root'}>
+      {desktopShop ? <GlobalHeader current="shop" /> : <>
       <header className="mob-header">
         <a className="mob-brand" href="/m" onClick={() => setSection('radar')} aria-label="Repo Board 手机版">Repo Board</a>
         <div className="mob-head-title">{current.label}</div>
         <Button className="mob-menu-btn" type="text" aria-label="打开菜单" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
-      </header>
+      </header></>}
 
-      <main className="mob-main">
-        {section === 'shop' ? <Shop /> : section === 'drafts' ? <QuickDesk mobile openModule={openModule} /> : <>
+      <main className={section === 'shop' ? 'case-body' : 'mob-main'}>
+        {section === 'shop' ? <Shop desktop={wide} /> : section === 'drafts' ? <QuickDesk mobile openModule={openModule} /> : <>
         <div className="mob-toolbar">
           <div><h1>{current.label}</h1><p>{current.desc}</p></div>
           <Button icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />

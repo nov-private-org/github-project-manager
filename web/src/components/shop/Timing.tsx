@@ -5,7 +5,7 @@ import {monthly,type MonthLine} from './monthly.ts';
 import {byName,defaultWeekly,describeMonth,fmt,partNames,pct,profile,signal} from './timing.ts';
 import {marketUrl,type Market} from './market-feed.mjs';
 import PriceChart from './PriceChart';
-import {assess,defaultMarket,marketLine} from './evidence.ts';
+import {assess,defaultMarket,marketLine,type Line} from './evidence.ts';
 import {today,yuan} from './compare.ts';
 
 function History({line}:{line:MonthLine}){
@@ -62,16 +62,20 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
     const d=describeMonth(m);
     return d.ratio>=2?[{name,...d}]:[];
   });
-  const initial=key?marketLine(markets[key]):defaultMarket(raw);
+  const [selected,select]=useState<Line>();
+  const base=key?marketLine(markets[key]):defaultMarket(raw);
+  const initial=selected?.key.startsWith('weekly-')?marketLine(markets[selected.key.slice(7)]):selected||base;
   const evidence=initial&&assess(initial,today());
   const premium=evidence?.target&&evidence.last?evidence.last.price/evidence.target-1:undefined;
-  const specific=!!initial&&!key&&!request.general&&initial.key.startsWith('retail-');
-  const summary=specific&&initial.ended?initial.name+' 是老型号。先别照存量报价下单，同预算也比一比新款。':
+  const specific=!!initial&&initial.key.startsWith('retail-');
+  const summary=initial?.key.startsWith('month-')?initial.title+' 只有历史月报，购买前先核对今天的到手价。':
+    initial?.key.startsWith('weekly-')?initial.title+'。这是渠道周价，请单独核对零售价。':
+    specific&&initial.ended?initial.title+' 是老型号。先别照存量报价下单，同预算也比一比新款。':
     specific&&evidence?.currentFlag?'最新记录异常。先核对商品版本、库存和优惠条件。':
-    specific&&evidence?.thin?initial.name+' 的末周记录不足三天。先核对实时到手价，再决定要不要买。':
-    specific&&premium!==undefined&&premium>=.15?initial.name+' 的末次促销记录比近期低位线高 '+pct(premium).slice(1)+'。不急用可以等一等。':
-    specific&&premium!==undefined&&premium<=0?initial.name+' 的末次促销记录已到近期低位。有刚需再比结算价。':
-    specific&&premium!==undefined?initial.name+' 的末次促销记录仍高于近期低位，先比同款到手价。':
+    specific&&evidence?.thin?initial.title+' 先查到手价。最近一周记录不足三天，暂不能判断是否值得买。':
+    specific&&premium!==undefined&&premium>=.15?initial.title+' 的末次促销记录比近期低位线高 '+pct(premium).slice(1)+'。不急用可以等一等。':
+    specific&&premium!==undefined&&premium<=0?initial.title+' 的末次促销记录已到近期低位。有刚需再比结算价。':
+    specific&&premium!==undefined?initial.title+' 的末次促销记录仍高于近期低位，先比同款到手价。':
     specific?'有同规格历史，近期证据有限。先查这款现在的价格。':
     risk?(request.urgent?risk.label+' 处于高位。急用先买满足工作量的容量，留好升级空间。':
     risk.label+' 处于近半年高位。现有容量够用，建议先等再扩。'):
@@ -92,11 +96,12 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
     const failed=result.filter(x=>x.status==='rejected').length;
     warn(failed?'有 '+failed+' 项未能核实新数据，保留原日期与数值。':'已核对所选渠道周价。最新日期见各项。');
   }
-  return <div className="buy-stack">
+  return <div className="buy-stack kc-timing">
     <section className="buy-verdict" aria-label="装机建议">
-      <div className="buy-eyebrow">{budget!==undefined?'预算 '+yuan(budget)+' · ':''}装机时机</div>
+      <div className="buy-eyebrow">{budget!==undefined?'预算 '+yuan(budget)+' · ':''}装机建议</div>
       <h2>{summary}</h2>
-      {!!risk&&!!low&&<p>{low.label} 已接近同期低点。确实缺存储，可以先看这一项。</p>}
+      {!initial&&!!risk&&!!low&&<p>{low.label} 已接近同期低点。确实缺存储，可以先看这一项。</p>}
+      {((!key&&spikes.length>0)||request.general||(!key&&(request.unknown.length>0||request.ramSpec.kit&&rows.some(m=>m.label.startsWith('DDR')))))&&<details className="kc-more"><summary>价格背景与兼容性</summary>
       {!key&&spikes.length>0&&<div className="buy-spikes">
         <b>哪些曾经翻倍？</b>
         {spikes.map(s=><p key={s.name}><strong>{s.name}</strong>　{fmt(s.firstPrice)} → {fmt(s.price)} {s.unit}，达到原来的 <b>{s.ratio.toFixed(2)} 倍</b>。<br/>{s.from} 至 {s.to} · 月度参考价</p>)}
@@ -104,14 +109,18 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
       {request.general&&<p>先按主板确定 DDR4 或 DDR5，两者不能混用。双通道套装和单条分开看。下方按常见配置举例，装机前还要核对兼容性。</p>}
       {!key&&request.ramSpec.kit&&rows.some(m=>m.label.startsWith('DDR'))&&<p>套条与单条分开比较。下方美元周价只反映单条行情，不代表套装到手价。</p>}
       {!key&&request.unknown.map(u=><p key={u}>{u}。</p>)}
+      </details>}
     </section>
-    <PriceChart key={key} initial={initial} markets={markets}/>
-    <section className="buy-card">
-      <div className="buy-between"><h2>近期渠道行情</h2>
+    <PriceChart key={key} initial={base} markets={markets} onLine={select} fullHistory={/五年|5年/.test(raw)}/>
+    <div className="kc-reference">
+    <details className="buy-card"><summary>近期渠道行情（美元）</summary>
+      <div className="buy-between">
         {!!rows.length&&<Button type="text" icon={<ReloadOutlined aria-hidden="true"/>} loading={busy} onClick={update}>更新周价</Button>}</div>
+      {risk&&<p>{risk.label} 处于半年高位，不急用可先等。</p>}
+      {low&&<p>{low.label} 接近半年低点，有需要可核对零售价。</p>}
       <p className="buy-small">CFM 闪存市场 · 美元渠道周价。横条标记当前周价在半年内的位置，店铺零售价另核。</p>
       <label className="buy-picker"><span>查看规格</span>
-        <select value={key} onChange={e=>{setKey(e.target.value);warn('');}} disabled={busy}>
+        <select value={key} onChange={e=>{setKey(e.target.value);select(undefined);warn('');}} disabled={busy}>
           <option value="">{request.keys.length?'按需求显示':'选择内存或固态规格'}</option>
           {Object.values(markets).sort((a,b)=>a.label.localeCompare(b.label)).map(m=><option value={m.key} key={m.key}>{m.label}{m.label.startsWith('DDR')?' 单条':''}</option>)}
         </select>
@@ -122,9 +131,9 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
       <details><summary>建议怎么算的</summary>
         <p>周价达到期内最高价的 97%，且比中位价至少贵 5%，提示非急用先等。离最低价不超过 3%，且比中位价至少低 5%，提示刚需可比价。距今超过 14 天的行情不用于判断。这些选购规则无法预测未来价格。</p>
       </details>
-    </section>
-    <section className="buy-card">
-      <h2>国内历史参考价</h2>
+    </details>
+    <details className="buy-card">
+      <summary>国内历史参考价</summary>
       <p className="buy-small">人民币 · 缺失月份不补值。处理器和显卡按型号，内存和硬盘按规格档。数据截至 2026 年 10 月。</p>
       <label className="buy-picker"><span>历史型号</span><select value={extra} onChange={e=>setExtra(e.target.value)}>
         <option value="">按需求显示</option>
@@ -138,6 +147,6 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
       <p className="buy-source">数据来自 <a href="https://github.com/x1shang/frocloud-DIYPCmarket" target="_blank" rel="noreferrer">x1shang / frocloud-DIYPCmarket</a>，
         经 <a href="https://github.com/royluobox/tubatools-pc-price-data/blob/13b536d77bd2da1e439abe9984fb0b9e66fb5fbb/site/data/frocloud-monthly.json" target="_blank" rel="noreferrer">图吧工具箱</a> 转换，
         采用 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>。本页节选、折算套装价并计算变化。在售低价样本未记录店铺与成交信息。</p>
-    </section>
+    </details></div>
   </div>;
 }

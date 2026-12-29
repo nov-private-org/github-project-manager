@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useMemo,useState,useEffect} from 'react';
 import {assess,changes,walkForward,lines,marketLine,origin,selectPoints,timeline,windowStart,type Line,type Point} from './evidence.ts';
 import {fmt,partNames,pct} from './timing.ts';
 import {today} from './compare.ts';
@@ -11,6 +11,14 @@ const frocloud='https://github.com/royluobox/tubatools-pc-price-data/blob/13b536
 const money=(n:number,line:Line)=>(line.unit==='美元'?'$':'¥')+fmt(n)+(line.unit==='元/GB'?'/GB':'');
 const stamp=(p:Point)=>p.source==='reference'?p.date.slice(0,7):p.date;
 function TimePlot({primary,peer,unit,from,to,target,limit,flagged}:{flagged:boolean;primary:Point[];peer:Point[];unit:string;from:string;to:string;target?:number;limit?:number}){
+  const [wide,setWide]=useState(()=>matchMedia('(min-width: 960px)').matches);
+  useEffect(()=>{
+    const query=matchMedia('(min-width: 960px)');
+    const update=()=>setWide(query.matches);
+    query.addEventListener('change',update);
+    return ()=>query.removeEventListener('change',update);
+  },[]);
+  const span=wide?455:283;
   const [index,select]=useState(-1);
   const active=index<0?primary.at(-1):primary[Math.min(primary.length-1,index)];
   const all=primary.concat(peer).map(v=>v.price);
@@ -21,7 +29,7 @@ function TimePlot({primary,peer,unit,from,to,target,limit,flagged}:{flagged:bool
     const transform=svg.getScreenCTM();
     if(!transform)return;
     const pos=new DOMPoint(x,y).matrixTransform(transform.inverse());
-    const requested=start+(end-start)*Math.min(1,Math.max(0,(pos.x-52)/283));
+    const requested=start+(end-start)*Math.min(1,Math.max(0,(pos.x-52)/span));
     const distance=(p:Point)=>Math.abs(Date.parse(p.date)-requested);
     select(primary.reduce((best,p,i)=>distance(p)<distance(primary[best])?i:best,0));
   }
@@ -29,7 +37,7 @@ function TimePlot({primary,peer,unit,from,to,target,limit,flagged}:{flagged:bool
   if(limit!==undefined)all.push(limit);
   const max=Math.max(...all),min=Math.min(...all),diff=Math.max(max-min,max*.15,1);
   const low=Math.max(0,min-diff*.17),high=max+diff*.17;
-  const x=(date:string)=>52+((Date.parse(date)-start)/(end-start))*283;
+  const x=(date:string)=>52+((Date.parse(date)-start)/(end-start))*span;
   const y=(price:number)=>155-(price-low)/(high-low)*139;
   function group(points:Point[],secondary=false){
     return points.map((v,i)=>{
@@ -47,19 +55,19 @@ function TimePlot({primary,peer,unit,from,to,target,limit,flagged}:{flagged:bool
   const long=end-start>370*864e5;
   const ticks=long?[0,.2,.4,.6,.8,1]:[0,.25,.5,.75,1];
   return <>
-    <svg className="buy-trend" role="img" viewBox="0 0 350 188" onClick={e=>inspect(e.currentTarget,e.clientX,e.clientY)} aria-label={'价格走势，'+from+' 至 '+to+'，共 '+primary.length+' 个观察点。可用下方滑块查价。'}>
+    <svg className="buy-trend" role="img" viewBox={`0 0 ${span+67} 188`} onClick={e=>inspect(e.currentTarget,e.clientX,e.clientY)} aria-label={'价格走势，'+from+' 至 '+to+'，共 '+primary.length+' 个观察点。可用下方滑块查价。'}>
       {[0,1,2,3,4].map(i=>{
         const price=low+(high-low)*i/4;
-        return <g key={i}><path d={'M52 '+y(price)+' H335'} stroke="#dfe7f0" strokeDasharray="3 3"/>
+        return <g key={i}><path d={'M52 '+y(price)+' H'+(span+52)} stroke="#dfe7f0" strokeDasharray="3 3"/>
           <text x={46} y={y(price)+4} textAnchor="end">{fmt(Number(price.toFixed(high<5?3:high<30?1:0)))}</text></g>;
       })}
       {ticks.map(t=>{
         const date=new Date(start+(end-start)*t).toISOString();
-        return <text key={t} x={52+283*t} y={178} textAnchor={t===1?'end':t===0?'start':'middle'}>
+        return <text key={t} x={52+span*t} y={178} textAnchor={t===1?'end':t===0?'start':'middle'}>
           {long?String(Number(from.slice(0,4))+Math.round(t*5)):date.slice(5,10)}</text>;
       })}
-      {target!==undefined&&<line x1="52" x2="335" y1={y(target)} y2={y(target)} stroke="#047857" strokeDasharray="5 4" strokeWidth="1.8"/>}
-      {limit!==undefined&&<line x1="52" x2="335" y1={y(limit)} y2={y(limit)} stroke="#bf5700" strokeDasharray="2 3" strokeWidth="2"/>}
+      {target!==undefined&&<line x1="52" x2={span+52} y1={y(target)} y2={y(target)} stroke="#047857" strokeDasharray="5 4" strokeWidth="1.8"/>}
+      {limit!==undefined&&<line x1="52" x2={span+52} y1={y(limit)} y2={y(limit)} stroke="#bf5700" strokeDasharray="2 3" strokeWidth="2"/>}
       {group(peer,true)}{group(primary)}
       {flagged&&primary.length>0&&<circle cx={x(primary.at(-1)!.date)} cy={y(primary.at(-1)!.price)} r="7" stroke="#b45309" strokeWidth="2" fill="none"><title>末次价格异常，先核实</title></circle>}
       <line x1={x(active.date)} x2={x(active.date)} y1="13" y2="156" stroke="#64748b" strokeDasharray="3 4"/>
@@ -98,8 +106,8 @@ function Sources({line}:{line:Line}){
   if(line.key.startsWith('weekly-'))return <p><a href={line.source} target="_blank" rel="noreferrer">CFM 渠道周价原表</a>，美元计价。不可直接用作国内零售下单价。</p>;
   return <p>{line.points[0]?.source==='official'?'来自商城公开标价。':'来自个人报价库，按同一型号与规格取每天已知最低到手价。不含缺货、待满足条件或运费未知的报价。'}</p>;
 }
-export default function PriceChart({initial,markets,choices}:{initial?:Line;markets?:Record<string,Market>;choices?:Line[]}){
-  const [key,pick]=useState(''),[other,compareTo]=useState(''),[period,range]=useState(5),[raw,change]=useState('');
+export default function PriceChart({initial,markets,choices,onLine,fullHistory}:{onLine?:(line?:Line)=>void;fullHistory?:boolean;initial?:Line;markets?:Record<string,Market>;choices?:Line[]}){
+  const [key,pick]=useState(''),[other,compareTo]=useState(''),[period,range]=useState(()=>!fullHistory&&initial&&selectPoints(initial.points,windowStart(today(),90),today()).length>2?90:5),[raw,change]=useState('');
   const local=choices||lines;
   const choicesByKey=choices?new Map(choices.map(x=>[x.key,x])):timeline;
   function resolve(k:string){
@@ -122,7 +130,7 @@ export default function PriceChart({initial,markets,choices}:{initial?:Line;mark
   return <section className="buy-card buy-graph" aria-label="价格走势与理想价">
     <div className="buy-between"><h2>价格走势与理想价</h2><span className="buy-small">{line?.unit||'元'}</span></div>
     {local.length>1&&<label className="buy-picker"><span>查看商品</span>
-      <select value={line?.key||''} onChange={e=>{pick(e.target.value);compareTo('');change('');}}>
+      <select value={line?.key||''} onChange={e=>{pick(e.target.value);onLine?.(resolve(e.target.value));compareTo('');change('');}}>
         {!line&&<option value="">选一个可以核实的型号</option>}
         {choices?choices.map(v=><option key={v.key} value={v.key}>{v.title}</option>):Object.entries(partNames).map(([g,title])=>
           <optgroup key={g} label={title}>{lines.filter(v=>v.group===g).map(v=><option key={v.key} value={v.key}>
@@ -130,16 +138,18 @@ export default function PriceChart({initial,markets,choices}:{initial?:Line;mark
       </select>
     </label>}
     {line&&a?<>
-      <div className="buy-between"><strong>{line.title}</strong><span className="buy-tone">{a.grade}</span></div>
+      <div className="buy-between"><strong>{local.length>1?origin[line.points.at(-1)?.source || 'reference']:line.title}</strong><span className="buy-tone">{a.grade}</span></div>
       {!a.last?<p className="buy-empty">未收录这款的可比价格。添加带日期、运费和库存的报价后，这里会自动绘图。</p>:<>
       <div className="buy-period" role="group" aria-label="时间范围">
         {([5,1,90] as const).map((v,i)=><button key={v} type="button" aria-pressed={v===period} onClick={()=>range(v)}>{['近五年','近一年','近90天'][i]}</button>)}
       </div>
       {a.last&&<div className="buy-price-grid">
         <div><small>{stamp(a.last)} 记录</small><b>{money(a.last.price,line)}</b></div>
-        <div><small>历史低位线</small><b>{a.flat?'未拉开差距':band===undefined?'暂不估算':money(band,line)}</b></div>
+        <div><small>近期低位参考</small><b>{a.flat?'未拉开差距':band===undefined?'暂不估算':money(band,line)}</b></div>
       </div>}
+      {band!==undefined&&value!==undefined&&!a.currentFlag&&<p className="kc-diff">{value===band?'与近期低位持平':(value>band?'比近期低位贵 ':'低于近期低位 ')+money(Math.abs(value-band),line)} · 非实时报价</p>}
       <TimePlot key={line.key+period} primary={points} peer={alt} flagged={a.currentFlag&&points.length>0} unit={line.unit} from={from} to={end} target={band} limit={target}/>
+      <details><summary>涨跌幅与记录覆盖</summary>
       {trend&&<div className="buy-movement">
         <span>{origin[trend.to.source]} · {stamp(trend.from)} 至 {stamp(trend.to)}</span>
         <p><b>{pct(trend.ratio-1)}</b>　最低 {money(trend.min.price,line)}　最高 {money(trend.max.price,line)}</p>
@@ -147,6 +157,7 @@ export default function PriceChart({initial,markets,choices}:{initial?:Line;mark
       </div>}
       <p className="buy-small">{from} 至 {end} · {points.length} 个点，覆盖 {monthCount} 个月。{!points.length?'尚无价格历史。':'断档留空，跨来源不连线。'}</p>
       {points.length>0&&monthCount<=12&&period===5&&<p className="buy-small">记录从 {stamp(points[0])} 开始。切换到近一年或近 90 天可放大查看。</p>}
+      </details>
       <label className="buy-picker"><span>我的理想价</span><input inputMode="decimal" value={raw} maxLength={11} placeholder={'填入目标价（'+line.unit+'）'} onChange={e=>change(e.target.value.normalize('NFKC'))}/></label>
       {raw.trim()&&target===undefined&&<p role="alert">请输入大于 0 的价格。</p>}
       {!a.currentFlag&&target!==undefined&&value!==undefined&&<p className="buy-calc">{value>target?'末次记录高于目标 '+money(value-target,line):'末次记录已达到你的目标价'}，下单前请核实当前报价。</p>}

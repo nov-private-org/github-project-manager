@@ -15,6 +15,9 @@ import Timing from './Timing.tsx';
 import Voice from './Voice.tsx';
 import Quotes from './Quotes.tsx';
 import './shop.css';
+import './keycase.css';
+import desk from './desk.webp';
+import smallDesk from './desk-s.webp';
 
 const prompts=[
   {icon:<DesktopOutlined aria-hidden="true"/>,name:'装一台台式机',detail:'哪些配件现在买贵了？',text:'我想装一台台式机，哪些配件现在买不划算？'},
@@ -29,12 +32,26 @@ function demonstration():Offer[]{
   });
   return [row('a','d601','示例直播间',4390,0),row('b','d601','示例店乙',3990,600),row('c','ddm2-c3-g2','示例店丙',5200,0,400),row('d','cm578','示例店丁',6990,0)];
 }
-export default function Shop(){
+function Cover({desktop}:{desktop:boolean}){
+  const photo=<figure><img src={desktop?desk:smallDesk} alt="木桌上的机械键盘" fetchPriority="high"/>
+    <figcaption>Alexey Demidov 摄</figcaption></figure>;
+  const title=<div className="kc-title"><small>万能购　/　数码选购</small>
+    <h1>现在买，<br/><em>划算吗？</em></h1></div>;
+  return desktop?<div className="kc-poster">{photo}<div aria-hidden="true"><i>⇧</i><i>↵</i><i>Space</i></div></div>
+    :<div className="kc-mini">{title}{photo}</div>;
+}
+export default function Shop({desktop}:{desktop:boolean}){
   const {message}=App.useApp();
+  useEffect(()=>{
+    const previous=document.title;
+    document.title='万能购 · GPM';
+    return ()=>{document.title=previous;};
+  },[]);
   const preset=new URLSearchParams(location.search).get('example');
   const initial=preset==='nvme'?exampleWords:preset==='cm400'?exactWords:preset==='history'?prompts[2].text:preset==='pc'?prompts[0].text:'';
   const [question,setQuestion]=useState(initial),[sent,setSent]=useState(initial),[mode,setMode]=useState<'shop'|'pc'>(isPC(initial)?'pc':'shop');
   const [choice,pick]=useState<Choice>(),[ask,again]=useState(false),[demo,sample]=useState(false);
+  const [editing,edit]=useState(false);
   const [browse,broaden]=useState(false);
   const [library,open]=useState<Item|'new'|'list'>();
   const [shopListing,listing]=useState<string>();
@@ -59,7 +76,7 @@ export default function Shop(){
   }
   function submit(raw:string,example=false){
     const text=raw.trim();if(!text){area.current?.focus();return;}
-    broaden(false);sample(example);setQuestion(text);setSent(text);setMode(!example&&isPC(text)?'pc':'shop');
+    edit(false);broaden(false);sample(example);setQuestion(text);setSent(text);setMode(!example&&isPC(text)?'pc':'shop');
     pick(undefined);again(false);area.current?.blur();window.scrollTo(0,0);
   }
   function clear(){
@@ -71,13 +88,20 @@ export default function Shop(){
   if(!demo&&!browse&&mode==='shop'&&!library&&exactRequest(request))
     return <ExactCompare budget={request.price} back={clear} browse={()=>{broaden(true);setQuestion(exampleWords);setSent(exampleWords);window.scrollTo(0,0)}}/>;
   const personalMatch=!!sent&&!!request.category&&offers.some(o=>!o.sku&&request.category===o.category);
-  return <div className="buy buy-main">
+  return <div className={'buy buy-main '+(sent?'kc-answer':'kc-home')}>
+    {sent&&!editing?<div className="kc-query">
+      <button type="button" onClick={()=>{edit(true);requestAnimationFrame(()=>area.current?.focus())}}><b>修改需求</b><span>{sent}</span></button>
+      <Button onClick={clear}>重新选购</Button>
+    </div>:<div className="kc-cover">
+    {!sent&&<Cover desktop={desktop}/>}
+    <div className="kc-search">
+    {!sent&&desktop&&<div className="kc-title"><small>万能购　/　数码选购</small><h1>现在买，<em>划算吗？</em></h1></div>}
     <section className={sent?"buy-card buy-intro has-answer":"buy-card buy-intro"} aria-label="描述购买需求">
       <div className="buy-between">
-        <h1><label htmlFor="buy-question">{sent?'你的需求':'想买什么？'}</label></h1>
+        <label htmlFor="buy-question">想买什么？</label>
         <Button type="text" icon={<ShopOutlined aria-hidden="true"/>} onClick={()=>open('list')}>报价库{ledger?.offers.length?' · '+ledger.offers.length:''}</Button>
+        <Tool name="safety">交易自查</Tool>
       </div>
-      <Tool name="safety">交易自查</Tool>
       <textarea ref={area} id="buy-question" maxLength={600} rows={sent?2:3} value={question}
         onChange={e=>{setQuestion(e.target.value);if(e.target.value!==sent)setSent('');}}
         onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submit(question);}}
@@ -90,6 +114,7 @@ export default function Shop(){
         {question&&<button className="buy-link" type="button" onClick={clear}>重写</button>}</div>
       {issue&&<p className="buy-caution" role="alert">私人报价暂不可用，仅显示公开资料。<Button type="link" onClick={reload}>刷新报价</Button></p>}
     </section>
+    </div></div>}
     {sent?<div className="buy-result" aria-live="polite">
       {isPC(sent)&&<div className="buy-actions buy-modes">
         <Button aria-pressed={mode==='pc'} onClick={()=>setMode('pc')}>购买时机</Button>
@@ -98,7 +123,7 @@ export default function Shop(){
       {mode==='pc'?<Timing key={sent} raw={sent} budget={request.price}/>:<Results request={request} demo={demo} offers={offers}
         choose={v=>{pick(v);again(false);}} add={(p,jdId)=>{listing(jdId);open(p)}} change={()=>again(true)}/>}
     </div>:<section className="buy-card buy-samples">
-      <h2>试试这些需求</h2>
+      <h2>快速查询</h2>
       {prompts.map(p=><button type="button" key={p.name} onClick={()=>submit(p.text)}>
         {p.icon}<span><b>{p.name}</b><small>{p.detail}</small></span><RightOutlined aria-hidden="true"/></button>)}
       <button type="button" onClick={()=>submit(exactWords)}>

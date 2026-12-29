@@ -45,6 +45,7 @@ const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|
 
 function PageFor({ route }: { route: string }) {
   const pathname = route.split('?')[0];
+  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return <LazyMobile key={route} />;
   if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') {
     const params = new URLSearchParams(location.search);
     return params.get('scope') === 'licensed' || params.get('mode') === 'classic' ? <CleanJobs /> : <JobHub />;
