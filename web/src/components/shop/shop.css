@@ -232,3 +232,22 @@
 .buy .buy-supply {scroll-margin-top:62px;}
 .buy .buy-source-order {margin-top:13px;}
 .buy .buy-review {padding-top:4px;border-bottom:1px solid var(--divider);font-size:14px;}
+
+/* A shared zero baseline makes the width and position of every range comparable. */
+.buy .buy-bands {margin-bottom:10px;padding:12px 13px 2px;border:1px solid #d3e6f1;border-radius:10px;background:#f6fafc;}
+.buy .buy-bands .buy-between {gap:0 6px;}
+.buy .buy-band {margin-top:2px;padding-bottom:4px;}
+.buy .buy-band a {font-size:14px;}
+.buy .buy-band span {font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;}
+.buy .buy-band-track {height:8px;position:relative;border-radius:8px;background:#dbe6ef;}
+.buy .buy-band-track i {position:absolute;inset-block:0;border-radius:8px;background:#0977a9;}
+.buy .buy-band-track em {position:absolute;inset-block:-5px;width:2px;background:#983713;box-shadow:0 0 0 1px #fff;transform:translateX(-1px);}
+.buy .buy-band>p {margin-top:8px;}
+.buy .buy-band-axis {color:var(--soft);font-variant-numeric:tabular-nums;}
+.buy .buy-bands label {display:flex;justify-content:space-between;gap:5px;align-items:center;flex-wrap:wrap;font-size:14px;margin:8px 0 4px;}
+.buy .buy-bands label input {max-width:116px;font-size:16px;}
+@media(max-width:355px){
+  .buy .buy-band span,.buy .buy-band a {font-size:13px;}
+  .buy .buy-bands {padding-inline:10px;}
+  .buy .buy-bands label input {max-width:100px;}
+}

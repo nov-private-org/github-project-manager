@@ -1,6 +1,6 @@
 export type SupplyRow={
   id:string;source:'ali'|'ehsy';kind:'from'|'display'|'unit';title:string;seller:string;
-  amount:number|null;unit:string;observed:number;stock:'unknown';shipping:null;
+  amount:number|null;upper?:number;unit:string;observed:number;stock:'unknown';shipping:null;
   option?:'tp10'|'m6'|'jeyi';days?:number|null;noReturn?:boolean;
 };
 export type SupplyCounts={total:number;bulk:number;unknown:number;other:number;kept:number};

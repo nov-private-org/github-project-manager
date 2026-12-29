@@ -55,6 +55,25 @@ export function readCategory(body,observed=Date.now()){
   counts.kept=kept.size;
   return {counts,rows:Array.from(kept.values()),observed,contested:[...contested]};
 }
+// All three fields originate on the same page. This is a consistency check,
+// not independent sources and not a mapping from option to checkout price.
+function rangeEnd(data,parts,pricing,id,amount){
+  const cards=parts.filter(v=>v?.componentType==='@ali/cmod-od-wap-main-pic');
+  const info=cards.length===1?cards[0].data?.offerInfoModel:null;
+  if(!info||String(info.offerId)!==id||typeof info.price!=='string')return;
+  const summary=info.price.split('-');
+  if(summary.length!==2||fen(summary[0])!==amount)return;
+  const upper=fen(summary[1]);
+  if(!upper||upper<=amount)return;
+  const order=data.globalData?.orderParamModel?.orderParam;
+  const original=pricing.alipayIntegralInfo?.originalOrderPrice;
+  for(const view of [order,original]){
+    const range=view?.skuParam?.skuRangePrices;
+    if(view?.skuParam?.skuPriceType!=='skuPrice'||!Array.isArray(range)||range.length!==2||
+      !range.every((item,i)=>item?.beginAmount==='1'&&item.price===summary[i]))return;
+  }
+  return upper;
+}
 // Parse the reviewed mobile product pages as JSON only. Check the option
 // and its own protocol field. Do not assign the headline price to that option.
 export function readOption(id,body,observed=Date.now()){
@@ -63,7 +82,8 @@ export function readOption(id,body,observed=Date.now()){
   if(sections.length!==2)unavailable();
   const end=sections[1].indexOf('</script>');
   if(end<0)unavailable();
-  const parts=Object.values(JSON.parse(sections[1].slice(0,end).trim().replace(/;$/,'')).data);
+  const data=JSON.parse(sections[1].slice(0,end).trim().replace(/;$/,''));
+  const parts=Object.values(data.data);
   const part=key=>{
     const entries=parts.filter(v=>v?.componentType==='@ali/cmod-od-wap-offer-'+key);
     if(entries.length!==1||!entries[0].data)unavailable();
@@ -77,6 +97,7 @@ export function readOption(id,body,observed=Date.now()){
     model.currentPrices[0]?.beginAmount!==1||model.onePiecePriceExp!==false||pricing.unit!==(id===tp?'个':id===m6?'套':'PCS'))unavailable();
   const amount=fen(model.currentPrices[0].price);
   if(amount===null)unavailable();
+  const upper=rangeEnd(data,parts,pricing,id,amount);
   function property(key){
     const entries=attributes.propsList.filter(row=>row?.name===key);
     return entries.length===1&&typeof entries[0].value==='string'?entries[0].value:'';
@@ -90,14 +111,14 @@ export function readOption(id,body,observed=Date.now()){
       !choices.every(v=>/JMS583主控\|NVME协议\|10G满速\|配(?:AC\+)?CC线\|/i.test(v))||
       !choices.some(v=>v.startsWith('【极船583】')&&v.includes('配CC线'))||
       !choices.some(v=>v.startsWith('【极船583双线】')&&v.includes('配AC+CC线')))unavailable();
-    return {id,title:clean(info.title).slice(0,160),seller:'',amount,unit:pricing.unit,observed,
+    return {id,title:clean(info.title).slice(0,160),seller:'',amount,upper,unit:pricing.unit,observed,
       source:'ali',kind:'from',stock:'unknown',shipping:null,option:'jeyi'};
   }
   const verified=id===tp?
     colors.some(v=>/^【NVME协议】TP10透明\+TypeC线_10G(?:bps|pbs)$/i.test(v))&&/^10Gbps$/i.test(property('NVME协议传输速度')):
     property('型号')==='M6'&&colors.includes('NVME（C-C线）')&&/^10(?:Gbps)?$/i.test(property('传输速度'));
   if(!verified||!property('包装清单').includes('数据线'))unavailable();
-  return {id,title:clean(info.title).slice(0,160),seller:'',amount,unit:pricing.unit,observed,source:'ali',
+  return {id,title:clean(info.title).slice(0,160),seller:'',amount,upper,unit:pricing.unit,observed,source:'ali',
     kind:'from',stock:'unknown',shipping:null,option:id===tp?'tp10':'m6'};
 }
 export function readRetail(id,body,observed=Date.now()){

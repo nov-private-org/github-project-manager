@@ -1,4 +1,4 @@
-import {cents,storeKey,today} from './compare.ts';
+import {cents,storeKey,today,yuan} from './compare.ts';
 import type {SupplyRow,SupplySet} from './public-supply.mjs';
 import type {RequestSpec} from './demand.ts';
 import {routes} from './marketplaces.ts';
@@ -19,11 +19,11 @@ const unknown={stock:'unknown' as const,shipping:null};
 // inventory or substitute these numbers into missing fields on a fresh card.
 const earlier:SupplyRow[]=[
   {...unknown,id:tp,source:'ali',kind:'from',title:'TP10 透明',seller:'深圳市神秘星实业有限公司',unit:'个',
-    amount:1315,option:'tp10',observed:Date.parse('2026-12-29T08:26:29Z')},
+    amount:1315,upper:4400,option:'tp10',observed:Date.parse('2026-12-29T08:26:29Z')},
   {...unknown,id:m6,source:'ali',kind:'from',title:'M6',seller:'深圳市昇诚电子科技有限公司',unit:'套',
-    amount:1890,option:'m6',observed:Date.parse('2026-12-29T08:26:29Z')},
+    amount:1890,upper:4250,option:'m6',observed:Date.parse('2026-12-29T08:26:29Z')},
   {...unknown,id:jeyi,source:'ali',kind:'from',title:'佳翼极船 583',seller:'深圳市麻叶科技有限公司',unit:'PCS',
-    amount:4600,option:'jeyi',observed:Date.parse('2026-12-29T08:37:11Z')},
+    amount:4600,upper:4870,option:'jeyi',observed:Date.parse('2026-12-29T08:37:11Z')},
   {...unknown,id:'HKX459',source:'ehsy',kind:'unit',title:'麦沃 K1689P',seller:'西域商城',unit:'台',
     amount:9900,days:5,noReturn:true,observed:Date.parse('2026-12-29T08:24:09Z')},
   {...unknown,id:'GWA063',source:'ehsy',kind:'unit',title:'绿联 CM400 10902',seller:'西域商城',unit:'个',
@@ -51,12 +51,40 @@ export function leads(data:SupplySet|undefined,scope:string,single=false,now=Dat
     if(single&&!(old?.option||/单协议/.test(row.title)&&!/双协议/.test(row.title)))return;
     const name=old?.option?old.title:row.title;
     const past=historical||now-row.observed>=600000;
-    rows.push({...row,past,name,optionAt:row.option?row.observed:old?.option?old.observed:undefined});
+    const upper=row.kind==='from'&&row.amount&&row.upper&&Number.isSafeInteger(row.upper)&&row.upper>row.amount&&row.upper<=9999999?row.upper:undefined;
+    rows.push({...row,past,name,upper,optionAt:row.option?row.observed:old?.option?old.observed:undefined});
     seen.add(row.id);
   }
   for(const row of data?.rows||[])add(row);
   for(const row of earlier)add(row,true);
   return rows;
+}
+export type PriceBand={id:string;name:string;url:string;low:number;high:number;past:boolean;at:number};
+export function priceBands(rows:Lead[]):PriceBand[]{
+  const bands:PriceBand[]=[];
+  for(const row of rows){
+    if(!row.optionAt)continue;
+    // A listing alone cannot refresh a dated interval. Show the original
+    // observation separately only when the new headline amount still agrees.
+    const previous=row.kind==='display'?earlier.find(v=>v.id===row.id&&v.amount===row.amount):undefined;
+    const sample=previous||row;
+    if(!sample.amount||!sample.upper||sample.kind!=='from'||sample.upper<=sample.amount)continue;
+    bands.push({id:row.id,name:row.name,url:supplyUrl(row),low:sample.amount,high:sample.upper,
+      past:row.past||!!previous,at:sample.observed});
+  }
+  return bands.sort((a,b)=>a.low-b.low);
+}
+export function referencePrice(raw:string){
+  try{
+    const value=cents(raw);
+    return value&&value<=9999999?value:undefined;
+  }catch{return undefined}
+}
+export function priceRoom({low,high}:PriceBand,reference:number){
+  if(low>reference)return '起价已高 '+yuan(low-reference);
+  if(high===reference)return '按最高标价，需免运费才不超';
+  if(high<reference)return '按最高标价，还可付 '+yuan(reference-high)+' 运费';
+  return '参考价在区间内，需核对所选档位';
 }
 export function findings(single:boolean){
   return Object.entries(notes).filter(([id])=>!single||['798459524754','892976484022'].includes(id)).map(([id,[text,price]])=>({

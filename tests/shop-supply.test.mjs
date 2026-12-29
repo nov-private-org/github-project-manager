@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fetchSupply,readCategory,readRetail,readOption} from '../web/src/components/shop/public-supply.mjs';
-import {findings,jeyi,leads,m6,optionText,orderReceipts,question,receipt,relevant,supplyUrl,tp} from '../web/src/components/shop/supply.ts';
+import {findings,jeyi,leads,m6,priceBands,priceRoom,referencePrice,optionText,orderReceipts,question,receipt,relevant,supplyUrl,tp} from '../web/src/components/shop/supply.ts';
 import {parseDemand} from '../web/src/components/shop/demand.ts';
 
 const date=Date.parse('2026-12-29T08:38:12Z');
@@ -60,6 +60,43 @@ test('JEYI requires both listed variants to include the exact speed, protocol an
     assert.throws(()=>readOption(jeyi,invalid));
   assert.match(question(row),/单线 C-C/);
   assert.equal(findings(false).length,5);assert.ok(findings(true).every(r=>!r.text.includes('双协议')));
+});
+test('ranges require matching product ID and three consistent one-unit fields, without inferring a SKU price',()=>{
+  function detail(alter=()=>{}){
+    const raw=JSON.parse(item().split('window.__INIT_DATA=')[1].split(';</script>')[0]);
+    const summary={offerId:Number(tp),price:'13.15-44.00'};
+    const range={skuPriceType:'skuPrice',skuRangePrices:[{price:'13.15',beginAmount:'1'},{price:'44.00',beginAmount:'1'}]};
+    const order=structuredClone(range);
+    raw.data.push({componentType:'@ali/cmod-od-wap-main-pic',data:{offerInfoModel:summary}});
+    raw.data[1].data.alipayIntegralInfo={originalOrderPrice:{skuParam:range}};
+    raw.globalData={orderParamModel:{orderParam:{skuParam:order}}};
+    alter(summary,range,order);
+    return readOption(tp,'<script>window.__INIT_DATA='+JSON.stringify(raw)+'</script>',date);
+  }
+  const row=detail();
+  assert.equal(row.amount,1315);assert.equal(row.upper,4400);assert.equal(row.stock,'unknown');assert.equal(row.shipping,null);
+  for(const alter of [s=>s.offerId=m6,s=>s.price='13.15-12.50',s=>s.price='13.15-44.00-46.00',s=>s.price='12.10-44.00',
+    (_,r)=>r.skuRangePrices.pop(),(_,r)=>r.skuRangePrices[1].beginAmount='2',(_,r)=>r.skuPriceType='vip',
+    (_,r,q)=>q.skuRangePrices[0].price='1.00',(_,r,q)=>q.skuRangePrices[1].price='46.00']){
+    const a=detail(alter);
+    assert.equal(a.upper,undefined);
+    assert.equal(priceBands(leads({rows:[a]},'ali',false,date)).some(x=>x.id===tp),false);
+  }
+});
+test('chart preserves observation date, accepts only valid money and keeps shipping scenarios outside receipts',()=>{
+  const bands=priceBands(leads(undefined,'ali',false,date));
+  assert.deepEqual(bands.map(x=>[x.low,x.high]),[[1315,4400],[1890,4250],[4600,4870]]);
+  assert.ok(bands.every(x=>x.past));assert.equal(referencePrice('￥43.90'),4390);
+  for(const bad of ['-1','0','99.999','11e5','abc','100000'])assert.equal(referencePrice(bad),undefined);
+  assert.match(priceRoom(bands[0],4390),/需核对/);
+  assert.match(priceRoom(bands[1],4390),/1.4 运费/);
+  assert.match(priceRoom(bands[2],4390),/高 ¥2.1/);
+  assert.match(priceRoom(bands[1],4250),/免运费/);
+  const listing=readCategory(card(),date);
+  const earlier=priceBands(leads(listing,'ali',false,date))[0];
+  assert.ok(earlier.past&&earlier.at<date);
+  listing.rows[0].amount=1450;
+  assert.ok(priceBands(leads(listing,'ali',false,date)).every(x=>x.id!==tp));
 });
 test('retailer validates tax-inclusive slot, order ID, accessory list, units and rejects swapped products',()=>{
   const row=readRetail('HKX459',retail,date);

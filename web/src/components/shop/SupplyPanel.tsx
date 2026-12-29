@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {App,Button} from 'antd';
 import {CopyOutlined,ExportOutlined,ReloadOutlined} from '@ant-design/icons';
 import {yuan} from './compare.ts';
+import SupplyRanges from './SupplyRanges';
 import type {SupplySet} from './public-supply.mjs';
 import {findings,jeyi,leads,locations,m6,tp,optionText,orderReceipts,question,receipt,stamp,supplyUrl,type Lead,type Receipt} from './supply.ts';
 
@@ -42,7 +43,7 @@ function OfferLink({row,choose,budget}:{row:Lead;choose:(value:Lead)=>void;budge
   return <article className="buy-channel-item buy-source-row">
     <div className="buy-between">
       <h3>{label}</h3>
-      <span className="buy-source-price">{row.past?'历史':''}{row.amount?mark+' ':''}<b>{row.amount?yuan(row.amount):'价格待核'}</b></span>
+      <span className="buy-source-price">{row.past?'历史':''}{row.amount&&!row.upper?mark+' ':''}<b>{row.amount?yuan(row.amount)+(row.upper?' – '+yuan(row.upper):''):'价格待核'}</b></span>
     </div>
     <p>{optionText(row)}</p>
     <p className="buy-small">{row.source==='ali'?(row.seller?row.seller+' · ':'')+'1'+(row.unit==='PCS'?'件':row.unit)+'起订':
@@ -138,13 +139,14 @@ export default function SupplyPanel({scope,budget,single}:{scope:string;budget?:
       <p className="buy-small">北京时间，公开页面最多缓存 10 分钟。独立查询不调用付费搜索，不发送你的地址或搜索词。
         {data?'本次请求耗时 '+(data.elapsedMs/1000).toFixed(2)+' 秒。':''}退货包运费不代表下单免邮。</p>
     </details>
+    <SupplyRanges rows={primary} budget={budget}/>
     <div className="buy-source-board" ref={main}>
       <Board rows={rows} budget={budget} remove={key=>update(old=>old.filter(v=>v.key!==key))}/>
       {entry?<Checkout lead={entry==='new'?undefined:entry} key={entry==='new'?'new':entry.id} save={save}
         close={()=>begin(undefined)} single={single}/>:<button className="buy-link" type="button" onClick={()=>begin('new')}>＋ 添加平台实付</button>}
-      <p className="buy-small">只比较你确认的当天实付。同一款重填会更新。仅本页暂存，刷新或换需求会清空。</p>
+      {(entry||rows.length>0)&&<p className="buy-small">只比较你确认的当天实付。同一款重填会更新。仅本页暂存，刷新或换需求会清空。</p>}
     </div>
-    {!!primary.length&&<p className="buy-small buy-source-order">按规格信息完整度展示。起价未对应到单个选项。</p>}
+    {!!primary.length&&<p className="buy-small buy-source-order">优先展示规格写得清楚的款式。起价未对应到单个选项。</p>}
     {primary.map(render)}
     {!!checked.length&&<details className="buy-evidence"><summary>另外核过的 {checked.length} 款 · 配线与速度</summary>
       <p className="buy-small">2026-12-29 16:36 至 16:37 的 1688 详情页记录。与分类结果可能重叠，未重复计数。</p>
