@@ -1,13 +1,15 @@
-import {useEffect,useRef,useState} from 'react';
-import {App,Button} from 'antd';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {App,Button,Input,type GetRef} from 'antd';
 import OnlineSearch from './OnlineSearch';
 import {relevant} from './supply.ts';
 import {CopyOutlined,ExportOutlined,ReloadOutlined} from '@ant-design/icons';
+import {MarketMark} from './ShopArt';
 import type {RequestSpec} from './demand.ts';
 import {bySKU,type Item} from './catalog.ts';
 import {yuan} from './compare.ts';
 import {packages,jdUrl,type Listings,type Listing} from './listing-feed.mjs';
-import {currentListing,historical,inspectShare,observedAt,routeUrl,routes,shopKey} from './marketplaces.ts';
+import {wantsDesktop} from './desktop.ts';
+import {currentListing,historical,inspectShare,observedAt,routeUrl,routes,shopKey,shorterKeyword} from './marketplaces.ts';
 
 const when=(ms:number)=>new Date(ms+8*3600000).toISOString().slice(0,16).replace('T',' ');
 const blank:Listings={rows:[],missing:[]};
@@ -69,12 +71,16 @@ function ShareCheck(){
     {text&&<button type="button" className="buy-link" onClick={()=>change('')}>清除文案</button>}
   </details>;
 }
-export default function SearchChannels({r,skus,add}:{r:RequestSpec;skus:string[];add:(p:Item,jdId?:string)=>void}){
+export default function SearchChannels({r,skus,add,intro,children,viewDesktop}:{
+  r:RequestSpec;skus:string[];add:(p:Item,jdId?:string)=>void;intro:ReactNode;children:ReactNode;viewDesktop:(q:string)=>void;
+}){
   const {message}=App.useApp();
   const standard=shopKey(r);
   const [word,edit]=useState(standard);
-  const input=useRef<HTMLInputElement>(null);
+  const [original,remember]=useState('');
+  const input=useRef<GetRef<typeof Input.TextArea>>(null);
   const q=word.trim(),same=q===standard;
+  const short=shorterKeyword(q);
   const shortcuts=[['同规格',standard],...(skus.includes('cm400')?[['CM400','绿联 CM400 10902 硬盘盒']]:[]),
     ...(skus.includes('d601')?[['D601','绿联 D601 95846 硬盘盒']]:[])];
   const selected=shortcuts.slice(1).find(([,value])=>value===q)?.[0].toLowerCase();
@@ -93,32 +99,47 @@ export default function SearchChannels({r,skus,add}:{r:RequestSpec;skus:string[]
   const tmall=ids.some(id=>packages[id].sku==='d601');
   async function copy(){
     try{await navigator.clipboard.writeText(q);message.success('已复制搜索词')}
-    catch{input.current?.focus();input.current?.select();message.info('已选中搜索词，可长按复制')}
+    catch{input.current?.focus({cursor:'all'});message.info('已选中搜索词，可长按复制')}
   }
-  return <section className="buy-card buy-channels" aria-label="跨平台找商品">
-    <div className="buy-between"><h2>跨平台找商品</h2>
+  const keyword=<Input.TextArea ref={input} value={word} maxLength={72} aria-label="跨平台搜索词"
+    variant="borderless" autoSize={{minRows:1,maxRows:5}} rows={1}
+    onChange={e=>{edit(e.target.value.replace(/[\r\n]+/g,' '));remember('')}} placeholder="输入商品名或型号"/>;
+  const tools=<div className="buy-keywords">
+    {wantsDesktop(q)&&<button type="button" className="buy-link" onClick={()=>viewDesktop(q)}>看整机配置和总价 →</button>}
+    {matches.length>1&&shortcuts.length>1&&
+      shortcuts.map(([label,value])=>
+          <button type="button" className="buy-link" key={label} aria-pressed={q===value} onClick={()=>{edit(value);remember('')}}>{label}</button>)}
+    {short?<button className="buy-link" type="button" onClick={()=>{remember(word);edit(short)}}>只填「{short}」</button>:
+      original?<button className="buy-link" type="button" onClick={()=>{edit(original);remember('')}}>恢复长句</button>:
+      !same&&!r.category&&!selected&&shortcuts.length===1&&standard.length>=2&&<button className="buy-link" type="button" onClick={()=>edit(standard)}>恢复原搜索词</button>}
+  </div>;
+  return <section className="buy-channels" aria-label="跨平台找商品">
+    <OnlineSearch query={q} showSupply={same&&relevant(r)} budget={r.price} single={r.single}
+      intro={same?intro:null} keyword={keyword} tools={tools}>
+    <nav className="kc-platforms" aria-label="平台直达">
+    <div className="buy-between"><h2>去平台查价</h2>
       <button type="button" className="buy-link" onClick={()=>void copy()} disabled={!q}><CopyOutlined aria-hidden="true"/>复制搜索词</button></div>
-    <input value={word} ref={input} maxLength={72} aria-label="跨平台搜索词" onChange={e=>edit(e.target.value)} placeholder="输入要在各平台查找的商品"/>
-    {matches.length>1&&shortcuts.length>1&&<div className="buy-actions buy-keywords">
-      {shortcuts.map(([label,value])=>
-          <button type="button" className="buy-link" key={label} aria-pressed={q===value} onClick={()=>edit(value)}>{label}</button>)}</div>}
-    <OnlineSearch query={q} showSupply={same&&relevant(r)} budget={r.price} single={r.single}/>
     <div className="buy-channel-grid">
       {routes.map(route=>{
         const jd=route.name==='京东'&&ids.length>0,tb=route.name==='淘宝';
         const hint=jd?busy?'正在核对':visible.length?visible.length+' 款已查':'商品直达':
-          tb&&prior.length?'导购记录':tb&&tmall?'搜同款':route.used?route.build?'二手搜索':'二手 App':route.home?'用 App 查':route.name==='1688'?'查起订量':'去搜索';
+          tb&&prior.length?'导购记录':tb&&tmall?'搜同款':route.used?route.build?'二手':'二手 App':route.home?'用 App 查':route.name==='1688'?'查起订量':'';
         return <a key={route.name} href={q?routeUrl(route,q):undefined} target="_blank" rel="noreferrer"
           aria-disabled={!q} title={route.note} aria-label={route.name+(route.build?'搜索':'官网')+'，'+route.note}>
-          <span>{route.name} <ExportOutlined aria-hidden="true"/></span><small>{hint}</small></a>
+          <MarketMark name={route.name}/>
+          <span>{route.name}{hint&&<small>{hint}</small>}</span></a>
       })}
     </div>
-    <p className="buy-small">点平台打开搜索。转转、得物需复制搜索词到 App。二手单列，1688 按 1 件核价。</p>
+    </nav>
+    {!same&&r.category&&<div className="buy-between kc-original"><h2>原需求 · {r.category}</h2>
+      <button type="button" className="buy-link" onClick={()=>{edit(standard);remember('')}}>恢复原搜索词</button></div>}
+    {children}
+    </OnlineSearch>
+    <ShareCheck/>
     <details className="buy-channel-coverage"><summary>各平台能查到什么？</summary>
-      <p className="buy-small">搜索入口由手机打开。{ids.length?'下方京东自营套餐由公开页单独核对。':'网页索引不能确认结算价。'}{prior.length?'淘宝导购为此前查询的记录。':''}未读到报价不代表缺货。</p>
+      <p className="buy-small">转转、得物需复制搜索词到 App。{ids.length?'下方京东自营套餐由公开页单独核对。':'网页索引不能确认结算价。'}{prior.length?'淘宝导购为此前查询的记录。':''}未读到报价不代表缺货。</p>
       {routes.map(route=><p className="buy-small" key={route.name}><b>{route.name}</b>　{route.note}</p>)}
     </details>
-    {!same&&!selected&&<button className="buy-link" type="button" onClick={()=>edit(standard)}>恢复原需求和核对记录</button>}
     {ids.length>0&&<div className="buy-channel-section">
       <div className="buy-between"><h3>京东自营 · {busy?'正在核对':visible.length+' / '+ids.length+' 款已核对'}</h3>
         <Button type="text" disabled={busy} onClick={refresh} icon={<ReloadOutlined aria-hidden="true"/>}>重新核对</Button></div>
@@ -141,6 +162,5 @@ export default function SearchChannels({r,skus,add}:{r:RequestSpec;skus:string[]
           {lead.target&&<a href={lead.target} target="_blank" rel="noreferrer">淘宝核价 ↗</a>}
         </div></div>)}
     </details>}
-    <ShareCheck/>
   </section>
 }

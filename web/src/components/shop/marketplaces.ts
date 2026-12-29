@@ -26,6 +26,12 @@ export function shopKey(r:RequestSpec){
     .replace(/^(?:我想|我|帮我|请|给我|推荐|找|要|买|看|搜|想|一个|一款|一台|一下|个)+/,'')
     .split(/[，,。？！!?；;\n]/)[0].trim().slice(0,56);
 }
+// Offer a shorter, editable alternative for spoken questions. Never submit or replace the original automatically.
+export function shorterKeyword(word:string){
+  if(word.length<16||/不要|不想|不买|排除|别买|不需要|不考虑/.test(word))return '';
+  const categories=word.match(/台式机|电脑主机|工作站|硬盘盒|充电器|蓝牙耳机|显示器|笔记本电脑|机械键盘|显卡|内存条/g);
+  return categories&&new Set(categories).size===1?categories[0]:'';
+}
 export function routeUrl(route:Route,word:string){
   return route.build?route.build(encodeURIComponent(Array.from(word.trim(),c=>/^[\uD800-\uDFFF]$/.test(c)?'':c).join(''))):route.home!;
 }

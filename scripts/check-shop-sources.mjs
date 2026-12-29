@@ -6,11 +6,14 @@ import {retail} from '../web/src/components/shop/retail.ts';
 import {lines,walkForward} from '../web/src/components/shop/evidence.ts';
 import {channel} from '../web/src/components/shop/channel.ts';
 import {marketRead} from '../web/src/components/shop/market-feed.mjs';
+import {hardware,quoteDays} from '../web/src/components/shop/pc-data.ts';
+import {desktops} from '../web/src/components/shop/desktop.ts';
+import {sumPrices} from '../web/src/components/shop/priceSet.ts';
 import {join} from 'node:path';
 
 const asOf='2026-12-29';
 const read=file=>JSON.parse(readFileSync(file,'utf8'));
-const [indexFile,monthFile,weeklyDirectory]=process.argv.slice(2);
+const [indexFile,monthFile,weeklyDirectory,partsDirectory]=process.argv.slice(2);
 const problems=[];
 function verify(ok,label){if(!ok)problems.push(label);}
 if(indexFile){
@@ -58,6 +61,30 @@ if(weeklyDirectory){
     assert.deepEqual(feed,m,key);
   }
   console.log('已复算渠道周价，'+Object.keys(channel).length+' 条曲线');
+}
+if(partsDirectory){
+  const raw=new Map();
+  for(const [key,part] of Object.entries(hardware)){
+    const item=read(join(partsDirectory,key+'.json')).data;
+    assert.ok(item.id===key&&item.date===asOf&&!item.ask&&item.price>0,key);
+    const prices=new Map(item.history.filter(p=>p.p>0).map(p=>[p.d,p.p]));
+    prices.set(item.date,item.price);
+    const saved=new Map(quoteDays.map((day,i)=>[day,part.prices[i]]).filter(([,p])=>p!==null));
+    assert.deepEqual(saved,prices,key);
+    raw.set(key,prices);
+  }
+  let subsets=0,checked=0;
+  for(const pc of desktops){
+    for(let mask=1;mask<2**pc.parts.length;mask++){
+      const set=pc.parts.filter((_,i)=>mask&(1<<i));
+      const expected=quoteDays.filter(d=>set.every(p=>raw.get(p.key).has(d)))
+        .map(d=>[d,set.reduce((total,p)=>total+raw.get(p.key).get(d),0)]);
+      const {points}=sumPrices(set,quoteDays[0],asOf);
+      assert.deepEqual(points.map(p=>[p.date,p.price]),expected,pc.title+' '+mask);
+      subsets++;checked+=points.length;
+    }
+  }
+  console.log('已按原始报价复算 '+raw.size+' 个配件、'+subsets+' 种勾选组合、'+checked+' 个日合计');
 }
 if(problems.length)throw Error('差异 '+problems.length+' 条，首 5 条 '+JSON.stringify(problems.slice(0,5)));
 const trials=lines.flatMap(line=>walkForward(line,asOf).map(t=>({...t,key:line.key})));

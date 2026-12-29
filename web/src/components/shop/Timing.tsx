@@ -1,13 +1,15 @@
 import {useState} from 'react';
-import {Button} from 'antd';
+import {Button,Select} from 'antd';
 import {LinkOutlined,ReloadOutlined} from '@ant-design/icons';
 import {monthly,type MonthLine} from './monthly.ts';
 import {byName,defaultWeekly,describeMonth,fmt,partNames,pct,profile,signal} from './timing.ts';
 import {marketUrl,type Market} from './market-feed.mjs';
 import PriceChart from './PriceChart';
+import {Scene,type Art} from './ShopArt';
 import {assess,defaultMarket,marketLine,type Line} from './evidence.ts';
 import {today,yuan} from './compare.ts';
 
+const partArt:Record<string,Art>={memory:'ram',cpu:'chip',solid_state_drive:'storage',hard_drives:'hdd',vga:'graphics'};
 function History({line}:{line:MonthLine}){
   const h=describeMonth(line);
   const x=(date:string)=>10+((Date.parse(date+'-01')-Date.parse(h.from+'-01'))/(Date.parse(h.to+'-01')-Date.parse(h.from+'-01')||1))*284;
@@ -62,13 +64,16 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
     const d=describeMonth(m);
     return d.ratio>=2?[{name,...d}]:[];
   });
-  const [selected,select]=useState<Line>();
+  const [selection,select]=useState<Line[]>();
+  const selected=selection?.[0];
   const base=key?marketLine(markets[key]):defaultMarket(raw);
-  const initial=selected?.key.startsWith('weekly-')?marketLine(markets[selected.key.slice(7)]):selected||base;
+  const initial=selected?.key.startsWith('weekly-')?marketLine(markets[selected.key.slice(7)]):selection?selected:base;
   const evidence=initial&&assess(initial,today());
   const premium=evidence?.target&&evidence.last?evidence.last.price/evidence.target-1:undefined;
   const specific=!!initial&&initial.key.startsWith('retail-');
-  const summary=initial?.key.startsWith('month-')?initial.title+' 只有历史月报，购买前先核对今天的到手价。':
+  const summary=selection&&selection.length>1?'正在合计 '+selection.length+' 件商品。同一时期都有报价才计入。':
+    selection?.length===0||!initial&&request.general?'选择想看的商品。选一件看单价，多选看合计。':
+    initial?.key.startsWith('month-')?initial.title+' 只有历史月报，购买前先核对今天的到手价。':
     initial?.key.startsWith('weekly-')?initial.title+'。这是渠道周价，请单独核对零售价。':
     specific&&initial.ended?initial.title+' 是老型号。先别照存量报价下单，同预算也比一比新款。':
     specific&&evidence?.currentFlag?'最新记录异常。先核对商品版本、库存和优惠条件。':
@@ -82,6 +87,7 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
     low?low.label+' 处于近半年低位，有刚需可以核对零售到手价。':
     rows.length&&rows.every(m=>['stale','review'].includes(signal(m,today()).mode))?'渠道行情过期或出现异常，先核实最新报价。':
     rows.length?'先按需求买，别因商家宣称要涨价就囤货。':lines.length?'有历史参考，缺当前同款报价。先查现在的到手价，再决定买不买。':'没有同规格行情，先核对型号。';
+  const [headline,...context]=summary.split('。').filter(Boolean);
   async function update(){
     wait(true);warn('');
     const next={...markets};
@@ -97,10 +103,13 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
     warn(failed?'有 '+failed+' 项未能核实新数据，保留原日期与数值。':'已核对所选渠道周价。最新日期见各项。');
   }
   return <div className="buy-stack kc-timing">
-    <section className="buy-verdict" aria-label="装机建议">
+    <section className="kc-advice" aria-label="装机建议">
+      <Scene art={selection&&selection.length>1?'desktop':partArt[initial?.group||'']||'desktop'}>
       <div className="buy-eyebrow">{budget!==undefined?'预算 '+yuan(budget)+' · ':''}装机建议</div>
-      <h2>{summary}</h2>
+      <h2>{headline}</h2>
+      {!!context.length&&<p>{context.join('。')}。</p>}
       {!initial&&!!risk&&!!low&&<p>{low.label} 已接近同期低点。确实缺存储，可以先看这一项。</p>}
+      </Scene>
       {((!key&&spikes.length>0)||request.general||(!key&&(request.unknown.length>0||request.ramSpec.kit&&rows.some(m=>m.label.startsWith('DDR')))))&&<details className="kc-more"><summary>价格背景与兼容性</summary>
       {!key&&spikes.length>0&&<div className="buy-spikes">
         <b>哪些曾经翻倍？</b>
@@ -111,7 +120,7 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
       {!key&&request.unknown.map(u=><p key={u}>{u}。</p>)}
       </details>}
     </section>
-    <PriceChart key={key} initial={base} markets={markets} onLine={select} fullHistory={/五年|5年/.test(raw)}/>
+    <PriceChart key={key} initial={base} markets={markets} onLines={select} fullHistory={/五年|5年/.test(raw)}/>
     <div className="kc-reference">
     <details className="buy-card"><summary>近期渠道行情（美元）</summary>
       <div className="buy-between">
@@ -119,12 +128,12 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
       {risk&&<p>{risk.label} 处于半年高位，不急用可先等。</p>}
       {low&&<p>{low.label} 接近半年低点，有需要可核对零售价。</p>}
       <p className="buy-small">CFM 闪存市场 · 美元渠道周价。横条标记当前周价在半年内的位置，店铺零售价另核。</p>
-      <label className="buy-picker"><span>查看规格</span>
-        <select value={key} onChange={e=>{setKey(e.target.value);select(undefined);warn('');}} disabled={busy}>
-          <option value="">{request.keys.length?'按需求显示':'选择内存或固态规格'}</option>
-          {Object.values(markets).sort((a,b)=>a.label.localeCompare(b.label)).map(m=><option value={m.key} key={m.key}>{m.label}{m.label.startsWith('DDR')?' 单条':''}</option>)}
-        </select>
-      </label>
+      <div className="buy-picker"><span>查看规格</span>
+        <Select value={key} aria-label="查看规格" virtual={false} showSearch={{optionFilterProp:'label'}} disabled={busy}
+          onChange={value=>{setKey(value);select(undefined);warn('');}}
+          options={[{value:'',label:request.keys.length?'按需求显示':'选择内存或固态规格'},
+            ...Object.values(markets).sort((a,b)=>a.label.localeCompare(b.label)).map(m=>({value:m.key,label:m.label+(m.label.startsWith('DDR')?' 单条':'')}))]}/>
+      </div>
       {note&&<p role="status">{note}</p>}
       {rows.map(m=><Range key={m.key} market={m}/>)}
       {!rows.length&&<p>还没有这个型号的近期渠道周价。可以查看下方历史记录，或选择另一项。</p>}
@@ -135,12 +144,11 @@ export default function Timing({raw,budget}:{raw:string;budget?:number}){
     <details className="buy-card">
       <summary>国内历史参考价</summary>
       <p className="buy-small">人民币 · 缺失月份不补值。处理器和显卡按型号，内存和硬盘按规格档。数据截至 2026 年 10 月。</p>
-      <label className="buy-picker"><span>历史型号</span><select value={extra} onChange={e=>setExtra(e.target.value)}>
-        <option value="">按需求显示</option>
-        {Object.entries(partNames).map(([k,title])=><optgroup label={title} key={k}>
-          {monthly.filter(m=>m.group===k).map(m=><option value={m.name} key={m.name}>{m.name}</option>)}
-        </optgroup>)}
-      </select></label>
+      <div className="buy-picker"><span>历史型号</span>
+        <Select value={extra} onChange={setExtra} aria-label="历史型号" showSearch={{optionFilterProp:'label'}}
+          options={[{value:'',label:'按需求显示'},...Object.entries(partNames).map(([group,label])=>({label,
+            options:monthly.filter(v=>v.group===group).map(v=>({value:v.name,label:v.name}))}))]}/>
+      </div>
       {jump&&<p className="buy-caution">{surge?.name} 在 {jump.from} 到 {jump.to} 间达到原价的 {jump.ratio.toFixed(2)} 倍。这个倍数不能代表今天的店铺报价。</p>}
       {lines.map(line=><History line={line} key={line.name}/>)}
       {!lines.length&&<p>这份月报未收录该规格。可用上方选择框查看其他型号。</p>}

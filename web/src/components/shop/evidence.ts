@@ -8,10 +8,13 @@ import {describeMonth,pcText,profile} from './timing.ts';
 import {total,unavailable} from './compare.ts';
 import type {Offer} from './ledger.mjs';
 
-export type Origin='report'|'promo'|'reference'|'shop'|'official'|'wholesale';
+export type Origin='report'|'promo'|'reference'|'shop'|'official'|'wholesale'|'component';
 export type Point={date:string;price:number;source:Origin;n:number};
 export type Line={key:string;name:string;title:string;group:string;unit:string;points:Point[];ended?:boolean;merchantCount?:number;source?:string;note?:string;sellers?:number[];sku?:string};
+export const stamp=(p:Point)=>p.source==='reference'?p.date.slice(0,7):p.date;
+export const productLabel=(line:Line)=>line.title+(line.key.startsWith('month-')?' · 月报':'');
 export const origin:Record<Origin,string>={
+  component:'配件渠道参考价',
   report:'京东自营 · 日报月中位',promo:'京东好价 · 周中位',reference:'国内月度参考',shop:'个人报价 · 日低价',official:'商城公开标价',wholesale:'CFM 渠道周价',
 };
 export function marketLine(m:Market):Line{
@@ -30,7 +33,6 @@ export const lines:Line[]=[
   }),
 ];
 export const timeline=new Map(lines.map(v=>[v.key,v]));
-export const defaultLine=timeline.get('retail-ddr4')!;
 const day=86400000;
 export function windowStart(end:string,period:number){
   const date=new Date(end+'T00:00:00Z');
@@ -76,7 +78,8 @@ export function assess(line:Line,date:string) {
 export function defaultMarket(raw:string):Line|undefined{
   const text=pcText(raw);
   const info=profile(raw);
-  if(info.retailKey&&!info.general)return timeline.get('retail-'+info.retailKey);
+  if(info.retailKey)return timeline.get('retail-'+info.retailKey);
+  if(info.general)return;
   if(/ddr[345]/.test(text)){
     const {generation,freq,size,kit,unsupported}=info.ramSpec;
     if(unsupported||generation==='3'||!kit&&size&&/套条|套装|双通道/.test(text))return;
@@ -93,11 +96,8 @@ export function defaultMarket(raw:string):Line|undefined{
     if(/(?:^|[^0-9])4tb?/.test(text))return timeline.get('retail-ssd4t');
   }
   if(info.unknown.length>0&&!info.names.length)return;
-  if(info.keys.length&&!info.general)return timeline.get('weekly-'+info.keys[0]);
-  if(info.general&&info.names[0]==='DDR4 16G×2')return defaultLine;
-  if(info.names.length)return timeline.get('month-'+info.names[0]);
   if(info.keys.length)return timeline.get('weekly-'+info.keys[0]);
-  if(info.general)return defaultLine;
+  if(info.names.length)return timeline.get('month-'+info.names[0]);
   return;
 }
 export function personalLine(selected:Item,offers:Offer[],date:string):Line{

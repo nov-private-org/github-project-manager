@@ -4,6 +4,7 @@ import {ArrowLeftOutlined,CopyOutlined,ReloadOutlined} from '@ant-design/icons';
 import {areaLabel,checkPay,comparePay,currency,freshPublic,itemWords,storeName,stores,ttl,
   type PayRow,type Store} from './exact-checkout.ts';
 import {Ext,Facts,SearchStatus} from './ExactSources.tsx';
+import {MarketMark,Scene} from './ShopArt';
 import {chinaTime,pageLink,summarizeSource,useSources} from './exact-data.ts';
 import './exact.css';
 
@@ -69,10 +70,8 @@ export default function ExactCompare({back,browse,budget}:{back:()=>void;browse:
       <button className="buy-link" type="button" onClick={copy}><CopyOutlined aria-hidden="true"/> 复制型号</button>
     </div>
     {showWords&&<Input aria-label="长按复制型号" readOnly value={itemWords} onFocus={e=>e.target.select()}/>}
-    <section className="buy-verdict" aria-label="同款到手价">
-      <div className="buy-eyebrow">同款到手价 · 货号 10902</div>
-      <h1>绿联 CM400 单线版</h1>
-      <p>M.2 NVMe 单协议 · 10Gbps · 灰色空盒<br/>原装 USB-C 线 0.25 米 · 全新一只</p>
+    <section aria-label="同款到手价">
+      <Scene art="prices" actions={
       <div className="exact-summary" aria-live="polite">
         <div>{area||'待核对收货地区'}{budget!==undefined?' · 预算 '+currency(budget):''}</div>
         {lowest.length?<><b>{currency(lowest[0].total)}</b>
@@ -80,6 +79,11 @@ export default function ExactCompare({back,browse,budget}:{back:()=>void;browse:
           active.length?<><b>{currency(active[0].total)}</b><p>{storeName(active[0].store)} · 只有一笔，暂不排名</p></>:
           <><strong>还没有核实的到手价</strong><p>平台未返回你的结算金额。点开商品后，可粘贴应付和运费核对。</p></>}
       </div>
+      }>
+        <div className="buy-eyebrow">同款到手价 · 货号 10902</div>
+        <h1>绿联 CM400 单线版</h1>
+        <p>M.2 NVMe 单协议 · 10Gbps<br/>灰色空盒，全新一只<br/>原装 USB-C 线 0.25 米</p>
+      </Scene>
     </section>
     <section className="buy-card exact-table" aria-label="各平台实际应付">
       <div className="buy-between">
@@ -99,7 +103,7 @@ export default function ExactCompare({back,browse,budget}:{back:()=>void;browse:
         const link=pageLink(id),name=storeName(id);
         return <article className="exact-entry" key={id} aria-label={name+'核价'}>
           <div className="buy-between">
-            <h3>{name}{best&&<span>{lowest.length>1?'并列最低':'本次最低'}</span>}</h3>
+            <h3><MarketMark name={name}/>{name}{best&&<span>{lowest.length>1?'并列最低':'本次最低'}</span>}</h3>
             {pay?<strong className="buy-price">{currency(pay.total)}</strong>:<span className="exact-pending">待核实</span>}
           </div>
           <div className="buy-small">{pay?'本人核对 · 已含运费 '+currency(pay.shipping!)+' · '+chinaTime(pay.observed):

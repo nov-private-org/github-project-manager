@@ -26,6 +26,8 @@ const compact=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 export function normalizeDemand(raw:string){
   return compact(raw).replace(/([零〇一二两三四五六七八九十百千万]+)点([零〇一二两三四五六七八九]+)/g,
       (_,a:string,b:string)=>chineseNumber(a)+'.'+chineseNumber(b))
+    .replace(/(\d+(?:\.\d{1,4})?)(万|千)(?=元|块|人民币|以内|以下|左右|预算|上下|装|买|配|[，。,！!?]|$)/g,
+      (_,n:string,unit:string)=>String(Math.round(Number(n)*(unit==='万'?10000:1000)*100)/100))
     .replace(/[零〇一二两三四五六七八九十百千万]+(?=个?人|口|块钱?|元|瓦|w|g|t|寸|英寸|以内|以下|左右|预算|刀|百元)/gi,chineseNumber)
     .replace(/(预算(?:为|是|在|只有)?|不超过|最多|至多|低于|不高于|控制在|不到)([零〇一二两三四五六七八九十百千万]+)/g,
       (_,a:string,b:string)=>a+chineseNumber(b))

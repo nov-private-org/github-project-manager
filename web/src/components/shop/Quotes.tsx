@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import {App,Button,Input,Modal} from 'antd';
+import {App,Button,Input,Modal,Select} from 'antd';
 import {PlusOutlined} from '@ant-design/icons';
 import {jdUrl,packages} from './listing-feed.mjs';
 import {catalog,bySKU,type Item} from './catalog.ts';
@@ -66,16 +66,13 @@ export default function Quotes({all,start,jdId,save,close,search,reload}:Props){
   return <Modal className="buy-modal" open title={row?editing?'编辑商家报价':'添加商家报价':batch?'确认导入':'我的报价库'} footer={null} onCancel={()=>{if(!busy)close();}} width={585}>
     <div className="buy buy-quotes">
       {row?<form onSubmit={e=>{e.preventDefault();commit();}}>
-        <label>商品型号<select value={row.sku} disabled={busy} onChange={e=>{
-          const p=bySKU.get(e.target.value);
-          if(jdId&&!editing){edit(initOffer(e.target.value));return}
-          patch({sku:e.target.value,category:p?.category||'',name:p?.name||''});
-        }}>
-          <option value="">其他商品 · 自填品类与完整型号</option>
-          {['硬盘盒','充电器'].map(c=><optgroup key={c} label={c}>
-            {catalog.filter(p=>p.category===c).map(p=><option key={p.sku} value={p.sku}>{p.name}</option>)}
-          </optgroup>)}
-        </select></label>
+        <label>商品型号<Select aria-label="商品型号" value={row.sku} disabled={busy} virtual={false} showSearch={{optionFilterProp:'label'}}
+          onChange={sku=>{
+            const p=bySKU.get(sku);
+            if(jdId&&!editing){edit(initOffer(sku));return}
+            patch({sku,category:p?.category||'',name:p?.name||''});
+          }} options={[{value:'',label:'其他商品 · 自填品类与完整型号'},
+            ...['硬盘盒','充电器'].map(label=>({label,options:catalog.filter(p=>p.category===label).map(p=>({value:p.sku,label:p.name}))}))]}/></label>
         {!known?<><label>品类<Input value={row.category} maxLength={28} placeholder="例如无线耳机" onChange={e=>patch({category:e.target.value})}/></label>
           <label>商品和完整规格<Input value={row.name} maxLength={90} placeholder="品牌、型号、容量及套装内容" onChange={e=>patch({name:e.target.value})}/></label></>:
           <p className="buy-small">{known.detail}</p>}
@@ -83,8 +80,8 @@ export default function Quotes({all,start,jdId,save,close,search,reload}:Props){
         <div className="buy-form-grid">
           {(['price','shipping','discount'] as const).map((k,i)=><label key={k}>{['标价（元）','运费（元）','已确认优惠（元）'][i]}
             <Input inputMode="decimal" maxLength={11} value={money[k]} placeholder={['必填','包邮填 0','不重复减'][i]} onChange={e=>setMoney({...money,[k]:e.target.value})}/></label>)}
-          <label>库存<select value={row.stock} onChange={e=>patch({stock:e.target.value as Offer['stock']})}>
-            <option value="unknown">待核实</option><option value="in">有货</option><option value="out">缺货</option></select></label>
+          <label>库存<Select<Offer['stock']> aria-label="库存" value={row.stock} virtual={false} onChange={stock=>patch({stock})}
+            options={[{value:'unknown',label:'待核实'},{value:'in',label:'有货'},{value:'out',label:'缺货'}]}/></label>
           <label>报价日期<input type="date" max={today()} value={row.observed} onChange={e=>patch({observed:e.target.value})}/></label>
           <label>有效至（选填）<input type="date" min={row.observed} value={row.until} onChange={e=>patch({until:e.target.value})}/></label>
         </div>

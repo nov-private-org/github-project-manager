@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {App,Button} from 'antd';
+import {App,Button,Select} from 'antd';
 import {CopyOutlined,ExportOutlined,ReloadOutlined} from '@ant-design/icons';
 import {yuan} from './compare.ts';
 import SupplyRanges from './SupplyRanges';
@@ -74,8 +74,8 @@ function Checkout({close,save,lead,single}:{close:()=>void;save:(v:Receipt)=>voi
   }
   return <form className="buy-checkout" ref={panel} onSubmit={e=>{e.preventDefault();submit()}}>
     {lead?<b>{form.source} · {lead.name}</b>:<>
-      <label>平台<select value={form.source} aria-label="实付平台" onChange={e=>patch({source:e.target.value})}>
-        {locations.map(s=><option key={s}>{s}</option>)}</select></label>
+      <label>平台<Select aria-label="实付平台" value={form.source} onChange={source=>patch({source})} virtual={false}
+        options={locations.map(value=>({label:value,value}))}/></label>
       <label>卖家或套餐简称<input value={form.name} onChange={e=>patch({name:e.target.value})}
         placeholder="如 硕乐 TP06 黑色" autoComplete="off" maxLength={64}/></label>
     </>}

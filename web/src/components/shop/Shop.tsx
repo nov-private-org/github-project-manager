@@ -1,11 +1,14 @@
 import Tool from '../../fieldkit/Tool';
 import {useEffect,useRef,useState} from 'react';
 import {App,Button} from 'antd';
-import {LineChartOutlined,ArrowRightOutlined,ShopOutlined,RightOutlined,HddOutlined,DesktopOutlined,ThunderboltOutlined} from '@ant-design/icons';
+import {ArrowLeftOutlined,ArrowRightOutlined,EditOutlined,ShopOutlined} from '@ant-design/icons';
+import {Photo,type Art} from './ShopArt';
 import {parseDemand,type Choice} from './demand.ts';
 import {bySKU,type Item} from './catalog.ts';
 import {today} from './compare.ts';
 import {isPC} from './timing.ts';
+import {wantsDesktop} from './desktop.ts';
+import DesktopQuote from './DesktopQuote';
 import {ledgerApi} from './offerIO.ts';
 import type {Change,Ledger,Offer} from './ledger.mjs';
 import Results from './Results.tsx';
@@ -19,11 +22,13 @@ import './wire.css';
 import phone from './hello-1250.webp';
 import smallPhone from './hello-620.webp';
 
-const prompts=[
-  {icon:<DesktopOutlined aria-hidden="true"/>,name:'装一台台式机',detail:'哪些配件现在买贵了？',text:'我想装一台台式机，哪些配件现在买不划算？'},
-  {icon:<HddOutlined aria-hidden="true"/>,name:'给固态配个盒子',detail:'单协议还是双协议？',text:'我想买一个硬盘盒，用来做日常备份，怎么选？'},
-  {icon:<LineChartOutlined aria-hidden="true"/>,name:'看五年价格走势',detail:'RTX 3060 在什么价位值得买？',text:'想知道 RTX 3060 显卡近五年的价格走势，多少入手合适？'},
-  {icon:<ThunderboltOutlined aria-hidden="true"/>,name:'挑一个充电器',detail:'预算 150 元，至少 65W',text:'预算150元，想买个至少65W的Type-C充电器'},
+const prompts:{art:Art;name:string;detail:string;text:string}[]=[
+  {art:'desktop',name:'装一台台式机',detail:'看整机价格走势',text:'我想装一台台式机，整套要多少钱？'},
+  {art:'storage',name:'给固态配个盒子',detail:'选单协议或双协议',text:'我想买一个硬盘盒，用来做日常备份，怎么选？'},
+  {art:'graphics',name:'看五年价格走势',detail:'RTX 3060 显卡',text:'想知道 RTX 3060 显卡近五年的价格走势，多少入手合适？'},
+  {art:'charger',name:'挑一个充电器',detail:'65W，150 元内',text:'预算150元，想买个至少65W的Type-C充电器'},
+  {art:'prices',name:'同款到手价',detail:'绿联 10902 单线版',text:exactWords},
+  {art:'parcel',name:'跨平台找硬盘盒',detail:'比标价，核对配线',text:exampleWords},
 ];
 function demonstration():Offer[]{
   const row=(id:string,sku:string,seller:string,price:number,shipping:number,discount=0):Offer=>({
@@ -46,8 +51,10 @@ export default function Shop({desktop}:{desktop:boolean}){
     return ()=>{document.title=previous;};
   },[]);
   const preset=new URLSearchParams(location.search).get('example');
-  const initial=preset==='nvme'?exampleWords:preset==='cm400'?exactWords:preset==='history'?prompts[2].text:preset==='pc'?prompts[0].text:'';
-  const [question,setQuestion]=useState(initial),[sent,setSent]=useState(initial),[mode,setMode]=useState<'shop'|'pc'>(isPC(initial)?'pc':'shop');
+  const initial=preset==='nvme'?exampleWords:preset==='cm400'?exactWords:preset==='history'?prompts[2].text:
+    preset==='pc'?prompts[0].text:preset==='studio'?'想配一台能本地生图、生成 3D 资产的台式机':'';
+  const [question,setQuestion]=useState(initial),[sent,setSent]=useState(initial);
+  const [mode,setMode]=useState<'shop'|'pc'|'build'>(()=>wantsDesktop(initial)?'build':isPC(initial)?'pc':'shop');
   const [choice,pick]=useState<Choice>(),[ask,again]=useState(false),[demo,sample]=useState(false);
   const [editing,edit]=useState(false);
   const [browse,broaden]=useState(false);
@@ -74,11 +81,17 @@ export default function Shop({desktop}:{desktop:boolean}){
   }
   function submit(raw:string,example=false){
     const text=raw.trim();if(!text){area.current?.focus();return;}
-    edit(false);broaden(false);sample(example);setQuestion(text);setSent(text);setMode(!example&&isPC(text)?'pc':'shop');
+    edit(false);broaden(false);sample(example);setQuestion(text);setSent(text);
+    setMode(example?'shop':wantsDesktop(text)?'build':isPC(text)?'pc':'shop');
     pick(undefined);again(false);area.current?.blur();window.scrollTo(0,0);
   }
   function clear(){
-    broaden(false);setQuestion('');setSent('');sample(false);again(false);pick(undefined);area.current?.focus();
+    edit(false);broaden(false);setQuestion('');setSent('');sample(false);again(false);pick(undefined);
+    window.scrollTo(0,0);
+  }
+  function cancelEdit(){
+    setQuestion(sent);edit(false);
+    requestAnimationFrame(()=>document.getElementById('buy-edit')?.focus());
   }
   const offers=demo?demonstration():(issue?[]:ledger?.offers||[]);
   const request=parseDemand(sent,choice,offers);
@@ -88,8 +101,10 @@ export default function Shop({desktop}:{desktop:boolean}){
   const personalMatch=!!sent&&!!request.category&&offers.some(o=>!o.sku&&request.category===o.category);
   return <div className={'buy buy-main '+(sent?'kc-answer':'kc-home')}>
     {sent&&!editing?<div className="kc-query">
-      <button type="button" onClick={()=>{edit(true);requestAnimationFrame(()=>area.current?.focus())}}><b>修改需求</b><span>{sent}</span></button>
-      <Button onClick={clear}>重新选购</Button>
+      <button type="button" className="buy-link" onClick={clear}><ArrowLeftOutlined aria-hidden="true"/>重新选购</button>
+      <button type="button" className="buy-link" id="buy-edit" onClick={()=>{edit(true);requestAnimationFrame(()=>area.current?.focus())}}>
+        <span title={sent}>{sent.replace(/[\p{P}\s]/gu,'').length>1?sent:''}</span><EditOutlined aria-hidden="true"/>修改需求
+      </button>
     </div>:<div className="kc-cover">
     {!sent&&<Cover desktop={desktop}/>}
     <div className="kc-search">
@@ -100,37 +115,40 @@ export default function Shop({desktop}:{desktop:boolean}){
         <Tool name="safety">交易自查</Tool>
       </div>
       <textarea ref={area} id="buy-question" aria-label="想买什么？" maxLength={600} rows={2} value={question}
-        onChange={e=>{setQuestion(e.target.value);if(e.target.value!==sent)setSent('');}}
-        onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submit(question);}}
+        onChange={e=>setQuestion(e.target.value)}
+        onKeyDown={e=>{
+          if(e.nativeEvent.isComposing)return;
+          if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submit(question);
+          if(editing&&e.key==='Escape')cancelEdit();
+        }}
         placeholder="比如，预算 50 元，给 NVMe 固态配个硬盘盒"/>
       <div className="buy-submit">
-        <Voice partial={s=>{setQuestion(s);setSent('');}} submit={submit} focus={()=>area.current?.focus()}/>
+        <Voice partial={setQuestion} submit={submit} focus={()=>area.current?.focus()}/>
         <Button type="primary" icon={<ArrowRightOutlined aria-hidden="true"/>} iconPlacement="end" onClick={()=>submit(question)} disabled={!question.trim()}>帮我选</Button>
       </div>
       <div className="buy-between buy-small"><span>听写可能使用云服务，GPM 不留录音。</span>
-        {question&&<button className="buy-link" type="button" onClick={clear}>重写</button>}</div>
+        {editing?<button className="buy-link" type="button" onClick={cancelEdit}>取消修改</button>:
+          question&&<button className="buy-link" type="button" onClick={()=>{clear();area.current?.focus()}}>重写</button>}</div>
       {issue&&<p className="buy-caution" role="alert">私人报价暂不可用，仅显示公开资料。<Button type="link" onClick={reload}>刷新报价</Button></p>}
     </section>
     </div></div>}
-    {sent?<div className="buy-result" aria-live="polite">
+    {sent?<div className="buy-result" hidden={editing}>
+      {!demo&&issue&&<p className="buy-caution" role="alert">报价库暂时无法读取，已保留公开资料。<Button type="link" onClick={reload}>刷新报价</Button></p>}
       {isPC(sent)&&<div className="buy-actions buy-modes">
-        <Button aria-pressed={mode==='pc'} onClick={()=>setMode('pc')}>购买时机</Button>
+        <Button aria-pressed={mode==='build'} onClick={()=>setMode('build')}>整机方案</Button>
+        <Button aria-pressed={mode==='pc'} onClick={()=>setMode('pc')}>单品行情</Button>
         <Button aria-pressed={mode==='shop'} onClick={()=>setMode('shop')}>{personalMatch?'商家报价':'添加或查报价'}</Button>
       </div>}
-      {mode==='pc'?<Timing key={sent} raw={sent} budget={request.price}/>:<Results request={request} demo={demo} offers={offers}
+      {mode==='build'?<DesktopQuote key={sent} raw={sent} budget={request.price}/>:
+        mode==='pc'?<Timing key={sent} raw={sent} budget={request.price}/>:<Results request={request} viewDesktop={submit} demo={demo} offers={offers}
         choose={v=>{pick(v);again(false);}} add={(p,jdId)=>{listing(jdId);open(p)}} change={()=>again(true)}/>}
     </div>:<section className="buy-card buy-samples">
-      <h2>快速查询</h2>
-      {prompts.map(p=><button type="button" key={p.name} onClick={()=>submit(p.text)}>
-        {p.icon}<span><b>{p.name}</b><small>{p.detail}</small></span><RightOutlined aria-hidden="true"/></button>)}
-      <button type="button" onClick={()=>submit(exactWords)}>
-        <ShopOutlined aria-hidden="true"/><span><b>同款到手价</b><small>绿联 10902 单线版，跨平台核对一件应付</small></span><RightOutlined aria-hidden="true"/></button>
-      <button type="button" onClick={()=>{submit(exampleWords);broaden(true)}}>
-        <ShopOutlined aria-hidden="true"/><span><b>跨平台找硬盘盒</b><small>联网找货，核对公开价格与配线</small></span><RightOutlined aria-hidden="true"/></button>
-      <div className="buy-between buy-demo"><span>看多家商户如何算到手价</span>
-        <button type="button" className="buy-link" onClick={()=>submit('预算 80 元，只用 NVMe 固态，想买个 10Gbps 硬盘盒',true)}>演示比价</button></div>
+      <div className="buy-between buy-demo"><h2>快速查询</h2>
+        <button type="button" className="buy-link" onClick={()=>submit('预算 80 元，只用 NVMe 固态，想买个 10Gbps 硬盘盒',true)}>演示比价 <ArrowRightOutlined aria-hidden="true"/></button></div>
+      {prompts.map(p=><button type="button" key={p.name} onClick={()=>{submit(p.text);broaden(p.text===exampleWords)}}>
+        <Photo art={p.art}/><b>{p.name}</b><small>{p.detail}</small></button>)}
     </section>}
-    <p className="buy-foot">可联网搜索商品。网页标价供核对，只有符合条件的完整报价参与到手价比较。不会代你下单。</p>
+    {!editing&&mode==='shop'&&<p className="buy-foot">只比较已核实的到手价，不会代你下单。</p>}
     {library&&<Quotes all={ledger?.offers||[]} start={library==='list'?undefined:library} jdId={shopListing} save={save} close={()=>{open(undefined);listing(undefined)}}
       reload={reload} search={submit}/>}
   </div>;

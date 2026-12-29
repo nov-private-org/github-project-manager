@@ -41,6 +41,7 @@ const matchName=(line:MonthLine,query:string)=>{
 export function isPC(raw:string){
   const text=pcText(raw);
   if(/硬盘盒|硬盘壳|固态.*盒|盒子.*硬盘|外接盒|移动盒|盘盒|硬盘座|充电器|电源适配器|充电头|内存卡|sd卡|内存条马甲/.test(text))return false;
+  if(/^(?:电脑)?整机(?:多少钱|价格|推荐)?$|电脑整机|电脑主机|台式整机|(?:买|配|装|要)整机|(?:ai|3d|生图|画图|渲染|建模).{0,28}(?:电脑|主机|工作站)|(?:买|配|组|装)(?:一|1)?(?:台|套)(?:电脑|整机|主机)/.test(text))return true;
   return gpuTag.test(text)||cpuTag.test(text)||/装机|台式|攒机|配(?:一|1)?台.*(?:电脑|主机)|组装.*电脑|电脑配件|主机配置|显卡|处理器|内存条|cpu|gpu|锐龙|酷睿|ddr[345]|机械硬盘|固态硬盘|ssd|(?:价格|行情|要|加|装|升级|涨价|买|选|电脑).{0,15}(?:固态|内存|硬盘)|(?:内存|硬盘|固态).{0,14}(?:行情|价|涨|跌|值得|买|贵)|^(?:内存|硬盘|固态)$|(?:\d+[tg]b?.{0,5}(?:硬盘|固态|内存|nvme)|(?:硬盘|固态|内存|nvme).{0,4}\d+[tg])|[0-9]x3d/i.test(text);
 }
 export function profile(raw:string){
