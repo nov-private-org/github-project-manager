@@ -178,3 +178,30 @@
 .buy .buy-channel-coverage+.buy-channel-section {margin-top:1px;}
 .buy .buy-channels summary::marker {content:"＋ ";color:var(--blue);}
 .buy .buy-channels details[open]>summary::marker {content:"－ ";}
+
+/* Keep web leads visually distinct from qualified quotes. */
+.buy .buy-online {margin:9px 0 12px;}
+.buy-find-controls {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;align-items:center;}
+.buy .buy-find-controls select {padding:7px 5px;font-size:15px;}
+.buy .buy-find-controls .ant-btn {padding-inline:6px;gap:6px;font-size:15px;}
+.buy .buy-find-history,.buy .buy-find-feedback {background:#f1f8fc;border:1px solid #d3e6f1;border-radius:10px;padding:12px 13px 5px;margin:10px 0 4px;}
+.buy .buy-find-history p,.buy .buy-find p {font-size:14px;line-height:1.55;}
+.buy .buy-find-history p.buy-small,.buy .buy-find p.buy-small {font-size:13px;}
+.buy .buy-find-feedback>div:first-child {padding-bottom:8px;}
+.buy .buy-find {border-top:1px solid #cfe2ed;padding:10px 0 4px;}
+.buy .buy-find .buy-between {font-size:13px;color:var(--soft);gap:3px 9px;}
+.buy .buy-find h3 {font-size:15px;font-weight:600;margin-top:5px;}
+.buy .buy-find strong,.buy-find-history b {color:#075985;}
+.buy .buy-find strong {font-size:18px;}
+.buy .buy-find-coverage summary {font-size:14px;}
+.buy-find-source {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--divider);gap:4px 8px;}
+.buy-find-source b {font-size:14px;}
+.buy .buy-find-coverage {margin:4px 0 6px;}
+@media(max-width:370px){
+  .buy .buy-find-controls select,.buy .buy-find-controls .ant-btn {font-size:14px;}
+  .buy .buy-find-controls {grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);}
+}
+.buy .buy-estimate label {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;}
+.buy .buy-estimate input[type=number] {max-width:92px;}
+.buy .buy-estimate .buy-find-source {font-size:13px;}
+.buy .buy-tp-fallback {margin-inline-start:14px;}

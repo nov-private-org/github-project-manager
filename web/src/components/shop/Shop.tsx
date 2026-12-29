@@ -95,11 +95,11 @@ export default function Shop(){
       {prompts.map(p=><button type="button" key={p.name} onClick={()=>submit(p.text)}>
         {p.icon}<span><b>{p.name}</b><small>{p.detail}</small></span><RightOutlined aria-hidden="true"/></button>)}
       <button type="button" onClick={()=>submit('买一个 M.2 NVMe 硬盘盒，10Gbps，带 Type-C 线')}>
-        <ShopOutlined aria-hidden="true"/><span><b>跨平台找硬盘盒</b><small>查具体套餐、库存和公开价格</small></span><RightOutlined aria-hidden="true"/></button>
+        <ShopOutlined aria-hidden="true"/><span><b>跨平台找硬盘盒</b><small>联网找货，核对公开价格与配线</small></span><RightOutlined aria-hidden="true"/></button>
       <div className="buy-between buy-demo"><span>看多家商户如何算到手价</span>
         <button type="button" className="buy-link" onClick={()=>submit('预算 80 元，只用 NVMe 固态，想买个 10Gbps 硬盘盒',true)}>演示比价</button></div>
     </section>}
-    <p className="buy-foot">公开目录覆盖硬盘盒、USB-C 充电器和装机行情。其他商品可从报价库添加。只比较已收录的资料，不代下单。</p>
+    <p className="buy-foot">可联网搜索商品。网页标价供核对，只有符合条件的完整报价参与到手价比较。不会代你下单。</p>
     {library&&<Quotes all={ledger?.offers||[]} start={library==='list'?undefined:library} jdId={shopListing} save={save} close={()=>{open(undefined);listing(undefined)}}
       reload={reload} search={submit}/>}
   </div>;

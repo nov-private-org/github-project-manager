@@ -2948,6 +2948,23 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      if (p === '/api/shop/search') {
+        if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
+            (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);
+        if (!['GET','POST'].includes(req.method)) throw bad('仅支持 GET 和 POST', 405);
+        if (url.search) throw bad('搜索词请放在请求体中');
+        const {searchConfig,searchShop,readSearchBody} = await import('./web/src/components/shop/search.mjs');
+        const env = {...process.env,...readJson(path.join(CONF_DIR,'shop-search.json'),{})};
+        const gpm = env.SHOP_MODEL==='gpm' && draftRemaining()>0 ? async messages=>{
+          const r = await routeText(messages,{temperature:0,maxTokens:110,freeOnly:true,auditFree:true,external429:true});
+          bumpUsage('daily-magpie');
+          return r;
+        } : undefined;
+        if (req.method === 'GET') return json(res,searchConfig(env,gpm));
+        const input = await readSearchBody(req,req.headers['content-type'],req.headers['content-length']);
+        const hash = s=>require('node:crypto').createHash('md5').update(s,'utf8').digest('hex');
+        return json(res,await searchShop(input,{env,gpm,hash}));
+      }
       if (p === '/api/shop/listings') {
         if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
             (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);

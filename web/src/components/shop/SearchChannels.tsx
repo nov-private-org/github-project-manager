@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {App,Button} from 'antd';
+import OnlineSearch from './OnlineSearch';
 import {CopyOutlined,ExportOutlined,ReloadOutlined} from '@ant-design/icons';
 import type {RequestSpec} from './demand.ts';
 import {bySKU,type Item} from './catalog.ts';
@@ -100,6 +101,8 @@ export default function SearchChannels({r,skus,add}:{r:RequestSpec;skus:string[]
     {matches.length>1&&shortcuts.length>1&&<div className="buy-actions buy-keywords">
       {shortcuts.map(([label,value])=>
           <button type="button" className="buy-link" key={label} aria-pressed={q===value} onClick={()=>edit(value)}>{label}</button>)}</div>}
+    <OnlineSearch query={q} showExample={same&&r.category==='硬盘盒'&&r.drive==='nvme'&&r.speed===10&&!r.brand&&!r.sku&&
+      !r.magnetic&&!r.metal&&!r.toolFree&&!r.unmatched.length&&!r.length&&!r.size&&!r.avoid.length&&(r.price===undefined||r.price>=4444)}/>
     <div className="buy-channel-grid">
       {routes.map(route=>{
         const jd=route.name==='京东'&&ids.length>0,tb=route.name==='淘宝';
@@ -112,7 +115,7 @@ export default function SearchChannels({r,skus,add}:{r:RequestSpec;skus:string[]
     </div>
     <p className="buy-small">点平台打开搜索。转转、得物需复制搜索词到 App。二手单列，1688 按 1 件核价。</p>
     <details className="buy-channel-coverage"><summary>各平台能查到什么？</summary>
-      <p className="buy-small">搜索入口由手机打开。{ids.length?'GPM 只自动读取下方京东自营套餐。':'当前关键词未接入平台实时报价。'}{prior.length?'淘宝导购为此前查询的记录。':''}未读到报价不代表缺货。</p>
+      <p className="buy-small">搜索入口由手机打开。{ids.length?'下方京东自营套餐由公开页单独核对。':'网页索引不能确认结算价。'}{prior.length?'淘宝导购为此前查询的记录。':''}未读到报价不代表缺货。</p>
       {routes.map(route=><p className="buy-small" key={route.name}><b>{route.name}</b>　{route.note}</p>)}
     </details>
     {!same&&!selected&&<button className="buy-link" type="button" onClick={()=>edit(standard)}>恢复原需求和核对记录</button>}
