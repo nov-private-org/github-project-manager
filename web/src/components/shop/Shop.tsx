@@ -8,6 +8,8 @@ import {isPC} from './timing.ts';
 import {ledgerApi} from './offerIO.ts';
 import type {Change,Ledger,Offer} from './ledger.mjs';
 import Results from './Results.tsx';
+import ExactCompare from './ExactCompare.tsx';
+import {exactRequest,exampleWords,exactWords} from './exact-checkout.ts';
 import Timing from './Timing.tsx';
 import Voice from './Voice.tsx';
 import Quotes from './Quotes.tsx';
@@ -29,9 +31,10 @@ function demonstration():Offer[]{
 export default function Shop(){
   const {message}=App.useApp();
   const preset=new URLSearchParams(location.search).get('example');
-  const initial=preset==='nvme'?'买一个 M.2 NVMe 硬盘盒，10Gbps，带 Type-C 线':preset==='history'?prompts[2].text:preset==='pc'?prompts[0].text:'';
+  const initial=preset==='nvme'?exampleWords:preset==='cm400'?exactWords:preset==='history'?prompts[2].text:preset==='pc'?prompts[0].text:'';
   const [question,setQuestion]=useState(initial),[sent,setSent]=useState(initial),[mode,setMode]=useState<'shop'|'pc'>(isPC(initial)?'pc':'shop');
   const [choice,pick]=useState<Choice>(),[ask,again]=useState(false),[demo,sample]=useState(false);
+  const [browse,broaden]=useState(false);
   const [library,open]=useState<Item|'new'|'list'>();
   const [shopListing,listing]=useState<string>();
   const [ledger,setLedger]=useState<Ledger>(),[issue,warn]=useState('');
@@ -55,15 +58,17 @@ export default function Shop(){
   }
   function submit(raw:string,example=false){
     const text=raw.trim();if(!text){area.current?.focus();return;}
-    sample(example);setQuestion(text);setSent(text);setMode(!example&&isPC(text)?'pc':'shop');
+    broaden(false);sample(example);setQuestion(text);setSent(text);setMode(!example&&isPC(text)?'pc':'shop');
     pick(undefined);again(false);area.current?.blur();window.scrollTo(0,0);
   }
   function clear(){
-    setQuestion('');setSent('');sample(false);again(false);pick(undefined);area.current?.focus();
+    broaden(false);setQuestion('');setSent('');sample(false);again(false);pick(undefined);area.current?.focus();
   }
   const offers=demo?demonstration():(issue?[]:ledger?.offers||[]);
   const request=parseDemand(sent,choice,offers);
   if(ask)request.uncertain='drive';
+  if(!demo&&!browse&&mode==='shop'&&!library&&exactRequest(request))
+    return <ExactCompare budget={request.price} back={clear} browse={()=>{broaden(true);setQuestion(exampleWords);setSent(exampleWords);window.scrollTo(0,0)}}/>;
   const personalMatch=!!sent&&!!request.category&&offers.some(o=>!o.sku&&request.category===o.category);
   return <div className="buy buy-main">
     <section className={sent?"buy-card buy-intro has-answer":"buy-card buy-intro"} aria-label="描述购买需求">
@@ -94,7 +99,9 @@ export default function Shop(){
       <h2>试试这些需求</h2>
       {prompts.map(p=><button type="button" key={p.name} onClick={()=>submit(p.text)}>
         {p.icon}<span><b>{p.name}</b><small>{p.detail}</small></span><RightOutlined aria-hidden="true"/></button>)}
-      <button type="button" onClick={()=>submit('买一个 M.2 NVMe 硬盘盒，10Gbps，带 Type-C 线')}>
+      <button type="button" onClick={()=>submit(exactWords)}>
+        <ShopOutlined aria-hidden="true"/><span><b>同款到手价</b><small>绿联 10902 单线版，跨平台核对一件应付</small></span><RightOutlined aria-hidden="true"/></button>
+      <button type="button" onClick={()=>{submit(exampleWords);broaden(true)}}>
         <ShopOutlined aria-hidden="true"/><span><b>跨平台找硬盘盒</b><small>联网找货，核对公开价格与配线</small></span><RightOutlined aria-hidden="true"/></button>
       <div className="buy-between buy-demo"><span>看多家商户如何算到手价</span>
         <button type="button" className="buy-link" onClick={()=>submit('预算 80 元，只用 NVMe 固态，想买个 10Gbps 硬盘盒',true)}>演示比价</button></div>

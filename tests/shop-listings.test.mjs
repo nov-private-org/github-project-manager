@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {jdListing,jdUrl,packages,fetchListings} from '../web/src/components/shop/listing-feed.mjs';
+import {jdListing,jdUrl,packages,fetchListings,publicPage} from '../web/src/components/shop/listing-feed.mjs';
+import {readExact} from '../web/src/components/shop/exact-feed.mjs';
 import {routes,routeUrl,currentListing,historical,inspectShare,shareRoute,shopKey} from '../web/src/components/shop/marketplaces.ts';
 import {parseDemand} from '../web/src/components/shop/demand.ts';
 import {compare} from '../web/src/components/shop/compare.ts';
@@ -15,7 +16,7 @@ function page(id=base,overrides={}){
     stock:{skuId:id,realSkuId:id,StockState:33,D:{shopName:'绿联（UGREEN）京东自营旗舰店'},
       dcashDesc:'所选地址自营订单满59元免基础运费(20kg内)，超出重量加收1元/kg续重运费。'},
     priceFloor:{price:'5?',ext:{jdPrice:'5?'}}};
-  for(const [k,v] of Object.entries(overrides))info[k]=typeof v==='object'&&v?{...info[k],...v}:v;
+  for(const [k,v] of Object.entries(overrides))info[k]=typeof v==='object'&&v&&!Array.isArray(v)?{...info[k],...v}:v;
   return '<script>window._itemInfo = ({\n'+Object.entries(info).map(([k,v])=>JSON.stringify(k)+':'+JSON.stringify(v)+',').join('\n')+'\n});\n</script>';
 }
 const limited=(patch={})=>({price:'8?',ext:{jdPrice:'8?',realPriceExt:{JD:{
@@ -51,6 +52,47 @@ test('明文活动价只认单件、在有效期且金额无冲突，结算资�
   assert.equal(read({...limited(),price:'65.00'}).price,null);
   assert.equal(read({price:'46.90',ext:{jdPrice:'46.90'}}).price,4690);
   assert.equal(read({price:'0',ext:{jdPrice:'0'}}).price,null);
+});
+test('10902 单件活动核对 SKU、期限、商品优惠、运费门槛及标配，不能推算最终实付',()=>{
+  const end=Math.floor(observed/1000)+900,start=end-1800;
+  const raw={product:{weight:'0.098'},hasYuyue:'0',pingou:'',
+    priceFloor:{price:'??.??',ext:{jdPrice:'59.90',realPriceExt:{ORIGINAL:{salePrice:'109.00'},
+      JD:{pid:12345678,endTime:end,discount:'49.10',limit:false,overlying:false}}}},
+    promov2:[{id:base,isPlusDiscount:0,pis:[{pid:'12345678_1',customtag:JSON.stringify({p:'59.90'}),
+      st:String(start),d:String(end),extInfo:{virtualType:'PROMO_TYPE_unit'},promoType:1,subPromoType:1001}]}]};
+  function read(edit=()=>{},at=observed){
+    const x=structuredClone(raw);
+    edit(x,x.priceFloor.ext.realPriceExt.JD,x.promov2[0].pis[0]);
+    return readExact('jd',page(base,x).replace('"promov2":','"promov2":\n'),at);
+  }
+  const good=read();
+  assert.equal(good.amount,5990);
+  assert.deepEqual(good.promotion,{original:10900,discount:4910,starts:start*1000,expires:end*1000});
+  assert.equal(good.grams,98);assert.equal(good.threshold,5900);assert.equal(good.baseShipping,0);
+  assert.equal(good.shipping,null);
+  for(const change of [x=>x.product.weight='20.001',x=>x.product.weight='',x=>x.stock={dcashDesc:'包邮'},
+    x=>x.stock={dcashDesc:'所选地址自营订单满99元免基础运费(20kg内)'}]){
+    assert.equal(read(change).baseShipping,null);
+  }
+  for(const change of [x=>x.stock={StockState:34},x=>x.stock={StockState:36},x=>x.promov2[0].id=combo,
+    x=>x.priceFloor.price='70.00',x=>x.promov2[0].isPlusDiscount=1,x=>x.promov2[0].pis.push({}),
+    x=>x.hasYuyue='1',x=>x.pingou='yes',x=>x.priceFloor.ext.jdPrice='5?',x=>x.promov2=null,
+    (_,j)=>j.endTime++,(_,j)=>j.limit=true,(_,j)=>j.overlying=true,(_,j)=>j.discount='49.11',
+    (_,j)=>j.pid++,(_,j,p)=>p.customtag='{}',(_,j,p)=>p.st='tomorrow',(_,j,p)=>p.extInfo={},
+    (_,j,p)=>p.customtag=JSON.stringify({p:'29.90'})]){
+    const r=read(change);
+    assert.equal(r.amount,null,String(change));assert.equal(r.baseShipping,null);
+  }
+  assert.equal(read(undefined,start*1000-1).amount,null);assert.equal(read(undefined,end*1000).amount,null);
+  assert.throws(()=>read(x=>x.product.sellPoint='配送双线'));
+});
+test('京东帮助中心声明 GBK 时可跨流片段解码运费，商品页继续使用 UTF-8',async()=>{
+  const gbk=new Uint8Array([0xd4,0xcb,0xb7,0xd1]);
+  const fetcher=async()=>new Response(new ReadableStream({start(controller){
+    controller.enqueue(gbk.slice(0,1));controller.enqueue(gbk.slice(1));controller.close();
+  }}),{headers:{'Content-Type':'text/html; charset=GBK'}});
+  assert.equal(await publicPage(fetcher,'https://help.jd.com/user/issue/109-188.html'),'运费');
+  assert.equal(await publicPage(async()=>new Response('运费',{headers:{'Content-type':'text/html; charset=utf-8'}}),jdUrl(base)),'运费');
 });
 test('下游只能读取固定商品页，一家失败不影响其他结果，响应体设限',async()=>{
   const called=[];

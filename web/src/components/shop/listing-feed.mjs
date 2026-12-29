@@ -13,13 +13,37 @@ export function jdUrl(id){
 const limit=850000;
 function field(page,name){
   // Only decode a complete line of JSON. Never evaluate scripts from a product page.
-  const line=page.split('\n').find(s=>s.trimStart().startsWith('"'+name+'":'));
-  if(!line)throw Error('缺少商品字段');
-  return JSON.parse(line.slice(line.indexOf(':')+1).trim().replace(/,$/,''));
+  const lines=page.split('\n'),i=lines.findIndex(s=>s.trimStart().startsWith('"'+name+'":'));
+  if(i<0)throw Error('缺少商品字段');
+  const value=lines[i].slice(lines[i].indexOf(':')+1).trim()||lines[i+1]?.trim();
+  return JSON.parse(value.replace(/,$/,''));
 }
 function money(v){
   if(!/^[1-9]\d{0,4}(?:\.\d{1,2})?$/.test(String(v)))return null;
   return Math.round(Number(v)*100);
+}
+// The printed basket total can still differ. Only accept a simple unit promotion
+// when the SKU, event, time bounds and arithmetic agree across the two records.
+function unitDeal(page,id,current,base,terms,original,observed){
+  if(!terms||terms.limit!==false||terms.overlying!==false||terms.limit_text||
+      !Number.isSafeInteger(terms.pid)||terms.pid<=0||!Number.isSafeInteger(terms.endTime)||
+      !current||base!==null&&base!==current)return null;
+  const regular=money(original),saved=money(terms.discount);
+  if(!regular||!saved||regular-saved!==current)return null;
+  try{
+    const promos=field(page,'promov2');
+    if(!Array.isArray(promos)||promos.length!==1||promos[0]?.id!==id||promos[0].isPlusDiscount!==0||
+       field(page,'hasYuyue')!=='0'||field(page,'pingou')!=='')return null;
+    const entries=promos[0].pis;
+    if(!Array.isArray(entries)||entries.length!==1)return null;
+    const p=entries[0];
+    if(p?.pid!==terms.pid+'_1'||p.extInfo?.virtualType!=='PROMO_TYPE_unit'||p.promoType!==1||
+       p.subPromoType!==1001||p.d!==String(terms.endTime)||!/^\d{10}$/.test(p.st)||!/^\d{10}$/.test(p.d)||
+       money(JSON.parse(p.customtag)?.p)!==current)return null;
+    const starts=Number(p.st)*1000,expires=terms.endTime*1000;
+    if(!(starts<=observed&&observed<expires))return null;
+    return {original:regular,discount:saved,starts,expires};
+  }catch{return null}
 }
 export function jdListing(id,body,observed=Date.now()){
   const url=jdUrl(id),item=packages[id];
@@ -43,7 +67,9 @@ export function jdListing(id,body,observed=Date.now()){
   const direct=shown!==null&&shown===base?shown:null;
   const promo=rule&&terms.max===1&&until>observed&&Number.isSafeInteger(until)?money(rule[1]):null;
   const conflict=promo!==null&&[shown,base].some(v=>v!==null&&v!==promo);
-  const price=conflict?null:promo??(terms?.limit_text||until&&until<=observed?null:direct);
+  const unitPromo=unitDeal(page,id,shown,base,terms,ext?.realPriceExt?.ORIGINAL?.salePrice,observed);
+  const price=conflict?null:unitPromo?shown:promo??(terms?.limit_text||until&&until<=observed||terms?.pid?null:direct);
+  const grams=/^\d{1,3}(?:\.\d{1,3})?$/.test(p.weight)?Math.round(Number(p.weight)*1000):null;
   const state=s.StockState;
   const stock=state===33||state===39||state===40?'in':state===36?'preorder':state===34?'out':'unknown';
   const cable=item.sku==='cm400'?/(^|\|)配送C口数据线($|\|)/.test(p.sellPoint):
@@ -51,7 +77,7 @@ export function jdListing(id,body,observed=Date.now()){
   const shipping=s.dcashDesc?.match?.(/^所选地址自营订单满(\d{1,5})元免基础运费\(20kg内\)/);
   return {id,url,sku:item.sku,model:item.model,option:item.option,seller:s.D.shopName,stock,cable,
     region:typeof area==='string'&&area.startsWith('1_')?'北京默认地区':'页面默认地区',
-    price,limited:promo!==null&&!conflict,expires:price!==null&&until>observed?until:null,
+    price,unitPromo,weightGrams:grams||null,limited:promo!==null&&!conflict,expires:price!==null&&until>observed?until:null,
     shippingThreshold:shipping?Number(shipping[1])*100:null,observed};
 }
 export async function publicPage(fetcher,url){
@@ -61,7 +87,11 @@ export async function publicPage(fetcher,url){
       signal:ctl.signal,headers:{Accept:'text/html'}});
     if(!response.ok||!response.body||Number(response.headers.get('content-length'))>limit||
       !/^text\/html\b/i.test(response.headers.get('content-type')||''))throw Error('无法核对公开页面');
-    const reader=response.body.getReader(),decoder=new TextDecoder();
+    // JD's help centre uses GBK while the mobile product pages use UTF-8.
+    // Support the declared Mandarin encodings only. Never decode page scripts.
+    const charset=response.headers.get('content-type')?.match(/\bcharset\s*=\s*["']?([a-z0-9_-]+)/i)?.[1];
+    const decoder=new TextDecoder(/^(?:gbk|gb2312|gb18030)$/i.test(charset)?'gb18030':'utf-8');
+    const reader=response.body.getReader();
     let size=0,body='';
     while(true){
       const {done,value}=await reader.read();

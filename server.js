@@ -2965,12 +2965,16 @@ const server = http.createServer(async (req, res) => {
         const hash = s=>require('node:crypto').createHash('md5').update(s,'utf8').digest('hex');
         return json(res,await searchShop(input,{env,gpm,hash}));
       }
-      if (p === '/api/shop/listings' || p === '/api/shop/supply') {
+      if (p === '/api/shop/listings' || p === '/api/shop/supply' || p === '/api/shop/exact') {
         if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
             (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);
         if (req.method !== 'GET') throw bad('只支持读取', 405);
         if (url.search) throw bad('只核对预设的硬盘盒商品');
         res.setHeader('Cache-Control', 'private, no-store');
+        if (p === '/api/shop/exact') {
+          const {fetchExact} = await import('./web/src/components/shop/exact-feed.mjs');
+          return json(res, await fetchExact());
+        }
         if (p === '/api/shop/supply') {
           const {fetchSupply} = await import('./web/src/components/shop/public-supply.mjs');
           return json(res, await fetchSupply());

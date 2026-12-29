@@ -44,7 +44,7 @@ export function productLink(raw,expected){
       valid=h==='item.jd.com'&&/^\/\d{4,22}\.html$/.test(p)||
         h==='item.m.jd.com'&&/^\/product\/\d{4,22}\.html$/.test(p);break;
     case 'ali':valid=/^\/(?:shop\/m\/)?offer\/\d{6,22}\.html$/.test(p);break;
-    case 'pdd':valid=/^\/goods(?:2)?\.html$/.test(p)&&number('goods_id');break;
+    case 'pdd':valid=(/^\/goods(?:2)?\.html$/.test(p)||h==='m.pinduoduo.com'&&p==='/m_goods-detail')&&number('goods_id');break;
     case 'dy':valid=/^\/(?:product\/detail|goods\/detail|mall\/product)\/\d{6,24}\/?$/.test(p)||
       /^\/(?:view\/product\/detail|views\/product\/item2|product\/detail|mall\/detail)\/?$/.test(p)&&(number('id')||number('product_id'));break;
     case 'xy':valid=p==='/item'&&number('id')||/^\/item\/\d{6,24}(?:\.html)?$/.test(p);break;
@@ -128,6 +128,16 @@ export function candidates(query,source,rows,scope){
     if(!id||!scope.includes(id))continue;
     const title=flat(r.title,136),body=flat(r.text,1750);
     if(title.length<3||/https?:\/\/|[\uFFFD]{2}/i.test(title))continue;
+    // The Taobao index can show the target among the choices but show a
+    // different selected SKU at the top. Retain only a selection hint. Never
+    // copy the page price, irrespective of how persuasive the excerpt looks.
+    if(id==='tb'&&!api&&link&&/\b10902\b/.test(query)&&/绿联|UGREEN/i.test(title)&&
+      /硬盘盒|硬碟盒/.test(title)&&!/二手|闲置|拆封|翻新/.test(title)&&
+      /颜色分类.{0,680}【NVMe协议】\s*10Gbps\s*[-‐]\s*配Type-C线\s*[-‐]\s*10902(?!\d|\+|双线)/i.test(body)){
+      result.push({id,title,url:link.url,used:false,option:'',matched:false,price:null,selectionHint:'10902',
+        checks:['选项里含 10902 单线款，需切换后结算'],source:'web'});
+      continue;
+    }
     const option=optionText(id,title,body);
     const fit=assess(query,title,body,option);
     if(!fit)continue;
