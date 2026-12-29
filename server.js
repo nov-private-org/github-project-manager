@@ -2948,6 +2948,34 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      if (p === '/api/shop/market') {
+        if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
+            (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);
+        if (req.method !== 'GET') throw bad('只支持读取', 405);
+        const {fetchMarket} = await import('./web/src/components/shop/market-feed.mjs');
+        try { return json(res, await fetchMarket(url.searchParams.get('id'))); }
+        catch (e) {
+          if (e.status === 400) throw bad(e.message);
+          throw bad('未能更新渠道行情，请查看带日期的已有快照', 503);
+        }
+      }
+      if (p === '/api/shop/offers') {
+        if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
+            (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请登录工作台后管理报价', 403);
+        if (req.method !== 'GET' && !POST) throw bad('只支持读取和提交', 405);
+        if (POST && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) throw bad('请提交 JSON', 415);
+        const {applyChange} = await import('./web/src/components/shop/ledger.mjs');
+        const change = POST ? await readBody(req) : null;
+        const file = path.join(CONF_DIR, 'shop-offers.json');
+        // Keep the version check and atomic replacement in the same event-loop turn.
+        const state = fs.existsSync(file) ? readJson(file, null) : {version: 0, offers: []};
+        if (!state || !Number.isSafeInteger(state.version) || !Array.isArray(state.offers))
+          throw bad('报价库暂时不能读取，原文件已保留', 503);
+        if (!POST) return json(res, state);
+        const next = applyChange(state, change);
+        try { writeJson(file, next); } catch { throw bad('报价保存失败，请重试', 503); }
+        return json(res, next);
+      }
       if (p === '/api/drafts/quick' || p === '/api/drafts/quick/media') {
         if (/^Bearer\s/i.test(req.headers.authorization || '') ||
             (!settings().accessPass && !siteGate.localBypass(req))) throw bad('需要工作台登录',403);

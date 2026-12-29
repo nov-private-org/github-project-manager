@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Button, Drawer, Empty, Spin, Tag } from 'antd';
 import {
-  CloseOutlined, EditOutlined, ExperimentOutlined, MenuOutlined, ProjectOutlined,
+  CloseOutlined, EditOutlined, ExperimentOutlined, ShoppingOutlined, MenuOutlined, ProjectOutlined,
   RadarChartOutlined, ReloadOutlined, RightOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem, type Quest } from '../v2';
 import './MobileApp.css';
+import Shop from './shop/Shop';
 import QuickDesk from './quick/QuickDesk';
 
-type SectionKey = 'radar' | 'quests' | 'ideas' | 'cases' | 'drafts';
+type SectionKey = 'radar' | 'quests' | 'ideas' | 'cases' | 'drafts' | 'shop';
 const SECTIONS: { key: SectionKey; label: string; desc: string; icon: React.ReactNode }[] = [
   { key: 'radar', label: '创业雷达待审', desc: '人工核读证据后决定项目/不考虑', icon: <RadarChartOutlined /> },
   { key: 'drafts', label: '随手备稿', desc: '手机写稿，电脑续编', icon: <EditOutlined aria-hidden="true" /> },
+  { key: 'shop', label: '万能购', desc: '说出需求，比较规格和到手价', icon: <ShoppingOutlined aria-hidden="true" /> },
   { key: 'quests', label: '待审批任务', desc: '审批 Agent 提交的任务草稿', icon: <ProjectOutlined /> },
   { key: 'ideas', label: '灵感模块', desc: '日常灵感与素材', icon: <ThunderboltOutlined /> },
   { key: 'cases', label: '创业案例', desc: '公开来源案例档', icon: <ExperimentOutlined /> },
@@ -24,7 +26,10 @@ type CaseRow = { id: string; title: string; topic: string; use: string; reason: 
 
 export default function MobileApp() {
   const { message, modal } = App.useApp();
-  const [section, setSection] = useState<SectionKey>(() => new URLSearchParams(location.search).get('tab') === 'drafts' ? 'drafts' : 'radar');
+  const [section, setSection] = useState<SectionKey>(() => {
+    const tab = new URLSearchParams(location.search).get('tab');
+    return tab === 'drafts' || tab === 'shop' ? tab : 'radar';
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +42,7 @@ export default function MobileApp() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async (silent = false) => {
-    if (section === 'drafts') return;
+    if (section === 'drafts' || section === 'shop') return;
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -107,7 +112,7 @@ export default function MobileApp() {
       </header>
 
       <main className="mob-main">
-        {section === 'drafts' ? <QuickDesk mobile openModule={openModule} /> : <>
+        {section === 'shop' ? <Shop /> : section === 'drafts' ? <QuickDesk mobile openModule={openModule} /> : <>
         <div className="mob-toolbar">
           <div><h1>{current.label}</h1><p>{current.desc}</p></div>
           <Button icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />
@@ -169,7 +174,7 @@ export default function MobileApp() {
           {SECTIONS.map(s => (
             <button key={s.key} type="button" className={'mob-menu-item' + (s.key === section ? ' is-active' : '')} onClick={() => {
               if (s.key !== section) {
-                history.replaceState(history.state, '', s.key === 'drafts' ? '/m?tab=drafts' : '/m');
+                history.replaceState(history.state, '', s.key === 'drafts' || s.key === 'shop' ? '/m?tab=' + s.key : '/m');
                 setSection(s.key);
                 window.scrollTo(0, 0);
               }
