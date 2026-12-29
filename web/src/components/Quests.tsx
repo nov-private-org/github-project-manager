@@ -8,7 +8,7 @@ import QuestEditor, { canEdit } from './QuestEditor';
 import GlobalHeader from './GlobalHeader';
 import blueSoftware from '../blue/docs/board.json';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
-import { allQuests, defaultDirection, hourly, market, matchesMarket, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
+import { dailyQueue, needsDecision, type DailyQueue, allQuests, defaultDirection, hourly, market, matchesMarket, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
 import { desireHref } from '../desire';
 import './Quests.css';
 
@@ -48,6 +48,15 @@ function ModuleStatusTag({ status }: { status: string }) {
   return <Tag color={s.color}>{s.text}</Tag>;
 }
 
+const dailyKey = 'gpm.quest-decisions.v1';
+function previousDay(): DailyQueue | undefined {
+  try {
+    const data = JSON.parse(localStorage.getItem(dailyKey) || 'null');
+    if (Array.isArray(data?.ids) && data.ids.length <= 3 && data.seen &&
+        Object.values(data.seen).every(v => typeof v === 'string')) return data;
+  } catch { /* Storage may be disabled. */ }
+}
+
 export default function Quests({ embedded = false, desireCount }: { embedded?: boolean; desireCount?: number }) {
   const { message, modal } = App.useApp();
   const [quests, setQuests] = useState<Quest[]>(() => questCache.read()?.quests || []);
@@ -62,6 +71,8 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
   const [detailId, setDetailId] = useState('');
   const [detailError, setDetailError] = useState('');
   const request = useRef<AbortController | null>(null);
+  const [compact, setCompact] = useState(() => !new URLSearchParams(location.search).has('market'));
+  const [queue, setQueue] = useState(previousDay);
   const [tab, setTab] = useState('all');
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<Order>('rank');
@@ -95,6 +106,10 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
       ]);
       questCache.save({ quests: q, inspirations: ins.items || [] });
       setQuests(q);
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+      const next = dailyQueue(q, day, previousDay());
+      try { localStorage.setItem(dailyKey, JSON.stringify(next)); } catch { /* Keep this session's picks. */ }
+      setQueue(current => current?.day === day ? current : next);
       setInspirations(ins.items || []);
       setError('');
     } catch (e) {
@@ -146,6 +161,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
       await v2Req('/api/v2/quests/approve', { method: 'POST', body: { ids, decision, reason } });
       message.success(decision === 'approve' ? `已批准 ${ids.length} 条任务入池` : `已驳回 ${ids.length} 条任务`);
       setSelected([]);
+      if (compact && ids.includes(detailId)) closeDetail();
       setActionModal(null);
       await load(true);
     } catch (e) { message.error(e instanceof Error ? e.message : '审批操作失败'); }
@@ -221,6 +237,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
     } catch (e) { message.error(e instanceof Error ? e.message : '灵感详情加载失败'); }
   };
 
+  const today = (queue?.ids || []).flatMap(id => quests.filter(q => q.id === id && needsDecision(q)));
   const pending = useMemo(() => quests.filter(q => q.status === 'pending_approval'), [quests]);
   const approved = useMemo(() => quests.filter(q => q.status !== 'pending_approval'), [quests]);
   const scopeQuests = approval === 'all' ? quests : approval === 'pending' ? pending : approved;
@@ -383,8 +400,26 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
       {!embedded && <GlobalHeader current="radar" />}
       <main className="qb">
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
+        {compact ? (
+          <section className="qb-board qb-today">
+            <header>
+              <strong>今日待办</strong>
+              <Button type="link" onClick={() => setCompact(false)}>全部任务 →</Button>
+            </header>
+            {today.map(q => (
+              <button key={q.id} className="qb-decision" onClick={() => void openDetail(q.id)}>
+                <StatusTag status={q.status} />
+                <span>{productTitle(q)}</span>
+                {q.risk_flags.length > 0 && <Tag color="red">风险</Tag>}
+                <b>查看 ›</b>
+              </button>
+            ))}
+            {!today.length && !error && <p role="status">{loading || !queue ? '正在读取…' : '今天没有待办了'}</p>}
+          </section>
+        ) : (
         <section className="qb-board">
           <div className="qb-approval-bar">
+            <Button onClick={() => { setSelected([]); setCompact(true); }}>返回今日</Button>
             <Radio.Group
               value={approval}
               onChange={e => { setApproval(e.target.value as typeof approval); setSelected([]); setPage(1); }}
@@ -452,6 +487,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
           ]} />
           {tab !== 'inspirations' && ranking}
         </section>
+        )}
       </main>
 
       {editing.length > 0 && <QuestEditor key={editing[0].id} quest={editing[0]} remaining={editing.length}
@@ -473,6 +509,12 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
       >
         {task && (
           <div className="qb-drawer">
+            {compact && detail && detail.quest.status === 'pending_approval' && (
+              <Space>
+                <Button type="primary" loading={busy} onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: [detail.quest.id], decision: 'approve' }); }}>批准入池</Button>
+                <Button danger onClick={() => { setActionNote(''); setActionModal({ kind: 'approve_reject', ids: [detail.quest.id], decision: 'reject' }); }}>驳回</Button>
+              </Space>
+            )}
             {product && <Space wrap>
               <Button type="primary" href={'/blue#/app/'+product.slug}>试用软件</Button>
               <Button target="_blank" href={'/radar?run='+product.slug+'#runs'}>查看执行记录 ↗</Button>
@@ -599,7 +641,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
       <Modal
         title={actionModal?.kind === 'review'
           ? (actionModal.decision === 'approve' ? '确认验收通过？' : '退回重做')
-          : (actionModal?.decision === 'approve' ? '确认批准入池？' : '批量驳回草稿')}
+          : (actionModal?.decision === 'approve' ? '确认批准入池？' : compact ? '驳回任务？' : '批量驳回草稿')}
         open={!!actionModal}
         onCancel={() => setActionModal(null)}
         confirmLoading={busy}

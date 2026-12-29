@@ -98,3 +98,11 @@
 .qb-member-detail { margin-top: 8px; max-height: 220px; }
 .qb-member-imgs { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 960px) { .qb-form { gap: 8px; } }
+
+.qb-today { max-width: 860px; margin: 12px auto; }
+.qb-today header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 10px 8px; font-size: 16px; }
+.qb-today p { text-align: center; color: #4e5969; padding: 20px 0; }
+.qb-decision { display: flex; align-items: center; width: 100%; gap: 8px; text-align: left; padding: 17px 8px; background: white; border: 0; border-top: 1px solid #e8ebf0; font: inherit; color: #1f2329; cursor: pointer; }
+.qb-decision:hover, .qb-decision:focus-visible { background: #f4f7ff; }
+.qb-decision > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.qb-decision b { flex: none; color: #245ad3; font-weight: 500; }

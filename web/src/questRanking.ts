@@ -64,3 +64,19 @@ export async function allQuests(read: (url: string) => Promise<{ quests: Quest[]
   }
   return [...new Map(rows.map(q => [q.id, q])).values()];
 }
+
+export type DailyQueue = { day: string; ids: string[]; seen: Record<string, string> };
+export const needsDecision = (q: Quest) => q.status === 'submitted' || q.status === 'pending_approval';
+
+export function dailyQueue(rows: Quest[], day: string, previous?: DailyQueue): DailyQueue {
+  if (previous?.day === day) return previous;
+  const candidates = rankQuests(rows.filter(q => needsDecision(q) &&
+    (q.status === 'submitted' || q.economics?.verdict !== '偏好排除')), 'rank');
+  const seen = Object.fromEntries(candidates.map(q => [q.id, previous?.seen[q.id] || '']));
+  // Stable sort keeps the hourly ranking within each group. Rotate older picks behind unseen tasks.
+  candidates.sort((a, b) => Number(b.status === 'submitted') - Number(a.status === 'submitted')
+    || seen[a.id].localeCompare(seen[b.id]));
+  const ids = candidates.slice(0, 3).map(q => q.id);
+  for (const id of ids) seen[id] = day;
+  return { day, ids, seen };
+}

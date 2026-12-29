@@ -71,3 +71,19 @@ test('every scenario has traceable market evidence, filterable independently of 
   }
   assert.ok(matchesMarket({}, '') && !matchesMarket({}, 'products'));
 });
+
+test('today caps decisions, keeps completed slots empty, rotates pending items and preserves review priority', async () => {
+  const { dailyQueue } = await import('../web/src/questRanking.ts');
+  const rows = Array.from({ length: 189 }, (_, i) => ({
+    id: String(i), status: 'pending_approval', economics: { hours: 1, net: i },
+  }));
+  rows[188].economics.verdict = '偏好排除';
+  rows[187].status = 'completed';
+  rows[0].status = 'submitted';
+  const first = dailyQueue(rows, '2026-12-29');
+  assert.deepEqual(first.ids, ['0', '186', '185']);
+  rows[186].status = 'available';
+  assert.equal(dailyQueue(rows, '2026-12-29', first), first);
+  assert.deepEqual(dailyQueue(rows, '2026-12-30', first).ids, ['0', '184', '183']);
+  assert.deepEqual(dailyQueue([], '2026-12-30').ids, []);
+});
