@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
-import {App,Button,Modal} from 'antd';
+import {App,Button,Input,Modal,Segmented} from 'antd';
 import {CloudUploadOutlined,PictureOutlined,VideoCameraOutlined} from '@ant-design/icons';
 import {assetFile, download,fullText, problem,read,send,share,upload,type Asset,type Copy,type Cover,type Topic} from './model';
 import CoverEditor from './CoverEditor';
 
-function Preview({file}:{file:File}) {
+function Preview({file,thumbnail=false}:{file:File;thumbnail?:boolean}) {
   const image=useRef<HTMLImageElement>(null);
   const video=useRef<HTMLVideoElement>(null);
   useEffect(()=>{
@@ -14,7 +14,7 @@ function Preview({file}:{file:File}) {
     node.src=url;
     return ()=>URL.revokeObjectURL(url);
   },[file]);
-  return file.type.startsWith('video/')?<video ref={video} playsInline controls preload="metadata" aria-label={file.name}/>:
+  return file.type.startsWith('video/')?<video ref={video} playsInline controls={!thumbnail} muted={thumbnail} preload={thumbnail?"auto":"metadata"} aria-label={file.name}/>:
     <img ref={image} alt={file.name}/>;
 }
 function Stored({asset,load,add,remove,busy,chosen}:{asset:Asset;load:()=>Promise<File>;add:(file:File)=>void;
@@ -50,6 +50,9 @@ export default function Materials({draft,value,change,refresh,sales}:{
   const [progress,setProgress]=useState(''),[error,warn]=useState('');
   const [coverOpen,toggleCover]=useState(false);
   const [filter,setFilter]=useState('');
+  const [kind,setKind]=useState('全部');
+  const matches=(library||[]).filter(a=>a.name.toLowerCase().includes(filter.trim().toLowerCase())&&
+    (kind==='全部'||a.mime.startsWith(kind==='视频'?'video/':'image/')));
   const busy=!!progress;
   function choose(incoming:File[]) {
     warn('');
@@ -84,7 +87,7 @@ export default function Materials({draft,value,change,refresh,sales}:{
   }
   async function openLibrary() {
     warn('');setProgress('正在加载素材库…');
-    try {const data=await read<{items:Asset[]}>('?library=1');showLibrary(data.items);setFilter('');}
+    try {const data=await read<{items:Asset[]}>('?library=1');showLibrary(data.items);setFilter('');setKind('全部');}
     catch(e){warn(problem(e));}finally{setProgress('');}
   }
   async function shareFiles() {
@@ -116,32 +119,53 @@ export default function Materials({draft,value,change,refresh,sales}:{
     {!!draft.assets.length&&<h4>这条稿件的素材 · {draft.assets.length}</h4>}
     {draft.assets.map(a=><Stored key={a.id} asset={a} load={()=>assetFile(a)} add={file=>choose([...selection,file])}
       remove={()=>void updateAsset('detach',a.id)} busy={busy} chosen={selection.some(f=>f.name===a.name&&f.size===a.size)}/>)}
-    <Modal open={!!library} title="GPM 素材库" footer={null} onCancel={()=>showLibrary(undefined)}>
+    <Modal open={!!library} width={840} title="素材库" footer={null} onCancel={()=>showLibrary(undefined)}>
       <div className="qw-library">
-        <label>搜索文件名<input type="search" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
-        {!library?.length&&<p>还没有保存的素材。</p>}
+        <div className="qw-find">
+          <Segmented options={['全部','图片','视频']} value={kind} onChange={setKind}/>
+          <Input allowClear placeholder="搜索素材" aria-label="搜索素材" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        </div>
+        {!matches.length&&<p>{library?.length?'没有匹配的素材':'还没有保存的素材'}</p>}
         {error&&<p role="alert">{error}</p>}
-        {library?.filter(a=>a.name.toLowerCase().includes(filter.trim().toLowerCase())).map(a=>
-          <LibraryItem key={a.id} asset={a} used={draft.assets.some(f=>f.id===a.id)}
+        <div className="qw-gallery" key={kind+filter}>
+          {matches.map(a=><LibraryItem key={a.id} asset={a} used={draft.assets.some(f=>f.id===a.id)}
             add={()=>void updateAsset('attach',a.id)} busy={busy}/>)}
+        </div>
       </div>
     </Modal>
   </div>;
 }
 
 function LibraryItem({asset,add,used,busy}:{asset:Asset;add:()=>void;used:boolean;busy:boolean}) {
-  const [file,setFile]=useState<File>(),[loading,setLoading]=useState(false),[error,warn]=useState('');
-  return <div className="qw-stored">
-    <p>{asset.name}</p>
-    {file&&<Preview file={file}/>}
-    <div className="qw-row">
-      <Button loading={loading} onClick={()=>{
-        if (file) {setFile(undefined);return;}
-        setLoading(true);warn('');
-        void assetFile(asset).then(setFile).catch(e=>warn(problem(e))).finally(()=>setLoading(false));
-      }}>{file?'收起':'预览'}</Button>
-      <Button disabled={busy||used} onClick={add}>{used?'已加入':'加入本稿'}</Button>
-    </div>
-    {error&&<p role="alert">{error}</p>}
+  const ref=useRef<HTMLButtonElement>(null);
+  const [file,setFile]=useState<File>(),[open,toggle]=useState(false),[failed,fail]=useState(false);
+  const [duration,setDuration]=useState(''),[attempt,retry]=useState(0);
+  const video=asset.mime.startsWith('video/');
+  useEffect(()=>{
+    const abort=new AbortController();
+    const observer=new IntersectionObserver(entries=>{
+      if(!entries.some(e=>e.isIntersecting))return;
+      observer.disconnect();
+      void assetFile(asset,abort.signal).then(f=>{if(!abort.signal.aborted)setFile(f)})
+        .catch(()=>{if(!abort.signal.aborted)fail(true)});
+    });
+    observer.observe(ref.current!);
+    return ()=>{observer.disconnect();abort.abort();};
+  },[asset,attempt]);
+  return <div className="qw-tile">
+    <button type="button" ref={ref} className="qw-thumb" aria-label={'预览 '+asset.name}
+      onClick={()=>{if(failed){fail(false);retry(n=>n+1);}else if(file)toggle(true);}}
+      onLoadedMetadata={e=>{
+        const t=Math.ceil((e.target as HTMLVideoElement).duration);
+        if(Number.isFinite(t))setDuration(Math.floor(t/60)+':'+String(t%60).padStart(2,'0'));
+      }}>
+      {failed?'加载失败，点此重试':file?<Preview file={file} thumbnail/>:'加载中…'}
+      {video&&<span>▶ {duration||'视频'}</span>}
+    </button>
+    <div title={asset.name}>{asset.name.replace(/\.[^.]+$/,'')}</div>
+    <Button block type={used?'default':'primary'} disabled={used||busy} onClick={add}>{used?'已加入':'加入本稿'}</Button>
+    {open&&file&&<Modal open title={asset.name} footer={null} onCancel={()=>toggle(false)}>
+      <div className="qw-full"><Preview file={file}/></div>
+    </Modal>}
   </div>;
 }
