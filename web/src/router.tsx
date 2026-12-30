@@ -21,6 +21,7 @@ const loadMobile = () => import('./components/MobileApp');
 
 const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
+const Rental = React.lazy(() => import('./components/Rental'));
 const ShopChannelAdmin = React.lazy(() => import('./components/ShopChannelAdmin'));
 const loadJobs = () => import('./jobs/JobHub');
 const JobHub = React.lazy(loadJobs);
@@ -46,6 +47,7 @@ const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|
 
 function PageFor({ route }: { route: string }) {
   const pathname = route.split('?')[0];
+  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'rental') return <Rental />;
   if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return <LazyMobile key={route} />;
   if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') {
     const params = new URLSearchParams(location.search);
