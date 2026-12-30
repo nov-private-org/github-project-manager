@@ -9,6 +9,7 @@ import './home.css';
 import './opportunities.css';
 import MarketRanking from './MarketRanking';
 
+const Media21=lazy(()=>import('../apps/media21/App'));
 const BlueRuns=lazy(()=>import('../../components/BlueRuns'));
 const Ranking=lazy(()=>import('./Ranking'));
 const Markets=lazy(()=>import('./Markets'));
@@ -131,22 +132,24 @@ function Products(){
 export default function Home({route}:{route:string}){
   const [page,params]=route.replace(/^#\/?/,'').split('?');
   const path=workflows.find(t=>page==='path/'+t.id);
+  const media=page==='app/media21';
   const runs=page==='runs'||page==='sessions';
   const extra=path||extras.some(([href])=>href==='#/'+page);
   const query=new URLSearchParams(params);
   return <div className="b20">
     <div className="b20-top">
       <nav aria-label="蓝海工作台">
-        <a href="#/" aria-current={!runs&&!extra?'page':undefined}>产品排行 <small>{products.length}</small></a>
+        <a href="#/" aria-current={!media&&!runs&&!extra?'page':undefined}>产品排行 <small>{products.length}</small></a>
+        <a href="#/app/media21" aria-current={media?'page':undefined}>21 自媒体孵化</a>
         <a href="#/runs" aria-current={runs?'page':undefined}>执行监控</a>
         <Dropdown trigger={['click']} menu={{items:extras.map(([href,label])=>({key:href,label:<a href={href}>{label}</a>}))}}>
           <button type="button">更多 <ChevronDown size={14}/></button>
         </Dropdown>
       </nav>
-      <div style={{display:"flex",gap:20,paddingInline:"var(--gutter)",paddingBottom:8}}><Tool name="curricula">课程对比</Tool><Tool name="noise">噪声日记</Tool></div>
+      {!media&&<div style={{display:"flex",gap:20,paddingInline:"var(--gutter)",paddingBottom:8}}><Tool name="curricula">课程对比</Tool><Tool name="noise">噪声日记</Tool></div>}
     </div>
     <Suspense fallback={<p className="bol-fallback" role="status">加载中…</p>}>
-      {runs?<div className="b20-monitor"><BlueRuns embedded initial={query.get('target')||undefined} run={query.get('run')||undefined}/></div>:
+      {media?<Media21/>:runs?<div className="b20-monitor"><BlueRuns embedded initial={query.get('target')||undefined} run={query.get('run')||undefined}/></div>:
         page==='ledger'?<Products/>:extra?<div className="bl-shell"><section className="bl-body">
           {path?<Path id={path.id}/>:page==='practice'?<Practice/>:page==='transfer'?<Transfer/>:page==='trials'?<Trials route={route}/>:page==='markets'?<Markets route={route}/>:<Ranking/>}
         </section></div>:<MarketRanking query={query}/>}
