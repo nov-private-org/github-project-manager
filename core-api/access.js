@@ -14,6 +14,7 @@ const ROUTES = Object.freeze([
   {id: 'blue.stop', methods: ['POST'], path: '/api/v2/blue-runs/stop', ownerOnly: true},
   {id: 'blue.limits', methods: ['POST'], path: '/api/v2/blue-runs/limits', ownerOnly: true},
   {id: 'tech.cues', methods: ['GET','POST'], path: '/api/v2/tech-cues', ownerOnly: true},
+  {id: 'rental.screen', methods: ['POST'], path: '/api/v2/rental/screen', anyOf: [...ANY_ORDINARY, 'radar:read', 'radar:write']},
   {id: 'agent.instructions', methods: ['GET'], path: '/api/v2/agent/instructions', anyOf: ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write']},
   {id: 'radar.sample', methods: ['POST'], path: '/api/v2/radar/sample', anyOf: ['radar:read']},
   {id: 'radar.plan', methods: ['GET'], path: '/api/v2/radar/plan', anyOf: ['radar:read']},

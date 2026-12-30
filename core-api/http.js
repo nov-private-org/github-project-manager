@@ -131,6 +131,11 @@ function createCoreApi(options = {}) {
         return sendJson(res, 200, isWrite ? await cues.save(pool, snapshot, body) : await cues.list(pool, snapshot));
       }
 
+      if (p === '/api/v2/rental/screen' && method === 'POST') {
+        const result = require('./rental').screen(body);
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
       // Long-lived background handbook for external Agents, tailored to this Token's scopes.
       if (p === '/api/v2/agent/instructions' && method === 'GET') {
         const hostHeader = String(req.headers.host || '').trim();
@@ -142,7 +147,7 @@ function createCoreApi(options = {}) {
           tokenName: principal.name,
           workflow: url.searchParams.get('workflow') || 'all',
         });
-        probe.offer(principal,manual);
+        if (!manual.workflows.rental) probe.offer(principal,manual);
         return sendJson(res,200,manual);
       }
 

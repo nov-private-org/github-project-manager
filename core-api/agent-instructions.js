@@ -2,7 +2,7 @@
 // 动态生成外部 Agent 的长期背景工作手册（按 Token scopes 裁剪），供 GET /api/v2/agent/instructions 返回。
 // 目标：把「创业雷达」与「飞书原生收件箱 → 灵感模块蒸馏」的完整规范内置到 GPM，
 // 外部 Agent 每次会话只需拉这一个端点，不需要 Owner 重复复制提示词。
-const VERSION = '2026-12-26.v7';
+const VERSION = '2026-12-30.v8';
 const { playbookLines } = require('./radar-playbook');
 const ALL_SCOPES = ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write'];
 
@@ -14,6 +14,15 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   const base = normalizeBase(baseUrl);
   const scopeSet = new Set((scopes || []).filter(s => ALL_SCOPES.includes(s)));
   const has = s => scopeSet.has(s);
+  if (workflow === 'rental') {
+    const allowed = scopeSet.size > 0;
+    return {
+      ok: allowed, version: VERSION, generated_at: new Date().toISOString(),
+      base_url: base, token_name: tokenName || null, scopes: [...scopeSet],
+      workflows: { distill: false, radar: false, triage: false, execute: false, rental: allowed },
+      instructions: allowed ? require('./rental').instructions(base) : '缺少手册访问权限',
+    };
+  }
   const wf = ['all', 'both', 'distill', 'radar'].includes(workflow) ? (workflow === 'both' ? 'all' : workflow) : 'all';
 
   const radarRead = has('radar:read');
@@ -179,6 +188,9 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('');
   }
 
+  if (wf === 'all' && scopeSet.size) {
+    L.push('- 仅当 Owner 明确说“找租房”或“搜租房”时，单独 GET ' + base + '/api/v2/agent/instructions?workflow=rental 并只执行返回的工作流 E。“两个都跑/全跑”不包含找租房。');
+  }
   L.push('## 每次会话的启动方式（长期配置一次即可）');
   L.push(`- 如果本文不是被直接注入，会话开始先调用 \`GET ${base}/api/v2/agent/instructions\`（默认或 \`?workflow=all\` 返回全部已授权工作流；只跑单条可加 \`?workflow=distill\` 或 \`?workflow=radar\`；带同一个 Bearer 头），把返回的 instructions 全文作为本次长期背景。以后 Owner 只说“跑蒸馏”“跑雷达”或“两个都跑”，不需要再复制提示词。`);
   L.push('- 执行前先用 1–2 句复述你本次要跑的工作流、权限范围和不会越权的边界；执行后只报告真实结果、准确统计、回执 ID、异常与下一步建议，不编造未执行的步骤或数据。');
