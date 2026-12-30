@@ -160,3 +160,14 @@ test('原稿导出按手机备份顺序保留封面，重复导入不新增稿�
   assert.ok((await read(pool,new URL('?export=1',url),dir)).items.some(x=>x.name===input.source));
   await assert.rejects(read(pool,new URL('?export=1&id=',url),dir));
 });
+
+test('按所选叙述思路生成，不接受任意指令，不多发请求',async()=>{
+  const id=await make(),input={id,platforms:['douyin']};
+  const calls=[];
+  const options={remaining:()=>1,write:messages=>{calls.push(messages);return null;}};
+  await assert.rejects(generate(pool,{...input,story:'other'},options),{status:400});
+  assert.equal(calls.length,0);
+  await (await generate(pool,{...input,story:'choice'},options)).done;
+  assert.equal(calls.length,1);
+  assert.match(calls[0][0].content,/讲一次选择/);
+});

@@ -3,6 +3,7 @@ import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useRef, useState } from 'react';
 import GlobalHeader from './GlobalHeader';
 import './drafts.css';
+import DraftStory from './DraftStory';
 import QuickDesk from './quick/QuickDesk';
 import {DraftFeedback,SyncIndicator,saveRevision,type Revision,type SyncInfo} from './DraftFeedback';
 import {DraftApproval,type Decision} from './DraftApproval';
@@ -119,7 +120,7 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
           <b>{'ABC'[i]}</b><h2>{v.style}</h2>
           <button aria-pressed={selected===i} onClick={()=>pick(v.style)}>{selected===i?'✓ 已选':'选这版'}</button>
         </div>}
-        <Editor onBlur={()=>persist(i)} allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
+        <Editor onInsert={text=>void persist(i,text)} onBlur={()=>persist(i)} allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
           onChange={text=>{
             setValues(old=>old.map((value,j)=>j===i?text:value));
             save(keyOf(v),text);
@@ -146,7 +147,7 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
   </>;
 }
 
-function Editor({name,value,original,onChange,allowCopy,onBlur}:{onBlur:()=>void;allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
+function Editor({name,value,original,onChange,allowCopy,onBlur,onInsert}:{onInsert:(text:string)=>void;onBlur:()=>void;allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
   const [warning,warn]=useState('');
   const [copied,setCopied]=useState(false);
   const field=useRef<HTMLTextAreaElement>(null);
@@ -167,6 +168,7 @@ function Editor({name,value,original,onChange,allowCopy,onBlur}:{onBlur:()=>void
       onChange={e=>change(e.target.value)} spellCheck={false}/>
     <div className="bx-foot">
       <span>{value.length} 字{value!==original?' · 已修改':''}</span>
+      <DraftStory body={value} limit={2000} apply={text=>{change(text);if(text!==original)onInsert(text);}}/>
       {value!==original && <button onClick={()=>change(original)}>恢复原稿</button>}
       {allowCopy&&<button className="bx-copy" onClick={copy} disabled={!value.trim()} aria-live="polite">
         {copied?'✓ 已复制':'复制全文'}</button>}

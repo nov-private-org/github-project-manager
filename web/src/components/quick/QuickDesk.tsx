@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {App,Button,Checkbox,Input,Modal} from 'antd';
 import {CloudDownloadOutlined,PlusOutlined,ReloadOutlined} from '@ant-design/icons';
 import {v2Req,type ModuleDetail} from '../../v2';
+import {StoryPicker} from '../DraftStory';
 import Backup from './Backup';
 import Editor from './Editor';
 import ImportDrafts from './ImportDrafts';
@@ -196,6 +197,7 @@ function Workspace({draft,remaining,refresh,committed,openModule}:SourceProps & 
   const [choices,choose]=useState<Partial<Record<Channel,number>>>(()=>({[p]:Number(last?.[1])||0}));
   const [selected,select]=useState<Channel[]>();
   const [error,warn]=useState(''),[busy,setBusy]=useState(false);
+  const [story,setStory]=useState('');
   const generated=draft.variants[p];
   const version=choices[p]||0;
   const running=platforms.filter(k=>draft.variants[k]?.run);
@@ -206,7 +208,7 @@ function Workspace({draft,remaining,refresh,committed,openModule}:SourceProps & 
     if(busy||!targets.length)return;
     setBusy(true);warn('');
     try{
-      await send({action:'generate',id:draft.id,platforms:targets});
+      await send({action:'generate',id:draft.id,platforms:targets,story:story||undefined});
       select(undefined);
     }catch(e){warn(problem(e));}
     finally{setBusy(false);refresh();}
@@ -238,7 +240,9 @@ function Workspace({draft,remaining,refresh,committed,openModule}:SourceProps & 
       okButtonProps={{disabled:!eligible||!targets.length||targets.length>remaining||!!running.length}}>
       <div className="qw-generate">
         <pre className="qw-snapshot">{draft.source}</pre>
-        <p>仅把上面的原话交给 GPM 免费模型。每个平台用 1 次，今天剩余 {remaining} 次。手稿、图片和视频会保留。</p>
+        <strong>叙述思路</strong>
+        <StoryPicker optional disabled={busy} value={story} onChange={setStory}/>
+        <p>按选定写法处理上面的原话，不发送手稿或素材。每个平台用 1 次，今天剩余 {remaining} 次。手稿、图片和视频会保留。</p>
         <div className="qw-row">
           {platforms.map(k=><Checkbox key={k} checked={targets.includes(k)} disabled={!available.includes(k)||busy}
             onChange={e=>select(e.target.checked?[...targets,k]:targets.filter(x=>x!==k))}>

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {digest, today, validate} = require('./drafts');
-const {ALLOWED, NAMES, compose, status} = require('./quick-drafts');
+const {ALLOWED, NAMES, compose, status, storyById} = require('./quick-drafts');
 const {sensitive} = require('./draft-feedback');
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
@@ -211,6 +211,7 @@ let running = false;
 async function generate(pool,input,{write,remaining}) {
   const id=identifier(input.id);
   if (!Array.isArray(input.platforms) || !input.platforms.length || input.platforms.length>5) fail('请选择要生成的平台');
+  const story=storyById(input.story);
   const platforms=[...new Set(input.platforms.map(channel))];
   if (running) fail('正在生成其他稿件，请稍后再试',409);
   if (remaining()<platforms.length) fail('今日备稿次数不足，可继续编辑手稿',409);
@@ -234,7 +235,7 @@ async function generate(pool,input,{write,remaining}) {
     const done = (async()=>{
       for (const p of platforms) {
         if (!(await save(p,{run,until:Date.now()+100000,state:'生成中'})).rowCount) continue;
-        const result=await compose(p,draft.source,write);
+        const result=await compose(p,draft.source,write,story?.id);
         await save(p,result);
       }
     })().finally(()=>{running=false;});

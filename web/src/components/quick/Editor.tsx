@@ -4,6 +4,7 @@ import {CheckCircleOutlined,CopyOutlined,ExportOutlined,ShareAltOutlined} from '
 import {channels,copyText,edition,fullText,previousEdit,problem,send,share,slot,
   type Channel,type Edit,type Topic} from './model';
 import {useQuickEdit} from './useQuickEdit';
+import DraftStory from '../DraftStory';
 import Materials from './Materials';
 
 type Props={
@@ -74,8 +75,9 @@ export default function Editor({draft,platform,version,committed,refresh}:Props)
         {platform==='xiaohongshu'&&count>20&&<span className="qw-hint">标题偏长，建议精简到 20 字以内。</span>}
       </div>}
       <div className="qw-field">
-        <div className="qw-heading">
+        <div className="qw-heading" style={{flexWrap:'wrap'}}>
           <label htmlFor="qw-body">{sales?'商品描述':'正文'}</label><span className="qw-hint">{[...value.body].length} 字</span>
+          <DraftStory body={value.body} limit={12000} disabled={conflict} apply={body=>change({body})}/>
           <Button type="link" disabled={!value.body.trim()} onClick={()=>void copy(value.body,'正文')}>复制正文</Button>
         </div>
         <Input.TextArea id="qw-body" value={value.body} maxLength={12000} rows={5}

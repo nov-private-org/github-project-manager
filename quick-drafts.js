@@ -11,7 +11,16 @@ const ALLOWED = ['douyin', 'xiaohongshu', 'xianyu', 'twitter', 'bilibili'];
 const NAMES = { douyin: '抖音', xiaohongshu: '小红书', xianyu: '闲鱼', twitter: 'X/Twitter', bilibili: 'B站' };
 const key = s => String(s || '').replace(/\s/g, '');
 
-function promptFor(platform, topic) {
+const stories = require('./scripts/draft-stories.json');
+function storyById(id) {
+  if (id === undefined || id === '') return;
+  const story = stories.find(s => s.id === id);
+  if (!story) throw Object.assign(Error('请选择已有叙述思路'), {status:400});
+  return story;
+}
+
+function promptFor(platform, topic, storyId) {
+  const story = storyById(storyId);
   const guide = fs.readFileSync(path.join(__dirname, 'docs', '平台文案模板.md'), 'utf8');
   const sections = guide.split(/^## /m);
   const common = sections.find(s => s.startsWith('通用铁律')) || '';
@@ -21,6 +30,7 @@ function promptFor(platform, topic) {
     { role: 'system', content: [
       `请给独立开发者写三条不同角度、可直接发的原创中文${NAMES[platform]}文案。只返回 JSON 对象 {"texts":["","",""]}，按给定风格卡顺序。`,
       common, rules,
+      ...(story ? ['三稿叙述思路：'+story.name+'。按「'+story.steps.join(' → ')+'」组织已有事实，分别从不同角度切入。缺少依据的步骤直接省略，不杜撰亲身经历、对话或效果。保持平台格式，不输出步骤名。'] : []),
       '风格卡：' + JSON.stringify(cards.map(c => ({ name: c.name, style: c.style }))),
       '铁律：只用用户给的事实改写，绝不编造日期、价格、营收、下载量、用户反馈、免费、开源或售后；不写链接、不写参考人名或内部备注。优先最省事的原始形态（一张截图+一句钩子、纯文字短帖、15秒不剪辑屏录），不默认要求精致视频或出镜；钩子先于制作精度，让人有看下去的欲望。三份的开场、重点、收尾必须不同。',
       platform === 'twitter' ? '每条 110 字以内。' : platform === 'douyin' ? '极简卡只给画面+配图文字+一句话，不写运镜分镜；口播卡才分行写画面和台词。' : platform === 'bilibili' ? '纯文字动态写成可直接发的短帖；屏录卡只写录哪几步与三行字幕，不写运镜转场。' : '每条不超过 500 字。',
@@ -38,10 +48,10 @@ function usable(list, platform) {
 
 const active=new Map();
 // Both legacy daily runs and the shared editor use the same free gateway and quality checks.
-async function compose(platform, source, write) {
+async function compose(platform, source, write, storyId) {
   let timer;
   try {
-    const result=await Promise.race([write(promptFor(platform,source), texts=>usable(texts,platform)),
+    const result=await Promise.race([write(promptFor(platform,source,storyId), texts=>usable(texts,platform)),
       new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),90000)})]);
     if(!usable(result?.texts,platform)||require('./draft-feedback').sensitive(JSON.stringify(result.texts)))
       return {error:'没有得到三份合格文案'};
@@ -118,4 +128,4 @@ function status(doc){
   const task=doc?.progress;
   if(task&&Date.now()-task.started<100000)return {...task,elapsed:Math.max(0,Math.floor((Date.now()-task.started)/1000))};
 }
-module.exports={start,status,ALLOWED,NAMES,promptFor,usable,compose};
+module.exports={storyById,start,status,ALLOWED,NAMES,promptFor,usable,compose};

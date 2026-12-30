@@ -70,3 +70,28 @@ test('停止显示过期进度，额度不足只保留原文，不循环填充�
   }
   assert.equal(qd.status({progress:{started:Date.now()-105000}}),undefined);
 });
+
+test('叙述思路只注入指定结构，原片、例句和作者不进入提示词', async () => {
+  const stories=require('../scripts/draft-stories.json');
+  assert.equal(new Set(stories.map(s=>s.id)).size,6);
+  for(const s of stories){
+    assert.equal(s.steps.length,3);
+    assert.equal(s.example.length,3);
+    assert.match(s.url,/^https:\/\/www\.(douyin|bilibili)\.com\/video\//);
+    const prompts=qd.promptFor('bilibili',topic,s.id);
+    assert.ok(prompts[0].content.includes(s.steps.join(' → ')));
+    assert.deepEqual(prompts[1],qd.promptFor('bilibili',topic)[1]);
+    for(const value of [s.url,s.author,...s.example])assert.ok(!JSON.stringify(prompts).includes(value));
+  }
+  assert.throws(()=>qd.storyById('custom instructions'),{status:400});
+  assert.throws(()=>qd.storyById({id:'demo'}),{status:400});
+  assert.equal(qd.storyById(undefined),undefined);
+  let calls=0;
+  const result=await qd.compose('douyin',topic,messages=>{
+    calls++;
+    assert.match(messages[0].content,/先看结果/);
+    return response;
+  },'demo');
+  assert.equal(calls,1);
+  assert.equal(result.versions.length,3);
+});
