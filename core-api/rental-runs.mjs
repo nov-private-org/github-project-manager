@@ -1,15 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {collect, sources, regions} from './rental-collect.mjs';
-import {webSearch} from '../web/src/components/shop/search-web.mjs';
-import {request} from '../web/src/components/shop/search.mjs';
+import {createPublic} from './rental-public.mjs';
 
-// Anonymous only. Never inherit a paid shop credential or retry on a different account.
-export function publicSearch(query,domain,fetcher=fetch) {
-  return webSearch({id:'exa'},query,[domain],null,(...args)=>request(fetcher,...args));
-}
-
-export function createRunner(dir, search=(q,d)=>publicSearch(q,d), provider='Exa 匿名公开索引') {
+export function createRunner(dir, search, provider='自定义检索') {
+  const channels=search?null:createPublic(dir);
+  if(channels)provider='公开直连 + '+channels.engine;
   const file=path.join(dir,'rental-runs.json');
   let active=null, error=null;
   function history() {
@@ -24,8 +20,8 @@ export function createRunner(dir, search=(q,d)=>publicSearch(q,d), provider='Exa
     const previous=history();
     active={started:new Date().toISOString(),done:0};
     error=null;
-    const input=batch ? {provider:'外部检索导入',search:async(_,d,r)=>batch[d+r]} : {search,provider};
-    collect({...input,history:previous,progress:done=>{active.done=done;}})
+    const input=batch ? {provider:'外部检索导入',search:async(_,d,r)=>batch[d+r]} : {search,provider,channels};
+    collect({...input,history:previous,progress:(done,stage)=>{active.done=done;active.stage=stage;}})
       .then(run=>{
         fs.mkdirSync(dir,{recursive:true,mode:0o700});
         const tmp=file+'.'+process.pid+'.tmp';
