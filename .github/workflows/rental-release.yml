@@ -1,5 +1,8 @@
 name: Rental live check and manual GPM release
 on:
+  push:
+    branches: [main]
+    paths: ['core-api/rental-*.mjs']
   pull_request:
     branches: [main]
     paths: ['core-api/rental-*.mjs', 'scripts/rental-smoke.mjs']
@@ -13,6 +16,7 @@ permissions:
   contents: read
 jobs:
   check:
+    if: github.event_name != 'push' || startsWith(github.event.head_commit.message, '[release-gpm] ')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -24,10 +28,10 @@ jobs:
           node-version: 24
       - run: node scripts/check.js && node --test tests/rental*.test.mjs
       - name: Check actual platform coverage
-        if: ${{ !inputs.deploy }}
+        if: (github.event_name == 'pull_request' && github.event.action == 'opened') || (github.event_name == 'workflow_dispatch' && !inputs.deploy)
         run: node scripts/rental-smoke.mjs
   production:
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.deploy) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[release-gpm] ')))
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -39,9 +43,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Check deployment prerequisites
+        env:
+          READY: ${{ secrets.GPM_DEPLOY_KEY != '' && secrets.GPM_KNOWN_HOSTS != '' }}
+        run: |
+          if [ "$READY" != true ]; then
+            echo '::warning::Missing GPM deployment credentials. Build checks will still run.'
+          fi
       - name: Build and run the existing release checks
         run: |
-          npm ci --prefix web
+          npm ci --prefix web --no-audit --no-fund
           npm run build --prefix web
           npm install --prefix "$RUNNER_TEMP/tools" playwright
           NODE_PATH="$RUNNER_TEMP/tools/node_modules" node scripts/resume-e2e.cjs
