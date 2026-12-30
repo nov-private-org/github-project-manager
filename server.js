@@ -2960,6 +2960,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      if (p === '/api/rental/runs') {
+        const {handleRuns} = await import('./core-api/rental-runs.mjs');
+        return await handleRuns(req, res, CONF_DIR, !!settings().accessPass || siteGate.localBypass(req), json);
+      }
       if (p === '/api/shop/search') {
         if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
             (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);

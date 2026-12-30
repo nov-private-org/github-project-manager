@@ -3,7 +3,7 @@ import { Dropdown, App } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import GlobalSearch from './GlobalSearch';
 import {
-  ReadOutlined, ShoppingOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
+  HomeOutlined, ReadOutlined, ShoppingOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
   EditOutlined, RadarChartOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
@@ -17,6 +17,7 @@ const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof Appsto
   { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
   { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
   { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
+  { key: 'rental', label: '找租房', href: '/?view=rental', icon: HomeOutlined },
   { key: 'shop', label: '万能购', href: '/?view=shop', icon: ShoppingOutlined },
   { key: 'radar', label: '创业雷达', href: '/radar', icon: RadarChartOutlined },
   { key: 'blue', label: '蓝海工作台', href: '/blue', icon: CompassOutlined },

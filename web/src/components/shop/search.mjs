@@ -50,7 +50,7 @@ async function bounded(response){
   }
   return out+decoder.decode();
 }
-async function request(fetcher,url,data,headers,timeout=8500){
+export async function request(fetcher,url,data,headers,timeout=8500){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeout);
   try{
