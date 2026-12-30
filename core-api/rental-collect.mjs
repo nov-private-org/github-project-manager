@@ -5,7 +5,7 @@ import {screen} from './rental.js';
 export const sources = [
   ['贝壳','ke.com',/\/(?:zufang|chuzu)\/(?:\w+\/)?[A-Z]*\d{6,}(?:\.html)?$/i],
   ['链家','lianjia.com',/\/(?:zufang|chuzu)\/(?:\w+\/)?[A-Z]*\d{6,}(?:\.html)?$/i],
-  ['安居客','anjuke.com',/\/g?fangyuan\/\d{6,}$/],
+  ['安居客','anjuke.com',/\/(?:g?fangyuan\/\d{6,}|(?:hui|gz)\/rent\/\d{6,}-\d+)$/],
   ['58同城','58.com',/\/(?:hezu|zufang)\/\d+x?\.shtml$/],
   ['房天下','fang.com',/\/(?:zf|chuzu)\/(?:\w+\/)?\d+_\d+\.html$/],
   ['乐有家','leyoujia.com',/\/zf\/detail\/[\w-]+\.html$/],
@@ -33,32 +33,37 @@ function dateOf(text, verb, today) {
   return Number.isFinite(ms) && new Date(ms).toISOString().startsWith(iso) && iso<=today ? iso : null;
 }
 
-export function parse(row, source, region, today) {
+export function parse(row, source, region, today, skipped={}) {
+  function drop(reason){
+    skipped[reason]=(skipped[reason]||0)+1;
+    return null;
+  }
   const [platform,domain,path] = source;
   let url;
-  try { url = new URL(row?.url); } catch { return null; }
+  try { url = new URL(row?.url); } catch { return drop('链接错误'); }
   if (!['http:','https:'].includes(url.protocol) || url.port || url.username || url.password ||
-      !(url.hostname===domain || url.hostname.endsWith('.'+domain))) return null;
+      !(url.hostname===domain || url.hostname.endsWith('.'+domain))) return drop('跨站或不安全链接');
   const id = url.searchParams.get('id');
   url.hash = url.search = '';
   url.pathname = url.pathname.replace(/\/$/,'');
   if (domain==='goofish.com' && id) url.searchParams.set('id',id);
-  if (!path.test(url.pathname+url.search)) return null;
+  if (!path.test(url.pathname+url.search)) return drop('非详情链接');
   url.protocol = 'https:';
   const title = String(row.title||'').slice(0,120).replace(/1\d{10}/g,'[隐藏]');
   const text = (title+'\n'+String(row.text||'').slice(0,6000)).normalize('NFKC');
   const gz = region===regions[0];
-  if (gz ? !/新塘/.test(text) || !/广州|增城/.test(text) : !/惠州|惠阳|惠城区|大亚湾|博罗|惠东|仲恺/.test(text)) return null;
-  if (/求租|求购|求合租/.test(title)) return null;
+  if (gz ? !/新塘/.test(text) || !/广州|增城/.test(text) : !/惠州|惠阳|惠城区|大亚湾|博罗|惠东|仲恺/.test(text)) return drop('地区不符或未知');
+  if (/求租|求购|求合租/.test(title)) return drop('求租帖');
   const prices = [...new Set([...text.matchAll(/(?<![\d.])(\d{2,6}(?:\.\d+)?)\s*(?:元|RMB|块)\s*\/\s*月/gi)].map(m=>+m[1]))];
   const rent = prices[0] ?? Number(text.match(/(?:月租|租金)\s*[:¥]?\s*(\d{2,5})(?!\d)/)?.[1]);
   const sqm = Number(text.match(/(\d{1,3}(?:\.\d+)?)\s*(?:m2|平方米|平米|平(?!台))/i)?.[1]);
-  if (!rent || !sqm || !/出租|整租|转租|租房|合租|月租/.test(text)) return null;
+  if (!rent || !sqm || !/出租|整租|转租|租房|合租|月租/.test(text)) return drop('缺价格、面积或出租证据');
   const layout = text.match(/房屋类型\s*:\s*(\d)室(\d)厅/) || text.match(/([0-9一二三两])\s*[房室]\s*([0-9一二三两])\s*厅/);
   const face = text.match(/(?:房屋朝向|朝向楼层|朝向|朝)\s*:?\s*([东西南北]{1,2})|([东西南北]{1,2})\s*朝向/);
   const direction = face?.[1] || face?.[2];
   const checks = {};
   if (layout) checks.layout = {pass:/[1一]/.test(layout[1]) && /[1一]/.test(layout[2]),evidence:layout[0]};
+  if(!layout && /(?:^|[^0-9])(?:[2-9]|两|二|三|四)室/.test(text)) checks.layout={pass:false};
   if (direction) checks.south = {pass:direction==='南',evidence:direction};
   if (/独立阳台|独享阳台/.test(text)) checks.balcony = {pass:true,evidence:'原文独立阳台'};
   if (/无阳台|没有阳台|共用阳台/.test(text)) checks.balcony = {pass:false};
@@ -137,26 +142,92 @@ function compare(rows, history) {
   }
 }
 
-export async function collect({search,provider,history=[],now=Date.now(),progress=()=>{},plan=sources}) {
+export async function collect({search,provider,history=[],now=Date.now(),progress=()=>{},plan=sources,channels}) {
   const today=day(now);
   const tasks=plan.flatMap(source=>regions.map(region=>({source,region})));
   // Oldest successful query first. A quota cutoff must not starve the tail on subsequent runs.
   const last = new Map();
   for (const run of history.filter(r=>r.provider===provider)) for (const p of run.platforms) for (const q of p.queries) {
     const key=q.domain+q.region;
-    if (!q.error && !last.has(key)) last.set(key,run.started);
+    if ((!q.error || (q.indexCalls && !q.indexError)) && !last.has(key)) last.set(key,run.started);
   }
-  const when=t=>last.get(t.source[1]+t.region)||'';
+  const attempted=new Set(history.filter(r=>r.provider===provider).flatMap(r=>r.platforms.flatMap(p=>
+    p.queries.filter(q=>q.indexCalls).map(q=>q.domain+q.region))));
+  const when=t=>last.get(t.source[1]+t.region)||(attempted.has(t.source[1]+t.region)?'1':'');
   tasks.sort((a,b)=>when(a).localeCompare(when(b)));
   const reports=[];
   let stop=false;
+  const directResults=new Map();
+  let retried=false;
+  if(channels){
+    // Complete all independent direct requests before shared search can throttle.
+    const domains=[...plan];
+    async function lane(){
+      while(domains.length){
+        const [,domain]=domains.shift();
+        for(const [city,region] of regions.entries()){
+          const page=await channels.direct(domain,city);
+          directResults.set(domain+region,page);
+          progress(directResults.size,'直连');
+        }
+      }
+    }
+    await Promise.all(Array.from({length:4},lane));
+  }
   async function worker() {
     while (tasks.length) {
       const {source,region}=tasks.shift();
       const [platform,domain]=source;
-      const query=region+' 整租 一室一厅 朝南 阳台 900元/月';
-      const entry={platform,domain,region,query,requests:0,hits:0,rows:[],modelCalls:0,modelTokens:0,searchCredits:null};
+      const topic=({'douban.com':'租房 转租 site:www.douban.com/group/topic/',
+        'xiaohongshu.com':'租房 房东直租 site:www.xiaohongshu.com/explore/',
+        'goofish.com':'出租 房东直租 site:www.goofish.com/item',
+        'ke.com':'整租 元/月 site:zu.ke.com/zufang/',
+        'lianjia.com':'整租 元/月 site:lianjia.com/zufang/'})[domain];
+      const query=region+' '+(channels?(topic||'整租 一室一厅 元/月 租房'):'整租 一室一厅 朝南 阳台 900元/月');
+      const entry={platform,domain,region,query,skipped:{},requests:0,hits:0,rows:[],modelCalls:0,modelTokens:0,searchCredits:null};
       reports.push(entry);
+      if(channels){
+        const page=directResults.get(domain+region);
+        entry.direct=page.url;
+        entry.directCalls=page.calls;
+        entry.directError=page.error;
+        entry.requests=page.calls;
+        entry.hits=page.rows.length;
+        for(const hit of page.rows){
+          const city=regions.indexOf(region);
+          // Only trust city-specific feeds. A Guangzhou-wide feed still needs Xintang in this card.
+          const cityFeed=/^(hui|huizhou)\.|^m\.anjuke\.com\/hui\//.test(page.url?.slice(8)||'');
+          const locality=city===0?'广州':cityFeed?'惠州':'';
+          const item=parse({...hit,text:locality+' 租房 '+hit.text},source,region,today,entry.skipped);
+          if(item)entry.rows.push(item);
+        }
+        if(!entry.rows.length){
+          entry.directError ||= '卡片缺少目标地区、详情链接、面积或价格';
+          let index=await channels.index(query,domain);
+          if(!retried && index.retryIn>0 && index.retryIn<=90000){
+            retried=true;
+            entry.firstError=index.error;
+            const priorCalls=index.calls;
+            progress(reports.length-1,'索引限流，等待一次自动重试');
+            await channels.wait(index.retryIn);
+            index=await channels.index(query,domain);
+            index.calls+=priorCalls;
+          }
+          entry.engine=index.engine;
+          entry.indexCalls=index.calls;
+          entry.indexError=index.error;
+          entry.requests+=index.calls;
+          entry.hits+=index.rows.length;
+          for(const hit of index.rows.slice(0,12)){
+            const item=parse(hit,source,region,today,entry.skipped);
+            if(item)entry.rows.push(item);
+          }
+          if(!entry.rows.length)entry.error=index.error||'索引无可解析详情';
+        }
+        entry.done=true;
+        progress(reports.filter(r=>r.done).length,'筛选与补查');
+        continue;
+      }
       if (stop) {entry.error='已停止，未请求'; continue;}
       try {
         entry.requests++;
@@ -164,7 +235,7 @@ export async function collect({search,provider,history=[],now=Date.now(),progres
         if (!Array.isArray(hits)) {entry.requests=0; throw Error('absent');}
         entry.hits=hits.length;
         for (const hit of hits.slice(0,12)) {
-          const item=parse(hit,source,region,today);
+          const item=parse(hit,source,region,today,entry.skipped);
           if (item) entry.rows.push(item);
         }
       } catch (e) {
@@ -175,7 +246,8 @@ export async function collect({search,provider,history=[],now=Date.now(),progres
       entry.done=true;
     }
   }
-  await Promise.all([worker(),worker()]);
+  if(channels)await worker();
+  else await Promise.all([worker(),worker()]);
   const rows=reports.flatMap(x=>x.rows);
   rows.sort((a,b)=>(a.age??Infinity)-(b.age??Infinity));
   compare(rows,history);
@@ -186,7 +258,7 @@ export async function collect({search,provider,history=[],now=Date.now(),progres
     return {name,hits:requests.reduce((n,r)=>n+r.hits,0),calls:requests.reduce((n,r)=>n+r.requests,0),
       collected:items.length,rejected:count('rejected'),pending:count('pending'),duplicate:count('duplicate'),
       modelTokens:0,modelCalls:0,searchCredits:null,
-      queries:requests.map(({query,domain,error,hits,region,rows})=>({query,domain,error,hits,region,collected:rows.length}))};
+      queries:requests.map(({rows,done,platform,...q})=>({...q,collected:rows.length}))};
   });
   return {started:new Date(now).toISOString(),finished:new Date().toISOString(),provider,platforms,rows};
 }

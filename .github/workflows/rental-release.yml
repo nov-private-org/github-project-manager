@@ -1,0 +1,63 @@
+name: Rental live check and manual GPM release
+on:
+  pull_request:
+    branches: [main]
+    paths: ['core-api/rental-*.mjs', 'scripts/rental-smoke.mjs']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        type: boolean
+        description: Deploy main to GPM and run a production rental round
+        default: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check.js && node --test tests/rental*.test.mjs
+      - name: Check actual platform coverage
+        if: ${{ !inputs.deploy }}
+        run: node scripts/rental-smoke.mjs
+  production:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency: gpm-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and run the existing release checks
+        run: |
+          npm ci --prefix web
+          npm run build --prefix web
+          npm install --prefix "$RUNNER_TEMP/tools" playwright
+          NODE_PATH="$RUNNER_TEMP/tools/node_modules" node scripts/resume-e2e.cjs
+      - name: Deploy and verify the production report
+        env:
+          SSH_KEY: ${{ secrets.GPM_DEPLOY_KEY }}
+          HOST_KEYS: ${{ secrets.GPM_KNOWN_HOSTS }}
+          NODE_PATH: ${{ runner.temp }}/tools/node_modules
+        run: |
+          set -eu
+          test -n "$SSH_KEY" && test -n "$HOST_KEYS" || { echo 'Missing GPM deployment credentials'; exit 1; }
+          umask 077
+          mkdir -p ~/.ssh
+          trap 'rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts' EXIT
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$HOST_KEYS" > ~/.ssh/known_hosts
+          unset SSH_KEY HOST_KEYS
+          SKIP_WEB_BUILD=1 bash scripts/deploy.sh
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@110.42.226.78 'cd ~/repo-board && node scripts/rental-smoke.mjs --production'

@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import {Alert, Button, Card, Flex, Select, Space, Table, Tag, Typography} from 'antd';
 import GlobalHeader from './GlobalHeader';
 
-type Query = {domain:string; region:string; query:string; error?:string; hits:number; collected:number};
+type Query = {skipped?:Record<string,number>; firstError?:string; direct?:string; directCalls?:number; directError?:string; engine?:string; indexCalls?:number; indexError?:string; domain:string; region:string; query:string; error?:string; hits:number; collected:number};
 type Platform = {
   name:string; hits:number; calls:number; collected:number; rejected:number; pending:number;
   duplicate:number; modelTokens:number; queries:Query[];
@@ -14,7 +14,7 @@ type Listing = {
   duplicateOf?:string; images:string[];
 };
 type Run = {started:string; provider:string; platforms:Platform[]; rows:Listing[]};
-type Snapshot = {active?:{done:number}; error?:string; limit:number; runs:Run[]};
+type Snapshot = {active?:{done:number;stage?:string}; error?:string; limit:number; runs:Run[]};
 const labels={pending:'待核实',rejected:'淘汰',duplicate:'重复'};
 const endpoint='/api/rental/runs';
 const headers={'x-repo-board':'1'};
@@ -32,16 +32,22 @@ export function Report({run}:{run:Run}) {
       <Space wrap>
         <b>采集 {sum('collected')}</b><span>淘汰 {sum('rejected')}</span>
         <span>待核实 {sum('pending')}</span><span>重复 {sum('duplicate')}</span>
-        <span>索引条目 {sum('hits')}</span><span>未完成查询 {incomplete}</span>
+        <span>原始条目 {sum('hits')}</span><span>未提取地区 {incomplete}</span>
       </Space>
-      <p>GPM 本轮未调用生成模型，消耗 0 Token。{imported?'导入前的搜索和 AI 用量未知。':'搜索服务请求 '+sum('calls')+' 次，服务方额度未返回。'}采集时间不代表房源更新时间。</p>
+      <p>GPM 本轮未调用生成模型，消耗 0 Token。{imported?'导入前的搜索和 AI 用量未知。':'网络请求 '+sum('calls')+' 次，服务方额度未返回。'}采集时间不代表房源更新时间。</p>
       <Table<Platform> size="small" rowKey="name" dataSource={run.platforms} pagination={false}
         scroll={{x:760}} expandable={{expandedRowRender:p=>p.queries.map(q=>
-          <p key={q.region}>site:{q.domain} {q.query} · {q.error || ('索引 '+q.hits+' / 采集 '+q.collected)}</p>)}}
+          <div key={q.region}>
+            <b>{q.region} · 条目 {q.hits} / 采集 {q.collected}</b>
+            {q.directCalls!=null&&<div>直连 {q.directCalls} 次 · {q.directError||'已提取'} {q.direct&&<a href={q.direct} target="_blank" rel="noreferrer">查看入口</a>}</div>}
+            {q.skipped&&<div>{Object.entries(q.skipped).map(([why,n])=>why+' '+n).join(' · ')}</div>}
+            {q.firstError&&<div>首次检索 {q.firstError}，已重试</div>}
+            {(q.engine||q.directCalls==null)&&<div>{q.engine||'索引'} {q.indexCalls!=null?q.indexCalls+' 次':''} · site:{q.domain} {q.query} · {q.indexError||q.error||'完成'}</div>}
+          </div>)}}
         columns={[
           {title:'平台',dataIndex:'name',render:name=><Button type="link" onClick={()=>setSource(name)}>{name}</Button>},
-          {title:'查询',render:(_,p)=>p.queries.some(q=>q.error)?<Tag color="orange">未完成</Tag>:p.collected?'已提取':'未提取详情'},
-          {title:imported?'导入批次':'请求',dataIndex:'calls'},{title:'索引',dataIndex:'hits'},
+          {title:'查询',render:(_,p)=>p.collected?<Tag color="green">已提取</Tag>:p.queries.some(q=>q.error)?<Tag color="orange">查看原因</Tag>:'未提取详情'},
+          {title:imported?'导入批次':'请求',dataIndex:'calls'},{title:'条目',dataIndex:'hits'},
           {title:'采集',dataIndex:'collected'},{title:'淘汰',dataIndex:'rejected'},
           {title:'待核实',dataIndex:'pending'},{title:'重复',dataIndex:'duplicate'},
           {title:'GPM Token',dataIndex:'modelTokens'},
@@ -113,7 +119,7 @@ export default function Rental() {
       <Typography.Title level={3}>找租房</Typography.Title>
       <div>广州新塘、惠州 · 月租 ≤ 1000 元 · 35–45㎡ · 纯住宅一室一厅 · 朝南独立阳台</div>
       <Space wrap>
-        <Button type="primary" loading={busy} disabled={!data} onClick={()=>void start()}>采集公开索引</Button>
+        <Button type="primary" loading={busy} disabled={!data} onClick={()=>void start()}>开始采集</Button>
         <Button onClick={()=>{setTick(t=>t+1);setError('');}}>刷新</Button>
         <label>导入检索 JSON <input type="file" accept=".json" disabled={busy} onChange={e=>{
           const f=e.target.files?.[0]; if(f) void start(f); e.target.value='';
@@ -121,8 +127,8 @@ export default function Rental() {
         {!!data?.runs.length&&<Select aria-label="采集历史" value={index} onChange={setIndex} style={{width:230}}
           options={data.runs.map((r,value)=>({value,label:format(r.started)}))}/>}
       </Space>
-      <div>每轮最多 {data?.limit??32} 次公开搜索。限流后停止，下一轮优先补查。缺少实拍、日照或夜间噪音证据的房源不作推荐。</div>
-      {data?.active&&<Alert type="info" title={'正在采集 '+data.active.done+' / '+data.limit+'，下方保留历史结果'}/>}
+      <div>先直连公开页面，缺少房源时自动补查索引。每轮最多 32 次直连和 33 次检索（含一次限流重试）。受限渠道单独冷却。缺少实拍、日照或夜间噪音证据的房源不作推荐。</div>
+      {data?.active&&<Alert type="info" title={(data.active.stage||'正在采集')+' '+data.active.done+' / '+data.limit+'，下方保留历史结果'}/>}
       {(error||data?.error)&&<Alert type="error" title={error||data?.error}/>}
       {run?<Report key={run.started} run={run}/>:<p>暂无已完成的采集记录</p>}
     </Flex>

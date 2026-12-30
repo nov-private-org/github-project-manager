@@ -49,3 +49,61 @@ test('workspace gate and import validation',async()=>{
   assert.equal(await invoke(false,'{}'),403);
   assert.equal(await invoke(true,'{"unknown":[]}'),400);
 });
+
+import {cards,createPublic} from '../core-api/rental-public.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('mobile SSR data is JSON, with nested HTML and separate listing IDs',()=>{
+  const data={listData:{data:{infolist:[{title:'整租',subTitle:'1室1厅·40㎡',price:'920',unit:'元/月',
+    detailaction:'//m.anjuke.com/hui/rent/123456-3/?ref=app'}],crumb:'<a>惠州</a>'}}};
+  const [hit]=cards('<script>window.SSR_DATA = '+JSON.stringify(data)+'</script>','https://m.anjuke.com/hui/rent/','anjuke.com');
+  assert.equal(parse({...hit,text:'惠州租房 '+hit.text},a,area,'2026-12-30').rent,920);
+});
+test('cards stay isolated and do not import off-domain links or navigation',()=>{
+  const html='<li><h2><a href="/zufang/123456x.shtml">出租</a></h2>1室 42㎡ <b>980</b>元/月<a href="/foo">小区</a></li>'+
+    '<li><a href="https://example.org/zufang/666666x.shtml">出租</a>70㎡ 1900元/月</li>';
+  const list=cards(html,'https://huizhou.58.com/zufang/','58.com');
+  assert.equal(list.length,1);
+  assert.doesNotMatch(list[0].text,/1900/);
+});
+test('shared search 429 cannot stop another platform, and Retry-After survives restart',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'rent-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  let calls=0,time=now;
+  const opts={clock:()=>time,env:{},fetcher:async url=>{
+    if(url.includes('mcp.exa.ai')){
+      calls++;
+      return new Response('',{status:429,headers:{'Retry-After':'130'}});
+    }
+    if(url.includes('huizhou.58.com'))return new Response('<li><h2><a href="/zufang/123456x.shtml">整租</a></h2>一室一厅 42㎡ 980元/月</li>');
+    return new Response('',{status:503});
+  }};
+  const run=await collect({now,channels:createPublic(dir,opts),plan:[a,b]});
+  assert.equal(run.platforms[1].collected,1);
+  assert.equal(run.platforms[0].calls,3);
+  assert.equal(calls,1);
+  time+=120000;
+  assert.equal((await createPublic(dir,opts).index('惠州','ke.com')).calls,0);
+  time+=11000;
+  assert.equal((await createPublic(dir,opts).index('惠州','ke.com')).calls,1);
+});
+test('Beike and Lianjia listing card links keep their own rent',()=>{
+  for(const source of sources.slice(0,2)){
+    const base='https://hui.'+source[1]+'/zufang/';
+    const html='<div class="content__list--item"><p class="content__list--item--title"><a href="/zufang/HUI123456.html">整租·绿湖新邨 1室1厅 南</a></p>38.00㎡ <em>800</em>元/月</div>';
+    const [hit]=cards(html,base,source[1]);
+    assert.equal(parse({...hit,text:'惠州租房 '+hit.text},source,area,'2026-12-30').rent,800);
+  }
+});
+test('a short index cooldown retries once, retaining both request counts',async()=>{
+  let calls=0,waited=0;
+  const channels={direct:async()=>({calls:0,rows:[],error:'未确认地区入口'}),
+    wait:async delay=>{waited+=delay;},
+    index:async()=>++calls===1?{rows:[],calls:1,error:'限流',retryIn:60000}:{rows:[listing],calls:1}};
+  const run=await collect({now,channels,plan:[a]});
+  assert.equal(waited,60000);
+  assert.equal(run.platforms[0].calls,3);
+  assert.equal(run.platforms[0].collected,1);
+});
