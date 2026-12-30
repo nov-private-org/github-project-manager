@@ -2977,6 +2977,21 @@ const server = http.createServer(async (req, res) => {
         const hash = s=>require('node:crypto').createHash('md5').update(s,'utf8').digest('hex');
         return json(res,await searchShop(input,{env,gpm,hash}));
       }
+      if (p === '/api/admin/shop-channels') {
+        if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
+            (!settings().accessPass && !siteGate.localBypass(req))) return json(res, { error: '仅限工作台管理员' }, 403);
+        if (!['GET', 'POST'].includes(req.method)) return json(res, { error: '仅支持 GET 和 POST' }, 405);
+        const {channelStatuses, saveChannel, testChannel} = await import('./web/src/components/shop/channel-admin.mjs');
+        const mergedEnv = () => ({...process.env, ...readJson(path.join(CONF_DIR, 'shop-search.json'), {})});
+        if (req.method === 'GET') return json(res, { channels: channelStatuses(mergedEnv()) });
+        const input = await readBody(req);
+        if (input && input.action === 'test') {
+          if (Object.keys(input).some(k => !['action', 'platform', 'query'].includes(k))) throw bad('请求字段有误');
+          const hash = s => require('node:crypto').createHash('md5').update(s, 'utf8').digest('hex');
+          return json(res, await testChannel({platform: input.platform, query: input.query}, {env: mergedEnv(), hash}));
+        }
+        return json(res, saveChannel(input, {confDir: CONF_DIR, env: {...process.env}}));
+      }
       if (p === '/api/shop/listings' || p === '/api/shop/supply' || p === '/api/shop/exact') {
         if (/^Bearer\s/i.test(req.headers.authorization || '') || req.headers['sec-fetch-site'] === 'cross-site' ||
             (!settings().accessPass && !siteGate.localBypass(req))) throw bad('请先登录工作台', 403);
@@ -3916,7 +3931,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/admin/shop' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

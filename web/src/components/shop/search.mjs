@@ -87,6 +87,16 @@ function rank(items){
     return true;
   });
 }
+// Local-only cache key salt so rotating a credential invalidates cached rows
+// immediately without putting any secret material in the returned payload.
+function configSalt(env){
+  let h=2166136261;
+  for(const k of Object.keys(env).filter(k=>k.startsWith('SHOP_')).sort()){
+    const s=k+'='+String(env[k]);
+    for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
+  }
+  return (h>>>0).toString(16);
+}
 export function createShopSearch(){
   // Ephemeral per-account cache. Store completed, clean responses only. In-flight
   // promises and raw vendor replies are never shared across Worker requests.
@@ -95,7 +105,7 @@ export function createShopSearch(){
     const {query,platform}=normalize(input);
     const cfg=searchConfig(env,gpm);
     const at=clock();
-    const key=JSON.stringify([owner,query,platform,cfg]);
+    const key=JSON.stringify([owner,query,platform,cfg,configSalt(env)]);
     shrink(cache,at);shrink(limits,at);shrink(cooldown,at);
     const cached=cache.get(key);
     if(cached)return {...cached.value,cached:true,elapsedMs:clock()-at,cost:['复用 5 分钟内的结果，未新增调用']};

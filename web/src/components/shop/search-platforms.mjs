@@ -48,12 +48,26 @@ function rows(data,count){
   if(data==null&&(count===0||count==='0'))return [];
   throw Error('format');
 }
+// Short, token-free vendor hint for the operator's connection test. Never throws
+// and never echoes long credential-like strings or URLs back to the browser.
+function safeDetail(...vals){
+  const s=vals.find(v=>typeof v==='string'&&v.trim())||'';
+  if(!s)return '';
+  return s.replace(/https?:\/\/\S+/gi,'').replace(/[A-Za-z0-9_=-]{24,}/g,'[已省略]').replace(/[\p{Cc}\p{Cf}]/gu,' ')
+    .replace(/\s+/g,' ').trim().slice(0,160);
+}
+function rejected(d,detail){
+  const e=Error('rejected');
+  e.detail=detail||safeDetail(d?.error_response?.sub_msg,d?.error_response?.error_msg,d?.error_response?.msg,
+    d?.error_response?.sub_errmsg,d?.sub_msg,d?.error_msg,d?.errorMessage,d?.message);
+  return e;
+}
 function decode(raw){
   // Preserve long identifiers. JSON.parse reviver source is used on modern runtimes.
   const d=JSON.parse(raw,(_k,v,context)=>typeof v==='number'&&!Number.isSafeInteger(v)&&
     /^\d{16,24}$/.test(context?.source||'')?context.source:v);
   if(!d||typeof d!=='object')throw Error('format');
-  if(d.error_response||d.error_code||d.errorCode||d.success===false)throw Error('rejected');
+  if(d.error_response||d.error_code||d.errorCode||d.success===false)throw rejected(d);
   return d;
 }
 function asUrl(s){
@@ -88,7 +102,7 @@ export async function platformSearch(config,query,env,post,hash,now){
       const head=r.jd_union_open_goods_query_responce||r.jd_union_open_goods_query_response;
       const nested=head?.queryResult??head?.result;
       const a=typeof nested==='string'?decode(nested):nested;
-      if(String(a?.code)!=='200')throw Error('rejected');
+      if(String(a?.code)!=='200')throw rejected(r,safeDetail(a?.message,a?.sub_msg));
       return rows(a.data,a.totalCount).map(v=>({title:v.skuName,price:v.priceInfo?.price,
         url:validID(v.skuId)?'https://item.jd.com/'+v.skuId+'.html':asUrl(v.materialUrl)}));
     }
@@ -131,7 +145,7 @@ export async function platformSearch(config,query,env,post,hash,now){
       const sign=await hmac('SHA-256',secret,secret+concat({...p,param_json:data})+secret);
       const params=new URLSearchParams({...p,sign,sign_method:'hmac-sha256',access_token:token});
       const r=decode(await post('https://openapi-fxg.jinritemai.com/buyin/queryShopAllianceProducts?'+params,data,json));
-      if(String(r.code)!=='10000')throw Error('rejected');
+      if(String(r.code)!=='10000')throw rejected(r,safeDetail(r.sub_msg,r.message));
       const a=r.data;
       return rows(a?.products??a?.product_list??a?.list??a?.data,a?.total).map(v=>({
         title:v.title||v.product_title||v.product_name,url:asUrl(v.product_url||v.detail_url),
@@ -148,7 +162,7 @@ export async function platformSearch(config,query,env,post,hash,now){
       for(const k of Object.keys(params).sort())fields.set(k,String(params[k]));
       const sign=await md5(fields.toString()+secret);
       const r=decode(await post('https://openapi.dewu.com/dop/api/v1/spu/batch_article_number',{...params,sign},json));
-      if(String(r.code)!=='200')throw Error('rejected');
+      if(String(r.code)!=='200')throw rejected(r,safeDetail(r.message,r.msg));
       return rows(r.data).map(v=>({title:v.title,text:v.article_number}));
     }
     default:throw Error('missing');

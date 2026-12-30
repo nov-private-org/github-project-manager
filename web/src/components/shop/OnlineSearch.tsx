@@ -96,6 +96,7 @@ function Coverage({cfg,result}:{cfg:Config;result?:ListingSet}){
       </div>;
     })}
     <p className="buy-small">单次耗时为服务器查询时间。仅估算新增搜索和模型调用成本，接口合同、服务器、网络另计。免费服务有额度限制。</p>
+    <p className="buy-small"><a href="/admin/shop">配置京东/拼多多/淘宝/1688 官方接口 Key 并测试连通</a>（¥0 API 调用费，保存即生效）</p>
     <CostPreview/>
   </details>;
 }

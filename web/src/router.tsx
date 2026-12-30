@@ -21,6 +21,7 @@ const loadMobile = () => import('./components/MobileApp');
 
 const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
+const ShopChannelAdmin = React.lazy(() => import('./components/ShopChannelAdmin'));
 const loadJobs = () => import('./jobs/JobHub');
 const JobHub = React.lazy(loadJobs);
 function warmJobs() {
@@ -41,7 +42,7 @@ const LazyRadar = React.lazy(loadRadar);
 const BlueWorkspace = React.lazy(() => import('./blue/src/main'));
 const LazyMobile = React.lazy(loadMobile);
 
-const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|m)?\/?$/;
+const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|m|admin\/shop)?\/?$/;
 
 function PageFor({ route }: { route: string }) {
   const pathname = route.split('?')[0];
@@ -52,6 +53,7 @@ function PageFor({ route }: { route: string }) {
   }
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
   if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
+  if (pathname === '/admin/shop') return <ShopChannelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile key={route} />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;
   if (/^\/video\/?$/.test(pathname)) return <LazyVideo />;

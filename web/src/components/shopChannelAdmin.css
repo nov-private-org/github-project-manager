@@ -1,0 +1,43 @@
+/* 万能购渠道管理：沿用 MASTER 的 navy/slate 色板与 8/10 高密度仪表盘规范 */
+.sc-admin{max-width:960px;margin:0 auto;padding:20px 20px 48px;color:#0f172a}
+.sc-topbar{display:flex;gap:18px;margin-bottom:10px;font-size:13px}
+.sc-back{color:#0369a1;text-decoration:none}
+.sc-back:hover{text-decoration:underline}
+.sc-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.sc-subtitle{margin:0;color:#475569;font-size:13px;line-height:1.6}
+.sc-subtitle code{font-size:12px;background:#e8ecf1;padding:1px 5px;border-radius:4px}
+.sc-card{margin-bottom:16px;border:1px solid #e2e8f0;background:#fff}
+.sc-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.sc-switch-wrap{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.sc-switch-wrap label{cursor:pointer}
+.sc-dot{font-size:14px}
+.sc-scope{margin:6px 0 12px;color:#334155;font-size:13px;line-height:1.65}
+.sc-apply{border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;margin-bottom:14px;padding:0}
+.sc-apply summary{cursor:pointer;padding:10px 12px;font-weight:600;font-size:13px;color:#0f172a;list-style:none;display:block}
+.sc-apply summary::-webkit-details-marker{display:none}
+.sc-apply summary::before{content:'▸';display:inline-block;margin-right:6px;color:#0369a1}
+.sc-apply[open] summary::before{content:'▾'}
+.sc-apply-body{padding:0 14px 12px}
+.sc-steps{margin:0 0 8px;padding-left:22px;font-size:13px;line-height:1.7;color:#334155}
+.sc-steps li{margin-bottom:4px}
+.sc-note{margin:6px 0 0;font-size:12px;color:#475569;line-height:1.6}
+.sc-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px 16px;margin-bottom:12px}
+.sc-field{min-width:0}
+.sc-label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;margin-bottom:5px}
+.sc-saved{font-size:12px;font-weight:500;color:#16a34a}
+.sc-missing{font-size:12px;font-weight:400;color:#94a3b8}
+.sc-hint{margin-top:4px;font-size:12px;color:#64748b}
+.sc-test-row{display:flex;align-items:flex-end;gap:12px;border-top:1px solid #e8ecf1;padding-top:12px}
+.sc-test-input{flex:1;min-width:200px}
+.sc-test-result{margin-top:12px}
+.sc-samples{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.7}
+.sc-samples small{color:#475569}
+.sc-foot{font-size:12px;color:#64748b;line-height:1.6;margin-top:8px}
+@media (max-width:640px){
+  .sc-admin{padding:14px 12px 36px}
+  .sc-header{flex-direction:column}
+  .sc-test-row{flex-direction:column;align-items:stretch}
+}
+@media (prefers-reduced-motion:reduce){
+  .sc-admin *{transition:none!important;animation:none!important}
+}
