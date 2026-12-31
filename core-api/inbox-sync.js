@@ -127,12 +127,25 @@ function buildItemContext(row, p, enrichIndex) {
     for (const u of p.links.slice(0, 20)) {
       const m = enrichIndex.media.get(u);
       if (m && (m.summary || m.text || m.title)) {
+        // Capture observed upstream content receipts, not a title or URL.
+        // Existing summary-only rows remain unverified until the original
+        // transcript/body is actually available on a subsequent sync.
+        const ready = require('./distill-ready');
+        const sourceText=typeof m.text==='string'?m.text:'';
+        const sourceSummary=typeof m.summary==='string'?m.summary:'';
+        let readReceipt;
+        if(m.method==='图文正文'&&ready.substantive(sourceText,16)&&ready.languageText(sourceText)!==ready.languageText(m.title)){
+          readReceipt={kind:'source_body',sourceHash:ready.hash(sourceText),excerpt:clipClean(sourceText,1200)};
+        }else if(m.method!=='未识别到语音'&&m.method!=='图文正文'&&ready.substantive(sourceText,16)&&ready.languageText(sourceText)!==ready.languageText(m.title)&&ready.substantive(sourceSummary,12)&&ready.languageText(sourceSummary)!==ready.languageText(m.title)&&ready.languageText(sourceText)!==ready.languageText(sourceSummary)){
+          readReceipt={kind:'transcript_and_summary',sourceHash:ready.hash(sourceText),summaryHash:ready.hash(sourceSummary)};
+        }
         vids.push({
           url: u,
           title: clipClean(m.title, 140),
           summary: clipClean(m.summary, 700),
           ...(!m.summary && m.text ? { transcript: clipClean(m.text, 700) } : {}),
           method: clipClean(m.method, 40),
+          ...(readReceipt?{readReceipt}:{}),
         });
       }
     }
