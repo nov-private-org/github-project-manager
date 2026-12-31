@@ -324,7 +324,7 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
   if((questWrite&&(questRead||inspRead))||(radarRead&&radarWrite)){
     L.push('## 红蓝海坐标：每次新增或修改商业内容后处理持久待估队列');
     if(questWrite&&(questRead||inspRead))L.push('- 普通模块：GET '+base+'/api/v2/market-quadrant/queue?kind=module&source=daily；有 quest:read + quest:write 时任务：GET '+base+'/api/v2/market-quadrant/queue?kind=quest。');
-    if(radarRead&&radarWrite)L.push('- 雷达候选模块：GET '+base+'/api/v2/market-quadrant/queue?kind=module&source=radar。');
+    if(radarRead&&radarWrite)L.push('- 雷达候选模块：GET '+base+'/api/v2/market-quadrant/queue?kind=module&source=radar；与原入箱读取一致，只能处理本Token提交的候选。');
     L.push('- 优先使用当前外部 Agent 自身模型估算，不追加付费模型请求；每项返回的 input_version 与 revision 原样提交，按真实队列计数报告已估/不适用/未估。已人工修订不可改写。');
     L.push('- X 为相对竞争压力：direct_competitors、leader_coverage、substitutes、acquisition_crowding 四维各取0/6/12.5/19/25，相加为 saturation。未知维度必须取12.5并列入 missing_dimensions；区间为已知之和加未知各0–25。无外部来源或缺维度须 low。');
     L.push('- Y 使用客单×月付费客户数×12或已有年流水条件公式，不是实收、净利润或交易证明。annual_low<=annual<=annual_high；在 basis 说明四维理由、价格与客户假设、边界。纯资讯/内部改进/无独立商业对象标 not_applicable，六个坐标/区间字段均null。');
