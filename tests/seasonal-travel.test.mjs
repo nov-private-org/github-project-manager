@@ -8,14 +8,18 @@ import {createTravelRunner,parseTravelImport,readOpenTravel,handleTravelRuns} fr
 
 const clock0=Date.parse('2026-12-31T09:00:00Z');
 function dir(t){const d=fs.mkdtempSync(join(tmpdir(),'gpm-travel-test-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;}
-const sample={place:'合成地点',region:'合成地区',country:'中国',category:'nature',seasons:['spring'],months:[3],seasonBasis:'合成测试信息',provider:'合成来源',sourceUrl:'https://example.invalid/fixture',publishedDate:'2026-03-01',summary:'合成短事实'};
-const v=value=>({value});
-const binding=(qid,name,category,region)=>({item:v('http://www.wikidata.org/entity/'+qid),itemLabel:v(name),category:v(category),...(region?{regionLabel:v(region)}:{})});
-const wikidataFixture=()=>new Response(JSON.stringify({results:{bindings:[
- binding('Q123','合成山','scenery','甲区'),binding('Q123','合成山','scenery','乙区'),
- binding('Q456','合成小吃','food'),binding('Q789','Q789','food'),
- {...binding('Q999','伪装来源','nature'),item:v('https://attacker.invalid/entity/Q999')}
-]}}),{headers:{'Content-Type':'application/sparql-results+json'}});
+const sample={place:'合成地点',region:'合成地区',country:'中国',category:'nature',seasons:['spring'],months:[3],seasonBasis:'合成测试信息',provider:'合成来源',sourceUrl:'https://example.org/fixture',publishedDate:'2026-03-01',summary:'合成短事实'};
+const claim=id=>({rank:'normal',mainsnak:{snaktype:'value',datavalue:{type:'wikibase-entityid',value:{id,'entity-type':'item'}}}});
+const entity=(id,name,properties={},modified='2026-12-20T12:00:00Z')=>({id,type:'item',labels:{zh:{value:name}},claims:Object.fromEntries(Object.entries(properties).map(([k,ids])=>[k,ids.map(claim)])),modified});
+const fixtureEntities=()=>({
+ Q107635:entity('Q107635','合成山',{P31:['Q8502'],P17:['Q148','Q423'],P131:['Q1361258','Q609980']}),
+ Q6127173:entity('Q6127173','合成小吃',{P31:['Q19861951'],P495:['Q148']}),
+ Q8502:entity('Q8502','山'),Q19861951:entity('Q19861951','食品种类'),
+ Q1361258:entity('Q1361258','甲区',{P17:['Q148']}),Q609980:entity('Q609980','乙区',{P17:['Q148']}),
+ Q999999:entity('Q999999','非固定实体',{P31:['Q8502'],P17:['Q148']})
+});
+const jsonResponse=(data,headers={})=>new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json',...headers}});
+const wikidataFixture=()=>jsonResponse({entities:fixtureEntities(),success:1});
 const settled=async runner=>{for(let i=0;i<100&&runner.snapshot().active;i++)await new Promise(r=>setTimeout(r,5));assert.equal(runner.snapshot().active,null);return runner.snapshot();};
 
 test('curated rows are dated reference facts, not live travel recommendations; no file on read',t=>{
@@ -40,6 +44,32 @@ test('import rejects forged verification, unsafe links, malformed dates, unknown
  assert.equal(rows.length,1);assert.equal(rows[0].evidence,'user-import');
  assert.equal(rows[0].currentStatus,'unknown');assert.equal(rows[0].isLive,false);
  assert.deepEqual(rows[0].seasons,['spring']);
+});
+
+test('travel source and license URLs reject private DNS, encoded credentials and personal contact parameters',()=>{
+ const rejects=[
+  'https://localhost.','https://foo.localhost.','https://foo.internal.','https://foo.LOCALHOST..',
+  'https://foo.internal.../travel','https://LOCALHOST%2e','https://foo%2Einternal%2E/travel',
+  'https://foo。localhost。/travel','https://foo.home.arpa./travel','https://127.0.0.1./travel',
+  'https://127.1/travel','https://0x7f000001/travel','https://[::1]/travel','https://foo..example.org/travel',
+  'https://example.org../travel','https://example.org:443/travel','https:example.org/travel',
+  'https://example.invalid/travel','https://foo.lan/travel'
+ ];
+ for(const param of [
+  'token=fixture','email=synthetic','signature=fixture','sig=fixture','SiG=fixture','refresh_token=fixture',
+  'X-Amz-Signature=fixture','API_KEY=fixture','%74oken=fixture','%2565mail=fixture','sig%6eature=fixture',
+  '%2573ig=fixture','to%256ben=fixture','session_id=fixture','x-amz-credential=fixture','phone_number=fixture',
+  'items%5Btoken%5D=fixture','%3fsig%3Dfixture','id=12%26token%3Dfixture',
+  'public=ok;email=fixture','bad=%zz&sig=fixture','email%EF%BC%9Dfixture','to%00ken=fixture','%2574oken=fixture'
+ ])for(const delimiter of ['?','#','#/travel/42?'])rejects.push('https://example.org/travel'+delimiter+param);
+ for(const field of ['sourceUrl','licenseUrl'])for(const url of rejects)
+   assert.throws(()=>parseTravelImport({version:1,rows:[{...sample,[field]:url}]},clock0),url);
+ for(const suffix of ['?id=42#description','?ref=travel#location-42','#/travel/42?mode=full&id=23',
+  '?site_name=East%20Lake#details','?title=100%25%20Spring','?tag=spring%2Ffall']){
+   const url='https://example.org/travel'+suffix;
+   const row=parseTravelImport({version:1,rows:[{...sample,sourceUrl:url,licenseUrl:url}]},clock0)[0];
+   assert.equal(row.sourceUrl,url);assert.equal(row.licenseUrl,url);
+ }
 });
 
 test('one URL/place can carry different seasons and evidence dates; only identical observations deduplicate',()=>{
@@ -69,17 +99,59 @@ test('import persists own deduplicated rows and history without any network; ren
  assert.equal(fs.readFileSync(join(d,'rental-runs.json'),'utf8'),'{"keep":true}');
 });
 
-test('fixed CC0 query is bounded, no redirect or credentials; malformed and duplicated bindings excluded',async()=>{
+test('fixed Action API catalogue request is bounded, no redirect, credentials or arbitrary destination',async()=>{
  let calls=0;const r=await readOpenTravel({now:()=>clock0,fetcher:async (url,opts)=>{
-   calls++;assert.equal(new URL(url).origin,'https://query.wikidata.org');
-   assert.match(new URL(url).searchParams.get('query'),/LIMIT 60$/);
+   calls++;const u=new URL(url);assert.equal(u.origin,'https://www.wikidata.org');assert.equal(u.pathname,'/w/api.php');
+   assert.equal(u.searchParams.get('action'),'wbgetentities');assert.equal(u.searchParams.get('props'),'labels|claims|info');
+   const ids=u.searchParams.get('ids').split('|');assert.equal(new Set(ids).size,ids.length);assert.ok(ids.length<=50);
+   assert.ok(ids.includes('Q107635')&&ids.includes('Q6127173'));assert.equal(u.searchParams.has('query'),false);
    assert.equal(opts.redirect,'manual');assert.equal(opts.credentials,'omit');assert.equal(opts.headers.Authorization,undefined);assert.doesNotMatch(opts.headers['User-Agent'],/quads|https?:/i);
    return wikidataFixture();
  }});
- assert.equal(calls,1);assert.equal(r.status,'success');assert.equal(r.rawCount,5);assert.equal(r.rows.length,2);
- assert.equal(r.rows[0].region,'乙区 / 甲区'.split(' / ').sort().join(' / '));assert.equal(r.rows[0].sourceUrl,'https://www.wikidata.org/wiki/Q123');
- assert.ok(r.rows.every(r=>r.evidence==='open-index'&&r.seasons.length===0&&r.months.length===0&&!r.isLive&&r.currentStatus==='unknown'&&!r.publishedDate&&!r.sourceUpdatedAt));
+ assert.equal(calls,1);assert.equal(r.status,'success');assert.equal(r.rawCount,2);assert.equal(r.missingCount,8);assert.equal(r.rows.length,2);
+ assert.equal(r.rows[0].region,'乙区 / 甲区'.split(' / ').sort().join(' / '));assert.equal(r.rows[0].sourceUrl,'https://www.wikidata.org/wiki/Q107635');
+ assert.equal(r.rows[0].country,'中国相关（多国实体）');assert.equal(r.rows[0].category,'scenery');
+ assert.equal(r.rows[1].country,'中国');assert.equal(r.rows[1].region,null);assert.equal(r.rows[1].category,'food');
+ assert.ok(r.rows.every(r=>r.evidence==='open-index'&&r.seasons.length===0&&r.months.length===0&&!r.isLive&&r.currentStatus==='unknown'&&!r.publishedDate&&r.sourceUpdatedAt==='2026-12-20T12:00:00.000Z'));
  assert.equal(r.nextAllowedAt,new Date(clock0+3600000).toISOString());
+});
+test('missing items, unsolicited entities, uncertain type and region stay unknown, no title-based claims',async()=>{
+ const entities={...fixtureEntities(),
+  Q1298577:entity('Q1298577','合成菜名',{},'2026-02-30T00:00:00Z'),
+  Q10520838:{id:'Q10520838',missing:'',type:'item'},
+  Q1133123:entity('Q999999','伪装ID',{P31:['Q19861951'],P495:['Q148']}),
+  Q609980:entity('Q609980','未证中国地区',{P17:['Q423']})
+ };
+ const r=await readOpenTravel({now:()=>clock0,fetcher:async()=>jsonResponse({entities,success:1})});
+ assert.equal(r.status,'success');assert.equal(r.rawCount,5);assert.equal(r.rows.length,3);assert.equal(r.missingCount,7);
+ const u=r.rows.find(x=>x.place==='合成菜名');assert.equal(u.category,'unknown');assert.equal(u.country,'国家/地区未知');assert.equal(u.region,null);assert.equal(u.sourceUpdatedAt,null);
+ const mountain=r.rows.find(x=>x.place==='合成山');assert.equal(mountain.region,'甲区');
+ assert.equal(r.rows.some(x=>x.place==='非固定实体'||x.place==='伪装ID'),false);
+ assert.equal(r.unknownCategory,1);assert.equal(r.unknownCountry,1);assert.equal(r.unknownRegion,2);
+});
+test('malformed claim data values cannot establish type, country or region',async()=>{
+ const entities=fixtureEntities();
+ for(const p of ['P31','P17','P131']){
+   const c=entities.Q107635.claims[p][0].mainsnak.datavalue;
+   c.type='string';
+ }
+ entities.Q107635.claims.P17[1].mainsnak.datavalue.value['entity-type']='property';
+ // An otherwise well-shaped region reference has malformed country evidence.
+ entities.Q609980.claims.P17[0].mainsnak.datavalue.type='string';
+ const r=await readOpenTravel({now:()=>clock0,fetcher:async()=>jsonResponse({entities,success:1})});
+ const mountain=r.rows.find(x=>x.entityId==='Q107635');
+ assert.equal(mountain.category,'unknown');assert.equal(mountain.country,'国家/地区未知');assert.equal(mountain.region,null);
+ assert.equal(r.rows.find(x=>x.entityId==='Q6127173').category,'food');
+});
+
+test('HTTP200 API error is not success; API rate limiting honors Retry-After; transport codes sanitized',async()=>{
+ let calls=0;
+ const limited=await readOpenTravel({now:()=>clock0,fetcher:async()=>{calls++;return jsonResponse({error:{code:'ratelimited',info:'synthetic secret'}},{'Retry-After':'172800'});}});
+ assert.equal(calls,1);assert.equal(limited.status,'blocked');assert.equal(limited.rows.length,0);assert.equal(limited.nextAllowedAt,new Date(clock0+172800000).toISOString());assert.doesNotMatch(limited.message,/synthetic secret/);
+ const invalid=await readOpenTravel({now:()=>clock0,fetcher:async()=>jsonResponse({error:{code:'invalid-parameter',info:'do not publish'}})});
+ assert.equal(invalid.status,'unavailable');assert.doesNotMatch(invalid.message,/do not publish/);
+ const transport=await readOpenTravel({now:()=>clock0,fetcher:async()=>{throw new TypeError('secret proxy endpoint',{cause:{code:'UND_ERR_CONNECT_TIMEOUT'}});}});
+ assert.equal(transport.status,'unavailable');assert.match(transport.message,/UND_ERR_CONNECT_TIMEOUT/);assert.doesNotMatch(transport.message,/secret/);
 });
 test('429 Retry-After persists, one request only, same provider not bypassed on restart; previous records stale',async t=>{
  const d=dir(t);let time=clock0,calls=0,mode='ok';
@@ -93,6 +165,7 @@ test('429 Retry-After persists, one request only, same provider not bypassed on 
  time+=3600001;mode='blocked';assert.equal(r.start({action:'collect'}).status,202);
  const latest=await settled(r);assert.equal(latest.runs[0].status,'blocked');assert.equal(latest.runs[0].succeeded,0);assert.equal(latest.runs[0].retained,true);
  assert.equal(latest.runs[0].observations.length,0);assert.equal(latest.sources[0].lastDataAt,first.sources[0].lastDataAt);
+ assert.equal(latest.sources[0].checkedAt,first.sources[0].checkedAt);assert.equal(latest.runs[0].retainedCount,2);
  assert.equal(latest.nextAllowedAt,new Date(time+172800000).toISOString());
  const restart=createTravelRunner(d,{now:()=>time,fetcher});
  assert.equal(restart.start({action:'collect'}).status,429);assert.equal(calls,2);
@@ -124,13 +197,64 @@ test('401/403/redirect/challenge/invalid schema each stop with no follow/retry',
 test('empty valid query is a zero observation, retains previous data without refreshing data timestamp',async t=>{
  const d=dir(t);let time=clock0,empty=false;
  const r=createTravelRunner(d,{now:()=>time,fetcher:()=>Promise.resolve(empty?
- new Response('{"results":{"bindings":[]}}',{headers:{'Content-Type':'application/json'}}):wikidataFixture())});
+ jsonResponse({entities:{},success:1}):wikidataFixture())});
  r.start({action:'collect'});const first=await settled(r);
  time+=3600001;empty=true;r.start({action:'collect'});const second=await settled(r);
- assert.equal(second.runs[0].collected,0);assert.equal(second.runs[0].retained,true);
+ assert.equal(second.runs[0].collected,0);assert.equal(second.runs[0].status,'empty');assert.equal(second.runs[0].succeeded,0);assert.equal(second.runs[0].retained,true);
  assert.equal(second.sources[0].lastDataAt,first.sources[0].lastDataAt);
  assert.equal(second.rows.length,first.rows.length);
+ assert.equal(second.sources[0].checkedAt,new Date(time).toISOString());
+ assert.notEqual(second.sources[0].checkedAt,first.sources[0].checkedAt);
+ assert.equal(second.runs[0].retainedCount,2);
+ assert.ok(second.rows.filter(x=>x.evidence==='open-index').every(x=>x.indexStatus==='retained'&&x.observedAt===first.sources[0].lastDataAt));
+ // Retention survives restarts and twenty subsequent imports evicting collection history.
+ const restart=createTravelRunner(d,{now:()=>time});
+ for(let i=0;i<21;i++)assert.equal(restart.start({action:'import',data:{version:1,rows:[sample]}}).status,202);
+ const reloaded=createTravelRunner(d,{now:()=>time}).snapshot();
+ assert.equal(reloaded.runs.some(x=>x.mode==='collect'),false);
+ assert.equal(reloaded.sources[0].lastDataAt,first.sources[0].lastDataAt);
+ assert.equal(reloaded.sources[0].checkedAt,second.sources[0].checkedAt);
 });
+test('partial responses merge fixed entity IDs and preserve missing old timestamps without new-row inflation',async t=>{
+ const d=dir(t);let time=clock0,mode='first';
+ const fetcher=async()=>{
+   const entities=fixtureEntities();
+   if(mode==='partial'){
+     delete entities.Q6127173;
+     entities.Q107635.claims.P31=[]; // classification changes; still same ID
+     entities.Q107635.modified='2026-12-30T01:00:00Z';
+   }
+   return jsonResponse({entities,success:1});
+ };
+ const r=createTravelRunner(d,{now:()=>time,fetcher});
+ r.start({action:'collect'});const first=await settled(r);
+ const old=first.rows.filter(x=>x.evidence==='open-index');
+ assert.equal(old.length,2);
+ time+=3600001;mode='partial';r.start({action:'collect'});
+ const second=await settled(r),current=second.rows.filter(x=>x.evidence==='open-index');
+ assert.equal(second.runs[0].status,'complete');assert.equal(second.runs[0].collected,1);
+ assert.equal(second.runs[0].retainedCount,1);assert.equal(second.runs[0].missingCount,9);
+ assert.equal(second.runs[0].observations.length,1);
+ assert.equal(current.length,2);assert.equal(new Set(current.map(x=>x.entityId)).size,2);
+ const stale=current.find(x=>x.entityId==='Q6127173'),fresh=current.find(x=>x.entityId==='Q107635');
+ assert.equal(stale.indexStatus,'retained');assert.equal(stale.observedAt,old.find(x=>x.entityId==='Q6127173').observedAt);
+ assert.equal(fresh.indexStatus,'observed');assert.equal(fresh.category,'unknown');assert.equal(fresh.id,'wd-Q107635');
+ assert.equal(fresh.observedAt,new Date(time).toISOString());assert.equal(second.sources[0].lastDataAt,fresh.observedAt);
+ assert.equal(second.runs.find(x=>x.id===first.runs[0].id).observations[0].category,'scenery');
+ const restart=createTravelRunner(d,{now:()=>time,fetcher}).snapshot();
+ assert.deepEqual(restart.rows,second.rows);
+ // Legacy category-based IDs migrate without cloning an entity.
+ const file=join(d,'seasonal-travel-v1.json'),stored=JSON.parse(fs.readFileSync(file,'utf8'));
+ stored.indexRows=stored.indexRows.map(x=>({...x,entityId:undefined,indexStatus:undefined,id:x.id+'-'+x.category}));
+ fs.writeFileSync(file,JSON.stringify(stored));
+ const legacy=createTravelRunner(d,{now:()=>time,fetcher});
+ time+=3600001;mode='first';legacy.start({action:'collect'});
+ const recovered=await settled(legacy);
+ assert.equal(recovered.rows.filter(x=>x.evidence==='open-index').length,2);
+ assert.equal(recovered.runs[0].collected,2);assert.equal(recovered.runs[0].retainedCount,0);
+ assert.ok(recovered.rows.filter(x=>x.evidence==='open-index').every(x=>x.indexStatus==='observed'));
+});
+
 test('handler owner gate rejects missing header, bearer, cross-site and invalid body; GET does not write',async t=>{
  const d=dir(t);
  async function invoke({method='GET',headers={},trusted=true,body=''}={}){

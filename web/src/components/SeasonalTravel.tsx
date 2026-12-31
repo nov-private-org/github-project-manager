@@ -2,21 +2,22 @@ import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Alert,Button,Card,Empty,Flex,Input,Pagination,Space,Spin,Tag,Typography} from 'antd';
 import {CloudDownloadOutlined,EnvironmentOutlined,LinkOutlined,ReloadOutlined,UploadOutlined} from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
+import TravelPhoto from './TravelPhoto';
 import './SeasonalTravel.css';
 
 type Season='spring'|'summer'|'autumn'|'winter';
-type Category='scenery'|'nature'|'food'|'notice';
+type Category='scenery'|'nature'|'food'|'notice'|'unknown';
 type Row={
   id:string;sourceId:string;place:string|null;region:string|null;country:string;category:Category;
   seasons:Season[];months:number[];seasonBasis:string|null;summary:string|null;sourceUrl:string;sourceLocator?:string|null;provider:string;
   publishedDate:string|null;eventDate:string|null;sourceUpdatedAt:string|null;observedAt:string;
   validUntil:string|null;currentStatus:'unknown';isLive:false;event:string;license:string;licenseUrl:string|null;
-  evidence:'source-read'|'open-index'|'user-import';
+  evidence:'source-read'|'open-index'|'user-import';entityId?:string;indexStatus?:'observed'|'retained';
 };
 type Run={
  id:string;mode:'collect'|'import';status:string;started:string;finished?:string;total:number;
  attempted:number;settled:number;succeeded:number;rawCount?:number|null;collected:number;message:string;
- retained?:boolean;observations?:Row[];
+ retained?:boolean;retainedCount?:number;missingCount?:number|null;observations?:Row[];
 };
 type Source={id:string;provider:string;url:string|null;license:string;termsUrl?:string;cadence:string;checkedAt:string|null;lastDataAt?:string|null};
 type Snapshot={version:1;active:Run|null;error:string|null;nextAllowedAt:string|null;coverage:string;rows:Row[];runs:Run[];sources:Source[]};
@@ -24,10 +25,10 @@ type Snapshot={version:1;active:Run|null;error:string|null;nextAllowedAt:string|
 const endpoint='/api/travel/runs';
 const seasonLabel:Record<Season,string>={spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季'};
 const seasonOrder:Season[]=['spring','summer','autumn','winter'];
-const categoryLabel:Record<Category,string>={scenery:'山水风景',nature:'自然景观',food:'地方美食',notice:'开放与出行公告'};
-const categoryColor:Record<Category,string>={scenery:'blue',nature:'green',food:'gold',notice:'orange'};
+const categoryLabel:Record<Category,string>={scenery:'山水风景',nature:'自然景观',food:'地方美食',notice:'开放与出行公告',unknown:'类别未核实'};
+const categoryColor:Record<Category,string>={scenery:'blue',nature:'green',food:'gold',notice:'orange',unknown:'default'};
 const evidenceLabel:Record<Row['evidence'],string>={'source-read':'原文短事实','open-index':'开放实体索引','user-import':'用户导入 · 待核实'};
-const statusLabel:Record<string,string>={running:'采集中',complete:'已结束',interrupted:'已中断',blocked:'来源受限',unavailable:'来源不可用'};
+const statusLabel:Record<string,string>={running:'采集中',complete:'已结束',interrupted:'已中断',blocked:'来源受限',unavailable:'来源不可用',empty:'未取得可用记录'};
 const events:Record<string,string>={closure_reported:'曾报告关闭',reopening_reported:'曾报告恢复'};
 const format=(s:string|null|undefined)=>!s?'未知':s.length===10?s:new Date(s).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});
 const headers={'x-repo-board':'1'};
@@ -90,6 +91,7 @@ function SourceLink({url,children}:{url:string|null;children:React.ReactNode}){
 function TravelCard({row}:{row:Row}){
  return <Card size="small" className="travel-record" title={<Space size={6} wrap><Tag color={categoryColor[row.category]}>{categoryLabel[row.category]}</Tag><Tag>{evidenceLabel[row.evidence]}</Tag></Space>}>
    <h3>{row.place||'具体地点待核实'}</h3>
+   <TravelPhoto row={row}/>
    <div className="travel-location"><EnvironmentOutlined aria-hidden="true"/> {[row.country,row.region||'地区未知'].join(' · ')}</div>
    <div className="travel-seasons">{row.seasons.length?row.seasons.map(s=><Tag key={s}>{seasonLabel[s]}</Tag>):<Tag>适游季未知</Tag>}
    {row.months.length>0&&<span>{row.months.join('、')}月</span>}</div>
@@ -102,6 +104,7 @@ function TravelCard({row}:{row:Row}){
       <dt>来源更新时间</dt><dd>{format(row.sourceUpdatedAt)}</dd>
       <dt>资料核对/采集</dt><dd>{format(row.observedAt)}</dd>
    </dl>
+   {row.indexStatus==='retained'&&<div className="travel-note"><Tag color="orange">本轮未取到 · 保留历史记录</Tag> 原采集时间未更新。</div>}
    <div className="travel-note">当前开放、客流与实际游览体验均未知。非现场实时数据。</div>
    <div className="travel-source"><SourceLink url={row.sourceUrl}>{row.provider} · 原始来源</SourceLink></div>
    {row.sourceLocator&&<div className="travel-note">原文位置：{row.sourceLocator}</div>}
@@ -178,7 +181,7 @@ export default function SeasonalTravel(){
       <div><Typography.Title level={3} style={{margin:'0 0 6px'}}>四季旅游</Typography.Title>
        <div className="travel-note">按季节、地区寻找山水、自然景观和地方美食。先看真实来源，再决定去哪。</div></div>
       <Space wrap>
-       <Button type="primary" icon={<CloudDownloadOutlined/>} loading={busy} disabled={!snapshot||cooldown} onClick={()=>void submit('collect')}>采集开放数据</Button>
+       <Button type="primary" icon={<CloudDownloadOutlined/>} loading={busy} disabled={!snapshot||cooldown} onClick={()=>void submit('collect')}>采集首批公开实体</Button>
        <Button icon={<ReloadOutlined/>} onClick={()=>setRefresh(v=>v+1)}>刷新记录</Button>
        <Button icon={<UploadOutlined/>} disabled={!snapshot||busy} onClick={()=>fileRef.current?.click()}>导入资料 JSON</Button>
        <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label="导入资料 JSON 文件" onChange={e=>{const f=e.target.files?.[0];if(f)void submit('import',f);e.target.value='';}}/>
@@ -190,7 +193,7 @@ export default function SeasonalTravel(){
     {snapshot?.active&&<Alert type="info" showIcon title={snapshot.active.message}
       description={'尝试 '+snapshot.active.attempted+' / 已结算 '+snapshot.active.settled+' / 成功 '+snapshot.active.succeeded+' / 计划 '+snapshot.active.total+'；保留历史资料'}/>}
     {cooldown&&<Alert type="warning" title={'来源冷却至 '+format(snapshot?.nextAllowedAt)} description="不切换接口或其他来源绕过限制。可继续浏览和导入合法资料。"/>}
-    {lastCollect&&(lastCollect.status!=='complete'||lastCollect.retained)&&<Alert type="warning" title={statusLabel[lastCollect.status]||lastCollect.status} description={lastCollect.message+(lastCollect.retained?'；下方开放索引保留上次结果，核对时间未更新。':'')}/>}
+    {lastCollect&&(lastCollect.status!=='complete'||lastCollect.retained||!!lastCollect.missingCount)&&<Alert type="warning" title={lastCollect.status==='complete'&&lastCollect.missingCount?'部分实体未取得':statusLabel[lastCollect.status]||lastCollect.status} description={lastCollect.message+(lastCollect.retained?'；'+(lastCollect.retainedCount??'部分')+' 条旧资料保留原采集时间，未计入本轮新增。':'')}/>}
     {stale&&<Alert type="warning" title="开放索引超过24小时未更新，属于历史资料。"/>}
     {!snapshot&&!error?<Spin size="large"/>:<>
       <div className="travel-season-grid" role="group" aria-label="季节快捷筛选">
@@ -214,7 +217,7 @@ export default function SeasonalTravel(){
       <Card size="small" title="采集来源与历史" extra={<span className="travel-note">当前资料 {rows.length} 条 · 季节线索 {known}（待核 {pendingSeason}） · 未知 {unknown}</span>}>
        <div className="travel-sources-grid">{snapshot?.sources.map(s=><div key={s.id} className="travel-source-info">
         <strong><SourceLink url={s.url}>{s.provider}</SourceLink></strong><div className="travel-note">{s.cadence}</div>
-        <div><SourceLink url={s.termsUrl||null}>{s.license}</SourceLink></div><div className="travel-note">最近成功核对：{format(s.checkedAt)}</div>{s.id==='wikidata-cn'&&<div className="travel-note">显示数据采集时间：{format(s.lastDataAt)}</div>}
+        <div><SourceLink url={s.termsUrl||null}>{s.license}</SourceLink></div><div className="travel-note">{s.id==='wikidata-cn'?'最近有效来源应答：':'最近原文核对：'}{format(s.checkedAt)}</div>{s.id==='wikidata-cn'&&<div className="travel-note">最近取得数据时间：{format(s.lastDataAt)}</div>}
        </div>)}</div>
        <Flex gap={8} wrap="wrap" align="center" style={{marginTop:12}}>
         <TravelPicker label="采集历史" history value={historyId} onChange={v=>{setHistoryId(v);resetFilters();}}
@@ -223,7 +226,7 @@ export default function SeasonalTravel(){
        </Flex>
        <details className="travel-import-help"><summary>JSON 导入格式与许可边界</summary>
         <p>文件为 version: 1 与 rows 数组（最多200条）。每条必填 country、category、provider、sourceUrl，place 或 region 至少一个。可选 seasons（spring/summer/autumn/winter）、months（1–12）、seasonBasis、publishedDate、sourceUpdatedAt（YYYY-MM-DD）、sourceLocator（原文事实位置）、summary（最多160字符的自写事实）、license、licenseUrl。用户导入只标“待核实”；不会自动读取链接、保存媒体或变成实时数据。禁止输入私人/敏感链接、账号、凭证或个人数据。</p>
-        <pre>{JSON.stringify({version:1,rows:[{place:'（填写实际地点）',region:'（实际地区）',country:'中国',category:'nature',seasons:[],provider:'（原始来源机构）',sourceUrl:'https://example.invalid/source',publishedDate:null,summary:null}]},null,2)}</pre>
+        <pre>{JSON.stringify({version:1,rows:[{place:'（填写实际地点）',region:'（实际地区）',country:'中国',category:'nature',seasons:[],provider:'（原始来源机构）',sourceUrl:'https://example.org/source',publishedDate:null,summary:null}]},null,2)}</pre>
        </details>
       </Card>
     </>}

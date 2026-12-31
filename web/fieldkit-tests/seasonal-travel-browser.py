@@ -37,6 +37,8 @@ with sync_playwright() as p:
         assert page.get_by_text('东湖樱花园',exact=True).count()==0
         page.get_by_role('button',name='清空筛选').click()
         page.get_by_role('button',name=re.compile('^春季')).click()
+        spring=page.locator('.travel-record').filter(has_text='东湖樱花园')
+        assert spring.count()==1 and '原文短事实' in spring.inner_text()
         assert page.locator('.travel-record').filter(has_text='合成HTTP旅行地点').count()==1
         assert '合成三月测试' in page.locator('.travel-record').filter(has_text='合成HTTP旅行地点').inner_text()
         page.get_by_role('button',name='清空筛选').click()
@@ -58,7 +60,7 @@ with sync_playwright() as p:
         assert page.locator('.travel-record').count()==0
         page.get_by_role('button',name='清空筛选').click()
         if width==1440:
-            payload=dict(version=1,rows=[dict(place='合成浏览器导入地点',region='隔离验证区',country='中国',category='food',provider='合成浏览器来源',sourceUrl='https://example.invalid/browser-fixture',seasons=[],summary='用于浏览器测试，非真实旅行资料')])
+            payload=dict(version=1,rows=[dict(place='合成浏览器导入地点',region='隔离验证区',country='中国',category='food',provider='合成浏览器来源',sourceUrl='https://example.org/browser-fixture',seasons=[],summary='用于浏览器测试，非真实旅行资料')])
             page.locator('input[type=file]').set_input_files(dict(name='synthetic-travel.json',mimeType='application/json',buffer=json.dumps(payload,ensure_ascii=False).encode()))
             page.get_by_text('合成浏览器导入地点',exact=True).wait_for()
             card=page.locator('.travel-record').filter(has_text='合成浏览器导入地点')

@@ -34,6 +34,23 @@ async function main() {
   const second={...first,id:'synthetic-2',title:'合成未知岗位',company:'合成厂商乙',url:'https://example.org/careers?id=2',city:'深圳',start:'',work:'',experience:'',pay:''};
   parts[feeds[0].key]={...parts[feeds[0].key],rows:[first,second],total:2,scanned:2,received:2,overlap:0};
   fs.writeFileSync(path.join(conf+'-jobs','clean-jobs-cities.json'),JSON.stringify({schema:3,parts,checks:{[first.id]:{url:first.url,state:'matched',at:now,proof:'detail',firstPosted:date}},history:{}}),{mode:0o600});
+  // This synthetic previous open-index observation lets the integrated browser
+  // check unknown-season filtering and an empty collection through the real
+  // HTTP handler without initiating a single outbound request.
+  if(process.env.GPM_ROUTE_INTEGRATION_BROWSER==='1'){
+    const travelDir=conf+'-travel';fs.mkdirSync(travelDir,{mode:0o700});
+    const observedAt=new Date(now-3600001).toISOString();
+    const indexRow={id:'wd-Q107635',entityId:'Q107635',indexStatus:'observed',sourceId:'wikidata-cn',provider:'合成来源（测试）',
+      place:'合成未知季节实体',country:'国家/地区未知',region:null,category:'unknown',seasons:[],months:[],
+      seasonBasis:null,summary:null,publishedDate:null,eventDate:null,sourceUpdatedAt:null,sourceLocator:'合成索引',
+      sourceUrl:'https://www.wikidata.org/wiki/Q107635',license:'合成测试数据',licenseUrl:null,
+      currentStatus:'unknown',isLive:false,validUntil:null,event:'reference',observedAt,evidence:'open-index'};
+    const prior={id:'synthetic-prior',mode:'collect',status:'complete',started:observedAt,finished:observedAt,
+      total:1,attempted:1,settled:1,succeeded:1,collected:1,rawCount:1,observations:[indexRow],
+      message:'合成历史（测试）',retained:false};
+    fs.writeFileSync(path.join(travelDir,'seasonal-travel-v1.json'),JSON.stringify({version:1,runs:[prior],
+      indexRows:[indexRow],imported:[],active:null,nextAllowedAt:null}),{mode:0o600});
+  }
   const guard=path.join(root,'deny-external.cjs');
   fs.writeFileSync(guard,`
 const net=require('node:net'),orig=net.Socket.prototype.connect;
@@ -45,7 +62,15 @@ net.Socket.prototype.connect=function(...args){
 };
 const real=globalThis.fetch;
 globalThis.fetch=(url,opts)=>{
-  if(!['127.0.0.1','localhost','[::1]'].includes(new URL(typeof url==='string'||url instanceof URL?url:url.url).hostname)) return Promise.reject(Error('isolated jobs tests: outside network disabled'));
+  const parsed=new URL(typeof url==='string'||url instanceof URL?url:url.url);
+  // Exact adapter interception, explicitly synthetic and never a real network call.
+  if(process.env.GPM_ROUTES_TRAVEL_FIXTURE==='1'&&parsed.origin==='https://www.wikidata.org'&&parsed.pathname==='/w/api.php'){
+    const ids=parsed.searchParams.get('ids')?.split('|')||[];
+    if(parsed.searchParams.get('action')!=='wbgetentities'||!ids.includes('Q107635')||ids.length>50||
+      opts?.redirect!=='manual'||opts?.credentials!=='omit') return Promise.reject(Error('unexpected travel fixture request'));
+    return Promise.resolve(new Response(JSON.stringify({entities:{},success:1}),{headers:{'Content-Type':'application/json'}}));
+  }
+  if(!['127.0.0.1','localhost','[::1]'].includes(parsed.hostname)) return Promise.reject(Error('isolated jobs tests: outside network disabled'));
   return real(url,opts);
 };`,{mode:0o600});
   let app,pgStarted=false;
@@ -55,7 +80,7 @@ globalThis.fetch=(url,opts)=>{
     pgStarted=true;
     invoke(psql,[dbUrl,'-c','CREATE TABLE blobs (key text primary key, content text, encoding text, size int, updated_at timestamptz default now())']);
     const log=fs.openSync(path.join(root,'server.log'),'w',0o600);
-    app=spawn(process.execPath,['--require',guard,'server.js'],{cwd:repo,env:{...env,DATABASE_URL:dbUrl,REPO_BOARD_HOME:conf,BIND_HOST:'127.0.0.1',PORT:String(appPort),GPM_CORE_API_ENABLE:'0'},stdio:['ignore',log,log]});
+    app=spawn(process.execPath,['--require',guard,'server.js'],{cwd:repo,env:{...env,DATABASE_URL:dbUrl,REPO_BOARD_HOME:conf,BIND_HOST:'127.0.0.1',PORT:String(appPort),GPM_CORE_API_ENABLE:'0',GPM_ROUTES_TRAVEL_FIXTURE:process.env.GPM_ROUTE_INTEGRATION_BROWSER==='1'?'1':'0'},stdio:['ignore',log,log]});
     fs.closeSync(log);
     for(let i=0;i<40;i++) {
       if(app.exitCode!==null) throw Error('Local server exited');

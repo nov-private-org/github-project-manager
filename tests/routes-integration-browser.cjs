@@ -13,7 +13,11 @@ async function main(){
   assert.equal((await get('/api/travel/runs')).status,403);
   const header={'x-repo-board':'1','content-type':'application/json'};
   const rentalBefore=await (await get('/api/rental/runs',{headers:header})).json();
-  const source={place:title,region:'合成区域',country:'中国',category:'nature',seasons:['spring'],months:[3],seasonBasis:'合成三月线索',provider:'合成数据源',sourceUrl:'https://example.invalid/integration-fixture'};
+  const travelBefore=await (await get('/api/travel/runs',{headers:header})).json();
+  const priorIndex=travelBefore.rows.find(v=>v.id==='wd-Q107635');
+  assert.ok(priorIndex && priorIndex.currentStatus==='unknown'&&priorIndex.seasons.length===0);
+  const priorSource=travelBefore.sources.find(v=>v.id==='wikidata-cn');
+  const source={place:title,region:'合成区域',country:'中国',category:'nature',seasons:['spring'],months:[3],seasonBasis:'合成三月线索',provider:'合成数据源',sourceUrl:'https://example.org/integration-fixture'};
   const r=await get('/api/travel/runs',{method:'POST',headers:header,body:JSON.stringify({action:'import',data:{version:1,rows:[source]}})});
   assert.equal(r.status,202);
   assert.deepEqual(await (await get('/api/rental/runs',{headers:header})).json(),rentalBefore);
@@ -60,6 +64,13 @@ async function main(){
     };
     try{
       await page.goto(base+'/travel');await travel();
+      const priorCard=page.locator('.travel-record').filter({hasText:'合成未知季节实体'});
+      await wait(priorCard);assert.match(await priorCard.innerText(),/类别未核实/);assert.match(await priorCard.innerText(),/适游季未知/);
+      await act(page.getByRole('button',{name:/^春季/}),'spring button');
+      const springCard=page.locator('.travel-record').filter({hasText:'东湖樱花园'});
+      await wait(springCard);assert.match(await springCard.innerText(),/原文短事实/);
+      assert.equal(await priorCard.count(),0);await clear();
+      await wait(priorCard);
       await filters();
       if(!touch){
         const month=page.getByRole('button',{name:'月份',exact:true});
@@ -88,9 +99,29 @@ async function main(){
         await act(page.locator('a[href="/jobs"]').filter({hasText:'找工作'}).last(),'mobile jobs link');
         await page.waitForURL('**/jobs');await jobs();
       }
+      // Desktop triggers the exact collection POST using a synthetic empty
+      // upstream response; mobile independently observes the persisted empty
+      // outcome. The previous public-index fixture and its observed time stay.
+      await page.goto(base+'/travel');await travel();
+      if(!touch){
+        await act(page.getByRole('button',{name:/采集首批公开实体/}),'collect fixed catalogue');
+      }
+      await wait(page.getByText('未取得可用记录',{exact:true}));
+      await wait(priorCard);assert.match(await priorCard.innerText(),/本轮未取到 · 保留历史记录/);
+      const collected=await (await get('/api/travel/runs',{headers:header})).json();
+      assert.equal(collected.active,null);const run=collected.runs.find(v=>v.mode==='collect');
+      assert.equal(run.status,'empty');assert.equal(run.succeeded,0);assert.equal(run.collected,0);
+      assert.equal(run.attempted,1);assert.equal(run.settled,1);assert.equal(run.retained,true);
+      assert.deepEqual(collected.rows.find(v=>v.id===priorIndex.id),{...priorIndex,indexStatus:'retained'});
+      assert.equal(run.retainedCount,1);
+      assert.equal(collected.sources.find(v=>v.id==='wikidata-cn').lastDataAt,priorSource.lastDataAt);
+      const latestCheck=Date.parse(collected.sources.find(v=>v.id==='wikidata-cn').checkedAt);
+      assert.ok(latestCheck>Date.parse(priorSource.checkedAt));
+      assert.ok(latestCheck>=Date.parse(run.started)&&latestCheck<=Date.parse(run.finished));
+      assert.equal(await page.getByRole('button',{name:/采集首批公开实体/}).isDisabled(),true);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');
       assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-      console.log('PASS '+width+'x'+height+' '+(touch?'real touchscreen taps':'real mouse clicks')+' month/category/history twice, global travel/jobs/back, mobile drawer, no overflow/errors/external');
+      console.log('PASS '+width+'x'+height+' '+(touch?'real touchscreen taps':'real mouse clicks')+' month/category/history twice, global travel/jobs/back, mobile drawer, synthetic empty collect/unknown season, no overflow/errors/external');
     }catch(e){
       console.error('Pointer/route failure',width,touch,e.message);
       if(process.env.GPM_ROUTES_SCREENSHOTS)await page.screenshot({path:process.env.GPM_ROUTES_SCREENSHOTS+'/route-failure-'+width+'.png'}).catch(()=>{});
