@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
+import {REGIONS,projectTravelRegion} from './travel-regions.mjs';
+import {PINNED_SOURCES,readPinnedTravel} from './travel-pinned-sources.mjs';
 
 const SEASONS = ['spring','summer','autumn','winter'];
 const CATEGORIES = ['scenery','nature','food','notice'];
@@ -29,8 +31,10 @@ const WH_ITEMS=[
  ['wh-20251107-5','洪山区','合美术馆'],
  ['wh-20251107-6','江汉区','江汉关博物馆']
 ];
-const travelSourceIds=[OPEN_SOURCE.id,WUHAN_SOURCE.id];
-const sourceFor=id=>id===WUHAN_SOURCE.id?WUHAN_SOURCE:OPEN_SOURCE;
+const TRAVEL_SOURCES=[OPEN_SOURCE,WUHAN_SOURCE,...PINNED_SOURCES];
+const travelSourceIds=TRAVEL_SOURCES.map(s=>s.id);
+const sourceFor=id=>TRAVEL_SOURCES.find(s=>s.id===id);
+const nestedKeys={'wuhan-official':'wuhan','fujian-official':'fujian','beijing-official':'beijing'};
 // Ten exact public entities observed in a successful wbgetentities request.
 // Supporting type/administrative entities are evidence for these ten, never extra destinations.
 const CATALOGUE=Object.freeze({
@@ -268,7 +272,7 @@ function save(file,value){
   finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
 }
 function load(file){
-  try{const d=JSON.parse(fs.readFileSync(file,'utf8'));if(d.version!==1||!Array.isArray(d.runs)||!Array.isArray(d.indexRows)||!Array.isArray(d.imported)||(d.wuhan!==undefined&&(!d.wuhan||!Array.isArray(d.wuhan.indexRows))))throw Error('旅行存储结构不符');return d;}
+  try{const d=JSON.parse(fs.readFileSync(file,'utf8'));if(d.version!==1||!Array.isArray(d.runs)||!Array.isArray(d.indexRows)||!Array.isArray(d.imported)||Object.values(nestedKeys).some(key=>d[key]!==undefined&&(!d[key]||!Array.isArray(d[key].indexRows))))throw Error('旅行存储结构不符');return d;}
   catch(e){if(e.code==='ENOENT')return {version:1,runs:[],indexRows:[],imported:[],active:null,nextAllowedAt:null};throw e;}
 }
 // Derive fixed entity identity from the exact source of older rows as well as
@@ -281,11 +285,11 @@ const latestObservedAt=rows=>rows.reduce((latest,row)=>typeof row?.observedAt===
   (!latest||Date.parse(row.observedAt)>Date.parse(latest))?row.observedAt:latest,null);
 const collectId=run=>run?.sourceId||OPEN_SOURCE.id;
 const emptySource=()=>({indexRows:[],nextAllowedAt:null,lastValidResponseAt:null,lastDataAt:null});
-const sourceState=(state,id)=>id===WUHAN_SOURCE.id?(state.wuhan||emptySource()):state;
+const sourceState=(state,id)=>nestedKeys[id]?(state[nestedKeys[id]]||emptySource()):state;
 const sourceCheckedAt=(state,id=OPEN_SOURCE.id)=>sourceState(state,id).lastValidResponseAt||
   state.runs.find(r=>r.mode==='collect'&&collectId(r)===id&&['complete','empty'].includes(r.status))?.finished||null;
 const sourceLastDataAt=(state,id=OPEN_SOURCE.id)=>sourceState(state,id).lastDataAt||latestObservedAt(sourceState(state,id).indexRows);
-function withSource(state,id,patch){return id===WUHAN_SOURCE.id?{...state,wuhan:{...sourceState(state,id),...patch}}:{...state,...patch};}
+function withSource(state,id,patch){const key=nestedKeys[id];return key?{...state,[key]:{...sourceState(state,id),...patch}}:{...state,...patch};}
 function mergeWuhanRows(previous,incoming){
   const byId=new Map(previous.map(r=>[r.id,{...r,indexStatus:'retained'}]));
   for(const row of incoming)byId.set(row.id,{...row,indexStatus:'observed'});
@@ -307,22 +311,23 @@ function mergeIndexRows(previous,incoming){
   }
   return [...byId.values(),...legacy];
 }
-export function createTravelRunner(dir,{fetcher=fetch,now=Date.now}={}){
+export function createTravelRunner(dir,{fetcher=fetch,now=Date.now,pinnedReader=readPinnedTravel}={}){
   const file=path.join(dir,'seasonal-travel-v1.json');let running=false,error=null;
   let state=load(file);
   // Restart does not turn a pending request into a successful collection.
   if(state.active){
-    const id=collectId(state.active),old=sourceState(state,id),merge=id===WUHAN_SOURCE.id?mergeWuhanRows:mergeIndexRows;
+    const id=collectId(state.active),old=sourceState(state,id),merge=id===OPEN_SOURCE.id?mergeIndexRows:mergeWuhanRows;
     const interrupted={...state.active,sourceId:id,status:'interrupted',finished:iso(now()),message:'进程中断；未取得新结果',retained:old.indexRows.length>0,retainedCount:old.indexRows.length};
     state={...withSource(state,id,{lastValidResponseAt:sourceCheckedAt(state,id),lastDataAt:sourceLastDataAt(state,id),indexRows:merge(old.indexRows,[])}),active:null,runs:[interrupted,...state.runs.filter(r=>r.id!==interrupted.id)].slice(0,MAX_HISTORY)};
     // Recovery is safe and persisted exactly once, even before the next POST.
     save(file,state);
   }
-  const rows=()=>[...seeds,...state.indexRows,...sourceState(state,WUHAN_SOURCE.id).indexRows,...state.imported];
-  function snapshot(){return {version:1,active:state.active,error,nextAllowedAt:state.nextAllowedAt,
-    sources:[...[OPEN_SOURCE,WUHAN_SOURCE].map(s=>({...s,checkedAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id),nextAllowedAt:sourceState(state,s.id).nextAllowedAt||null,latestRun:state.runs.find(r=>r.mode==='collect'&&collectId(r)===s.id)||null})),
+  const rows=()=>[...seeds,...TRAVEL_SOURCES.flatMap(s=>sourceState(state,s.id).indexRows),...state.imported].map(projectTravelRegion);
+  const projectRun=run=>run?{...run,...(Array.isArray(run.observations)?{observations:run.observations.map(projectTravelRegion)}:{})}:null;
+  function snapshot(){return {version:1,active:state.active,error,nextAllowedAt:state.nextAllowedAt,regions:REGIONS,
+    sources:[...TRAVEL_SOURCES.map(s=>({...s,checkedAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id),nextAllowedAt:sourceState(state,s.id).nextAllowedAt||null,latestRun:projectRun(state.runs.find(r=>r.mode==='collect'&&collectId(r)===s.id))})),
       {id:'curated',provider:'已核对季节/历史公告链接',url:null,license:'仅链接与短事实；DOC CC BY4.0',cadence:'人工原文核对，非实时',checkedAt:'2026-12-31'}],
-    runs:state.runs,rows:rows(),coverage:'武汉官方6家历史获评景区公告、独立首批10个开放实体索引及少量已核季节线索；两来源须分别手动核对，不自动切换，不代表全国覆盖。更多地点可导入合法资料。'};
+    runs:state.runs.map(projectRun),rows:rows(),coverage:'行政区划为2025-12-31固定快照（不等于旅游覆盖）；福建554及北京205条历史官方名录、武汉6条、Wikidata十条候选须分别手动核对，未采集不计当前资料；不自动切换、非全国覆盖或实时开放。更多地点可导入合法资料。'};
   }
   function commit(next){save(file,next);state=next;}
   function finish(run,next){
@@ -336,12 +341,13 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now}={}){
       const imported=[...new Map([...state.imported,...incoming].map(r=>[r.id,r])).values()];
       if(imported.length>MAX_ROWS)return {ok:false,status:400,error:'累计导入上限1000条'};
       const run={id:randomUUID(),mode:'import',started:iso(now()),status:'complete',total:incoming.length,attempted:0,settled:incoming.length,succeeded:incoming.length,rawCount:input.data.rows.length,collected:incoming.length,observations:incoming,message:'用户导入，来源和季节待独立核对',retained:false};
-      finish(run,{...withSource(withSource(state,OPEN_SOURCE.id,{lastValidResponseAt:sourceCheckedAt(state),lastDataAt:sourceLastDataAt(state)}),WUHAN_SOURCE.id,{lastValidResponseAt:sourceCheckedAt(state,WUHAN_SOURCE.id),lastDataAt:sourceLastDataAt(state,WUHAN_SOURCE.id)}),imported});return {ok:true,status:202,id:run.id};
+      const preserved=TRAVEL_SOURCES.reduce((next,s)=>withSource(next,s.id,{lastValidResponseAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id)}),state);
+      finish(run,{...preserved,imported});return {ok:true,status:202,id:run.id};
     }
     if(input.action!=='collect')return {ok:false,status:400,error:'仅支持collect或import'};
     const id=input.sourceId??OPEN_SOURCE.id;
     if(!travelSourceIds.includes(id))return {ok:false,status:400,error:'仅支持固定旅行资料来源'};
-    const source=sourceFor(id),old=sourceState(state,id),merge=id===WUHAN_SOURCE.id?mergeWuhanRows:mergeIndexRows;
+    const source=sourceFor(id),old=sourceState(state,id),merge=id===OPEN_SOURCE.id?mergeIndexRows:mergeWuhanRows;
     if(old.nextAllowedAt&&Date.parse(old.nextAllowedAt)>now())return {ok:false,status:429,error:'所选来源冷却中，请勿重复请求',nextAllowedAt:old.nextAllowedAt};
     const run={id:randomUUID(),mode:'collect',sourceId:id,started:iso(now()),status:'running',total:1,attempted:0,settled:0,succeeded:0,collected:0,message:'准备读取 '+source.provider,retained:false};
     // Persist a conservative cooldown before the network request, protecting crash/restart.
@@ -351,16 +357,20 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now}={}){
       try{
         const attempted={...state.active,attempted:1,message:'正在读取 '+source.provider};
         commit({...state,active:attempted});
-        const result=await (id===WUHAN_SOURCE.id?readWuhanTravel:readOpenTravel)({fetcher,now});
+        const result=await (id===WUHAN_SOURCE.id?readWuhanTravel({fetcher,now}):id===OPEN_SOURCE.id?readOpenTravel({fetcher,now}):pinnedReader(id,{fetcher,now}));
         const hasRows=result.status==='success'&&result.rows.length>0;
         const validResponse=hasRows||result.status==='empty';
-        const indexRows=merge(sourceState(state,id).indexRows,result.rows);
+        const before=sourceState(state,id).indexRows;
+        const previousIds=new Set(before.map(r=>id===OPEN_SOURCE.id?(fixedEntityId(r)?'wd-'+fixedEntityId(r):r.id):r.id));
+        const newCount=result.rows.filter(r=>!previousIds.has(r.id)).length;
+        const recheckedCount=result.rows.length-newCount;
+        const indexRows=merge(before,result.rows);
         const retainedCount=indexRows.filter(r=>r.indexStatus==='retained').length;
         const next=withSource(state,id,{nextAllowedAt:result.nextAllowedAt,indexRows,
           lastValidResponseAt:validResponse?iso(now()):sourceCheckedAt(state,id),
           lastDataAt:hasRows?latestObservedAt(result.rows):sourceLastDataAt(state,id)});
         finish({...attempted,status:hasRows?'complete':result.status,settled:1,succeeded:Number(hasRows),rawCount:result.rawCount??null,
-          collected:result.rows.length,observations:result.rows,missingCount:result.missingCount??null,unknownCategory:result.unknownCategory??null,unknownCountry:result.unknownCountry??null,unknownRegion:result.unknownRegion??null,message:result.message,
+          collected:result.rows.length,newCount,recheckedCount,observations:result.rows,sourceDigest:result.sourceDigest??null,missingCount:result.missingCount??null,unknownCategory:result.unknownCategory??null,unknownCountry:result.unknownCountry??null,unknownRegion:result.unknownRegion??null,message:result.message,
           retained:retainedCount>0,retainedCount},next);
       }catch{error='采集记录保存失败；保留旧数据';state={...state,active:null};}
       finally{running=false;}
