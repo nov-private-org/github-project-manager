@@ -2904,7 +2904,12 @@ const siteGate = require('./site-gate');
 let coreApiShared = null;
 function getCoreApi() {
   if (!coreApiShared) {
-    coreApiShared = require('./core-api').getShared();
+    coreApiShared = require('./core-api').getShared({
+      // Same owner-bound, read-only history getter as the existing video panel.
+      // Only a server-selected receipt ID reaches this callback (no arbitrary
+      // archive route for a Bearer token); content hashes are verified in core.
+      loadDistillArchive: async id => {const owner=await currentLogin();return owner?videoHistory.get(owner,id):null;}
+    });
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
     coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, distillChat:routeText });
   }

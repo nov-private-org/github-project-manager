@@ -6,6 +6,7 @@ const classify = require('./classify');
 const caseRadar = require('./case-radar');
 const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
+const sourceDelivery = require('./distill-source');
 const streamOrganize = require('./stream-organize');
 const priority = require('./priority');
 const agentInstructions = require('./agent-instructions');
@@ -37,6 +38,7 @@ function createCoreApi(options = {}) {
   const enableTimers = !!options.enableTimers;
   const service = createService(pool);
   const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
+  const sourceReader=sourceDelivery.makeReader({inboxDbPath:options.inboxDbPath||process.env.GPM_INBOX_DB||DEFAULT_INBOX_DB,loadArchive:options.loadDistillArchive});
   const rateBuckets = new Map();
   let blueMonitor;
   let timer1 = null, timer2 = null, timer3 = null, started = false;
@@ -423,7 +425,12 @@ function createCoreApi(options = {}) {
         if (!canRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read 或 quest:write'); e.status = 403; throw e; }
         const mode=url.searchParams.get('ready_only');
         if(mode!==null&&!['1','true','0','false'].includes(mode))return sendJson(res,400,{error:'ready_only 须为1/0或true/false'});
-        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool, principal, readyOnly:mode==='1'||mode==='true' }));
+        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool, principal, readyOnly:mode==='1'||mode==='true',sourceReader }));
+      }
+      if (p === '/api/v2/modules/distill/source' && method === 'GET') {
+        const page=await aiOrganize.readDistillSource({pool,principal,params:url.searchParams});
+        res.once('finish',page.markDelivered);
+        return sendJson(res,200,page.response);
       }
       if (p === '/api/v2/modules/distill' && method === 'POST') {
         needScope('quest:write');

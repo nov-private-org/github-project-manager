@@ -176,7 +176,10 @@ function mapQueueRow(row, attIndex, inboxDir, enrichIndex = null) {
   const title = (firstLine || fallbackTitle).slice(0, 80);
   const vidSummary = firstVid ? `${firstVid.title || '视频'} · ${firstVid.summary || ''}` : '';
   const summary = (text || vidSummary || links.join(' ') || fallbackTitle).slice(0, 500);
-  const detail = (text || vidSummary || links.join('\n')).slice(0, 30000);
+  // Keep stored source text intact up to an explicit delivery cap. Never
+  // mistake an older clipped row or an oversized source for complete text.
+  const detail = text ? text.slice(0, 200000) : (vidSummary || links.join('\n')).slice(0, 30000);
+  if(text.length>=30000)context.source_text={sha256:require('./distill-ready').hash(text),complete:text===detail};
   const tags = ['飞书收件', label];
   return {
     externalKey: String(row.id),
@@ -311,6 +314,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
         // 只有尚未成功蒸馏（digest 为空）的才算待重试，避免曾重试过但已成功入库的老消息永远挂着重试标
         const needsRetry = Boolean(raw.digest == null && (raw.retry_at > 0 || raw.attempts > 0));
         require('./video-feedback').retainVideos(item, existing.get(item.externalKey));
+        if(existing.get(item.externalKey)?.context?.source_text&&!item.context.source_text)item.context.source_text=null;
         if (unchanged(existing.get(item.externalKey), item, needsRetry)) continue;
         await client.query(
           `INSERT INTO inspirations (id, external_key, title, summary, detail, urls, tags, kind, source_created_at, sync_created_at, triage_status, attachments, context, needs_retry)

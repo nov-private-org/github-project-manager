@@ -15,6 +15,7 @@ const cluster = require('./cluster');
 const { DEFAULT_INBOX_DB } = require('./inbox-sync');
 const organizePrompts = require('./organize-prompts');
 const ready = require('./distill-ready');
+const sourceDelivery = require('./distill-source');
 
 const MAX_ITEMS = 400;            // 单次送模素材上限
 const MAX_TEXT_LEN = 900;         // 单条原文截断（旧版 300 字会把语音长想法的结论砍掉）
@@ -529,7 +530,7 @@ async function collectCandidates(pool) {
 }
 
 const ELIGIBLE_READY_MODULE_SQL=ELIGIBLE_MODULE_SQL+" AND NOT EXISTS(SELECT 1 FROM market_quadrant_assessments a WHERE a.kind='module' AND a.id=m.id)";
-async function collectReadyCandidates(pool) {
+async function collectReadyCandidates(pool,sourceReader=sourceDelivery.makeReader()) {
   const eligible=(await pool.query(ELIGIBLE_READY_MODULE_SQL)).rows.map(r=>r.id);
   // Fetch every member of an eligible old cluster, even a protected member,
   // to ensure a partial cluster is never mistaken for a fully ready cluster.
@@ -537,7 +538,42 @@ async function collectReadyCandidates(pool) {
     FROM inspirations WHERE (module_id IS NULL AND triage_status='unprocessed' AND kind NOT IN ('radar','technology'))
        OR module_id=ANY($1::text[]) ORDER BY source_created_at ASC,id ASC LIMIT $2`,[eligible,ready.MAX_READY_SCAN+1])).rows;
   if(rows.length>ready.MAX_READY_SCAN){const e=new Error('可整理素材超过扫描上限，保留全部未处理');e.status=409;throw e;}
-  return ready.selectReadyRows(rows,eligible,MAX_ITEMS);
+  const base=ready.selectReadyRows(rows,eligible,ready.MAX_READY_SCAN), groups=new Map();
+  const held=[...base.held], deferred=[], selected=[], selectedModules=[], manifests=new Map();
+  let pages=0,bytes=0;
+  for(const row of base.rows){
+    const key=row.module_id?'m:'+row.module_id:'i:'+row.id;
+    const group=groups.get(key)||[];group.push(row);groups.set(key,group);
+  }
+  for(const group of groups.values()){
+    if(selected.length+group.length>MAX_ITEMS){
+      for(const r of group)deferred.push({id:r.id,module_id:r.module_id||null,reasons:['batch_capacity']});
+      continue;
+    }
+    const checked=[];
+    for(const row of group){
+      try{const d=await sourceReader.resolve(row);checked.push({row,source:{version:d.version,required:d.required,manifest:d.manifest,pages:d.pages}});}
+      catch(e){checked.push({row,reason:e.sourceReason||'full_source_unavailable'});}
+    }
+    if(checked.some(c=>c.reason)){
+      for(const c of checked)held.push({id:c.row.id,module_id:c.row.module_id||null,reasons:[c.reason||'cluster_member_not_ready']});
+      continue;
+    }
+    const groupPages=checked.reduce((n,c)=>n+c.source.pages,0),groupBytes=group.reduce((n,r)=>n+Buffer.byteLength(JSON.stringify(r)),0);
+    if(groupPages>sourceDelivery.MAX_BATCH_PAGES||groupBytes>sourceDelivery.MAX_SNAPSHOT_BYTES){
+      for(const c of checked)held.push({id:c.row.id,module_id:c.row.module_id||null,reasons:['source_group_too_large']});
+      continue;
+    }
+    if(pages+groupPages>sourceDelivery.MAX_BATCH_PAGES||bytes+groupBytes>sourceDelivery.MAX_SNAPSHOT_BYTES){
+      for(const c of checked)deferred.push({id:c.row.id,module_id:c.row.module_id||null,reasons:['source_page_capacity']});
+      continue;
+    }
+    pages+=groupPages;bytes+=groupBytes;
+    for(const c of checked){selected.push(c.row);manifests.set(c.row.id,c.source);}
+    if(group[0].module_id)selectedModules.push(group[0].module_id);
+  }
+  const ids=new Set(selected.map(r=>r.id));
+  return {rows:base.rows.filter(r=>ids.has(r.id)),eligible:selectedModules.sort(),held,deferred,pending_count:held.length+deferred.length,manifests};
 }
 function readyConflict(message){throw Object.assign(new Error(message),{status:409,appCode:'STALE_READY_SNAPSHOT'});}
 async function lockReadySnapshot(client,snapshot){
@@ -554,6 +590,12 @@ async function lockReadySnapshot(client,snapshot){
   if(JSON.stringify(ready.memberVersions(rows.rows))!==JSON.stringify(snapshot.versions))readyConflict('素材正文、媒体证据、归属或处理状态已变化，未写入');
   const current=(await client.query(ELIGIBLE_READY_MODULE_SQL)).rows.map(r=>r.id);
   if(snapshot.eligible.some(id=>!current.includes(id))||rows.rows.some(r=>ready.reasons(r).length))readyConflict('原簇或来源已不满足完整待整理条件，未写入');
+  for(const row of rows.rows){
+    const proof=snapshot.manifests.get(row.id);
+    if(!proof?.required)continue;
+    let resolved;try{resolved=await snapshot.sourceReader.resolve(row);}catch{readyConflict('完整来源已不可用，未写入');}
+    if(resolved.version!==proof.version)readyConflict('完整来源版本已变更，未写入');
+  }
 }
 async function applyGroups(pool, { candidateIds, eligible, groups, strictSnapshot=null }) {
   const client = await pool.connect();
@@ -899,9 +941,9 @@ function pruneSnapshots() {
 
 /* 外部 Agent 自行蒸馏（使用它自己的模型）：GET 获取输入快照，POST 提交分组结果，GPM 只做校验与落库。
    这样避免服务端模型网关串行多阶段调用超过外部 Agent 的 4 分钟请求超时。 */
-async function buildDistillInput({ pool, readyOnly=false, principal=null }) {
+async function buildDistillInput({ pool, readyOnly=false, principal=null, sourceReader=sourceDelivery.makeReader() }) {
   if(readyOnly&&!principal?.id){const e=new Error('ready_only 需要认证调用者');e.status=403;throw e;}
-  const selection=readyOnly?await collectReadyCandidates(pool):await collectCandidates(pool);
+  const selection=readyOnly?await collectReadyCandidates(pool,sourceReader):await collectCandidates(pool);
   const {eligible,rows}=selection;
   const versions=readyOnly?ready.memberVersions(rows):null;
   let modules = [];
@@ -915,14 +957,14 @@ async function buildDistillInput({ pool, readyOnly=false, principal=null }) {
   const snapshot_id=readyOnly?'ready-'+ready.hash(JSON.stringify({mode:'ready-only-v1',principal:principal.id,selection:rows.map(r=>r.id),versions,eligible,moduleVersion,nonce:randomUUID()})):idsDigest(rows.map(r=>r.id));
   if (rows.length) {
     pruneSnapshots();
-    DISTILL_SNAPSHOTS.set(snapshot_id, { at: Date.now(), rows, eligible,...(readyOnly?{readyOnly:true,versions,moduleVersion,principal_id:principal.id,pool,selection_pending:selection.pending_count,selection_held:selection.held.length,selection_deferred:selection.deferred.length}: {}) });
+    DISTILL_SNAPSHOTS.set(snapshot_id, { at: Date.now(), rows, eligible,...(readyOnly?{readyOnly:true,versions,moduleVersion,principal_id:principal.id,pool,selection_pending:selection.pending_count,selection_held:selection.held.length,selection_deferred:selection.deferred.length,manifests:selection.manifests,sourceReader,delivered:new Map()}: {}) });
   }
   return {
     ok: true,
     snapshot_id,
     count: rows.length,
     max_items: MAX_ITEMS,
-    ...(readyOnly?{ready_only:true,selected_count:rows.length,pending_count:selection.pending_count,held:selection.held,deferred:selection.deferred}:{}),
+    ...(readyOnly?{ready_only:true,selected_count:rows.length,pending_count:selection.pending_count,held:selection.held,deferred:selection.deferred,transcript_preview_only:true,source_page_max:sourceDelivery.MAX_PAGE,source_page_default:sourceDelivery.DEFAULT_PAGE}:{}),
     taxonomy: { directions: classify.DIRECTIONS, categories: classify.CATEGORIES },
     existing_modules: modules,
     transcript: buildTranscript(rows,readyOnly),
@@ -931,13 +973,62 @@ async function buildDistillInput({ pool, readyOnly=false, principal=null }) {
       id: r.id,
       source_created_at: r.source_created_at,
       kind: r.kind,
-      text: clip(readyOnly?(r.detail||''):(r.detail || r.summary || r.title || ''), MAX_TEXT_LEN),
+      text: readyOnly?Array.from(r.detail||'').slice(0,MAX_TEXT_LEN).join(''):clip(r.detail || r.summary || r.title || '',MAX_TEXT_LEN),
+      ...(readyOnly?{source_version:selection.manifests.get(r.id).version,full_source_required:selection.manifests.get(r.id).required,source_parts:selection.manifests.get(r.id).manifest}:{}),
       urls: asArr(r.urls).filter(u => typeof u === 'string' && u.startsWith('http')),
       context: asObj(r.context),
     })),
   };
 }
 
+function checkedSnapshot(pool,principal,sid) {
+  const snap=DISTILL_SNAPSHOTS.get(sid);
+  if(!snap?.readyOnly||snap.pool!==pool||!principal?.id||snap.principal_id!==principal.id||Date.now()-snap.at>DISTILL_SNAPSHOT_TTL_MS)readyConflict('ready-only 快照已过期、不可用或不属于当前调用者');
+  return snap;
+}
+function boundedInteger(value,min,max,name){
+  if(typeof value!=='string'||!/^\d{1,9}$/.test(value)||!Number.isSafeInteger(+value)||+value<min||+value>max)throw Object.assign(new Error('非法 '+name),{status:400});
+  return +value;
+}
+async function readDistillSource({pool,principal,params}){
+  const allowed=new Set(['snapshot_id','index','source_version','part','offset','limit']),seen=new Set();
+  for(const k of params.keys()){
+    if(!allowed.has(k)||seen.has(k))throw Object.assign(new Error('完整来源只接受快照索引与分页参数'),{status:400});
+    seen.add(k);
+  }
+  const snap=checkedSnapshot(pool,principal,params.get('snapshot_id')||'');
+  const index=boundedInteger(params.get('index'),0,snap.rows.length-1,'index');
+  const old=snap.rows[index],proof=snap.manifests.get(old.id);
+  if(params.get('source_version')!==proof.version)readyConflict('来源版本不匹配，请重新获取快照');
+  const part=boundedInteger(params.get('part'),0,proof.manifest.length-1,'part');
+  const offset=boundedInteger(params.get('offset')??'0',0,proof.manifest[part].chars-1,'offset');
+  const limit=boundedInteger(params.get('limit')??String(sourceDelivery.DEFAULT_PAGE),1,sourceDelivery.MAX_PAGE,'limit');
+  const found=(await pool.query(`SELECT id,title,summary,detail,urls,kind,attachments,context,source_created_at,module_id,triage_status
+    FROM inspirations WHERE id=$1`,[old.id])).rows[0];
+  if(!found||ready.rowVersion(found)!==ready.rowVersion(old))readyConflict('来源正文或归属已变更，请重新获取快照');
+  let d;try{d=await snap.sourceReader.resolve(found);}catch{readyConflict('完整来源已不可用，请重新获取快照');}
+  if(d.version!==proof.version)readyConflict('完整来源版本已变更，请重新获取快照');
+  const key=index+':'+part,prior=snap.delivered.get(key)||0;
+  if(offset>prior)throw Object.assign(new Error('请按 next_offset 顺序获取来源，未递送的页不得跳过'),{status:409,appCode:'SOURCE_PAGE_GAP'});
+  const text=Array.from(d.parts[part].text).slice(offset,offset+limit).join('');
+  const end=offset+Array.from(text).length,total=d.parts[part].chars;
+  // Coverage means the server returned these characters, not that a human
+  // or model understood them. Overlapping retries cannot skip a gap.
+  // Count on HTTP response finish, not just before serialization. A cancelled
+  // response cannot create a page receipt; finish is still not proof of reading.
+  return {response:{ok:true,index,part,kind:d.parts[part].kind,source_version:d.version,sha256:d.parts[part].sha256,
+    offset,chars:total,text,next_offset:end<total?end:null,delivered_through:Math.max(prior,end),receipt:'server_delivery_only'},
+    markDelivered:()=>snap.delivered.set(key,Math.max(snap.delivered.get(key)||0,end))};
+}
+function requireDelivered(snap){
+  const missing=[];
+  for(const [index,row] of snap.rows.entries()){
+    const p=snap.manifests.get(row.id);
+    if(!p.required)continue;
+    if(p.manifest.some(m=>(snap.delivered.get(index+':'+m.part)||0)!==m.chars))missing.push(index);
+  }
+  if(missing.length)throw Object.assign(new Error('完整来源未递送，未写入；待完整读取索引 '+missing.join(',')),{status:409,appCode:'SOURCE_READ_INCOMPLETE'});
+}
 async function submitExternalGroups({ pool, body = {}, logger = console, principal=null, backupDir=BACKUP_DIR }) {
   if (!body || !Array.isArray(body.groups) || !body.groups.length) {
     const e = new Error('groups 必须是非空数组'); e.status = 400; throw e;
@@ -948,8 +1039,9 @@ async function submitExternalGroups({ pool, body = {}, logger = console, princip
   const strict=sid.startsWith('ready-')||body.ready_only===true;
   if(body.ready_only!==undefined&&typeof body.ready_only!=='boolean'){const e=new Error('ready_only 仅接受布尔值');e.status=400;throw e;}
   if(strict){
-    if(!snap?.readyOnly||snap.pool!==pool||!principal?.id||snap.principal_id!==principal.id||Date.now()-snap.at>DISTILL_SNAPSHOT_TTL_MS)readyConflict('ready-only 快照已过期、不可用或不属于当前调用者');
+    snap=checkedSnapshot(pool,principal,sid);
     ready.strictCoverage(body.groups,snap.rows.length,MAX_GROUPS);
+    requireDelivered(snap);
   }
   if (!snap) {
     const cur = await collectCandidates(pool);
@@ -1002,8 +1094,8 @@ async function submitExternalGroups({ pool, body = {}, logger = console, princip
     chunks: 0,
     provider: 'external-agent',
     model: String(body.model || '').slice(0, 100) || null,
-    pipeline: strict?'external-ready-v1':'external-v2',
-    ...(strict?{ready_only:true,index_repaired:0,selected_count:rows.length,snapshot_pending_count:snap.selection_pending,snapshot_held_count:snap.selection_held,snapshot_deferred_count:snap.selection_deferred}:{}),
+    pipeline: strict?'external-ready-v2':'external-v2',
+    ...(strict?{ready_only:true,index_repaired:0,selected_count:rows.length,snapshot_pending_count:snap.selection_pending,snapshot_held_count:snap.selection_held,snapshot_deferred_count:snap.selection_deferred,source_delivery_verified:true,source_receipt:'server_delivery_only'}:{}),
     backup: backup || null,
   };
 }
@@ -1115,7 +1207,7 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
 
 module.exports = {
   organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights, collectCandidates,
-  buildDistillInput, submitExternalGroups, collectReadyCandidates,
+  buildDistillInput, submitExternalGroups, readDistillSource, collectReadyCandidates,
   runPromptChain, parseCardsLoose, normalizeCard, callStructured, cardsToMaterial,
   MAX_ITEMS, MAX_TEXT_LEN, ELIGIBLE_MODULE_SQL, clip,
 };
