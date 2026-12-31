@@ -4,6 +4,7 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
+const qa=require('./vt-qa-protocol');
 const vendors={
   deepseek:'https://api.deepseek.com/v1',openai:'https://api.openai.com/v1',
   zhipu:'https://open.bigmodel.cn/api/paas/v4',siliconflow:'https://api.siliconflow.cn/v1',
@@ -24,13 +25,13 @@ function create(ctx){
     tail=result.catch(()=>{});
     return result;
   }
-  async function load(){
+  async function load({preservePaidCounters=false}={}){
     let state;
     try{state=JSON.parse(await fs.readFile(file,'utf8'));}
     catch(e){if(e.code!=='ENOENT')throw e;state={};}
     for(const name of ['gpm','vt']){
       const c=state[name] ||= missing();
-      if(c.day!==day()){c.day=day();c.counts={};}
+      if(!preservePaidCounters&&c.day!==day()){c.day=day();c.counts={};}
     }
     return state;
   }
@@ -71,8 +72,10 @@ function create(ctx){
   }
   function route(app,messages,opts={}){
     check(['gpm','vt'].includes(app),'无效项目');
+    if(opts.boundedQA){check(app==='vt','无效项目');qa.checkOptions(messages,opts);}
     return serial(async()=>{
-      const state=await load(),c=state[app],shared=state.gpm;
+      if(opts.boundedQA)opts.signal?.throwIfAborted();
+      const state=await load({preservePaidCounters:opts.boundedQA===true}),c=state[app],shared=state.gpm;
       const note=(model,status,usage,kind='magpie',until)=>{
         c.log.push({at:Date.now(),kind,model,status,until,input:usage?.input,output:usage?.output,total:usage?.total,credits:usage?.credits});
         c.log=c.log.slice(-300);
@@ -84,7 +87,7 @@ function create(ctx){
         catch(e){
           // Only verified route exhaustion permits escalation. Never charge on
           // malformed replies, unconfirmed accounting, permission or transport errors.
-          if(!e.exhausted||opts.probeGroup||opts.freeOnly)throw e;
+          if(!e.exhausted||opts.probeGroup||opts.freeOnly||opts.boundedQA)throw e;
         }
         if(c.doubao&&ctx.hasCli()&&!(shared.cool.doubao>Date.now())){
           try{
@@ -119,13 +122,18 @@ function create(ctx){
     });
   }
   const cliHistory=async()=>require('./usage-forecast').cliEvents(await load());
-  return {admin,route,cliHistory};
+  const qaAvailability=async()=>{
+    if(!ctx.qaAvailability)return {available:false,reason:'LEDGER_UNAVAILABLE'};
+    const state=await load({preservePaidCounters:true});
+    return ctx.qaAvailability(state.gpm.cool);
+  };
+  return {admin,route,cliHistory,qaAvailability};
 }
 module.exports={create,retryUntil};
 
 // VT and the dashboard run under the same Unix account. No network listener
 // and no owner session or API key are ever passed to the public service.
-async function listenVT(home,route){
+async function listenVT(home,route,{qaTimeoutMs=120000,qaAvailability}={}){
   const http=require('node:http');
   const dir=path.join(home,'private-router');
   await fs.mkdir(dir,{recursive:true,mode:0o700});
@@ -136,6 +144,69 @@ async function listenVT(home,route){
       res.writeHead(status,{'Content-Type':'application/json'});
       res.end(JSON.stringify({text}));
     };
+    if(req.method==='GET'&&req.url==='/qa-capabilities'){
+      let timer,availability={available:false,reason:'LEDGER_UNAVAILABLE'};
+      try{
+        if(qaAvailability)availability=await Promise.race([qaAvailability(),
+          new Promise(resolve=>{timer=setTimeout(()=>resolve(availability),10000);timer.unref();})]);
+      }catch{}finally{clearTimeout(timer);}
+      const reason=typeof availability?.reason==='string'&&/^[A-Z_]{1,40}$/.test(availability.reason)?
+        availability.reason:'LEDGER_UNAVAILABLE';
+      const available=availability?.available===true&&availability.reason===null;
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+      return res.end(JSON.stringify({...qa.capabilities(),available,reason:available?null:reason}));
+    }
+    if(req.method==='POST'&&req.url==='/qa'){
+      let dispatched=false;
+      const abort=new AbortController(), deadline=AbortSignal.timeout(qaTimeoutMs);
+      const signal=AbortSignal.any([abort.signal,deadline]);
+      res.once('close',()=>{if(!res.writableEnded)abort.abort();});
+      const reply=(status,body)=>{
+        if(res.destroyed||res.writableEnded)return;
+        res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify(body));
+      };
+      let listener;
+      const stopBody=()=>{if(!req.complete)req.destroy();};
+      signal.addEventListener('abort',stopBody,{once:true});
+      try{
+        if(String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()!=='application/json')
+          throw qa.fail('INVALID_REQUEST');
+        if(Number(req.headers['content-length'])>qa.maxBodyBytes){
+          res.setHeader('Connection','close');
+          req.resume();
+          throw qa.fail('INVALID_REQUEST',413);
+        }
+        const chunks=[];let size=0;
+        for await(const chunk of req.iterator({destroyOnReturn:false})){
+          if((size+=chunk.length)>qa.maxBodyBytes){
+            res.setHeader('Connection','close');
+            req.resume();
+            throw qa.fail('INVALID_REQUEST',413);
+          }
+          chunks.push(chunk);
+        }
+        signal.removeEventListener('abort',stopBody);
+        const {system,prompt,max_tokens}=qa.parseRequest(Buffer.concat(chunks));
+        signal.throwIfAborted();
+        const timeout=new Promise((_,reject)=>{
+          listener=()=>reject(qa.fail('UPSTREAM_TIMEOUT',504));
+          if(signal.aborted)listener();else signal.addEventListener('abort',listener,{once:true});
+        });
+        const result=await Promise.race([route('vt',[{role:'system',content:system},{role:'user',content:prompt}],{
+          boundedQA:true,freeOnly:true,external429:true,maxTokens:max_tokens,temperature:0.2,
+          signal,onDispatch:()=>{dispatched=true;}
+        }),timeout]);
+        if(!dispatched)throw qa.fail('INVALID_RESPONSE',503);
+        return reply(200,qa.verifiedResult(result,max_tokens));
+      }catch(e){
+        const timeout=signal.aborted||e.name==='TimeoutError'||e.name==='AbortError'||e.qaCode==='UPSTREAM_TIMEOUT';
+        const code=timeout?'UPSTREAM_TIMEOUT':e.qaCode||(!dispatched?'FREE_UNAVAILABLE':'UPSTREAM_FAILED');
+        const status=timeout?504:code==='INVALID_REQUEST'?(e.status===413?413:400):
+          (e.status===429||e.upstream===429||e.exhausted?429:503);
+        return reply(status,{protocol:qa.protocol,error:code,dispatched});
+      }finally{signal.removeEventListener('abort',stopBody);if(listener)signal.removeEventListener('abort',listener);}
+    }
     try{
       if(req.method!=='POST'||req.url!=='/summary')return end(404);
       const chunks=[];let size=0;

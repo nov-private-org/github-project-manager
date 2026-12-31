@@ -26,9 +26,18 @@ function match(response, model, rows, account) {
 
 // Only examine new gateway records. Rotation, incomplete writes or mixed calls
 // cannot prove a debit. Never use the response alone as a substitute.
-function checkpoint(account, file=path.join(os.homedir(),'.config/magpie/usage.jsonl')) {
+function checkpoint(account, file=path.join(os.homedir(),'.config/magpie/usage.jsonl'), {verifyReadable=false}={}) {
   if (!account) throw Error('缺少计量账号');
-  const start = fs.statSync(file);
+  let start;
+  if(verifyReadable){
+    // QA has no fallback and requires proof of a readable regular receipt
+    // source before an upstream request. O_NONBLOCK rejects FIFO surprises.
+    const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NONBLOCK);
+    try{
+      start=fs.fstatSync(fd);
+      if(!start.isFile())throw Error('用量回执不是普通文件');
+    }finally{fs.closeSync(fd);}
+  }else start=fs.statSync(file);
   return (response, model) => {
     const fd = fs.openSync(file,'r');
     try {

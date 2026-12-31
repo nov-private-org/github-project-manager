@@ -1271,6 +1271,7 @@ function buildHttpMessages(messages, opts = {}) {
 }
 
 async function chatOnce(provider, model, messages, opts = {}) {
+  if (opts.boundedQA) return require('./vt-qa-protocol').chat(provider,model,messages,opts);
   if (provider.cli) return cliChat(provider.cli, model, messages, opts);
   const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
     method: 'POST', redirect:'error',
@@ -2806,7 +2807,7 @@ const workbuddyAudit=require('./workbuddy-audit');
 const usageJournal=workbuddyAudit.journal();
 const distillGateway=magpie.create({
   audit:usageJournal,
-  checkpoint:()=>workbuddyAudit.checkpoint(videoLedger.settings().accountId),
+  checkpoint:(verifyReadable=false)=>workbuddyAudit.checkpoint(videoLedger.settings().accountId,undefined,{verifyReadable}),
   groups:()=>magpieConfig('providers.json')?.groups||[],
   connection(){
     const config=magpieConfig('providers.json');
@@ -2833,7 +2834,7 @@ async function routeQuota(force=false){
 }
 const routing=require('./model-router');
 const modelRouter=routing.create({
-  home:CONF_DIR,free:distillGateway.chat,chat:chatOnce,hasCli:()=>!!cliBin.doubao,
+  home:CONF_DIR,free:distillGateway.chat,qaAvailability:distillGateway.qaAvailability,chat:chatOnce,hasCli:()=>!!cliBin.doubao,
   async cli(messages,opts){
     const model='person-deepseek-v4-1-flash-261017';
     if(!cliProviders().find(p=>p.cli==='doubao')?.models.includes(model))throw bad('豆包未列出 DeepSeek Flash');
@@ -3985,7 +3986,7 @@ server.listen(PORT, BIND_HOST, () => {
   console.log(`repo-board: http://127.0.0.1:${PORT}`);
   ensureConf();
   if(!fs.existsSync(renderKey)) fs.writeFileSync(renderKey,require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
-  if(process.platform==='linux')routing.listenVT(CONF_DIR,modelRouter.route)
+  if(process.platform==='linux')routing.listenVT(CONF_DIR,modelRouter.route,{qaAvailability:modelRouter.qaAvailability})
     .catch(()=>console.warn('VT 本机模型接口未启动'));
   draftImages.start(draftDir,imageSettings,()=>bumpUsage('draft-images'));
   draftSync?.start();

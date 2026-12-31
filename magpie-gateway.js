@@ -4,6 +4,8 @@ const {promisify,stripVTControlCharacters}=require('node:util');
 const path=require('node:path');
 const home=require('node:os').homedir();
 const budget=require('./pool-budget');
+const qa=require('./vt-qa-protocol');
+const {retryUntil}=require('./model-router');
 const cli=process.platform==='darwin'?'/Applications/magpie.app/Contents/MacOS/magpie':path.join(home,'.local/bin/magpie');
 const baseUrl='http://127.0.0.1:3425/v1';
 const check=(ok,message)=>{if(!ok)throw Object.assign(Error(message),{status:400});};
@@ -134,7 +136,54 @@ function create(ctx){
       return {ok:true};
     }finally{busy=false;}
   }
+  // Read-only capability snapshot: do not dispatch, change the group or
+  // acquire a quota reservation. POST still rechecks using the actual input.
+  async function qaAvailability(cool={}){
+    const no=reason=>({available:false,reason});
+    try{
+      const policy=ctx.read();
+      if(stopped||ctx.audit?.pending()||policy?.paused)return no('ACCOUNTING_UNAVAILABLE');
+      if(!policy?.id||policy.free!==true||!policy.members?.length||
+         !same(groups().find(g=>g.id===policy.id)?.members,policy.members))return no('FREE_UNBOUND');
+      if(busy||calling||['starting','waiting'].includes(login))return no('BUSY');
+      const {signedIn,safe}=ctx.connection();
+      if(!signedIn||!safe)return no('CONNECTION_UNAVAILABLE');
+      const w=ctx.writer();
+      if(w?.free!==true)return no('FREE_DISABLED');
+      if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit)return no('DAILY_LIMIT');
+      const models=await ctx.catalog();
+      let reason='FREE_UNVERIFIED';
+      for(const model of policy.members){
+        if(cool[model]>Date.now()){reason='COOLDOWN';continue;}
+        if(!models.some(m=>m.id===model&&m.free===true))continue;
+        const before=await ctx.measure(model);
+        if(!validReading(before))return no('LEDGER_UNAVAILABLE');
+        if(before.unavailable){reason=before.until?'COOLDOWN':'LEDGER_UNAVAILABLE';continue;}
+        if(before.balance<=before.credits/2){reason='CREDIT_RESERVE';continue;}
+        if(before.limit===null){reason='TOKEN_LIMIT_UNKNOWN';continue;}
+        // Conservative allowance for a short text and the maximum QA output;
+        // the actual transcript/prompt token reserve is checked again on POST.
+        if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=qa.maxTokens+1024)){
+          reason='TOKEN_RESERVE';continue;
+        }
+        ctx.checkpoint(true); // confirm the shared receipt source is a readable regular file; no write
+        const nowPolicy=ctx.read(),nowWriter=ctx.writer(),nowConnection=ctx.connection();
+        if(stopped||ctx.audit?.pending()||nowPolicy?.paused)return no('ACCOUNTING_UNAVAILABLE');
+        if(busy||calling)return no('BUSY');
+        if(nowPolicy?.id!==policy.id||nowPolicy.free!==true||!same(nowPolicy.members,policy.members)||
+           !same(groups().find(g=>g.id===policy.id)?.members,policy.members))return no('FREE_UNBOUND');
+        if(!nowConnection.signedIn||!nowConnection.safe)return no('CONNECTION_UNAVAILABLE');
+        if(nowWriter?.free!==true)return no('FREE_DISABLED');
+        if(!Number.isSafeInteger(nowWriter.dailyLimit)||nowWriter.dailyLimit<1||ctx.used()>=nowWriter.dailyLimit)
+          return no('DAILY_LIMIT');
+        if(!validReading(before))return no('LEDGER_UNAVAILABLE');
+        return {available:true,reason:null};
+      }
+      return no(reason);
+    }catch{return no('LEDGER_UNAVAILABLE');}
+  }
   async function chat(messages,opts={}){
+    if(opts.boundedQA){qa.checkOptions(messages,opts);opts.signal?.throwIfAborted();}
     let policy=ctx.read();
     check(!stopped&&!ctx.audit?.pending(),'上次请求未完成对账，已暂停，请核对用量后重新授权该组');
     if(opts.probeGroup){
@@ -156,6 +205,7 @@ function create(ctx){
       const skipped=new Set();
       // Pin the approved members. Sending group/<id> would delegate paid fallback to Magpie.
       for(const model of opts.probeGroup?[budget.wbModel]:members){
+        if(opts.boundedQA)opts.signal?.throwIfAborted();
         if(opts.controls?.cool?.[model]>Date.now()){skipped.add('请求限流，等待恢复');continue;}
         const models=await ctx.catalog();
         if(!models.some(m=>m.id===model&&m.free)){skipped.add('未核实免费资格');continue;}
@@ -164,13 +214,15 @@ function create(ctx){
         check(validReading(before),'用量记录不完整或过期，尚未发送请求');
         if(before.unavailable){skipped.add(before.until?'请求限流，等待恢复':'模型暂不可用');continue;}
         if(before.balance<=before.credits/2){skipped.add('已到积分保留线');continue;}
+        if(opts.boundedQA&&before.limit===null){skipped.add('Token 窗口上限未知');continue;}
         if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
           Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048))){skipped.add('预计会触及 token 保留线');continue;}
         const w=ctx.writer();
         check(w?.free===true,'免费开关关闭');
         if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
         verifyConnection();
-        const readReceipt=ctx.checkpoint();
+        if(opts.boundedQA)opts.signal?.throwIfAborted();
+        const readReceipt=ctx.checkpoint(opts.boundedQA===true);
         const started=Date.now();
         ctx.audit?.begin({model,started,before:snapshot(before)});
         stopped=true;
@@ -194,24 +246,34 @@ function create(ctx){
           const incident={kind,model,at:Date.now(),before:snapshot(before),after:snapshot(after),usage,status};
           ctx.write({paused:true,id,members,incident});
           ctx.audit?.hold(incident);
-          opts.controls?.note(model,status,undefined,'unverified');
+          opts.controls?.note(model,status,undefined,'unverified',opts.boundedQA&&status===429?retryUntil(err.retryAfter):undefined);
+          if(opts.boundedQA)throw qa.fail('UPSTREAM_FAILED',status===429?429:503);
           check(false,'WorkBuddy 对账异常。'+(status===429?'429 限流，':'')+pauseMessages[kind]+'，已暂停文字通道');
         }
         opts.controls?.note(model,status,usage);
         ctx.audit?.finish({model,started,status,before:snapshot(before),after:snapshot(after),usage});
         stopped=false;
-        if(err)throw Error('Magpie 文字蒸馏失败');
+        if(err){if(opts.boundedQA)throw err;throw Error('Magpie 文字蒸馏失败');}
+        if(opts.boundedQA){
+          // Check both the actual upstream response and the unique audited
+          // usage receipt; never expose an over-cap or tool-format answer.
+          if(qa.validateResponse(response,opts.maxTokens)!==text||
+             !Number.isSafeInteger(usage?.output)||usage.output<1||
+             usage.output!==response.usage.completion_tokens||usage.credits!==0)
+            throw qa.fail('INVALID_RESPONSE',503);
+        }
         const returned=response.model,finish=response.choices?.[0]?.finish_reason;
         lastSuccess={model,at:Date.now()};
         return {text,provider:'magpie',group:'group/'+id,model,usage,
           ...(opts.probeGroup?{trial:true,before,after}:{}),
           ...(opts.auditFree?{before,after,finish}:{}),
+          ...(opts.boundedQA?{qaVerified:true}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
       throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{status:400});
     }finally{calling=false;}
   }
-  return {handle,chat};
+  return {handle,chat,qaAvailability};
 }
 async function run(args){
   try{await promisify(execFile)(cli,args,{timeout:15000});}
