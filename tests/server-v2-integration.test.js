@@ -242,3 +242,34 @@ if (process.env.GPM_QUICK_BROWSER_TEST === '1') {
     });
   });
 }
+
+test('seasonal travel separate SPA and owner HTTP data path (synthetic import; no network query)', async () => {
+  for (const pathname of ['/travel','/travel/','/?view=rental','/radar','/?view=jobs']) {
+    const r=await rawReq('GET',pathname);assert.equal(r.status,200,pathname);assert.match(r.text,/<html|<!doctype/i,pathname);
+  }
+  const base='/api/travel/runs', h={'x-repo-board':'1'};
+  assert.equal((await rawReq('GET',base)).status,403);
+  assert.equal((await rawReq('GET',base,{headers:{...h,authorization:'Bearer synthetic'}})).status,403);
+  assert.equal((await rawReq('GET',base,{headers:{...h,'sec-fetch-site':'cross-site'}})).status,403);
+  assert.equal((await rawReq('GET',base,{headers:h,external:true})).status,403);
+  const rentalBefore=await rawReq('GET','/api/rental/runs',{headers:h});
+  assert.equal(rentalBefore.status,200);
+  const initial=await rawReq('GET',base,{headers:h});
+  assert.equal(initial.status,200);assert.equal(initial.json.rows.length,7);assert.equal(initial.json.runs.length,0);
+  const payload={action:'import',data:{version:1,rows:[{place:'合成HTTP旅行地点',region:'测试区域',country:'中国',category:'nature',seasons:['spring'],months:[3],seasonBasis:'合成三月测试',provider:'合成测试来源',sourceUrl:'https://example.invalid/fixture',publishedDate:'2026-03-01'},{place:'合成HTTP旅行地点',region:'测试区域',country:'中国',category:'nature',seasons:['autumn'],months:[10],seasonBasis:'合成十月测试',provider:'合成测试来源',sourceUrl:'https://example.invalid/fixture',publishedDate:'2026-10-01'}]}};
+  const imported=await rawReq('POST',base,{headers:h,body:payload});
+  assert.equal(imported.status,202);
+  const after=await rawReq('GET',base,{headers:h});
+  assert.equal(after.status,200);assert.equal(after.json.rows.length,9);
+  assert.deepEqual(after.json.rows.filter(r=>r.place==='合成HTTP旅行地点').map(r=>r.seasons[0]).sort(),['autumn','spring']);
+  assert.equal(after.json.rows.find(r=>r.place==='合成HTTP旅行地点').evidence,'user-import');
+  assert.ok(after.json.rows.every(r=>r.isLive===false&&r.currentStatus==='unknown'));
+  assert.deepEqual((await rawReq('GET','/api/rental/runs',{headers:h})).json,rentalBefore.json);
+  assert.ok(fs.existsSync(path.join(confDir+'-travel','seasonal-travel-v1.json')));
+  assert.equal(fs.existsSync(path.join(confDir,'seasonal-travel-v1.json')),false);
+  if(process.env.GPM_TRAVEL_BROWSER==='1'){
+    const script=path.resolve(__dirname,'../web/fieldkit-tests/seasonal-travel-browser.py');
+    const output=execFileSync('python',[script],{encoding:'utf8',timeout:90000,env:{...process.env,GPM_TRAVEL_TEST_URL:baseUrl}});
+    console.log(output.trim());
+  }
+});

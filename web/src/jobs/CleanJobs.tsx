@@ -8,6 +8,7 @@ import { v2Req } from '../v2';
 import { Desk, Apply, mode, empty, type Data } from './Desk';
 import { useTracking } from './Tracking';
 import './jobs.css';
+import GlobalHeader from '../components/GlobalHeader';
 const filters: Record<string, (job: Job) => boolean> = {
   内推: (j) => !!j.referral,
   大厂: (j) => !!j.large,
@@ -179,12 +180,14 @@ export default function CleanJobs() {
     }
   }
   return (
+    <>
+    <GlobalHeader current="jobs" />
     <div className="cj">
       <header>
         <a href="/" aria-label="回工作台">
           ← 工作台
         </a>
-        <a href="/?view=jobs">纯净招聘 · 五城岗位</a>
+        <a href="/jobs">纯净招聘 · 五城岗位</a>
         {!editor && saved.length > 0 && (
           <Button
             type="text"
@@ -632,5 +635,6 @@ export default function CleanJobs() {
         </main>
       )}
     </div>
+    </>
   );
 }

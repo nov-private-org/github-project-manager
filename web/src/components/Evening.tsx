@@ -41,7 +41,7 @@ function JobsLink() {
     void load();
     return ()=>{controller.abort();window.clearTimeout(timer)};
   },[]);
-  return <a href="/?view=jobs"><SolutionOutlined/><span>纯净招聘</span>{hint&&<small className="ev-job-count">{hint}</small>}</a>;
+  return <a href="/jobs"><SolutionOutlined/><span>纯净招聘</span>{hint&&<small className="ev-job-count">{hint}</small>}</a>;
 }
 
 export default function Evening({all}:{all:()=>void}) {

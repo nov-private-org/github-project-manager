@@ -2965,6 +2965,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) {
       if (req.headers['x-repo-board'] !== '1') return json(res, { error: '缺少 x-repo-board 请求头（拒绝跨站调用）' }, 403);
+      if (p === '/api/travel/runs') {
+        const {handleTravelRuns} = await import('./core-api/travel-runs.mjs');
+        return await handleTravelRuns(req, res, CONF_DIR+'-travel', !!settings().accessPass || siteGate.localBypass(req), json);
+      }
       if (p === '/api/rental/runs') {
         const {handleRuns} = await import('./core-api/rental-runs.mjs');
         return await handleRuns(req, res, CONF_DIR, !!settings().accessPass || siteGate.localBypass(req), json);
@@ -3940,7 +3944,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/admin/shop' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/admin/shop' || p === '/jobs' || p === '/jobs/' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/travel' || p === '/travel/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

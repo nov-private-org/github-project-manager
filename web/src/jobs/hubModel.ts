@@ -22,6 +22,7 @@ export type Listing = Job & {
   review?: string;
   priorityUntil?: number;
   detailAt?: number;
+  importedAt?: number;
   check?: 'matched' | 'unknown';
 };
 export type Scope = {
@@ -56,9 +57,11 @@ export const emptyBase = (): Version => ({
 });
 
 export function rankReason(job: Listing, now: number) {
+  if (job.source === 'manual-import') return '手工导入 · 待核验';
   return job.review || (!job.priorityUntil || job.priorityUntil <= now ? '待复核' : '');
 }
 export function currentListing(job: Listing, now: number) {
+  if (job.source === 'manual-import') return !job.end || job.end >= new Date(now + 8 * 3600000).toISOString().slice(0, 10);
   return now < Math.min(job.checkedAt + 86400000, job.hideAt || Infinity);
 }
 export function filterJobs(rows: Listing[], city: string, role: string, company: string, text: string) {

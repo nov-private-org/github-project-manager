@@ -1,5 +1,6 @@
 import './workspace.css';
 import { readBoard } from './jobs/snapshot';
+import { isJobPage, isJobHub } from './jobs/entry';
 /* ===== 轻量 History API 路由（零新增依赖）：内部页面切换不整页刷新，空闲预取分包 ===== */
 import React, { useEffect, useState } from 'react';
 import { Button, ConfigProvider, App as AntApp, Result, theme } from 'antd';
@@ -22,6 +23,7 @@ const loadMobile = () => import('./components/MobileApp');
 const Briefing = React.lazy(() => import('./components/Briefing'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
 const Rental = React.lazy(() => import('./components/Rental'));
+const SeasonalTravel = React.lazy(() => import('./components/SeasonalTravel'));
 const ShopChannelAdmin = React.lazy(() => import('./components/ShopChannelAdmin'));
 const loadJobs = () => import('./jobs/JobHub');
 const JobHub = React.lazy(loadJobs);
@@ -29,11 +31,7 @@ function warmJobs() {
   void loadJobs().catch(() => {});
   void readBoard().catch(() => {});
 }
-function isJobs(url: URL) {
-  return url.pathname === '/' && url.searchParams.get('view') === 'jobs' &&
-    url.searchParams.get('scope') !== 'licensed' && url.searchParams.get('mode') !== 'classic';
-}
-if (isJobs(new URL(location.href))) warmJobs();
+if (isJobHub(new URL(location.href))) warmJobs();
 const CleanJobs = React.lazy(() => import('./jobs/CleanJobs'));
 const LazyApp = React.lazy(loadApp);
 const LazyVideo = React.lazy(loadVideo);
@@ -43,22 +41,21 @@ const LazyRadar = React.lazy(loadRadar);
 const BlueWorkspace = React.lazy(() => import('./blue/src/main'));
 const LazyMobile = React.lazy(loadMobile);
 
-const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|m|admin\/shop)?\/?$/;
+const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|travel|jobs|m|admin\/shop)?\/?$/;
 
 function PageFor({ route }: { route: string }) {
   const pathname = route.split('?')[0];
   if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'rental') return <Rental />;
   if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return <LazyMobile key={route} />;
-  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'jobs') {
-    const params = new URLSearchParams(location.search);
-    return params.get('scope') === 'licensed' || params.get('mode') === 'classic' ? <CleanJobs /> : <JobHub />;
-  }
+  const url = new URL(route, location.origin);
+  if (isJobPage(url)) return isJobHub(url) ? <JobHub /> : <CleanJobs />;
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
   if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
   if (pathname === '/admin/shop') return <ShopChannelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile key={route} />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;
   if (/^\/video\/?$/.test(pathname)) return <LazyVideo />;
+  if (pathname === '/travel' || pathname === '/travel/') return <SeasonalTravel />;
   if (pathname === '/blue' || pathname === '/blue/') return <BlueWorkspace />;
   if (pathname === '/drafts/tech') return <TechCues />;
   if (/^\/drafts\/?$/.test(pathname)) return <LazyDrafts key={route} />;
@@ -128,11 +125,11 @@ export default function Root() {
     const warm = (event: Event) => {
       const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!link || link.origin !== location.origin) return;
-      if (isJobs(new URL(link.href))) return warmJobs();
+      if (isJobHub(new URL(link.href))) return warmJobs();
       const loaders: Record<string, () => Promise<unknown>> = {
         '': loadApp, video: loadVideo, drafts: loadDrafts, radar: loadRadar, m: loadMobile,
         ideas: loadRadar, pools: loadRadar, quests: loadRadar, briefing: () => import('./components/Briefing'),
-        blue: () => import('./blue/src/main'),
+        blue: () => import('./blue/src/main'), travel: () => import('./components/SeasonalTravel'),
       };
       const key = link.pathname.split('/')[1];
       if (Object.hasOwn(loaders, key)) void loaders[key]().catch(() => {});
