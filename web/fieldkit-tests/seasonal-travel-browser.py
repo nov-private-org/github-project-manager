@@ -25,12 +25,17 @@ with sync_playwright() as p:
         page.on('response',lambda r:failed_responses.append((urlparse(r.url).path,r.status)) if r.status>=400 else None)
         page.goto(origin+'/travel')
         page.get_by_role('heading',name='四季旅游',exact=True).wait_for()
-        page.get_by_text('阳澄湖大闸蟹',exact=True).wait_for()
+        expected_total=70 if width==1440 else 71
+        page.get_by_text(f'{expected_total} 条符合筛选',exact=True).wait_for()
+        page.get_by_text('本资料视图已收录 34/34 个省级地区',exact=True).wait_for()
         assert page.url==origin+'/travel'
-        assert page.locator('.travel-record').count()>=7
+        assert page.locator('.travel-record').count()==24
+        page.get_by_label('搜索旅行资料').fill('阳澄湖大闸蟹')
+        page.get_by_text('阳澄湖大闸蟹',exact=True).wait_for()
         assert page.get_by_role('link',name='四季旅游',exact=True).get_attribute('aria-current')=='page'
-        assert page.get_by_text('当前开放、客流与实际游览体验均未知。非现场实时数据。',exact=True).count()>=7
+        assert page.get_by_text('当前开放、客流与实际游览体验均未知。非现场实时数据。',exact=True).count()>=1
         assert page.locator('.travel-record').filter(has_text='阳澄湖大闸蟹').get_by_role('link').first.get_attribute('href').startswith('https://www.suzhou.gov.cn/')
+        page.get_by_role('button',name='清空筛选').click()
         if screens: page.screenshot(path=str(Path(screens)/f'travel-{width}.png'),full_page=False)
         page.get_by_role('button',name=re.compile('^冬季')).click()
         assert page.locator('.travel-record').count()==2
@@ -62,6 +67,8 @@ with sync_playwright() as p:
         if width==1440:
             payload=dict(version=1,rows=[dict(place='合成浏览器导入地点',region='隔离验证区',country='中国',category='food',provider='合成浏览器来源',sourceUrl='https://example.org/browser-fixture',seasons=[],summary='用于浏览器测试，非真实旅行资料')])
             page.locator('input[type=file]').set_input_files(dict(name='synthetic-travel.json',mimeType='application/json',buffer=json.dumps(payload,ensure_ascii=False).encode()))
+            page.get_by_text('71 条符合筛选',exact=True).wait_for()
+            page.get_by_label('搜索旅行资料').fill('合成浏览器导入地点')
             page.get_by_text('合成浏览器导入地点',exact=True).wait_for()
             card=page.locator('.travel-record').filter(has_text='合成浏览器导入地点')
             assert '用户导入 · 待核实' in card.inner_text() and '适游季未知' in card.inner_text()
@@ -73,6 +80,8 @@ with sync_playwright() as p:
         page.go_back()
         page.get_by_role('heading',name='四季旅游',exact=True).wait_for()
         page.reload(); page.get_by_role('heading',name='四季旅游',exact=True).wait_for()
+        page.get_by_text('71 条符合筛选',exact=True).wait_for()
+        page.get_by_label('搜索旅行资料').fill('合成浏览器导入地点')
         page.get_by_text('合成浏览器导入地点',exact=True).wait_for()
         assert not errors,errors
         assert not external,external

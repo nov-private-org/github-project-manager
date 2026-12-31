@@ -21,6 +21,7 @@ nodes=[node('350000','福建省',None,'province'),node('350900','宁德市','350
 rows=[row('a','合成蕉城景点','350000','350900','350902',seasons=['spring'],months=[3]),row('b','合成福鼎景观','350000','350900','350982',category='nature',seasons=['autumn'],months=[10]),row('c','合成宁德未核区县','350000','350900',category='food'),row('d','合成北京景点','110000',None,'110101'),row('e','合成直属县景点','460000',None,'469001'),row('f','合成中国区划未核'),row('g','合成新西兰公告',country='新西兰',category='notice'),row('h','合成国家未核',country='国家/地区未知')]
 sources=[dict(id='fujian-official',provider='合成验证来源',url='https://example.org/source',license='合成',cadence='合成',checkedAt='2026-12-31T10:00:00Z',latestRun=dict(id='r',mode='collect',sourceId='fujian-official',status='complete',started='2026-12-31T10:00:00Z',total=1,attempted=1,settled=1,succeeded=1,collected=8,newCount=0,recheckedCount=8,message='合成重核'))]
 old=row('old','合成历史没有编码')
+sources.append(dict(id='national-reference',provider='合成全国静态参考',collectable=False,url='https://example.org/reference',license='合成',cadence='合成',checkedAt=None))
 sources.append(dict(id="wikidata-cn",provider="Wikidata 合成",url="https://example.org/wd",license="CC0",cadence="合成",checkedAt="2026-12-31T10:00:00Z",nextAllowedAt="2099-01-01T00:00:00Z",lastDataAt="2026-12-30T10:00:00Z",latestRun=dict(id="wd",mode="collect",status="unavailable",started="2026-12-31T10:00:00Z",total=1,attempted=1,settled=1,succeeded=0,collected=0,message="合成来源失败",retained=True,retainedCount=2)))
 snapshot=dict(version=1,active=None,error=None,nextAllowedAt=None,coverage='合成测试，不代表全国覆盖',rows=rows,sources=sources,regions=dict(version='synthetic-only',sourceUrl='https://example.org/regions',observedAt='2026-12-31',sourceAsOf='2025-12-31',license='CC0',nodes=nodes),runs=[dict(id='old',mode='import',status='complete',started='2026-12-30T10:00:00Z',total=1,attempted=1,settled=1,succeeded=1,collected=1,message='合成历史',observations=[old])])
 def assert_cards(page,*names):
@@ -66,12 +67,13 @@ with sync_playwright() as p:
   if not touch:
    b=page.locator('.travel-season.travel-spring');b.focus();b.press('Enter');assert_cards(page,'合成蕉城景点')
    b.press('Space');assert page.locator('.travel-record').count()==8 and b.get_attribute('aria-pressed')=='false'
-  sel=page.get_by_role('button',name='官方景区名录来源',exact=True)
-  collect=page.get_by_role('button',name=re.compile('核对官方景区名录'))
+  sel=page.get_by_role('button',name='选择核对来源',exact=True)
+  collect=page.get_by_role('button',name=re.compile('核对所选来源'))
   assert collect.is_disabled()
-  act(sel);box=page.get_by_role('listbox',name='官方景区名录来源',exact=True);box.wait_for()
-  opts=box.get_by_role('option');texts=opts.all_inner_texts();assert texts==['选择官方景区名录来源','合成验证来源'],texts
-  act(opts.nth(1));assert not collect.is_disabled()
+  act(sel);box=page.get_by_role('listbox',name='选择核对来源',exact=True);box.wait_for()
+  opts=box.get_by_role('option');texts=opts.all_inner_texts();assert texts==['选择一个获准来源','合成验证来源','Wikidata 合成 · 冷却中'],texts
+  act(opts.nth(2));assert collect.is_disabled() and not posts
+  act(sel);box=page.get_by_role('listbox',name='选择核对来源',exact=True);box.wait_for();act(box.get_by_role('option').nth(1));assert not collect.is_disabled()
   page.locator('.travel-shell').evaluate('(e)=>e.scrollTop=0')
   if screens:page.screenshot(path=str(Path(screens)/f'hotfix-top-{width}.png'),full_page=False)
   assert page.locator('.travel-main').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')

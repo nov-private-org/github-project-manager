@@ -62,7 +62,7 @@ with sync_playwright() as p:
   page.get_by_role('heading',name='四季旅游',exact=True).wait_for()
   page.get_by_text('合成蕉城景点',exact=True).wait_for()
   assert page.url==origin+'/travel'
-  assert page.get_by_text('最近运行：核对 8 条 · 新入库 0 · 已有重核 8',exact=True).count()==1
+  assert '最近运行：核对 8 条 · 新入库 0 · 已有重核 8' in page.locator('.travel-source-info').filter(has_text='合成验证来源').inner_text()
   assert '数据基准日 2025-12-31' in page.locator('.travel-region-section').inner_text()
   assert '许可 CC0' in page.locator('.travel-region-section').inner_text()
   assert '3 个省级 / 2 个地级 / 6 个县级（共 11 节点）' in page.locator('.travel-region-section').inner_text()
