@@ -1271,6 +1271,7 @@ function buildHttpMessages(messages, opts = {}) {
 }
 
 async function chatOnce(provider, model, messages, opts = {}) {
+  if (opts.boundedQA) return require('./vt-qa-protocol').chat(provider,model,messages,opts);
   if (provider.cli) return cliChat(provider.cli, model, messages, opts);
   const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
     method: 'POST', redirect:'error',

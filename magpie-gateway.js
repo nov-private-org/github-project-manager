@@ -4,6 +4,8 @@ const {promisify,stripVTControlCharacters}=require('node:util');
 const path=require('node:path');
 const home=require('node:os').homedir();
 const budget=require('./pool-budget');
+const qa=require('./vt-qa-protocol');
+const {retryUntil}=require('./model-router');
 const cli=process.platform==='darwin'?'/Applications/magpie.app/Contents/MacOS/magpie':path.join(home,'.local/bin/magpie');
 const baseUrl='http://127.0.0.1:3425/v1';
 const check=(ok,message)=>{if(!ok)throw Object.assign(Error(message),{status:400});};
@@ -135,6 +137,7 @@ function create(ctx){
     }finally{busy=false;}
   }
   async function chat(messages,opts={}){
+    if(opts.boundedQA){qa.checkOptions(messages,opts);opts.signal?.throwIfAborted();}
     let policy=ctx.read();
     check(!stopped&&!ctx.audit?.pending(),'上次请求未完成对账，已暂停，请核对用量后重新授权该组');
     if(opts.probeGroup){
@@ -156,6 +159,7 @@ function create(ctx){
       const skipped=new Set();
       // Pin the approved members. Sending group/<id> would delegate paid fallback to Magpie.
       for(const model of opts.probeGroup?[budget.wbModel]:members){
+        if(opts.boundedQA)opts.signal?.throwIfAborted();
         if(opts.controls?.cool?.[model]>Date.now()){skipped.add('请求限流，等待恢复');continue;}
         const models=await ctx.catalog();
         if(!models.some(m=>m.id===model&&m.free)){skipped.add('未核实免费资格');continue;}
@@ -170,6 +174,7 @@ function create(ctx){
         check(w?.free===true,'免费开关关闭');
         if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
         verifyConnection();
+        if(opts.boundedQA)opts.signal?.throwIfAborted();
         const readReceipt=ctx.checkpoint();
         const started=Date.now();
         ctx.audit?.begin({model,started,before:snapshot(before)});
@@ -194,18 +199,28 @@ function create(ctx){
           const incident={kind,model,at:Date.now(),before:snapshot(before),after:snapshot(after),usage,status};
           ctx.write({paused:true,id,members,incident});
           ctx.audit?.hold(incident);
-          opts.controls?.note(model,status,undefined,'unverified');
+          opts.controls?.note(model,status,undefined,'unverified',opts.boundedQA&&status===429?retryUntil(err.retryAfter):undefined);
+          if(opts.boundedQA)throw qa.fail('UPSTREAM_FAILED',status===429?429:503);
           check(false,'WorkBuddy 对账异常。'+(status===429?'429 限流，':'')+pauseMessages[kind]+'，已暂停文字通道');
         }
         opts.controls?.note(model,status,usage);
         ctx.audit?.finish({model,started,status,before:snapshot(before),after:snapshot(after),usage});
         stopped=false;
-        if(err)throw Error('Magpie 文字蒸馏失败');
+        if(err){if(opts.boundedQA)throw err;throw Error('Magpie 文字蒸馏失败');}
+        if(opts.boundedQA){
+          // Check both the actual upstream response and the unique audited
+          // usage receipt; never expose an over-cap or tool-format answer.
+          if(qa.validateResponse(response,opts.maxTokens)!==text||
+             !Number.isSafeInteger(usage?.output)||usage.output<1||
+             usage.output!==response.usage.completion_tokens||usage.credits!==0)
+            throw qa.fail('INVALID_RESPONSE',503);
+        }
         const returned=response.model,finish=response.choices?.[0]?.finish_reason;
         lastSuccess={model,at:Date.now()};
         return {text,provider:'magpie',group:'group/'+id,model,usage,
           ...(opts.probeGroup?{trial:true,before,after}:{}),
           ...(opts.auditFree?{before,after,finish}:{}),
+          ...(opts.boundedQA?{qaVerified:true}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
       throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{status:400});
