@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
-import {createTravelRunner,parseTravelImport,readOpenTravel,handleTravelRuns} from '../core-api/travel-runs.mjs';
+import {createTravelRunner,parseTravelImport,readOpenTravel,readWuhanTravel,parseWuhanAnnouncement,WUHAN_SOURCE,handleTravelRuns} from '../core-api/travel-runs.mjs';
 
 const clock0=Date.parse('2026-12-31T09:00:00Z');
 function dir(t){const d=fs.mkdtempSync(join(tmpdir(),'gpm-travel-test-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;}
@@ -255,6 +255,70 @@ test('partial responses merge fixed entity IDs and preserve missing old timestam
  assert.ok(recovered.rows.filter(x=>x.evidence==='open-index').every(x=>x.indexStatus==='observed'));
 });
 
+// Hand-built parser fixture matching published list shapes; not live source data.
+const whNames=['经开区中润趣谷景区','黄陂区木兰蝴蝶谷景区','蔡甸区十里莲华养心谷景区','新洲区梦里原乡·红糖小镇景区','洪山区合美术馆','江汉区江汉关博物馆'];
+function whFixture({only=[1,2,3,4,5,6],wrong=false,duplicate=false}={}){
+ return '<html><head><title>关于确定6家旅游景区为国家3A级旅游景区的公告--武汉市文化和旅游局</title><meta name="PubDate" content="2025-11-07 09:28"><meta name="ContentSource" content=" 武汉市文化和旅游局"></head><body>'+
+ '<p>公告：名单如下：</p>'+only.map(i=>'<p><span>'+i+'．</span> <span>'+ (i===4?'新洲区梦里原乡</span><span>·红糖小镇景区':whNames[i-1])+'</span></p>').join('')+
+ (wrong?'<p>6. 其他目的地</p>':'')+(duplicate?'<p>1. 假地名</p><p>1. 经开区中润趣谷景区</p>':'')+
+ '<p>特此公告。</p><p>3. 蔡甸区十里莲华养心谷景区</p><script>1. 经开区中润趣谷景区</script></body></html>';
+}
+const whResponse=opts=>new Response(whFixture(opts),{headers:{'content-type':'text/html; charset=UTF-8'}});
+test('Wuhan official identity, exact numbered rows and inline middle dot; no invented seasons or classifications',async()=>{
+ const rows=parseWuhanAnnouncement(whFixture(),clock0);
+ assert.equal(rows.length,6);
+ assert.equal(rows[3].place,'梦里原乡·红糖小镇景区');assert.equal(rows[3].region,'湖北·武汉·新洲区');
+ assert.ok(rows.every(row=>row.sourceId===WUHAN_SOURCE.id&&row.sourceUrl===WUHAN_SOURCE.url&&row.publishedDate==='2025-11-07'&&row.eventDate===null&&row.category==='attraction'&&!row.isLive&&!row.seasons.length&&!row.months.length&&row.currentStatus==='unknown'&&row.evidence==='source-read'));
+ assert.equal(parseWuhanAnnouncement(whFixture({only:[1,2,4,5,6]}),clock0).length,5);
+ assert.equal(parseWuhanAnnouncement(whFixture({duplicate:true}),clock0).some(r=>r.id==='wh-20251107-1'),false);
+ assert.equal(parseWuhanAnnouncement(whFixture({wrong:true}),clock0).some(r=>r.id==='wh-20251107-6'),false);
+ assert.throws(()=>parseWuhanAnnouncement(whFixture().replace('2025-11-07','2026-12-31'),clock0));
+ assert.throws(()=>parseWuhanAnnouncement(whFixture().replace('特此公告','未结束'),clock0));
+ let calls=0;
+ const result=await readWuhanTravel({now:()=>clock0,fetcher:(url,opts)=>{calls++;assert.equal(url,WUHAN_SOURCE.endpoint);assert.equal(opts.redirect,'manual');assert.equal(opts.credentials,'omit');assert.equal(opts.headers.Authorization,undefined);return whResponse();}});
+ assert.equal(calls,1);assert.equal(result.status,'success');assert.equal(result.rows.length,6);assert.equal(result.missingCount,0);
+ assert.equal((await readWuhanTravel({now:()=>clock0,fetcher:()=>whResponse({only:[]})})).status,'empty');
+ for(const response of [new Response(null,{status:429,headers:{'retry-after':'172800'}}),new Response(null,{status:403}),new Response(null,{status:302}),new Response('<html><title>安全验证</title></html>',{headers:{'content-type':'text/html'}})]){
+   const result=await readWuhanTravel({now:()=>clock0,fetcher:()=>response});assert.equal(result.status,'blocked');assert.equal(result.rows.length,0);assert.ok(Date.parse(result.nextAllowedAt)>=clock0+86400000);
+ }
+});
+test('Wuhan and Wikidata source-specific cooldown/history/data stay independent on success, partial, empty and restart',async t=>{
+ const d=dir(t);let time=clock0,mode='full',calls=[];
+ const fetcher=async url=>{calls.push(url);if(url===WUHAN_SOURCE.endpoint)return mode==='blocked'?new Response(null,{status:429,headers:{'retry-after':'172800'}}):whResponse({only:mode==='partial'?[4]:mode==='empty'?[]:undefined});return wikidataFixture();};
+ const runner=createTravelRunner(d,{now:()=>time,fetcher});
+ const collect=id=>runner.start({action:'collect',sourceId:id});
+ assert.equal(collect('https://example.org').status,400);assert.equal(calls.length,0);
+ assert.equal(collect('wikidata-cn').status,202);let s=await settled(runner);
+ const firstWd=s.sources.find(x=>x.id==='wikidata-cn'),wdRows=s.rows.filter(x=>x.sourceId==='wikidata-cn');
+ assert.equal(collect('wikidata-cn').status,429);
+ assert.equal(collect('wuhan-official').status,202);s=await settled(runner);
+ assert.equal(s.runs[0].sourceId,'wuhan-official');assert.equal(s.runs[0].collected,6);assert.equal(s.runs[0].succeeded,1);
+ const firstWh=s.sources.find(x=>x.id==='wuhan-official'),whRows=s.rows.filter(x=>x.sourceId==='wuhan-official');
+ assert.equal(whRows.length,6);assert.deepEqual(s.rows.filter(x=>x.sourceId==='wikidata-cn'),wdRows);
+ assert.equal(collect('wuhan-official').status,429);assert.equal(calls.length,2);
+ time+=3600001;mode='partial';collect('wuhan-official');s=await settled(runner);
+ assert.equal(s.runs[0].missingCount,5);assert.equal(s.runs[0].collected,1);assert.equal(s.runs[0].retainedCount,5);
+ assert.equal(s.rows.filter(x=>x.sourceId==='wuhan-official').length,6);
+ assert.equal(s.rows.filter(x=>x.sourceId==='wuhan-official'&&x.indexStatus==='retained').length,5);
+ assert.ok(s.rows.filter(x=>x.sourceId==='wuhan-official'&&x.indexStatus==='retained').every(x=>x.observedAt===firstWh.lastDataAt));
+ assert.equal(s.sources.find(x=>x.id==='wikidata-cn').lastDataAt,firstWd.lastDataAt);
+ const latestWh=s.sources.find(x=>x.id==='wuhan-official');
+ time+=3600001;mode='empty';collect('wuhan-official');s=await settled(runner);
+ assert.equal(s.runs[0].status,'empty');assert.equal(s.runs[0].succeeded,0);assert.equal(s.runs[0].retainedCount,6);
+ assert.equal(s.sources.find(x=>x.id==='wuhan-official').lastDataAt,latestWh.lastDataAt);
+ assert.equal(s.sources.find(x=>x.id==='wuhan-official').checkedAt,new Date(time).toISOString());
+ time+=3600001;mode='blocked';collect('wuhan-official');s=await settled(runner);
+ assert.equal(s.runs[0].status,'blocked');
+ assert.equal(s.sources.find(x=>x.id==='wuhan-official').nextAllowedAt,new Date(time+172800000).toISOString());
+ assert.equal(calls.filter(x=>x===WUHAN_SOURCE.endpoint).length,4);
+ assert.equal(calls.length,5); // No automatic fallback on empty or blocked.
+ assert.deepEqual(s.rows.filter(x=>x.sourceId==='wikidata-cn'),wdRows);
+ const restart=createTravelRunner(d,{now:()=>time,fetcher});assert.equal(restart.start({action:'collect',sourceId:'wuhan-official'}).status,429);
+ assert.equal(restart.start({action:'collect',sourceId:'wikidata-cn'}).status,202);s=await settled(restart);
+ assert.equal(s.runs[0].sourceId,'wikidata-cn');assert.equal(s.rows.filter(x=>x.sourceId==='wuhan-official').length,6);
+ assert.equal(s.runs.find(x=>x.sourceId==='wuhan-official').status,'blocked');
+});
+
 test('handler owner gate rejects missing header, bearer, cross-site and invalid body; GET does not write',async t=>{
  const d=dir(t);
  async function invoke({method='GET',headers={},trusted=true,body=''}={}){
@@ -269,6 +333,7 @@ test('handler owner gate rejects missing header, bearer, cross-site and invalid 
  assert.equal((await invoke({headers:good})).status,200);assert.deepEqual(fs.readdirSync(d),[]);
  assert.equal((await invoke({method:'POST',headers:{'x-repo-board':'1'},body:'{}'})).status,415);
  assert.equal((await invoke({method:'POST',headers:good,body:'{"action":"collect","data":{"url":"https://example.invalid"}}'})).status,400);
+ assert.equal((await invoke({method:'POST',headers:good,body:'{"action":"collect","sourceId":"https://example.org"}'})).status,400);
  const result=await invoke({method:'POST',headers:good,body:JSON.stringify({action:'import',data:{version:1,rows:[sample]}})});
  assert.equal(result.status,202);assert.equal((await invoke({headers:good})).result.rows.length,8);
 });

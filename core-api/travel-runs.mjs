@@ -11,6 +11,26 @@ export const OPEN_SOURCE = Object.freeze({
   endpoint:'https://www.wikidata.org/w/api.php', license:'CC0', termsUrl:'https://www.wikidata.org/wiki/Wikidata:Licensing',
   cadence:'手动触发；成功后至少1小时冷却；非实时', reuse:'公开结构化数据（不含图片或文章）'
 });
+export const WUHAN_SOURCE=Object.freeze({
+  id:'wuhan-official',provider:'武汉市文化和旅游局 · 历史景区公告',
+  url:'https://wlj.wuhan.gov.cn/zwgk_27/zwdt/tzgg/202511/t20251107_2673525.shtml',
+  endpoint:'https://wlj.wuhan.gov.cn/zwgk_27/zwdt/tzgg/202511/t20251107_2673525.shtml',
+  license:'个人资料参考：仅地名、区名、公告日期与短事实链接，不复制文章、图片',
+  cadence:'独立手动核对固定历史公告；有效应答后至少1小时冷却；非实时',
+  reuse:'官方公告事实与原址（不声称开放数据许可或商业转载授权）'
+});
+const WH_TITLE='关于确定6家旅游景区为国家3A级旅游景区的公告';
+const WH_DATE='2025-11-07';
+const WH_ITEMS=[
+ ['wh-20251107-1','经开区','中润趣谷景区'],
+ ['wh-20251107-2','黄陂区','木兰蝴蝶谷景区'],
+ ['wh-20251107-3','蔡甸区','十里莲华养心谷景区'],
+ ['wh-20251107-4','新洲区','梦里原乡·红糖小镇景区'],
+ ['wh-20251107-5','洪山区','合美术馆'],
+ ['wh-20251107-6','江汉区','江汉关博物馆']
+];
+const travelSourceIds=[OPEN_SOURCE.id,WUHAN_SOURCE.id];
+const sourceFor=id=>id===WUHAN_SOURCE.id?WUHAN_SOURCE:OPEN_SOURCE;
 // Ten exact public entities observed in a successful wbgetentities request.
 // Supporting type/administrative entities are evidence for these ten, never extra destinations.
 const CATALOGUE=Object.freeze({
@@ -183,6 +203,64 @@ export async function readOpenTravel({fetcher=fetch,now=Date.now}={}){
   }
 }
 
+// Match only the exact official announcement and its recognized numbered list.
+// Strip inline formatting without inserting spaces within a destination name.
+// Unknown changes, conflicting duplicates or missing rows never yield invented places.
+function whPlain(v){
+  return v.replace(/<[^>]*>/g,'').replace(/&(?:nbsp|#160|#x0*a0);/gi,' ')
+    .replace(/&(?:middot|#183|#x0*b7);/gi,'·').normalize('NFKC').replace(/[・•‧]/g,'·').replace(/\s+/g,'').trim();
+}
+export function parseWuhanAnnouncement(html,at){
+  const body=html.replace(/<!--[^]*?-->|<(?:script|style)\b[^>]*>[^]*?<\/(?:script|style)>/gi,'');
+  const title=whPlain(body.match(/<title\b[^>]*>([^]*?)<\/title>/i)?.[1]||'');
+  const date=body.match(/<meta\s+name=["']PubDate["']\s+content=["'](\d{4}-\d{2}-\d{2})(?:\s[^"']*)?["']/i)?.[1];
+  const provider=body.match(/<meta\s+name=["']ContentSource["']\s+content=["']([^"']*)["']/i)?.[1];
+  if(![WH_TITLE,WH_TITLE+'--武汉市文化和旅游局'].includes(title)||date!==WH_DATE||whPlain(provider||'')!=='武汉市文化和旅游局')throw Error('公告身份未核');
+  const rows=[],seen=new Map();
+  const paragraphs=[...body.matchAll(/<p\b[^>]*>([^]*?)<\/p>/gi)].map(m=>whPlain(m[1]));
+  const first=paragraphs.findIndex(p=>p.includes('名单如下')),end=paragraphs.findIndex((p,i)=>i>first&&p.includes('特此公告'));
+  if(first<0||end<=first)throw Error('公告名单段未核');
+  for(const line of paragraphs.slice(first+1,end)){
+    const match=/^([1-6])[.、](.+)$/.exec(line);
+    if(!match)continue;
+    const number=Number(match[1]);
+    seen.set(number,seen.has(number)?null:match[2]);
+  }
+  for(let i=0;i<WH_ITEMS.length;i++){
+    const [id,district,place]=WH_ITEMS[i];
+    if(seen.get(i+1)!==district+place)continue;
+    rows.push({...base,id,entityId:id,indexStatus:'observed',sourceId:WUHAN_SOURCE.id,place,region:'湖北·武汉·'+district,country:'中国',
+      category:'attraction',seasons:[],months:[],seasonBasis:null,publishedDate:WH_DATE,eventDate:null,
+      provider:WUHAN_SOURCE.provider,sourceUrl:WUHAN_SOURCE.url,summary:'这处景区在2025-11-07发布的公告中获评国家3A级；当前评级、开放及适游季未知。',
+      sourceLocator:'公告名单第'+(i+1)+'项（'+district+'）',observedAt:iso(at),evidence:'source-read',license:WUHAN_SOURCE.license,licenseUrl:null});
+  }
+  return rows;
+}
+export async function readWuhanTravel({fetcher=fetch,now=Date.now}={}){
+  try{
+    const res=await fetcher(WUHAN_SOURCE.endpoint,{redirect:'manual',credentials:'omit',cache:'no-store',
+      headers:{Accept:'text/html','User-Agent':'GPMSeasonalTravel/1.2 (personal workspace; public reference check)'},signal:AbortSignal.timeout(20000)});
+    const received=now(),cooldown=(blocked,hdr)=>iso(received+Math.max(blocked?24*HOUR:600000,retryDelay(hdr,received)));
+    if(!res.ok){
+      await res.body?.cancel();
+      const blocked=[401,403,429].includes(res.status)||(res.status>=300&&res.status<400);
+      return failure('武汉官方公告 HTTP '+res.status+'；停止，不自动切源',cooldown(blocked,res.headers.get('retry-after')),blocked?'blocked':'unavailable');
+    }
+    if(!/text\/html\b/i.test(res.headers.get('content-type')||'')){
+      await res.body?.cancel();return failure('非原公告HTML；停止',cooldown(true,res.headers.get('retry-after')),'blocked');
+    }
+    let size=0;const chunks=[];
+    for await(const c of res.body){size+=c.length;if(size>MAX_BODY)throw Error('响应过大');chunks.push(c);}
+    const html=Buffer.concat(chunks).toString('utf8');
+    if(/<title[^>]*>[^<]*(验证码|安全验证|captcha|verify)/i.test(html))return failure('武汉官方来源需验证；停止',cooldown(true,res.headers.get('retry-after')),'blocked');
+    const rows=parseWuhanAnnouncement(html,now()),missingCount=WH_ITEMS.length-rows.length;
+    return {status:rows.length?'success':'empty',rows,rawCount:rows.length,missingCount,
+      message:'武汉官方2025-11-07历史获评公告：核得 '+rows.length+'/6 条（缺失 '+missingCount+'）；非全市名录，季节、当前评级、开放与客流未知',
+      nextAllowedAt:iso(now()+HOUR)};
+  }catch(e){const raw=e?.cause?.code||e?.code,code=typeof raw==='string'&&/^[A-Z0-9_]{1,40}$/.test(raw)?raw:null;
+    return failure(e.name==='TimeoutError'?'武汉官方来源请求超时；不重试':code?'武汉官方来源传输失败（'+code+'）；不重试':'武汉官方来源读取、公告身份或解析失败；不重试',iso(now()+600000));}
+}
+
 function save(file,value){
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
   const tmp=file+'.'+randomUUID()+'.tmp';
@@ -190,7 +268,7 @@ function save(file,value){
   finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
 }
 function load(file){
-  try{const d=JSON.parse(fs.readFileSync(file,'utf8'));if(d.version!==1||!Array.isArray(d.runs)||!Array.isArray(d.indexRows)||!Array.isArray(d.imported))throw Error('旅行存储结构不符');return d;}
+  try{const d=JSON.parse(fs.readFileSync(file,'utf8'));if(d.version!==1||!Array.isArray(d.runs)||!Array.isArray(d.indexRows)||!Array.isArray(d.imported)||(d.wuhan!==undefined&&(!d.wuhan||!Array.isArray(d.wuhan.indexRows))))throw Error('旅行存储结构不符');return d;}
   catch(e){if(e.code==='ENOENT')return {version:1,runs:[],indexRows:[],imported:[],active:null,nextAllowedAt:null};throw e;}
 }
 // Derive fixed entity identity from the exact source of older rows as well as
@@ -201,8 +279,18 @@ const fixedEntityId=row=>{
 };
 const latestObservedAt=rows=>rows.reduce((latest,row)=>typeof row?.observedAt==='string'&&Number.isFinite(Date.parse(row.observedAt))&&
   (!latest||Date.parse(row.observedAt)>Date.parse(latest))?row.observedAt:latest,null);
-const sourceCheckedAt=state=>state.lastValidResponseAt||state.runs.find(r=>r.mode==='collect'&&['complete','empty'].includes(r.status))?.finished||null;
-const sourceLastDataAt=state=>state.lastDataAt||latestObservedAt(state.indexRows);
+const collectId=run=>run?.sourceId||OPEN_SOURCE.id;
+const emptySource=()=>({indexRows:[],nextAllowedAt:null,lastValidResponseAt:null,lastDataAt:null});
+const sourceState=(state,id)=>id===WUHAN_SOURCE.id?(state.wuhan||emptySource()):state;
+const sourceCheckedAt=(state,id=OPEN_SOURCE.id)=>sourceState(state,id).lastValidResponseAt||
+  state.runs.find(r=>r.mode==='collect'&&collectId(r)===id&&['complete','empty'].includes(r.status))?.finished||null;
+const sourceLastDataAt=(state,id=OPEN_SOURCE.id)=>sourceState(state,id).lastDataAt||latestObservedAt(sourceState(state,id).indexRows);
+function withSource(state,id,patch){return id===WUHAN_SOURCE.id?{...state,wuhan:{...sourceState(state,id),...patch}}:{...state,...patch};}
+function mergeWuhanRows(previous,incoming){
+  const byId=new Map(previous.map(r=>[r.id,{...r,indexStatus:'retained'}]));
+  for(const row of incoming)byId.set(row.id,{...row,indexStatus:'observed'});
+  return [...byId.values()];
+}
 function mergeIndexRows(previous,incoming){
   const byId=new Map(),legacy=[];
   for(const row of previous){
@@ -224,17 +312,17 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now}={}){
   let state=load(file);
   // Restart does not turn a pending request into a successful collection.
   if(state.active){
-    const interrupted={...state.active,status:'interrupted',finished:iso(now()),message:'进程中断；未取得新结果',retained:state.indexRows.length>0};
-    state={...state,active:null,lastValidResponseAt:sourceCheckedAt(state),lastDataAt:sourceLastDataAt(state),indexRows:mergeIndexRows(state.indexRows,[]),runs:[{...interrupted,retainedCount:state.indexRows.length},...state.runs.filter(r=>r.id!==interrupted.id)].slice(0,MAX_HISTORY)};
+    const id=collectId(state.active),old=sourceState(state,id),merge=id===WUHAN_SOURCE.id?mergeWuhanRows:mergeIndexRows;
+    const interrupted={...state.active,sourceId:id,status:'interrupted',finished:iso(now()),message:'进程中断；未取得新结果',retained:old.indexRows.length>0,retainedCount:old.indexRows.length};
+    state={...withSource(state,id,{lastValidResponseAt:sourceCheckedAt(state,id),lastDataAt:sourceLastDataAt(state,id),indexRows:merge(old.indexRows,[])}),active:null,runs:[interrupted,...state.runs.filter(r=>r.id!==interrupted.id)].slice(0,MAX_HISTORY)};
     // Recovery is safe and persisted exactly once, even before the next POST.
     save(file,state);
   }
-  const rows=()=>[...seeds,...state.indexRows,...state.imported];
+  const rows=()=>[...seeds,...state.indexRows,...sourceState(state,WUHAN_SOURCE.id).indexRows,...state.imported];
   function snapshot(){return {version:1,active:state.active,error,nextAllowedAt:state.nextAllowedAt,
-    sources:[{...OPEN_SOURCE,checkedAt:sourceCheckedAt(state),
-      lastDataAt:sourceLastDataAt(state)},
+    sources:[...[OPEN_SOURCE,WUHAN_SOURCE].map(s=>({...s,checkedAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id),nextAllowedAt:sourceState(state,s.id).nextAllowedAt||null,latestRun:state.runs.find(r=>r.mode==='collect'&&collectId(r)===s.id)||null})),
       {id:'curated',provider:'已核对季节/历史公告链接',url:null,license:'仅链接与短事实；DOC CC BY4.0',cadence:'人工原文核对，非实时',checkedAt:'2026-12-31'}],
-    runs:state.runs,rows:rows(),coverage:'首批固定10个公开实体索引、少量已核季节线索及新西兰历史公告；缺失字段未知，不代表全国或全球覆盖。更多地点可导入合法资料。'};
+    runs:state.runs,rows:rows(),coverage:'武汉官方6家历史获评景区公告、独立首批10个开放实体索引及少量已核季节线索；两来源须分别手动核对，不自动切换，不代表全国覆盖。更多地点可导入合法资料。'};
   }
   function commit(next){save(file,next);state=next;}
   function finish(run,next){
@@ -248,26 +336,29 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now}={}){
       const imported=[...new Map([...state.imported,...incoming].map(r=>[r.id,r])).values()];
       if(imported.length>MAX_ROWS)return {ok:false,status:400,error:'累计导入上限1000条'};
       const run={id:randomUUID(),mode:'import',started:iso(now()),status:'complete',total:incoming.length,attempted:0,settled:incoming.length,succeeded:incoming.length,rawCount:input.data.rows.length,collected:incoming.length,observations:incoming,message:'用户导入，来源和季节待独立核对',retained:false};
-      finish(run,{...state,imported,lastValidResponseAt:sourceCheckedAt(state),lastDataAt:sourceLastDataAt(state)});return {ok:true,status:202,id:run.id};
+      finish(run,{...withSource(withSource(state,OPEN_SOURCE.id,{lastValidResponseAt:sourceCheckedAt(state),lastDataAt:sourceLastDataAt(state)}),WUHAN_SOURCE.id,{lastValidResponseAt:sourceCheckedAt(state,WUHAN_SOURCE.id),lastDataAt:sourceLastDataAt(state,WUHAN_SOURCE.id)}),imported});return {ok:true,status:202,id:run.id};
     }
     if(input.action!=='collect')return {ok:false,status:400,error:'仅支持collect或import'};
-    if(state.nextAllowedAt&&Date.parse(state.nextAllowedAt)>now())return {ok:false,status:429,error:'来源冷却中，请勿重复请求',nextAllowedAt:state.nextAllowedAt};
-    const run={id:randomUUID(),mode:'collect',started:iso(now()),status:'running',total:1,attempted:0,settled:0,succeeded:0,collected:0,message:'准备固定CC0来源请求',retained:false};
+    const id=input.sourceId??OPEN_SOURCE.id;
+    if(!travelSourceIds.includes(id))return {ok:false,status:400,error:'仅支持固定旅行资料来源'};
+    const source=sourceFor(id),old=sourceState(state,id),merge=id===WUHAN_SOURCE.id?mergeWuhanRows:mergeIndexRows;
+    if(old.nextAllowedAt&&Date.parse(old.nextAllowedAt)>now())return {ok:false,status:429,error:'所选来源冷却中，请勿重复请求',nextAllowedAt:old.nextAllowedAt};
+    const run={id:randomUUID(),mode:'collect',sourceId:id,started:iso(now()),status:'running',total:1,attempted:0,settled:0,succeeded:0,collected:0,message:'准备读取 '+source.provider,retained:false};
     // Persist a conservative cooldown before the network request, protecting crash/restart.
-    commit({...state,active:run,nextAllowedAt:iso(now()+24*HOUR)});
+    commit({...withSource(state,id,{nextAllowedAt:iso(now()+24*HOUR)}),active:run});
     running=true;
     (async()=>{
       try{
-        const attempted={...state.active,attempted:1,message:'正在读取 Wikidata 首批公开实体索引'};
+        const attempted={...state.active,attempted:1,message:'正在读取 '+source.provider};
         commit({...state,active:attempted});
-        const result=await readOpenTravel({fetcher,now});
+        const result=await (id===WUHAN_SOURCE.id?readWuhanTravel:readOpenTravel)({fetcher,now});
         const hasRows=result.status==='success'&&result.rows.length>0;
         const validResponse=hasRows||result.status==='empty';
-        const indexRows=mergeIndexRows(state.indexRows,result.rows);
+        const indexRows=merge(sourceState(state,id).indexRows,result.rows);
         const retainedCount=indexRows.filter(r=>r.indexStatus==='retained').length;
-        const next={...state,nextAllowedAt:result.nextAllowedAt,indexRows,
-          lastValidResponseAt:validResponse?iso(now()):sourceCheckedAt(state),
-          lastDataAt:hasRows?latestObservedAt(result.rows):sourceLastDataAt(state)};
+        const next=withSource(state,id,{nextAllowedAt:result.nextAllowedAt,indexRows,
+          lastValidResponseAt:validResponse?iso(now()):sourceCheckedAt(state,id),
+          lastDataAt:hasRows?latestObservedAt(result.rows):sourceLastDataAt(state,id)});
         finish({...attempted,status:hasRows?'complete':result.status,settled:1,succeeded:Number(hasRows),rawCount:result.rawCount??null,
           collected:result.rows.length,observations:result.rows,missingCount:result.missingCount??null,unknownCategory:result.unknownCategory??null,unknownCountry:result.unknownCountry??null,unknownRegion:result.unknownRegion??null,message:result.message,
           retained:retainedCount>0,retainedCount},next);
@@ -284,8 +375,8 @@ async function readInput(req){
   let size=0;const chunks=[];
   for await(const c of req){size+=c.length;if(size>MAX_BODY)throw Object.assign(Error('JSON超过1MB'),{status:413});chunks.push(c);}
   let v;try{v=JSON.parse(Buffer.concat(chunks).toString());}catch{throw Error('JSON格式无效');}
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['action','data'].includes(k))||
-    (v.action==='collect'&&v.data!==undefined))throw Error('参数错误');
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['action','data','sourceId'].includes(k))||
+    (v.action==='collect'&&v.data!==undefined)||(v.action!=='collect'&&v.sourceId!==undefined))throw Error('参数错误');
   return v;
 }
 export async function handleTravelRuns(req,res,dir,trusted,json){
