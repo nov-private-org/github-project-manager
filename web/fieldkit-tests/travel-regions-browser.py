@@ -49,8 +49,10 @@ with sync_playwright() as p:
    else:loc.click()
   def choose(label,pattern):
    act(page.get_by_role('button',name=label,exact=True))
-   loc=page.get_by_role('option',name=re.compile(pattern));assert loc.count()==1
-   act(loc)
+   box=page.get_by_role('listbox',name=label,exact=True);box.wait_for()
+   options=box.get_by_role('option');indices=[i for i,t in enumerate(options.all_inner_texts()) if re.search(pattern,t)]
+   assert len(indices)==1,(label,pattern,options.all_inner_texts())
+   act(options.nth(indices[0]))
   def clear(): act(page.get_by_role('button',name='清空筛选'))
   p_label='省 / 直辖市';c_label='地级市 / 直属县区';d_label='区县 / 县级市'
   page.goto(origin+'/travel')
