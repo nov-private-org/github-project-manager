@@ -2807,7 +2807,7 @@ const workbuddyAudit=require('./workbuddy-audit');
 const usageJournal=workbuddyAudit.journal();
 const distillGateway=magpie.create({
   audit:usageJournal,
-  checkpoint:()=>workbuddyAudit.checkpoint(videoLedger.settings().accountId),
+  checkpoint:(verifyReadable=false)=>workbuddyAudit.checkpoint(videoLedger.settings().accountId,undefined,{verifyReadable}),
   groups:()=>magpieConfig('providers.json')?.groups||[],
   connection(){
     const config=magpieConfig('providers.json');

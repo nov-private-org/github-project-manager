@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
 const qa=require('../vt-qa-protocol'),{create:routerCreate,listenVT}=require('../model-router');
-const {create:gatewayCreate}=require('../magpie-gateway'),{match,journal}=require('../workbuddy-audit');
+const {create:gatewayCreate}=require('../magpie-gateway'),{match,journal,checkpoint}=require('../workbuddy-audit');
 const members=['workbuddy-ai/hy4.1-flash','workbuddy-ai/deepseek-v4.1-flash'];
 const fixturePrompt={system:'仅基于用户给的素材回答',prompt:'测试：内容是什么？',max_tokens:700,free_only:true};
 const msg=[{role:'system',content:fixturePrompt.system},{role:'user',content:fixturePrompt.prompt}];
@@ -185,7 +185,8 @@ test('legacy listener behavior remains stable and unknown endpoints return 404',
   const sock=path.join(home,'private-router/vt.sock');
   assert.deepEqual(await req(sock,'/summary',{system:'',prompt:'old',max_tokens:1,free_only:true}),{status:200,body:{text:'legacy'}});
   assert.equal((await req(sock,'/admin')).status,404);
-  assert.equal((await req(sock,'/qa-capabilities')).status,404);
+  assert.equal((await req(sock,'/qa-capabilities',{},'POST')).status,404);
+  assert.deepEqual(await req(sock,'/qa-capabilities',null,'GET'),{status:200,body:{...qa.capabilities(),available:false,reason:'LEDGER_UNAVAILABLE'}});
 });
 test('raw JSON payload is bounded before any model dispatch',async t=>{
   const f=await fixture(t);
@@ -249,5 +250,49 @@ test('capabilities reports actual read-only shared gate, not inference availabil
     assert.deepEqual(r,{status:200,body:{...qa.capabilities(),available:false,reason}});
     assert.deepEqual(await fs.readFile(file),before);
     assert.equal(f.used,0);assert.equal(f.requests.length,0);assert.equal(f.paid,0);assert.equal(f.cli,0);
+  }
+});
+test('match VT exact decimal UTF-8 cap; reject duplicate/decode-aliased keys and accept structural delimiters in strings',async t=>{
+  const f=await fixture(t),make=prompt=>Buffer.from(JSON.stringify({...fixturePrompt,system:'',prompt}));
+  assert.equal(Buffer.byteLength(qa.parseRequest(make('汉'.repeat(8000))).prompt),24000);
+  assert.throws(()=>qa.parseRequest(make('汉'.repeat(8000)+'a')),e=>e.qaCode==='INVALID_REQUEST');
+  assert.equal(qa.parseRequest(make('literal \"[{}]\": escaped')).prompt,'literal \"[{}]\": escaped');
+  for(const raw of [
+    '{"system":"","prompt":"safe","max_tokens":700,"free_only":false,"free_only":true}',
+    '{"system":"","prompt":"safe","max_tokens":700,"max_\\u0074okens":700,"free_only":true}',
+    '{"system":"","prompt":"safe","prompt":"other","max_tokens":700,"free_only":true}'
+  ]){
+    const r=await req(f.sock,'/qa',Buffer.from(raw));
+    assert.equal(r.status,400);assert.equal(r.body.dispatched,false);
+  }
+  assert.equal(f.requests.length,0);assert.equal(f.used,0);
+});
+test('ambiguous provider tool/usage JSON is rejected even if last-value parsing looks plain',async t=>{
+  for(const key of ['tool_calls','tool_\\u0063alls','function_call']){
+    const f=await fixture(t,{fetch:async({model,result,record})=>{
+      const d=result(model);record(model,d);
+      const malicious=JSON.stringify(d).replace('"content":"完成"','"content":"完成","'+key+'":[{}],"'+(key==='function_call'?'function_call':'tool_calls')+'":null');
+      return new Response(malicious,{headers:{'Content-Type':'application/json'}});
+    }});
+    const r=await req(f.sock);
+    assert.equal(r.status,503);assert.equal(r.body.dispatched,true);assert.equal(r.body.text,undefined);
+    assert.equal(f.requests.length,1);assert.equal(f.paid,0);assert.equal(f.cli,0);
+  }
+});
+test('real receipt path strict preflight rejects a directory; unknown token window refuses before dispatch',async t=>{
+  const dir=await fs.mkdtemp('/tmp/vtqa-meter-');
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  assert.throws(()=>checkpoint('fixture',dir,{verifyReadable:true}),/普通文件/);
+  const regular=path.join(dir,'meter.jsonl');await fs.writeFile(regular,'',{mode:0o600});
+  assert.equal(typeof checkpoint('fixture',regular,{verifyReadable:true}),'function');
+  for(const [extra,reason] of [
+    [{gateway:{checkpoint:strict=>checkpoint('fixture',dir,{verifyReadable:strict})}},'LEDGER_UNAVAILABLE'],
+    [{measure:()=>({limit:null,left:null})},'TOKEN_LIMIT_UNKNOWN']
+  ]){
+    const f=await fixture(t,extra);
+    assert.deepEqual(await req(f.sock,'/qa-capabilities',null,'GET'),{status:200,body:{...qa.capabilities(),available:false,reason}});
+    const r=await req(f.sock);
+    assert.equal(r.status,503);assert.equal(r.body.dispatched,false);
+    assert.equal(f.requests.length,0);assert.equal(f.used,0);assert.equal(f.paid,0);assert.equal(f.cli,0);
   }
 });

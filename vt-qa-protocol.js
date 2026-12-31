@@ -2,15 +2,44 @@
 
 // Host-local VT question answering. No caller-selected model/provider or
 // fallback is permitted. The WorkBuddy shared audit remains authoritative.
-const protocol='vt-qa-v1', maxTokens=700, maxInputBytes=256*1024, maxBodyBytes=1024*1024;
+const protocol='vt-qa-v1', maxTokens=700, maxInputBytes=24000, maxBodyBytes=1024*1024, maxResponseBytes=256*1024;
 const fail=(error,status=400,extra={})=>Object.assign(Error(error),{qaCode:error,status,...extra});
 const capabilities=()=>({protocol,free_only:true,tools:false,max_tokens:maxTokens});
 const validLimit=n=>Number.isSafeInteger(n)&&n>=1&&n<=maxTokens;
 const wellFormed=s=>typeof s==='string'&&Buffer.from(s,'utf8').toString('utf8')===s;
+// JSON.parse validates syntax but silently takes the last duplicate key.
+// Scan only the already-valid JSON lexical stream; compare decoded property
+// keys independently inside each object (including unicode-escaped aliases).
+// This rejects ambiguous tool/choice/usage fields without changing JSON grammar.
+function uniqueJson(bytes){
+  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const result=JSON.parse(source),scopes=[];
+  for(let i=0;i<source.length;i++){
+    const c=source[i];
+    if(c==='{')scopes.push(new Set());
+    else if(c==='[')scopes.push(null);
+    else if(c==='}'||c===']')scopes.pop();
+    else if(c==='"'){
+      const start=i;
+      while(++i<source.length){
+        if(source[i]==='\\')i++;
+        else if(source[i]==='"')break;
+      }
+      let j=i+1;
+      while(j<source.length&&/[ \r\n\t]/.test(source[j]))j++;
+      if(source[j]===':'){
+        const key=JSON.parse(source.slice(start,i+1)),seen=scopes.at(-1);
+        if(!seen||seen.has(key))throw Error('Ambiguous JSON');
+        seen.add(key);
+      }
+    }
+  }
+  return result;
+}
 function parseRequest(bytes){
   if(bytes.length>maxBodyBytes)throw fail('INVALID_REQUEST',413);
   let d;
-  try{d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+  try{d=uniqueJson(bytes);}
   catch{throw fail('INVALID_REQUEST');}
   if(!d||Array.isArray(d)||typeof d!=='object'||
      Object.keys(d).sort().join(',')!=='free_only,max_tokens,prompt,system'||
@@ -46,10 +75,10 @@ async function readResponse(res){
     for(;;){
       const {done,value}=await reader.read();
       if(done)break;
-      if((size+=value.byteLength)>maxInputBytes)throw fail('INVALID_RESPONSE',503);
+      if((size+=value.byteLength)>maxResponseBytes)throw fail('INVALID_RESPONSE',503);
       chunks.push(Buffer.from(value));
     }
-    return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
+    return uniqueJson(Buffer.concat(chunks));
   }catch(e){
     await reader.cancel().catch(()=>{});
     if(e.qaCode)throw e;

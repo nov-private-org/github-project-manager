@@ -160,12 +160,13 @@ function create(ctx){
         if(!validReading(before))return no('LEDGER_UNAVAILABLE');
         if(before.unavailable){reason=before.until?'COOLDOWN':'LEDGER_UNAVAILABLE';continue;}
         if(before.balance<=before.credits/2){reason='CREDIT_RESERVE';continue;}
+        if(before.limit===null){reason='TOKEN_LIMIT_UNKNOWN';continue;}
         // Conservative allowance for a short text and the maximum QA output;
         // the actual transcript/prompt token reserve is checked again on POST.
         if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=qa.maxTokens+1024)){
           reason='TOKEN_RESERVE';continue;
         }
-        ctx.checkpoint(); // confirm the shared receipt source is readable, no write
+        ctx.checkpoint(true); // confirm the shared receipt source is a readable regular file; no write
         const nowPolicy=ctx.read(),nowWriter=ctx.writer(),nowConnection=ctx.connection();
         if(stopped||ctx.audit?.pending()||nowPolicy?.paused)return no('ACCOUNTING_UNAVAILABLE');
         if(busy||calling)return no('BUSY');
@@ -213,6 +214,7 @@ function create(ctx){
         check(validReading(before),'用量记录不完整或过期，尚未发送请求');
         if(before.unavailable){skipped.add(before.until?'请求限流，等待恢复':'模型暂不可用');continue;}
         if(before.balance<=before.credits/2){skipped.add('已到积分保留线');continue;}
+        if(opts.boundedQA&&before.limit===null){skipped.add('Token 窗口上限未知');continue;}
         if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
           Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048))){skipped.add('预计会触及 token 保留线');continue;}
         const w=ctx.writer();
@@ -220,7 +222,7 @@ function create(ctx){
         if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
         verifyConnection();
         if(opts.boundedQA)opts.signal?.throwIfAborted();
-        const readReceipt=ctx.checkpoint();
+        const readReceipt=ctx.checkpoint(opts.boundedQA===true);
         const started=Date.now();
         ctx.audit?.begin({model,started,before:snapshot(before)});
         stopped=true;
