@@ -538,7 +538,10 @@ async function collectReadyCandidates(pool,sourceReader=sourceDelivery.makeReade
     FROM inspirations WHERE (module_id IS NULL AND triage_status='unprocessed' AND kind NOT IN ('radar','technology'))
        OR module_id=ANY($1::text[]) ORDER BY source_created_at ASC,id ASC LIMIT $2`,[eligible,ready.MAX_READY_SCAN+1])).rows;
   if(rows.length>ready.MAX_READY_SCAN){const e=new Error('可整理素材超过扫描上限，保留全部未处理');e.status=409;throw e;}
-  const base=ready.selectReadyRows(rows,eligible,ready.MAX_READY_SCAN), groups=new Map();
+  return resolveReadySelection(ready.selectReadyRows(rows,eligible,ready.MAX_READY_SCAN),sourceReader);
+}
+async function resolveReadySelection(base,sourceReader){
+  const groups=new Map();
   const held=[...base.held], deferred=[], selected=[], selectedModules=[], manifests=new Map();
   let pages=0,bytes=0;
   for(const row of base.rows){
@@ -575,6 +578,41 @@ async function collectReadyCandidates(pool,sourceReader=sourceDelivery.makeReade
   const ids=new Set(selected.map(r=>r.id));
   return {rows:base.rows.filter(r=>ids.has(r.id)),eligible:selectedModules.sort(),held,deferred,pending_count:held.length+deferred.length,manifests};
 }
+// The target-only route selects exactly the requested ordinary raw IDs and
+// verifies the complete original auto/ai cluster. Never silently pull a
+// missing cluster member into scope. No existing module or raw task is changed
+// by this read-only path.
+async function assertTargetScope(queryable,rows,targetIds,eligible){
+  if(rows.length!==targetIds.length||JSON.stringify(rows.map(r=>r.id).sort())!==JSON.stringify(targetIds))throw ready.targetNotReady();
+  if(rows.some(r=>ready.reasons(r).length))throw ready.targetNotReady();
+  const mids=[...new Set(rows.map(r=>r.module_id).filter(Boolean))].sort();
+  if(JSON.stringify(mids)!==JSON.stringify([...eligible].sort()))throw ready.targetNotReady();
+  if(mids.length){
+    const current=(await queryable.query(ELIGIBLE_READY_MODULE_SQL+' AND m.id=ANY($1::text[]) ORDER BY m.id',[mids])).rows.map(r=>r.id);
+    if(JSON.stringify(current)!==JSON.stringify(mids))throw ready.targetNotReady();
+    // Unlike old automatic re-clustering, a targeted update may not erase
+    // an existing AI estimate through the old module's ON DELETE CASCADE.
+    // Explicit review/reconciliation is required before replacing that module.
+    if((await queryable.query('SELECT 1 FROM market_quadrant_ai_estimates WHERE module_id=ANY($1::text[]) LIMIT 1',[mids])).rows.length)throw ready.targetNotReady();
+    // Query IDs only; an entire old cluster must be in the explicit target list.
+    const all=(await queryable.query('SELECT id FROM inspirations WHERE module_id=ANY($1::text[]) ORDER BY id LIMIT $2',[mids,ready.MAX_TARGET_IDS+1])).rows.map(r=>r.id).sort();
+    const expected=rows.filter(r=>r.module_id).map(r=>r.id).sort();
+    if(JSON.stringify(all)!==JSON.stringify(expected))throw ready.targetNotReady();
+  }
+  // Also reject linked tasks on an ungrouped raw item. The module eligibility
+  // query only tests raw-task links belonging to existing modules.
+  if((await queryable.query('SELECT 1 FROM quest_inspirations WHERE inspiration_id=ANY($1::text[]) LIMIT 1',[targetIds])).rows.length)throw ready.targetNotReady();
+  return ready.targetDependencies(queryable,rows);
+}
+async function collectTargetCandidates(pool,targetIds,sourceReader){
+ const rows=(await pool.query(`SELECT id,title,summary,detail,urls,kind,attachments,context,source_created_at,module_id,triage_status
+   FROM inspirations WHERE id=ANY($1::text[]) ORDER BY source_created_at ASC,id ASC`,[targetIds])).rows;
+ const eligible=[...new Set(rows.map(r=>r.module_id).filter(Boolean))].sort();
+ const dependencies=await assertTargetScope(pool,rows,targetIds,eligible);
+ const selection=await resolveReadySelection(ready.selectReadyRows(rows,eligible,ready.MAX_TARGET_IDS),sourceReader);
+ if(selection.rows.length!==targetIds.length||selection.held.length||selection.deferred.length)throw ready.targetNotReady();
+ return {...selection,targetIds,dependencies};
+}
 function readyConflict(message){throw Object.assign(new Error(message),{status:409,appCode:'STALE_READY_SNAPSHOT'});}
 async function lockReadySnapshot(client,snapshot){
   // Lock complete modules before their members; cluster membership changes
@@ -590,6 +628,12 @@ async function lockReadySnapshot(client,snapshot){
   if(JSON.stringify(ready.memberVersions(rows.rows))!==JSON.stringify(snapshot.versions))readyConflict('素材正文、媒体证据、归属或处理状态已变化，未写入');
   const current=(await client.query(ELIGIBLE_READY_MODULE_SQL)).rows.map(r=>r.id);
   if(snapshot.eligible.some(id=>!current.includes(id))||rows.rows.some(r=>ready.reasons(r).length))readyConflict('原簇或来源已不满足完整待整理条件，未写入');
+  if(snapshot.targetIds){
+    let dependencies;
+    try{dependencies=await assertTargetScope(client,rows.rows,snapshot.targetIds,snapshot.eligible);}
+    catch(e){if(e.appCode==='TARGET_NOT_READY')readyConflict('指定素材、原簇、任务或上下文关系已变化，未写入');throw e;}
+    if(JSON.stringify(dependencies)!==JSON.stringify(snapshot.dependencies))readyConflict('指定素材上下文来源已变更，未写入');
+  }
   for(const row of rows.rows){
     const proof=snapshot.manifests.get(row.id);
     if(!proof?.required)continue;
@@ -601,6 +645,7 @@ async function applyGroups(pool, { candidateIds, eligible, groups, strictSnapsho
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if(strictSnapshot?.targetIds)await client.query("SET LOCAL lock_timeout='8s'");
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
     if(strictSnapshot)await lockReadySnapshot(client,strictSnapshot);
 
@@ -636,8 +681,8 @@ async function applyGroups(pool, { candidateIds, eligible, groups, strictSnapsho
       const id = randomUUID();
       await client.query(
         `INSERT INTO idea_modules (id, title, summary, status, keywords, clustered_by, direction, category, is_project, created_at, updated_at)
-         VALUES ($1,$2,$3,'unprocessed',$4,'ai',$5,$6,$7,now(),now())`,
-        [id, g.title, g.summary, g.keywords, g.direction, g.category, g.is_project !== false]
+         VALUES ($1,$2,$3,'unprocessed',$4,$5,$6,$7,$8,now(),now())`,
+        [id, g.title, g.summary, g.keywords, strictSnapshot?.targetIds?'ai-targeted':'ai', g.direction, g.category, g.is_project !== false]
       );
       await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id = ANY($1)`, [ids, id]);
       created++; assigned += ids.length;
@@ -648,6 +693,7 @@ async function applyGroups(pool, { candidateIds, eligible, groups, strictSnapsho
     return { created, assigned, dissolved: dissolve.length, skipped: skipped.length };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
+    if(strictSnapshot?.targetIds&&['40P01','40001','55P03'].includes(e.code))readyConflict('指定素材并发变更，已撤回整笔；请重新获取快照');
     throw e;
   } finally {
     client.release();
@@ -941,9 +987,14 @@ function pruneSnapshots() {
 
 /* 外部 Agent 自行蒸馏（使用它自己的模型）：GET 获取输入快照，POST 提交分组结果，GPM 只做校验与落库。
    这样避免服务端模型网关串行多阶段调用超过外部 Agent 的 4 分钟请求超时。 */
-async function buildDistillInput({ pool, readyOnly=false, principal=null, sourceReader=sourceDelivery.makeReader() }) {
+async function buildDistillInput({ pool, readyOnly=false, targetIds=null, principal=null, sourceReader=sourceDelivery.makeReader() }) {
   if(readyOnly&&!principal?.id){const e=new Error('ready_only 需要认证调用者');e.status=403;throw e;}
-  const selection=readyOnly?await collectReadyCandidates(pool,sourceReader):await collectCandidates(pool);
+  if(targetIds!==null){
+    if(!readyOnly)throw Object.assign(new Error('target_ids 仅支持 ready_only=1'),{status:400});
+    targetIds=ready.parseTargetIds(targetIds);
+  }
+  const selection=targetIds?await collectTargetCandidates(pool,targetIds,sourceReader):
+    readyOnly?await collectReadyCandidates(pool,sourceReader):await collectCandidates(pool);
   const {eligible,rows}=selection;
   const versions=readyOnly?ready.memberVersions(rows):null;
   let modules = [];
@@ -954,10 +1005,12 @@ async function buildDistillInput({ pool, readyOnly=false, principal=null, source
     )).rows;
   }
   const moduleVersion=readyOnly?ready.hash(JSON.stringify(ready.stable(modules))):null;
-  const snapshot_id=readyOnly?'ready-'+ready.hash(JSON.stringify({mode:'ready-only-v1',principal:principal.id,selection:rows.map(r=>r.id),versions,eligible,moduleVersion,nonce:randomUUID()})):idsDigest(rows.map(r=>r.id));
+  const targetScope=targetIds?{targetIds,dependencies:selection.dependencies,
+    sourceVersions:rows.map(r=>[r.id,selection.manifests.get(r.id).version])}:null;
+  const snapshot_id=readyOnly?'ready-'+ready.hash(JSON.stringify({mode:targetIds?'ready-target-v1':'ready-only-v1',principal:principal.id,selection:rows.map(r=>r.id),versions,eligible,moduleVersion,...(targetScope?{targetScope}:{}),nonce:randomUUID()})):idsDigest(rows.map(r=>r.id));
   if (rows.length) {
     pruneSnapshots();
-    DISTILL_SNAPSHOTS.set(snapshot_id, { at: Date.now(), rows, eligible,...(readyOnly?{readyOnly:true,versions,moduleVersion,principal_id:principal.id,pool,selection_pending:selection.pending_count,selection_held:selection.held.length,selection_deferred:selection.deferred.length,manifests:selection.manifests,sourceReader,delivered:new Map()}: {}) });
+    DISTILL_SNAPSHOTS.set(snapshot_id, { at: Date.now(), rows, eligible,...(readyOnly?{readyOnly:true,versions,moduleVersion,principal_id:principal.id,pool,selection_pending:selection.pending_count,selection_held:selection.held.length,selection_deferred:selection.deferred.length,manifests:selection.manifests,sourceReader,delivered:new Map(),...(targetScope?targetScope:{})}: {}) });
   }
   return {
     ok: true,
@@ -965,6 +1018,7 @@ async function buildDistillInput({ pool, readyOnly=false, principal=null, source
     count: rows.length,
     max_items: MAX_ITEMS,
     ...(readyOnly?{ready_only:true,selected_count:rows.length,pending_count:selection.pending_count,held:selection.held,deferred:selection.deferred,transcript_preview_only:true,source_page_max:sourceDelivery.MAX_PAGE,source_page_default:sourceDelivery.DEFAULT_PAGE}:{}),
+    ...(targetIds?{selection_mode:'targets',target_ids:targetIds,max_target_ids:ready.MAX_TARGET_IDS,dependency_edges:selection.dependencies,pending_scope:'targets'}:{}),
     taxonomy: { directions: classify.DIRECTIONS, categories: classify.CATEGORIES },
     existing_modules: modules,
     transcript: buildTranscript(rows,readyOnly),
@@ -1038,11 +1092,17 @@ async function submitExternalGroups({ pool, body = {}, logger = console, princip
   let snap = DISTILL_SNAPSHOTS.get(sid);
   const strict=sid.startsWith('ready-')||body.ready_only===true;
   if(body.ready_only!==undefined&&typeof body.ready_only!=='boolean'){const e=new Error('ready_only 仅接受布尔值');e.status=400;throw e;}
+  const hasTargets=Object.prototype.hasOwnProperty.call(body,'target_ids');
   if(strict){
     snap=checkedSnapshot(pool,principal,sid);
+    if(snap.targetIds){
+      if(body.ready_only!==true||!hasTargets)throw Object.assign(new Error('指定素材快照必须明确带 ready_only:true 和 target_ids'),{status:400});
+      const requested=ready.parseTargetIds(body.target_ids);
+      if(JSON.stringify(requested)!==JSON.stringify(snap.targetIds))readyConflict('指定素材范围与快照不一致，未写入');
+    }else if(hasTargets)throw Object.assign(new Error('普通快照不得附带 target_ids'),{status:400});
     ready.strictCoverage(body.groups,snap.rows.length,MAX_GROUPS);
     requireDelivered(snap);
-  }
+  }else if(hasTargets)throw Object.assign(new Error('target_ids 仅支持指定素材 ready-only 快照'),{status:400});
   if (!snap) {
     const cur = await collectCandidates(pool);
     const curSid = idsDigest(cur.rows.map(r => r.id));
@@ -1055,6 +1115,7 @@ async function submitExternalGroups({ pool, body = {}, logger = console, princip
   if (!rows.length) { const e = new Error('该快照没有可整理素材'); e.status = 409; e.appCode = 'EMPTY_SNAPSHOT'; throw e; }
 
   const { groups, repaired, mergedSingletons } = planGroups({ groups: body.groups }, rows);
+  if(snap.targetIds&&(repaired||mergedSingletons))throw Object.assign(new Error('指定素材分组不得自动修复或吞并单条主题；请按原选中范围重新分组'),{status:400});
 
   let backup = '';
   try {
@@ -1068,6 +1129,7 @@ async function submitExternalGroups({ pool, body = {}, logger = console, princip
       note: '外部 Agent 提交蒸馏前的模块与素材归属；assignments.old_module_id 可用于手工回滚。',
       modules: modRows,
       assignments: rows.map(r => ({ inspiration_id: r.id, old_module_id: r.module_id })),
+      ...(snap.targetIds?{target_ids:snap.targetIds,dependency_edges:snap.dependencies}:{}),
     }, null, 2), { mode: 0o600,...(strict?{flag:'wx'}:{}) });
   } catch (e) {
     logger.warn?.('[ai-organize] 外部提交备份失败:', e.message);
@@ -1088,7 +1150,8 @@ async function submitExternalGroups({ pool, body = {}, logger = console, princip
     skipped_locked: result.skipped,
     repaired,
     merged_singletons: mergedSingletons,
-    singleton_modules: 0,
+    singleton_modules: snap.targetIds?groups.filter(g=>g.items.length===1).length:0,
+    ...(snap.targetIds?{selection_mode:'targets',target_ids:snap.targetIds,dependency_edges:snap.dependencies,pending_scope:'targets'}:{}),
     snapshot_id: sid,
     prompt_chars: 0,
     chunks: 0,
@@ -1207,7 +1270,7 @@ async function organize({ pool, chatWithFallback, parseJsonLoose, body = {}, log
 
 module.exports = {
   organize, planGroups, mergeSingletons, buildTranscript, buildPrompt, ensureImageInsights, collectCandidates,
-  buildDistillInput, submitExternalGroups, readDistillSource, collectReadyCandidates,
+  buildDistillInput, submitExternalGroups, readDistillSource, collectReadyCandidates, collectTargetCandidates,
   runPromptChain, parseCardsLoose, normalizeCard, callStructured, cardsToMaterial,
   MAX_ITEMS, MAX_TEXT_LEN, ELIGIBLE_MODULE_SQL, clip,
 };
