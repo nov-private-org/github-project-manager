@@ -425,7 +425,11 @@ function createCoreApi(options = {}) {
         if (!canRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read 或 quest:write'); e.status = 403; throw e; }
         const mode=url.searchParams.get('ready_only');
         if(mode!==null&&!['1','true','0','false'].includes(mode))return sendJson(res,400,{error:'ready_only 须为1/0或true/false'});
-        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool, principal, readyOnly:mode==='1'||mode==='true',sourceReader }));
+        const targetParams=url.searchParams.getAll('target_ids'), readyOnly=mode==='1'||mode==='true';
+        if(targetParams.length&&(targetParams.length!==1||!readyOnly||url.searchParams.getAll('ready_only').length!==1))
+          return sendJson(res,400,{error:'target_ids 只能在 ready_only=1 中出现一次'});
+        const targetIds=targetParams.length?targetParams[0].split(','):null;
+        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool, principal, readyOnly,targetIds,sourceReader }));
       }
       if (p === '/api/v2/modules/distill/source' && method === 'GET') {
         const page=await aiOrganize.readDistillSource({pool,principal,params:url.searchParams});

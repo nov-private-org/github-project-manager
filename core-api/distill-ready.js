@@ -3,6 +3,8 @@
 // that an article or transcript is true. Never fetch a URL or call a model here.
 const {createHash}=require('node:crypto');
 const MAX_READY_SCAN=10000;
+const MAX_TARGET_IDS=100;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const arr=v=>Array.isArray(v)?v:[];
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
@@ -100,6 +102,47 @@ function selectReadyRows(rows,eligible,max){
  const ids=new Set(selected.map(r=>r.id));
  return {rows:rows.filter(r=>ids.has(r.id)),eligible:selectedModules.sort(),held,deferred,pending_count:held.length+deferred.length};
 }
+function parseTargetIds(values){
+ if(!Array.isArray(values)||!values.length||values.length>MAX_TARGET_IDS||
+    values.some(v=>typeof v!=='string'||!uuid.test(v)))throw Object.assign(new Error('target_ids 必须是 1–100 个规范 UUID'),{status:400});
+ const ids=values.map(v=>v.toLowerCase()).sort();
+ if(new Set(ids).size!==ids.length)throw Object.assign(new Error('target_ids 不允许重复'),{status:400});
+ return ids;
+}
+const sourceText=s=>String(s||'').replace(/\s+/g,' ').trim();
+function targetNotReady(){
+ return Object.assign(new Error('指定素材不存在、不可整理、原簇或上下文依赖不完整；未修改范围外素材'),{status:409,appCode:'TARGET_NOT_READY'});
+}
+// Old sync stores a truncated reply/nearby display hint, not a stable provider
+// ID. Only accept an exact, non-truncated, uniquely matching stored original
+// within the explicitly requested group. A hint is not source evidence.
+async function targetDependencies(queryable,rows){
+ const edges=[];
+ for(const row of rows){
+  const ctx=obj(row.context),body=sourceText(row.detail);
+  let hasDependency=false;
+  for(const [key,max] of [['reply_text',240],['nearby_hint',120]]){
+   if(ctx[key]===undefined||ctx[key]===null||ctx[key]==='')continue;
+   const hint=typeof ctx[key]==='string'?sourceText(ctx[key]):'';
+   if(!hint||hint.length>=max||hint===body||/^(?:属于|所属讨论|主题)[：:]/.test(hint))throw targetNotReady();
+   const candidates=rows.filter(r=>r.id!==row.id&&sourceText(r.detail)===hint);
+   if(candidates.length!==1)throw targetNotReady();
+   const ref=candidates[0],a=new Date(row.source_created_at).getTime(),b=new Date(ref.source_created_at).getTime();
+   if(!Number.isFinite(a)||!Number.isFinite(b)||(key==='reply_text'?b>a:Math.abs(a-b)>=30*60*1000))throw targetNotReady();
+   // Check ambiguity against stored originals, not titles or summaries. Only
+   // candidate IDs are read here; no out-of-scope text or metadata is returned.
+   const found=(await queryable.query(`SELECT id FROM inspirations
+      WHERE id<>$1 AND btrim(regexp_replace(detail,'[[:space:]]+',' ','g'))=$2 ORDER BY id LIMIT 2`,[row.id,hint])).rows;
+   if(found.length!==1||found[0].id!==ref.id)throw targetNotReady();
+   hasDependency=true;edges.push({from:row.id,to:ref.id,kind:key});
+  }
+  // Legacy short follow-ups can lack a stable hint entirely. Do not assert
+  // readiness for apparent deictic requests or a media-follow-up on its own.
+  const deictic=/^(?:(?:你|我|帮我|麻烦|请|我想|我也)?(?:看看|看一下|看一看|分析|总结|拆解|解析|解释|研究|复盘|讲讲|看下)(?:(?:这个|那个|这条|上面|刚才|它|他|她|这些|那些)|一下[。？！!?]?$)|(?:这个|那个|它|他|她|上面|刚才)(?:怎么|如何|是什么|怎么样|是啥|做了什么)|(?:把|请把)(?:这个|那个|这条|上面|刚才|它)(?:总结|分析|解释|拆解)|(?:this|that|it|the above)\s+(?:what|how|why|is|means?))/iu;
+  if(!hasDependency&&(deictic.test(body)||/followup$/i.test(String(row.kind||''))))throw targetNotReady();
+ }
+ return edges.sort((a,b)=>a.from.localeCompare(b.from)||a.kind.localeCompare(b.kind)||a.to.localeCompare(b.to));
+}
 function strictCoverage(groups,n,maxGroups){
  if(!Array.isArray(groups)||!groups.length||groups.length>maxGroups)fail('ready-only 分组数不合法',400);
  const seen=new Set();
@@ -112,4 +155,4 @@ function strictCoverage(groups,n,maxGroups){
  }
  if(seen.size!==n)fail('ready-only 必须恰好覆盖全部选中索引，不自动补全',400);
 }
-module.exports={MAX_READY_SCAN,hasMediaReceipt,hasReadBody,reasons,substantive,languageText,normalizeURL,rowVersion,memberVersions,selectReadyRows,strictCoverage,stable,hash};
+module.exports={MAX_READY_SCAN,MAX_TARGET_IDS,parseTargetIds,targetNotReady,targetDependencies,hasMediaReceipt,hasReadBody,reasons,substantive,languageText,normalizeURL,rowVersion,memberVersions,selectReadyRows,strictCoverage,stable,hash};
