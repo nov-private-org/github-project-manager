@@ -1,7 +1,7 @@
 import Tool from '../fieldkit/Tool';
 import '../../../quota-kit/widget.js';
 import './ModelAdmin.css';
-import { channelItems, type QuotaItem } from '../../../quota-kit/dashboard.mjs';
+import { channelItems, creditGuard, modelRows, modelStatus, modelProbeGuard, quotaDisplayBlocked, receiptLabel, verifiedSuccess, type ModelContext, type QuotaItem } from '../../../quota-kit/dashboard.mjs';
 declare global {
   interface Window {
     QuotaKit:{batteryColor:(ratio:number)=>string; battery:(options:{remaining?:number|null;limit?:number|null;estimate:boolean})=>HTMLElement;
@@ -27,7 +27,7 @@ type Trend = {
 type State = {
   trends?:{synced:boolean;at?:number;hy:Trend;native?:Trend;mira:Trend;cli:Trend;legacy?:number};
   vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
-  cool:Record<string,number>; policy?: Policy; pauseReason?: string;
+  cool:Record<string,number>; policy?: Policy & {free?:boolean}; pauseReason?: string;
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
 };
 const fmt=(n?:number|null)=>n==null?'未知':n.toLocaleString('zh-CN',{maximumFractionDigits:3});
@@ -43,7 +43,22 @@ function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|nu
 const channels = {workbuddy:'WorkBuddy',doubao:'豆包 CLI',gpm:'GPM 网关'};
 type ChannelKey = keyof typeof channels;
 
-type Overview=Pick<State,'quota'|'trends'|'limit'|'used'> & {checkedAt:number;stale?:boolean};
+type Overview=Pick<State,'quota'|'trends'|'limit'|'used'> & {checkedAt:number;stale?:boolean;modelContext?:ModelContext;now?:number};
+type Catalog={models:{id:string;free:boolean}[];policy?:Policy|null};
+// Use the same-origin HTTP response Date, not the device wall clock, to measure
+// freshness. The Date header has second precision: +999ms and request elapsed
+// intentionally overestimate age. A missing/invalid anchor fails closed.
+type ServerClock={at:number;tick:number};
+const serverNow=(clock?:ServerClock)=>clock?clock.at+Math.max(0,performance.now()-clock.tick):undefined;
+async function timedGet<T>(url:string):Promise<{value:T;clock?:ServerClock}>{
+  const tick=performance.now();
+  const response=await fetch(url,{headers:{'x-repo-board':'1'}});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const at=Date.parse(response.headers.get('Date')||'');
+  const value=await response.json() as T;
+  if(value&&typeof value==='object'&&'error' in value)throw Error('线路查询失败');
+  return {value,clock:Number.isFinite(at)?{at:at+999,tick}:undefined};
+}
 function Dashboard({data}:{data:Overview}){
   const root=useRef<HTMLDivElement>(null);
   const [channel,setChannel]=useState<ChannelKey>(() => {
@@ -113,6 +128,11 @@ export default function ModelAdmin(){
   const standalone=new URLSearchParams(location.search).get('view')==='quota';
   const [data,setData]=useState<State>();
   const [overview,setOverview]=useState<Overview>();
+  const [catalog,setCatalog]=useState<Catalog>();
+  const [overviewClock,setOverviewClock]=useState<ServerClock>();
+  const [routeClock,setRouteClock]=useState<ServerClock>();
+  const [,setAgeTick]=useState(0);
+  const [catalogError,setCatalogError]=useState(false);
   const [snapshotError,setSnapshotError]=useState(false);
   const [checking,setChecking]=useState(false);
   const requestId=useRef(0);
@@ -120,12 +140,21 @@ export default function ModelAdmin(){
     const id=++requestId.current;
     setChecking(true);
     try{
-      const next=await req<Overview>('/api/models/routes?app='+(vt?'vt':'gpm')+'&overview='+(force?'refresh':'latest'));
+      const routes='/api/models/routes?app='+(vt?'vt':'gpm');
+      // The standalone overview also needs the live catalogue and route receipts.
+      // A failed read clears eligibility rather than showing stale "free" or binding state.
+      const [snapshot,route,magpie]=await Promise.allSettled([
+        timedGet<Overview>(routes+'&overview='+(force?'refresh':'latest')),
+        timedGet<State>(routes),req<Catalog>('/api/models/magpie')
+      ]);
       if(id!==requestId.current)return;
-      setOverview(next);
-      setSnapshotError(!!next.stale);
-    }catch{if(id===requestId.current)setSnapshotError(true);}
-    finally{if(id===requestId.current)setChecking(false);}
+      if(snapshot.status==='fulfilled'){setOverview(snapshot.value.value);setOverviewClock(snapshot.value.clock);setSnapshotError(!!snapshot.value.value.stale||!snapshot.value.clock);}
+      else {setOverviewClock(undefined);setSnapshotError(true);}
+      if(route.status==='fulfilled'){setData(route.value.value);setRouteClock(route.value.clock);setError('');}
+      else {setData(undefined);setRouteClock(undefined);setError('当前线路状态不可读');}
+      if(magpie.status==='fulfilled'&&Array.isArray(magpie.value.models)){setCatalog(magpie.value);setCatalogError(false);}
+      else {setCatalog(undefined);setCatalogError(true);}
+    }finally{if(id===requestId.current)setChecking(false);}
   }
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -134,33 +163,42 @@ export default function ModelAdmin(){
   const {message}=App.useApp();
   async function load(body?:Record<string,unknown>){
     setBusy(true);
+    if(body){requestId.current++;setRouteClock(undefined);}
     try{
       const result=await req<State>('/api/models/routes?app='+(vt?'vt':'gpm'),body?{method:'POST',body}:{});
       setData(result);setError('');
-      if(body){message.success('已保存');if(body.action==='add')form.resetFields();}
+      if(body){message.success('已保存');if(body.action==='add')form.resetFields();await check();}
     }catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
   useEffect(()=>{
-    if(!standalone)void load();
     void check();
     const update=()=>{if(!document.hidden)void check();};
     const timer=setInterval(update,300000);
+    const ageTimer=setInterval(()=>setAgeTick(v=>v+1),15000);
     document.addEventListener('visibilitychange',update);
-    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+    return ()=>{clearInterval(timer);clearInterval(ageTimer);document.removeEventListener('visibilitychange',update);};
   },[vt,standalone]);
   const q=data?.quota;
   const members=data?.policy?.members||[];
+  const context:ModelContext={catalog:checking?undefined:catalog?.models,routeKnown:!!data&&!checking,policy:data?.policy,log:data?.log,
+    installed:data?.installed,doubao:data?.doubao,cool:data?.cool};
+  const routeNow=serverNow(routeClock),overviewNow=serverNow(overviewClock);
+  const guard=creditGuard(q,checking||snapshotError||routeNow==null,routeNow);
+  const rows=modelRows(q,context);
+  const overviewData=overview?{...overview,stale:checking||snapshotError||overview.stale||overviewNow==null,now:overviewNow,modelContext:context}:undefined;
+  const doubaoReceipt=data?.log.find(r=>r.kind==='doubao');
   return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         {!vt&&<Tool name="timezones">重置时间换算</Tool>}
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
-        <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);if(!standalone)void load();}} loading={busy||checking}>刷新额度</Button></Space>
+        <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);}} loading={busy||checking}>刷新额度</Button></Space>
       <SubscriptionQuota refreshKey={refreshKey}/>
       <CloudResources refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
       {snapshotError&&<Alert type="warning" showIcon title={overview?'暂时无法更新，保留上次额度快照':'额度快照暂不可用，请稍后刷新'}/>}
-      {overview&&<Dashboard data={overview}/>}
+      {catalogError&&<Alert type="warning" showIcon title="WorkBuddy 模型目录不可读，免费资格待核，不显示可用模型额度"/>}
+      {overviewData&&<Dashboard data={overviewData}/>}
       {data&&!standalone&&<>
         <h2>{vt?'Video Transcriber · 摘要':'GPM'}线路管理</h2>
         <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
@@ -169,28 +207,44 @@ export default function ModelAdmin(){
             <UsagePause policy={data.policy} reason={data.pauseReason}/>
             {!members.length&&!data.policy?.paused&&<Alert type="info" title="未绑定文字整理组"/>}
             {!q?.synced&&<Alert type="warning" title="共享用量尚未同步，余额核实前暂停请求"/>}
-            <details><summary>模型请求与重置记录</summary>
-            <Table size="small" pagination={false} rowKey="model" scroll={{x:930}} dataSource={q?.models||[]} columns={[
+            <Alert type={guard.state==='open'?'info':'warning'} showIcon title="免费模型与共享积分是两回事"
+              description={<><div>目录标为零价的模型费率为 0，正常无需模型积分；实际扣点以已核成功回执为准。共享积分 50% 保留线是 GPM 本地预防保护，不是模型费率。</div>
+                <div>{guard.label}。</div></>}/>
+            <details open><summary>模型资格、真实调用与重置记录</summary>
+            <Table size="small" pagination={false} rowKey="model" scroll={{x:1200}} dataSource={rows} columns={[
               {title:'模型',render:(_,r)=><b>{short(r.model)}</b>},
-              {title:'窗口',render:(_,r)=>r.hours+' 小时'},
-              {title:'成功 / 请求',render:(_,r)=>r.ok+' / '+r.calls},
+              {title:'目录资格 / 绑定',render:(_,r)=>{
+                const m=modelStatus(context,r.model);
+                return <><Tag color={m.eligibility==='free'?'green':'default'}>{m.qualification}</Tag><div>{m.bound}</div></>;
+              }},
+              {title:'当前应用最近实测',render:(_,r)=>{
+                const m=modelStatus(context,r.model);
+                return <><div>{m.observation}</div>{m.prior&&<Typography.Text type="secondary">{m.prior}</Typography.Text>}</>;
+              }},
+              {title:'窗口',render:(_,r)=>r.hours!=null?r.hours+' 小时':'未知'},
+              {title:'成功 / 请求（共享窗口）',render:(_,r)=>fmt(r.ok)+' / '+fmt(r.calls)},
               {title:'已用 tokens',render:(_,r)=>fmt(r.used)},
-              {title:'估余 / 上限',render:(_,r)=>r.model.endsWith('/hy4.1-flash')?'见 WorkBuddy 概览':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>},
-              {title:'保留一半后约可调用',render:(_,r)=>fmt(r.availableCalls)},
+              {title:'估余 / 上限',render:(_,r)=>{
+                const blocked=quotaDisplayBlocked(modelStatus(context,r.model),guard,r,routeNow);
+                if(blocked)return <Typography.Text type="secondary">{blocked==='Token 本地保护中'?modelProbeGuard(r).label:blocked+' · 不显示可用估余'}</Typography.Text>;
+                return r.model.endsWith('/hy4.1-flash')?'见 WorkBuddy 概览':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>;
+              }},
+              {title:'保留一半后约可调用',render:(_,r)=>quotaDisplayBlocked(modelStatus(context,r.model),guard,r,routeNow)?'—':fmt(r.availableCalls)},
               {title:'限流与重置',render:(_,r)=>{
                 const until=Math.max(r.until||0,data.cool[r.model]||0);
-                return <>{until>Date.now()?<Tag color="orange">暂停至 {time(until)}</Tag>:null}
+                return <>{until&&(routeNow==null||until>routeNow)?<Tag color="orange">{routeNow==null?'冷却记录（时间待核）至':'暂停至'} {time(until)}</Tag>:null}
                   <div>最近 429　{time(r.last429)}</div><div>重置　{time(r.resetsAt)}</div></>;
               }}
             ]}/>
-            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。额度充足仍可能触发频率限制。</Typography.Text></details>
+            <Typography.Text type="secondary">Tokens 使用两端去重的滚动用量与插件估算中的较大值。次数按窗口内成功请求均值推算，不代表完整任务轮数。额度充足仍可能触发频率限制。实测状态基于当前应用最近 30 条流水，未找到成功样本不等于模型不可用。</Typography.Text></details>
           </Space>
         </Card>
         <Card title="豆包 CLI · DeepSeek V4.1 Flash" extra={<Tag>{data.installed?'本机已安装':'当前服务器未安装'}</Tag>}>
           <Space wrap><Popconfirm title="已确认当前账号此模型仍免费，允许向豆包发送此应用的文本？" disabled={data.doubao}
             onConfirm={()=>load({action:'doubao',enabled:true})}>
             <Switch checked={data.doubao} disabled={busy||(!data.installed&&!data.doubao)} onChange={v=>{if(!v)void load({action:'doubao',enabled:false});}}/>
-          </Popconfirm><span>上限未知，按已接入的任务统计。收到 429 后进入冷却。</span></Space>
+          </Popconfirm><span>{data.installed?(data.doubao?'已启用；上限未知，按任务统计。收到 429 后进入冷却。':'已安装，未启用。'):'当前服务器没有 CLI，不能在本机实测。'}</span></Space>
+          <div style={{marginTop:8}}>{doubaoReceipt?(doubaoReceipt.status===200?'最近实际请求 HTTP 200':'最近实际请求 HTTP '+(doubaoReceipt.status||'失败'))+' · '+time(doubaoReceipt.at):'未实测（当前应用最近 30 条无记录）'}</div>
         </Card>
         <Card title="付费 API · 按顺序兜底">
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
@@ -216,7 +270,7 @@ export default function ModelAdmin(){
         <Card title="当前应用 · 最近 30 次请求">
           <Table size="small" scroll={{x:720}} pagination={false} rowKey={r=>r.at+r.model} dataSource={data.log} columns={[
             {title:'时间',render:(_,r)=>time(r.at)},{title:'渠道',dataIndex:'kind'},{title:'模型',dataIndex:'model'},
-            {title:'响应',render:(_,r)=><Tag color={r.status===200?'green':'orange'}>{r.status||'失败'}</Tag>},
+            {title:'响应',render:(_,r)=><Tag color={r.kind==='magpie'||r.kind==='unverified'?(verifiedSuccess(r)?'green':'orange'):(r.status===200?'green':'orange')}>{r.kind==='magpie'||r.kind==='unverified'?receiptLabel(r):r.status||'失败'}</Tag>},
             {title:'输入 / 输出',render:(_,r)=>fmt(r.input)+' / '+fmt(r.output)},
             {title:'总 tokens',render:(_,r)=>fmt(r.total)},{title:'积分',render:(_,r)=>fmt(r.credits)}
           ]}/>
