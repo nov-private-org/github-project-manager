@@ -31,12 +31,14 @@ function thresholdInput(t){
   return t;
 }
 async function list(pool) {
-  const [thresholds,assessments]=await Promise.all([
+  const [thresholds,assessments,estimates,summary]=await Promise.all([
     pool.query('SELECT saturation,annual,revision FROM market_quadrant_thresholds WHERE name=\'default\''),
-    pool.query('SELECT kind,id,status,saturation,annual,basis,sources,confidence,revision,reviewed_at FROM market_quadrant_assessments ORDER BY kind,id')
+    pool.query('SELECT kind,id,status,saturation,annual,basis,sources,confidence,revision,reviewed_at FROM market_quadrant_assessments ORDER BY kind,id'),
+    require('./market-quadrant-ai').listCurrent(pool),
+    require('./market-quadrant-ai').summary(pool)
   ]);
   const q=thresholds.rows[0];
-  return {thresholds:q?{saturation:Number(q.saturation),annual:Number(q.annual),revision:Number(q.revision)}:{...DEFAULT_THRESHOLDS},
+  return {estimates,estimation_summary:summary,thresholds:q?{saturation:Number(q.saturation),annual:Number(q.annual),revision:Number(q.revision)}:{...DEFAULT_THRESHOLDS},
     assessments:assessments.rows.map(r=>({...r,saturation:r.saturation===null?null:Number(r.saturation),annual:r.annual===null?null:Number(r.annual),revision:Number(r.revision),currency:'CNY',period:'year'}))};
 }
 async function save(pool,body,{actor='owner'}={}){

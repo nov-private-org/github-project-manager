@@ -17,6 +17,8 @@ const ROUTES = Object.freeze([
   {id: 'rental.screen', methods: ['POST'], path: '/api/v2/rental/screen', anyOf: [...ANY_ORDINARY, 'radar:read', 'radar:write']},
   {id: 'agent.instructions', methods: ['GET'], path: '/api/v2/agent/instructions', anyOf: ['inspiration:read', 'quest:read', 'quest:write', 'quest:execute', 'radar:read', 'radar:write']},
   {id: 'owner.profile', methods: ['GET', 'PUT'], path: '/api/v2/owner/profile', ownerOnly: true},
+  {id: 'market-quadrant.queue', methods: ['GET'], path: '/api/v2/market-quadrant/queue', anyOf: ['quest:write','radar:write']},
+  {id: 'market-quadrant.estimate', methods: ['POST'], path: '/api/v2/market-quadrant/estimate', anyOf: ['quest:write','radar:write']},
   {id: 'owner.market-quadrant', methods: ['GET', 'PUT'], path: '/api/v2/owner/market-quadrant', ownerOnly: true},
   {id: 'owner.profile.history', methods: ['GET'], path: '/api/v2/owner/profile/history', ownerOnly: true},
   {id: 'owner.radar.ranking', methods: ['GET'], path: '/api/v2/owner/radar-ranking', ownerOnly: true},

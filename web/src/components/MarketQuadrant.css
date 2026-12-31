@@ -5,3 +5,5 @@
 .mq-boardmodes{display:flex;align-items:center;justify-content:space-between;gap:5px}.mq-boardmodes>button{background:white;border:1px solid #ccd8e3;padding:6px 9px;border-radius:6px;color:#385872;cursor:pointer}.qb:has(.mq){min-width:0;min-height:0}.qb:has(.mq) .qb-board{min-width:0}.mq-boardmodes .mq-switch{padding-inline:0}.rw-research .qm-split,.rw-research .qm-detail{min-height:0}@media(max-width:650px){.qb:has(.mq){padding:4px 6px 24px}.qb:has(.mq) .qb-board{padding:7px}.mq-boardmodes>button{min-height:38px}.rw-views a{flex:none;padding-inline:9px}}
 
 .mq-charthead>.mq-tools{flex:none;white-space:nowrap;flex-wrap:nowrap}.mq-charthead b small{display:inline-block}.mq-inspect>.mq-tools{margin-top:9px}
+
+.mq .mq-dot.mq-estimated>span{background:white;border:2px solid #356a9e;box-shadow:none}.mq .mq-group.mq-estimated{background:white;border:2px dashed #356a9e;color:#245b91;box-shadow:0 0 0 2px white}
