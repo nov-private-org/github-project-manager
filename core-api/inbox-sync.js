@@ -288,7 +288,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
       await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
       // 先读现有指纹，只写真正变化的行：稳定状态下 0 次 UPSERT，事务毫秒级结束，不再阻塞页面查询
       const existingRes = await client.query(
-        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry FROM inspirations WHERE kind<>'radar'`
+        `SELECT external_key, title, summary, detail, urls, tags, kind, attachments, context, needs_retry FROM inspirations WHERE kind NOT IN ('radar','technology')`
       );
       const existing = new Map(existingRes.rows.map(r => [r.external_key, r]));
       for (let idx = 0; idx < items.length; idx++) {
@@ -310,7 +310,7 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
                      ELSE coalesce(inspirations.context,'{}'::jsonb) || EXCLUDED.context END,
              needs_retry=EXCLUDED.needs_retry,
              retry_source=CASE WHEN EXCLUDED.needs_retry THEN 'queue' ELSE '' END, updated_at=now()
-             WHERE inspirations.kind<>'radar'`,
+             WHERE inspirations.kind NOT IN ('radar','technology')`,
           [randomUUID(), item.externalKey, item.title, item.summary, item.detail, JSON.stringify(item.urls),
            item.tags, item.kind, item.sourceCreatedAt, JSON.stringify(item.attachments), JSON.stringify(item.context || {}), needsRetry]
         );
@@ -353,8 +353,8 @@ function createInboxSync({ pool, inboxDbPath = process.env.GPM_INBOX_DB || DEFAU
     finally { db?.close(); }
 
     const { rows: [row] } = await pool.query(`
-      SELECT (SELECT count(*)::int FROM inspirations WHERE external_key=ANY($1::text[]) AND kind<>'radar') AS received,
-        (SELECT id FROM inspirations WHERE left(external_key,3)='om_' AND kind<>'radar'
+      SELECT (SELECT count(*)::int FROM inspirations WHERE external_key=ANY($1::text[]) AND kind NOT IN ('radar','technology')) AS received,
+        (SELECT id FROM inspirations WHERE left(external_key,3)='om_' AND kind NOT IN ('radar','technology')
          ORDER BY source_created_at DESC,id DESC LIMIT 1) AS latest`, [ids]);
     return {
       source: process.platform === 'darwin' ? 'mac' : 'cloud', checkedAt,
@@ -392,12 +392,12 @@ async function syncRetryFlags(pool) {
   try {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('gpm_inbox_sync'))");
-    await client.query(`UPDATE inspirations SET needs_retry=false WHERE kind<>'radar' AND needs_retry=true AND retry_source='peer'`);
+    await client.query(`UPDATE inspirations SET needs_retry=false WHERE kind NOT IN ('radar','technology') AND needs_retry=true AND retry_source='peer'`);
     let n = 0;
     for (const prefix of retryTexts) {
       const r = await client.query(
         `UPDATE inspirations SET needs_retry=true, retry_source='peer', updated_at=now()
-         WHERE kind<>'radar' AND triage_status='unprocessed' AND summary LIKE $1 AND NOT needs_retry`,
+         WHERE kind NOT IN ('radar','technology') AND triage_status='unprocessed' AND summary LIKE $1 AND NOT needs_retry`,
         [prefix.replace(/[%_\\]/g, '\\$&') + '%']
       );
       n += r.rowCount;

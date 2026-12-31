@@ -53,3 +53,16 @@ test('logout revokes only this browser',async()=>{
   assert.ok(!(await request('/',a)).allowed);
   assert.ok((await request('/',b)).allowed);
 });
+
+// A missing remote password is not an authenticated REST owner session.
+test('REST owner verification fails closed for remote unconfigured or unavailable settings',()=>{
+  const forwarded={socket:{remoteAddress:'127.0.0.1'},headers:{'x-repo-board':'1','x-forwarded-for':'192.0.2.1'}};
+  const local={socket:{remoteAddress:'127.0.0.1'},headers:{'x-repo-board':'1'}};
+  assert.equal(gate.verifySession(forwarded,{},()=>[]),false);
+  assert.equal(gate.verifySession({...forwarded,headers:{...forwarded.headers,cookie:'__Host-board='+'a'.repeat(64)}},{accessPass:''},()=>[]),false);
+  assert.equal(gate.verifySession(local,{},()=>[]),true);
+  const configured={accessPass:'synthetic-pass',gateUser:'board'};
+  assert.equal(gate.verifySession(forwarded,configured,()=>[]),false);
+  const basic={...forwarded,headers:{...forwarded.headers,authorization:'Basic '+Buffer.from('board:synthetic-pass').toString('base64')}};
+  assert.equal(gate.verifySession(basic,configured,()=>[]),true);
+});

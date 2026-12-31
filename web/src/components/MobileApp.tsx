@@ -1,3 +1,6 @@
+import MarketQuadrant, {MapMode} from './MarketQuadrant';
+import {allQuests} from '../questRanking';
+import {allModules} from '../marketQuadrant';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Button, Drawer, Empty, Spin, Tag } from 'antd';
 import {
@@ -10,12 +13,13 @@ import GlobalHeader from './GlobalHeader';
 import Shop from './shop/Shop';
 import QuickDesk from './quick/QuickDesk';
 
-type SectionKey = 'radar' | 'quests' | 'ideas' | 'cases' | 'drafts' | 'shop';
+type SectionKey = 'business' | 'radar' | 'quests' | 'ideas' | 'cases' | 'drafts' | 'shop';
 const SECTIONS: { key: SectionKey; label: string; desc: string; icon: React.ReactNode }[] = [
   { key: 'radar', label: '创业雷达待审', desc: '人工核读证据后决定项目/不考虑', icon: <RadarChartOutlined /> },
+  { key: 'business', label: '创业点子', desc: '全部在评点子的红蓝海象限', icon: <RadarChartOutlined /> },
   { key: 'drafts', label: '随手备稿', desc: '手机写稿，电脑续编', icon: <EditOutlined aria-hidden="true" /> },
   { key: 'shop', label: '万能购', desc: '说出需求，比较规格和到手价', icon: <ShoppingOutlined aria-hidden="true" /> },
-  { key: 'quests', label: '待审批任务', desc: '审批 Agent 提交的任务草稿', icon: <ProjectOutlined /> },
+  { key: 'quests', label: '任务看板', desc: '主线和支线；原列表保留待审批操作', icon: <ProjectOutlined /> },
   { key: 'ideas', label: '灵感模块', desc: '日常灵感与素材', icon: <ThunderboltOutlined /> },
   { key: 'cases', label: '创业案例', desc: '公开来源案例档', icon: <ExperimentOutlined /> },
 ];
@@ -30,8 +34,10 @@ export default function MobileApp() {
   const [section, setSection] = useState<SectionKey>(() => {
     if (location.pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return 'shop';
     const tab = new URLSearchParams(location.search).get('tab');
-    return tab === 'drafts' || tab === 'shop' ? tab : 'radar';
+    return SECTIONS.find(s=>s.key===tab)?.key||'radar';
   });
+  const [map,setMap]=useState(true);
+  const [questLine,setQuestLine]=useState('all');
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -48,13 +54,11 @@ export default function MobileApp() {
     if (!silent) setLoading(true);
     setError('');
     try {
-      if (section === 'radar' || section === 'ideas') {
-        const source = section === 'radar' ? 'radar' : 'daily';
-        const r = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${source}`);
-        setModules(r.items || []);
+      if (section === 'radar' || section === 'ideas'||section==='business') {
+        const source = section === 'radar' ? 'radar' : section==='business'?'all':'daily';
+        const rows=await allModules(v2Req,source);setModules(section==='business'?rows.filter(m=>m.status!=='dismissed'):rows);
       } else if (section === 'quests') {
-        const r = await v2Req<{ quests: Quest[] }>('/api/v2/quests?status=pending_approval&limit=100');
-        setQuests(r.quests || []);
+        setQuests(await allQuests(v2Req));
       } else {
         const r = await v2Req<{ items: CaseRow[] }>('/api/v2/research/cases?limit=50&offset=0');
         setCases(r.items || []);
@@ -130,7 +134,8 @@ export default function MobileApp() {
         </div>
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 10 }} />}
 
-        {(section === 'radar' || section === 'ideas') && (
+        {(section==='radar'||section==='ideas'||section==='business')&&<><MapMode map={map} onChange={setMap}/>{map&&<MarketQuadrant kind="module" title={current.label} rows={modules} onOpen={id=>void openModule(id)} loading={loading}/>}</>}
+        {!map&&(section === 'radar' || section === 'ideas'||section==='business') && (
           loading && !modules.length ? <div className="mob-center"><Spin /></div> :
           !modules.length ? <Empty description={section === 'radar' ? '暂无待人工审的创业雷达候选' : '暂无灵感模块'} /> :
           <div className="mob-list">
@@ -145,11 +150,12 @@ export default function MobileApp() {
           </div>
         )}
 
-        {section === 'quests' && (
+        {section==='quests'&&<><MapMode map={map} onChange={setMap}/>{map&&<><div className="mq-tools" role="group" aria-label="任务分线">{[['all','全部'],['main','主线'],['side','支线']].map(([k,t])=><button key={k} aria-pressed={questLine===k} onClick={()=>setQuestLine(k)}>{t}</button>)}</div><MarketQuadrant title="任务看板" kind="quest" rows={quests.filter(q=>questLine==='all'||q.quest_type===questLine)} allRows={quests} loading={loading} onOpen={id=>{const q=quests.find(v=>v.id===id);if(q)void openQuest(q)}}/></>}</>}
+        {!map&&section === 'quests' && (
           loading && !quests.length ? <div className="mob-center"><Spin /></div> :
-          !quests.length ? <Empty description="没有待审批任务" /> :
+          !quests.some(q=>q.status==='pending_approval') ? <Empty description="没有待审批任务" /> :
           <div className="mob-list">
-            {quests.map(q => (
+            {quests.filter(q=>q.status==='pending_approval').map(q => (
               <button key={q.id} type="button" className="mob-card" onClick={() => void openQuest(q)}>
                 <div className="mob-card-top"><Tag color="orange">待审批</Tag><Tag>{q.quest_type === 'main' ? '主线' : '支线'}</Tag><span className="mob-muted">{q.project}</span></div>
                 <b className="mob-card-title">{q.title}</b>
@@ -185,8 +191,8 @@ export default function MobileApp() {
           {SECTIONS.map(s => (
             <button key={s.key} type="button" className={'mob-menu-item' + (s.key === section ? ' is-active' : '')} onClick={() => {
               if (s.key !== section) {
-                history.replaceState(history.state, '', s.key === 'drafts' || s.key === 'shop' ? '/m?tab=' + s.key : '/m');
-                setSection(s.key);
+                history.replaceState(history.state, '', '/m?tab=' + s.key);
+                setSection(s.key);setMap(true);setQuestLine('all');setModules([]);setQuests([]);
                 window.scrollTo(0, 0);
               }
               setMenuOpen(false);
@@ -244,10 +250,10 @@ export default function MobileApp() {
             <div className="mob-kv"><span>动作</span><p>{questDetail.instruction}</p></div>
             <div className="mob-kv"><span>验收</span><p>{questDetail.acceptance}</p></div>
             <div className="mob-kv"><span>交付</span><p>{questDetail.deliverable_type} · {questDetail.deliverable_desc}</p></div>
-            <div className="mob-detail-actions">
+            {questDetail.status==='pending_approval'&&<div className="mob-detail-actions">
               <Button type="primary" loading={busy} onClick={() => void approveQuest(questDetail, 'approve')}>批准入池</Button>
               <Button danger loading={busy} onClick={() => modal.confirm({ title: '驳回该任务草稿？', okText: '驳回', cancelText: '取消', onOk: () => approveQuest(questDetail, 'reject') })}>驳回</Button>
-            </div>
+            </div>}
           </div>
         )}
       </Drawer>

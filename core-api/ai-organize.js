@@ -512,7 +512,7 @@ async function collectCandidates(pool) {
     `SELECT id, title, summary, detail, urls, kind, attachments, context, source_created_at, module_id
      FROM inspirations
      WHERE triage_status='unprocessed'
-       AND kind<>'radar' AND (module_id IS NULL OR module_id = ANY($1::text[]))
+       AND kind NOT IN ('radar','technology') AND (module_id IS NULL OR module_id = ANY($1::text[]))
      ORDER BY source_created_at ASC, id ASC
      LIMIT $2`,
     [eligible.length ? eligible : ['__none__'], MAX_ITEMS + 1]
@@ -541,7 +541,7 @@ async function applyGroups(pool, { candidateIds, eligible, groups }) {
     const usable = new Set();
     const skipped = [];
     for (const r of locked) {
-      const ok = r.kind !== 'radar' && r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id));
+      const ok = !['radar','technology'].includes(r.kind) && r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id));
       if (ok) usable.add(r.id); else skipped.push(r.id);
     }
 

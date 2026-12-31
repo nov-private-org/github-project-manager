@@ -65,7 +65,7 @@ async function prepare(pool, rows, dir, read = recognize) {
   if (!fs.existsSync(dir)) return;
   for (const row of rows) {
     const files = row.attachments;
-    if (row.kind === 'radar' || row.context?.image_insight || !Array.isArray(files) || !files.length) continue;
+    if (['radar','technology'].includes(row.kind) || row.context?.image_insight || !Array.isArray(files) || !files.length) continue;
     const key = JSON.stringify([dir,row.id,files]);
     if (cooldown.get(key) > Date.now()) continue;
     if (!pending.has(key)) {
@@ -81,7 +81,7 @@ async function prepare(pool, rows, dir, read = recognize) {
         const r = await pool.query(
           `UPDATE inspirations SET context=coalesce(context,'{}'::jsonb) || jsonb_build_object(
              'image_insight',$2::text,'image_ocr','tesseract-v1'::text)
-           WHERE id=$1 AND kind<>'radar' AND attachments=$3::jsonb
+           WHERE id=$1 AND kind NOT IN ('radar','technology') AND attachments=$3::jsonb
              AND coalesce(context->>'image_insight','')='' RETURNING id`,
           [row.id, insight, JSON.stringify(files)]);
         if (r.rowCount) return insight;
@@ -104,7 +104,7 @@ async function refresh(pool, inboxDbPath) {
   busy = true;
   try {
     const { rows } = await pool.query(
-      `SELECT id, attachments FROM inspirations WHERE kind<>'radar' AND left(external_key,3)='om_'
+      `SELECT id, attachments FROM inspirations WHERE kind NOT IN ('radar','technology') AND left(external_key,3)='om_'
        AND jsonb_array_length(attachments)>0 AND coalesce(context->>'image_insight','')=''
        ORDER BY source_created_at DESC LIMIT 200`);
     await prepare(pool, rows, path.dirname(inboxDbPath));

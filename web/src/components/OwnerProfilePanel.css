@@ -1,0 +1,76 @@
+.op-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  background: #f8fafc;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+.op-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.op-header h2 { font-size: 19px; font-weight: 700; margin: 0 0 4px; }
+.op-header p, .op-muted, .op-statement small, .op-provenance, .op-budget small { color: #475569; }
+.op-header p, .op-section p { margin: 0; }
+.op-header > button { flex-shrink: 0; cursor: pointer; }
+.op-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-variant-numeric: tabular-nums; }
+.op-status span { color: #475569; }
+.op-budget { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.op-budget .ant-card, .op-candidate { min-width: 0; border-color: #e2e8f0; }
+.op-budget strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.op-budget small { display: block; margin-top: 6px; line-height: 1.5; }
+.op-section { display: flex; flex-direction: column; gap: 8px; }
+.op-section h3 { margin: 4px 0 0; font-size: 15px; }
+.op-statements { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.op-months { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.op-statement {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.op-row-heading { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.op-row-heading b { margin-right: 4px; }
+.op-row-heading button { margin-left: auto; color: #0369a1; }
+.op-statement p { line-height: 1.55; }
+.op-statement small { font-size: 11.5px; line-height: 1.5; }
+.op-candidates { display: flex; flex-direction: column; gap: 8px; }
+.op-candidate .ant-card-head-title { white-space: normal; overflow-wrap: anywhere; }
+.op-candidate .ant-card-extra { margin-inline-start: 8px; flex-shrink: 0; }
+.op-candidate .ant-card-body { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.op-candidate .ant-btn { align-self: flex-start; }
+.op-kv { margin: 0; display: flex; flex-direction: column; gap: 5px; }
+.op-kv > div { display: grid; grid-template-columns: minmax(110px, .22fr) minmax(0,1fr); gap: 8px; padding: 5px 0; border-bottom: 1px solid #e2e8f0; }
+.op-kv dt { font-weight: 600; }
+.op-kv dd { margin: 0; min-width: 0; }
+.op-kv ul { padding-inline-start: 20px; margin-block: 0; }
+.op-provenance { display: block; font-size: 11px; }
+.op-details { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; background: #fff; }
+.op-details > summary { font-weight: 600; cursor: pointer; }
+.op-details[open] > summary { margin-bottom: 8px; }
+.op-details h4 { font-size: 13px; margin: 10px 0 4px; }
+.op-evidence, .op-checks { padding-left: 20px; margin: 4px 0; }
+.op-evidence li, .op-checks li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.op-evidence small { display: block; color: #475569; }
+.op-evidence a { color: #0369a1; text-decoration: underline; cursor: pointer; }
+.op-loading { padding: 12px; display: flex; align-items: center; gap: 8px; color: #475569; }
+.op-form { display: flex; flex-direction: column; gap: 8px; }
+.op-form label { font-weight: 600; }
+.op-form .ant-input-number { width: 100%; }
+.op-range { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 6px; align-items: center; }
+.op-costs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.op-costs label, .op-form > label:has(input) { display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 720px) {
+  .op-panel { padding: 12px 10px 20px; }
+  .op-header { flex-wrap: wrap; }
+  .op-budget, .op-statements, .op-months { grid-template-columns: minmax(0,1fr); }
+  .op-kv > div { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  .op-candidate .ant-card-head-wrapper { align-items: flex-start; padding-block: 8px; }
+}

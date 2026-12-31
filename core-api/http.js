@@ -136,19 +136,133 @@ function createCoreApi(options = {}) {
         return sendJson(res, result.ok ? 200 : 400, result);
       }
 
+      // An owner session alone is not a proof that the remote site gate
+      // loaded its access settings. Require the verified board context for
+      // the new private profile, history and trade-management surface.
+      if (p.startsWith('/api/v2/owner/') && access.trustedBoard !== true) {
+        return sendJson(res, 403, {error:'需登录工作台或从本机访问'});
+      }
+
+      // Full profile and revision history are owner-only. Only the expressly
+      // allowlisted projection is available to radar:read, never to write-only
+      // or ordinary tokens. All responses are no-store (sendJson).
+      if (p === '/api/v2/owner/market-quadrant') {
+        needOwner();
+        const market = require('./market-quadrant');
+        return sendJson(res, 200, method === 'GET' ? await market.list(pool) : await market.save(pool,body,{actor:principal.name}));
+      }
+      if (p === '/api/v2/owner/profile') {
+        needOwner();
+        const profiles = require('./owner-profile');
+        if (method === 'GET') return sendJson(res, 200, (await profiles.getProfile(pool)) || {revision:0,version:1,profile:null,digest:null});
+        if (!body || typeof body !== 'object' || Array.isArray(body) ||
+            Object.keys(body).some(k => !['expectedRevision','version','profile'].includes(k)) ||
+            !Number.isInteger(body.expectedRevision) || body.expectedRevision < 0) {
+          return sendJson(res, 400, {error:'仅接收 expectedRevision、version 和 profile；expectedRevision 必须为非负整数'});
+        }
+        return sendJson(res, 200, await profiles.putProfile(pool, {version:body.version,profile:body.profile}, {expectedRevision:body.expectedRevision,actor:principal.name}));
+      }
+      if (p === '/api/v2/owner/profile/history') {
+        needOwner();
+        return sendJson(res, 200, {items:await require('./owner-profile').history(pool)});
+      }
+      if (p === '/api/v2/owner/radar-ranking') {
+        needOwner();
+        return sendJson(res, 200, await radarInbox.ownerRanking(pool, {limit:url.searchParams.get('limit')}));
+      }
+      if (p === '/api/v2/owner/trades') {
+        needOwner();
+        const trade=require('./owner-trade');
+        return sendJson(res, 200, method==='POST'?await trade.record(pool,body,{actor:principal.name}):await trade.list(pool));
+      }
+      if (p === '/api/v2/owner/trades/summary') {
+        needOwner();
+        return sendJson(res, 200, await require('./owner-trade').summary(pool));
+      }
+      if (p === '/api/v2/owner/history/approve') {
+        needOwner();
+        return sendJson(res, 200, await require('./owner-history-index').approveMaterialChange(pool,body,{isOwner:true}));
+      }
+      if (p === '/api/v2/radar/profile') {
+        needScope('radar:read');
+        const profiles = require('./owner-profile');
+        return sendJson(res, 200, {owner_profile:profiles.projectProfile(await profiles.getProfile(pool))});
+      }
+      if (p === '/api/v2/radar/history/lookup') {
+        needScope('radar:read');
+        return sendJson(res,200,await require('./owner-history-index').lookup(pool,body));
+      }
+
       // Long-lived background handbook for external Agents, tailored to this Token's scopes.
       if (p === '/api/v2/agent/instructions' && method === 'GET') {
         const hostHeader = String(req.headers.host || '').trim();
         const safeHost = /^[a-z0-9.-]+(:\d+)?$/i.test(hostHeader) ? hostHeader : 'gpm.quads.ltd';
         const publicBase = (process.env.GPM_PUBLIC_URL || ('https://' + safeHost)).replace(/\/$/, '');
+        const workflow = url.searchParams.get('workflow') || 'all';
+        if(workflow==='technology'){
+          needScope('inspiration:read');
+          if(principal.type==='owner'&&access.trustedBoard!==true)return sendJson(res,403,{error:'需登录工作台或从本机访问'});
+          const profiles=require('./owner-profile');
+          const ownerProfile=profiles.projectProfile(await profiles.getProfile(pool));
+          return sendJson(res,200,agentInstructions.buildAgentInstructions({baseUrl:publicBase,
+            scopes:principal.scopes||[],tokenName:principal.name,workflow,ownerProfile}));
+        }
+        // Restrict profile read to radar readers and requested radar workflow.
+        // Do not even load private data for distill/rental/ordinary tokens.
+        let ownerProfile;
+        if (principal.scopes.includes('radar:read') && !['distill','rental'].includes(workflow)) {
+          const profiles = require('./owner-profile');
+          ownerProfile = profiles.projectProfile(await profiles.getProfile(pool));
+        }
         const manual=agentInstructions.buildAgentInstructions({
           baseUrl: publicBase,
           scopes: principal.scopes || [],
           tokenName: principal.name,
-          workflow: url.searchParams.get('workflow') || 'all',
+          workflow, ownerProfile,
         });
         if (!manual.workflows.rental) probe.offer(principal,manual);
         return sendJson(res,200,manual);
+      }
+
+      // Dedicated Technology Intelligence Radar. Access is independent of
+      // entrepreneurship scopes; all writes are validated in the store and
+      // can only create human-review task drafts.
+      if(p==='/api/v2/tech-intelligence'||p.startsWith('/api/v2/tech-intelligence/')){
+        needScope('inspiration:read');
+        if(principal.type==='owner'&&access.trustedBoard!==true)return sendJson(res,403,{error:'需登录工作台或从本机访问'});
+        if(p==='/api/v2/tech-intelligence/plan'&&method==='GET'){
+          const profiles=require('./owner-profile');
+          const ownerProfile=profiles.projectProfile(await profiles.getProfile(pool));
+          const host=String(req.headers.host||'').trim();
+          const safeHost=/^[a-z0-9.-]+(:\d+)?$/i.test(host)?host:undefined;
+          return sendJson(res,200,agentInstructions.buildTechnologyPlan({
+            baseUrl:process.env.GPM_PUBLIC_URL||(safeHost?'https://'+safeHost:undefined),ownerProfile,
+            canWrite:principal.type==='owner'||principal.scopes.includes('quest:write'),
+          }));
+        }
+        if(p==='/api/v2/tech-intelligence/runs'){
+          const runs=require('./tech-intel-runs');
+          if(method==='GET')return sendJson(res,200,await runs.listRuns(pool,{limit:url.searchParams.get('limit')}));
+          if(method==='POST'){needScope('quest:write');return sendJson(res,200,await runs.createRun(pool,body,principal));}
+        }
+        const seatMatch=p.match(/^\/api\/v2\/tech-intelligence\/runs\/([^/]+)\/seat$/);
+        if(seatMatch&&method==='POST'){
+          needScope('quest:write');
+          return sendJson(res,200,await require('./tech-intel-runs').recordSeat(pool,decodeURIComponent(seatMatch[1]),body,principal));
+        }
+        const tech=require('./tech-intel-store');
+        if(p==='/api/v2/tech-intelligence/sources'&&method==='GET')return sendJson(res,200,await tech.sources(pool));
+        if(p==='/api/v2/tech-intelligence'){
+          if(method==='GET')return sendJson(res,200,await tech.list(pool,{limit:url.searchParams.get('limit'),cursor:url.searchParams.get('cursor')}));
+          if(method==='POST'){
+            needScope('quest:write');
+            return sendJson(res,200,await tech.submit(pool,body,principal));
+          }
+        }
+        const h=p.match(/^\/api\/v2\/tech-intelligence\/([^/]+)\/history$/);
+        if(h&&method==='GET')return sendJson(res,200,await tech.history(pool,decodeURIComponent(h[1]),{limit:url.searchParams.get('limit'),cursor:url.searchParams.get('cursor')}));
+        const d=p.match(/^\/api\/v2\/tech-intelligence\/([^/]+)$/);
+        if(d&&method==='GET')return sendJson(res,200,await tech.detail(pool,decodeURIComponent(d[1])));
       }
 
       // Dedicated radar scopes never grant general inbox/task access.
@@ -158,7 +272,9 @@ function createCoreApi(options = {}) {
       }
       if (p === '/api/v2/radar/plan' && method === 'GET') {
         needScope('radar:read');
-        return sendJson(res, 200, radarInbox.plan(url.searchParams.get('topic') || undefined, {canWrite:principal.type==='owner'||principal.scopes.includes('radar:write')}));
+        const profiles = require('./owner-profile');
+        const ownerProfile = profiles.projectProfile(await profiles.getProfile(pool));
+        return sendJson(res, 200, radarInbox.plan(url.searchParams.get('topic') || undefined, {canWrite:principal.type==='owner'||principal.scopes.includes('radar:write'), ownerProfile}));
       }
       if (p === '/api/v2/radar/inbox' && method === 'POST') {
         needScope('radar:write');
@@ -357,8 +473,8 @@ function createCoreApi(options = {}) {
           void (async () => {
             try {
               let list = ids.length
-                ? (await pool.query(`SELECT id, title, project, instruction, acceptance FROM quests WHERE id = ANY($1::text[])`, [ids])).rows
-                : (await pool.query(`SELECT id, title, project, instruction, acceptance FROM quests WHERE status='pending_approval' ORDER BY created_at DESC LIMIT 30`)).rows;
+                ? (await pool.query(`SELECT q.id, q.title, q.project, q.instruction, q.acceptance FROM quests q WHERE q.id = ANY($1::text[]) AND NOT EXISTS(SELECT 1 FROM idea_modules m WHERE m.id=q.module_id AND m.clustered_by='technology')`, [ids])).rows
+                : (await pool.query(`SELECT q.id, q.title, q.project, q.instruction, q.acceptance FROM quests q WHERE q.status='pending_approval' AND NOT EXISTS(SELECT 1 FROM idea_modules m WHERE m.id=q.module_id AND m.clustered_by='technology') ORDER BY q.created_at DESC LIMIT 30`)).rows;
               for (const q of list) {
                 await priority.evaluate({ pool, quest: q, chatWithFallback: aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, logger });
                 priorityStatusState.done++;
