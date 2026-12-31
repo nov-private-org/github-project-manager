@@ -30,7 +30,7 @@ function qa(){
 (async()=>{
   await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
   const origin='http://127.0.0.1:'+server.address().port;
-  let browser,checks=0,catalogFail=false,tokenBlocked=false,post=0;
+  let browser,checks=0,catalogFail=false,tokenBlocked=false,boundary='',post=0;
   const check=(condition,name)=>{assert.ok(condition,name);checks++;console.log('PASS '+name);};
   try{
     browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
@@ -42,12 +42,19 @@ function qa(){
       if(route.request().method()!=='GET'){post++;return route.fulfill({status:403,json:{error:'fixture refuses writes'}});}
       const x=qa();
       if(tokenBlocked){x.quota.credits.remaining=106;const m=x.quota.models.find(row=>row.model===DS);m.remaining=m.limit/2+4096;m.used=m.limit-m.remaining;}
+      if(boundary){x.quota.credits.remaining=200;
+        const m=x.quota.models.find(row=>row.model===DS);
+        if(boundary==='invalid')delete m.missing;
+        if(boundary==='stale')x.quota.asOf-=300000;
+        if(boundary==='cooldown')m.until=Date.now()+60000;
+        if(boundary==='nonfree-binding')x.policy.free=false;
+      }
       if(u.pathname==='/api/models/magpie')return route.fulfill(catalogFail?
         {status:503,json:{error:'synthetic catalogue offline'}}:{json:{models:x.models,policy:x.policy}});
       if(u.pathname==='/api/models/routes'){
         const common={quota:x.quota,limit:16,used:0,checkedAt:Date.now()};
-        if(u.searchParams.has('overview'))return route.fulfill({json:common});
-        return route.fulfill({json:{...common,policy:x.policy,installed:false,doubao:false,paid:[],vendors:[],cool:{},
+        if(u.searchParams.has('overview'))return route.fulfill(boundary==='snapshot-failed'?{status:503,json:{error:'synthetic snapshot offline'}}:{json:common,headers:{Date:new Date().toUTCString()}});
+        return route.fulfill({headers:{Date:new Date().toUTCString()},json:{...common,policy:x.policy,installed:false,doubao:false,paid:[],vendors:[],cool:{},
           log:u.searchParams.get('app')==='vt'?[x.success]:[x.unverified,x.success]}});
       }
       if(u.pathname==='/api/models/resources')return route.fulfill({json:{at:Date.now(),disk:{total:10737418240,available:5368709120,percent:50,level:0},memory:{total:10737418240,available:5368709120,percent:50,level:0},cpu:null}});
@@ -96,7 +103,29 @@ function qa(){
     await page.getByText('Token 本地保护中',{exact:true}).first().waitFor();
     const dsProbe=await modelCard('WorkBuddy · deepseek-v4.1-flash').innerText();
     check(dsProbe.includes('4096')&&dsProbe.includes('不发上游请求')&&await modelCard('WorkBuddy · deepseek-v4.1-flash').getByRole('img').count()===0,'106 credits does not override token reserve');
-    catalogFail=true;
+    tokenBlocked=false;boundary='invalid';
+    await page.getByRole('button',{name:'刷新额度'}).click();
+    await page.getByText('Token 读数待核',{exact:true}).first().waitFor();
+    check(await modelCard('WorkBuddy · deepseek-v4.1-flash').getByRole('img').count()===0,'incomplete meter cannot show full green quota');
+    boundary='stale';
+    await page.evaluate(()=>{window.__realWallClock=Date.now;Date.now=()=>window.__realWallClock()-150000;});
+    await page.getByRole('button',{name:'刷新额度'}).click();
+    await page.getByText('200 / 210 点 · 仅历史余额',{exact:true}).waitFor();
+    check(await modelCard('WorkBuddy · deepseek-v4.1-flash').getByRole('img').count()===0,'server clock rejects stale quota despite slow device clock');
+    await page.evaluate(()=>{Date.now=window.__realWallClock;delete window.__realWallClock;});
+    boundary='cooldown';
+    await page.getByRole('button',{name:'刷新额度'}).click();
+    await page.getByText('限流冷却中',{exact:true}).first().waitFor();
+    check(await modelCard('WorkBuddy · deepseek-v4.1-flash').getByRole('img').count()===0,'future cooldown suppresses availability meter');
+    boundary='nonfree-binding';
+    await page.getByRole('button',{name:'刷新额度'}).click();
+    await page.getByText('绑定待核',{exact:true}).first().waitFor();
+    check(await modelCard('WorkBuddy · deepseek-v4.1-flash').getByRole('img').count()===0,'unverified free binding is not presented as available');
+    boundary='snapshot-failed';
+    await page.getByRole('button',{name:'刷新额度'}).click();
+    await page.getByText('暂时无法更新，保留上次额度快照').waitFor();
+    check(await modelCard('WorkBuddy · deepseek-v4.1-flash').getByRole('img').count()===0,'failed refresh retains historical balance, not available quota');
+    boundary='';catalogFail=true;
     await page.getByRole('button',{name:'刷新额度'}).click();
     await page.getByText('WorkBuddy 模型目录不可读，免费资格待核，不显示可用模型额度').waitFor();
     kimi=modelCard('WorkBuddy · kimi-k3.2-flash');

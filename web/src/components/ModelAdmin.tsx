@@ -27,7 +27,7 @@ type Trend = {
 type State = {
   trends?:{synced:boolean;at?:number;hy:Trend;native?:Trend;mira:Trend;cli:Trend;legacy?:number};
   vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
-  cool:Record<string,number>; policy?: Policy; pauseReason?: string;
+  cool:Record<string,number>; policy?: Policy & {free?:boolean}; pauseReason?: string;
   used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
 };
 const fmt=(n?:number|null)=>n==null?'未知':n.toLocaleString('zh-CN',{maximumFractionDigits:3});
@@ -43,8 +43,22 @@ function Battery({left,limit,estimate=false}:{left?:number|null;limit?:number|nu
 const channels = {workbuddy:'WorkBuddy',doubao:'豆包 CLI',gpm:'GPM 网关'};
 type ChannelKey = keyof typeof channels;
 
-type Overview=Pick<State,'quota'|'trends'|'limit'|'used'> & {checkedAt:number;stale?:boolean;modelContext?:ModelContext};
+type Overview=Pick<State,'quota'|'trends'|'limit'|'used'> & {checkedAt:number;stale?:boolean;modelContext?:ModelContext;now?:number};
 type Catalog={models:{id:string;free:boolean}[];policy?:Policy|null};
+// Use the same-origin HTTP response Date, not the device wall clock, to measure
+// freshness. The Date header has second precision: +999ms and request elapsed
+// intentionally overestimate age. A missing/invalid anchor fails closed.
+type ServerClock={at:number;tick:number};
+const serverNow=(clock?:ServerClock)=>clock?clock.at+Math.max(0,performance.now()-clock.tick):undefined;
+async function timedGet<T>(url:string):Promise<{value:T;clock?:ServerClock}>{
+  const tick=performance.now();
+  const response=await fetch(url,{headers:{'x-repo-board':'1'}});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const at=Date.parse(response.headers.get('Date')||'');
+  const value=await response.json() as T;
+  if(value&&typeof value==='object'&&'error' in value)throw Error('线路查询失败');
+  return {value,clock:Number.isFinite(at)?{at:at+999,tick}:undefined};
+}
 function Dashboard({data}:{data:Overview}){
   const root=useRef<HTMLDivElement>(null);
   const [channel,setChannel]=useState<ChannelKey>(() => {
@@ -115,6 +129,9 @@ export default function ModelAdmin(){
   const [data,setData]=useState<State>();
   const [overview,setOverview]=useState<Overview>();
   const [catalog,setCatalog]=useState<Catalog>();
+  const [overviewClock,setOverviewClock]=useState<ServerClock>();
+  const [routeClock,setRouteClock]=useState<ServerClock>();
+  const [,setAgeTick]=useState(0);
   const [catalogError,setCatalogError]=useState(false);
   const [snapshotError,setSnapshotError]=useState(false);
   const [checking,setChecking]=useState(false);
@@ -127,14 +144,14 @@ export default function ModelAdmin(){
       // The standalone overview also needs the live catalogue and route receipts.
       // A failed read clears eligibility rather than showing stale "free" or binding state.
       const [snapshot,route,magpie]=await Promise.allSettled([
-        req<Overview>(routes+'&overview='+(force?'refresh':'latest')),
-        req<State>(routes),req<Catalog>('/api/models/magpie')
+        timedGet<Overview>(routes+'&overview='+(force?'refresh':'latest')),
+        timedGet<State>(routes),req<Catalog>('/api/models/magpie')
       ]);
       if(id!==requestId.current)return;
-      if(snapshot.status==='fulfilled'){setOverview(snapshot.value);setSnapshotError(!!snapshot.value.stale);}
-      else setSnapshotError(true);
-      if(route.status==='fulfilled'){setData(route.value);setError('');}
-      else {setData(undefined);setError('当前线路状态不可读');}
+      if(snapshot.status==='fulfilled'){setOverview(snapshot.value.value);setOverviewClock(snapshot.value.clock);setSnapshotError(!!snapshot.value.value.stale||!snapshot.value.clock);}
+      else {setOverviewClock(undefined);setSnapshotError(true);}
+      if(route.status==='fulfilled'){setData(route.value.value);setRouteClock(route.value.clock);setError('');}
+      else {setData(undefined);setRouteClock(undefined);setError('当前线路状态不可读');}
       if(magpie.status==='fulfilled'&&Array.isArray(magpie.value.models)){setCatalog(magpie.value);setCatalogError(false);}
       else {setCatalog(undefined);setCatalogError(true);}
     }finally{if(id===requestId.current)setChecking(false);}
@@ -146,7 +163,7 @@ export default function ModelAdmin(){
   const {message}=App.useApp();
   async function load(body?:Record<string,unknown>){
     setBusy(true);
-    if(body)requestId.current++;
+    if(body){requestId.current++;setRouteClock(undefined);}
     try{
       const result=await req<State>('/api/models/routes?app='+(vt?'vt':'gpm'),body?{method:'POST',body}:{});
       setData(result);setError('');
@@ -158,16 +175,18 @@ export default function ModelAdmin(){
     void check();
     const update=()=>{if(!document.hidden)void check();};
     const timer=setInterval(update,300000);
+    const ageTimer=setInterval(()=>setAgeTick(v=>v+1),15000);
     document.addEventListener('visibilitychange',update);
-    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+    return ()=>{clearInterval(timer);clearInterval(ageTimer);document.removeEventListener('visibilitychange',update);};
   },[vt,standalone]);
   const q=data?.quota;
   const members=data?.policy?.members||[];
-  const context:ModelContext={catalog:catalog?.models,routeKnown:!!data,policy:data?.policy,log:data?.log,
-    installed:data?.installed,doubao:data?.doubao};
-  const guard=creditGuard(q);
+  const context:ModelContext={catalog:checking?undefined:catalog?.models,routeKnown:!!data&&!checking,policy:data?.policy,log:data?.log,
+    installed:data?.installed,doubao:data?.doubao,cool:data?.cool};
+  const routeNow=serverNow(routeClock),overviewNow=serverNow(overviewClock);
+  const guard=creditGuard(q,checking||snapshotError||routeNow==null,routeNow);
   const rows=modelRows(q,context);
-  const overviewData=overview?{...overview,stale:snapshotError||overview.stale,modelContext:context}:undefined;
+  const overviewData=overview?{...overview,stale:checking||snapshotError||overview.stale||overviewNow==null,now:overviewNow,modelContext:context}:undefined;
   const doubaoReceipt=data?.log.find(r=>r.kind==='doubao');
   return <main className="model-admin">
       <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
@@ -206,14 +225,14 @@ export default function ModelAdmin(){
               {title:'成功 / 请求（共享窗口）',render:(_,r)=>fmt(r.ok)+' / '+fmt(r.calls)},
               {title:'已用 tokens',render:(_,r)=>fmt(r.used)},
               {title:'估余 / 上限',render:(_,r)=>{
-                const blocked=quotaDisplayBlocked(modelStatus(context,r.model),guard,r);
+                const blocked=quotaDisplayBlocked(modelStatus(context,r.model),guard,r,routeNow);
                 if(blocked)return <Typography.Text type="secondary">{blocked==='Token 本地保护中'?modelProbeGuard(r).label:blocked+' · 不显示可用估余'}</Typography.Text>;
                 return r.model.endsWith('/hy4.1-flash')?'见 WorkBuddy 概览':<><Battery left={q?.synced&&!r.missing?r.remaining:null} limit={r.limit} estimate/><div>{fmt(r.remaining)} / {fmt(r.limit)}</div></>;
               }},
-              {title:'保留一半后约可调用',render:(_,r)=>quotaDisplayBlocked(modelStatus(context,r.model),guard,r)?'—':fmt(r.availableCalls)},
+              {title:'保留一半后约可调用',render:(_,r)=>quotaDisplayBlocked(modelStatus(context,r.model),guard,r,routeNow)?'—':fmt(r.availableCalls)},
               {title:'限流与重置',render:(_,r)=>{
                 const until=Math.max(r.until||0,data.cool[r.model]||0);
-                return <>{until>Date.now()?<Tag color="orange">暂停至 {time(until)}</Tag>:null}
+                return <>{until&&(routeNow==null||until>routeNow)?<Tag color="orange">{routeNow==null?'冷却记录（时间待核）至':'暂停至'} {time(until)}</Tag>:null}
                   <div>最近 429　{time(r.last429)}</div><div>重置　{time(r.resetsAt)}</div></>;
               }}
             ]}/>

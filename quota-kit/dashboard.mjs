@@ -26,14 +26,14 @@ export function modelStatus(context,model){
   const eligibility=row?.free===true?'free':row?.free===false?'not-free':'unknown';
   const policy=context?.policy;
   const binding=!context?.routeKnown?'unknown':policy?.id&&policy.members?.includes(model)?
-    (policy.paused?'paused':'bound'):'unbound';
+    (policy.paused?'paused':policy.free===true?'bound':'unknown'):'unbound';
   const records=(context?.log||[]).filter(r=>r.model===model&&['magpie','unverified'].includes(r.kind)).sort((a,b)=>b.at-a.at);
   const latest=records[0], success=records.find(verifiedSuccess);
   const qualification=eligibility==='free'?'目录零价（模型费率 0，正常无需模型积分）':eligibility==='not-free'?'目录非免费 / 零价资格未核实，不进入免费线路':'目录资格待核';
   const bound=binding==='bound'?'已绑定 '+policy.id:binding==='paused'?'已绑定 '+policy.id+' · 已暂停':binding==='unbound'?'未绑定当前免费组':'绑定状态待核';
   const observation=context?.routeKnown?receiptLabel(latest)+(latest?' · '+time(latest.at):''):'当前应用实测记录待核';
   const prior=success&&latest!==success?'最近已核成功 '+time(success.at)+' · '+fmt(success.credits)+' 积分':!success&&latest?'未找到已核成功样本':'';
-  return {eligibility,binding,qualification,bound,observation,prior};
+  return {eligibility,binding,qualification,bound,observation,prior,coolUntil:context?.cool?.[model]};
 }
 export function modelRows(q,context){
   const rows=[...(q?.models||[])];
@@ -43,10 +43,11 @@ export function modelRows(q,context){
   return rows;
 }
 // Match the existing one-shot free-text route: 4096 output + serialized prompt "1",
- // plus the stricter general 6000-token buffer in pool-budget.gate.
+// plus the stricter general 6000-token buffer in pool-budget.gate.
 const probeNeed=4096+JSON.stringify([{role:'user',content:'1'}]).length;
 export function modelProbeGuard(m){
-  if(m?.limit===null)return {state:'not-limited',label:'此模型未记录 token 窗口上限，不能据此估算余额'};
+  if(!m||m.missing!==0)return {state:'unknown',label:'模型 token 读数待核'};
+  if(m.limit===null)return {state:'not-limited',label:'此模型未记录 token 窗口上限，不能据此估算余额'};
   if(!Number.isFinite(m?.limit)||m.limit<=0||!Number.isFinite(m.remaining)||m.remaining<0||m.remaining>m.limit||m.missing!==0)
     return {state:'unknown',label:'模型 token 读数待核'};
   const headroom=m.remaining-m.limit/2;
@@ -55,23 +56,29 @@ export function modelProbeGuard(m){
     '本机短测保留线保护：token 安全余量 '+fmt(headroom)+'，不能满足 4096 最大输出（另有输入）及 6000 通用缓冲；本地拦截，不发上游请求':
     '仅 token 保留线允许尝试（最大输出 4096 + 输入；仍需核实其余门禁，不代表实测成功）'};
 }
-export function quotaDisplayBlocked(status,guard,meter){
+export function quotaDisplayBlocked(status,guard,meter,now=Date.now()){
   if(status.eligibility!=='free')return status.eligibility==='not-free'?'非免费 / 未核实':'资格待核';
   if(status.binding!=='bound')return status.binding==='paused'?'已暂停':status.binding==='unbound'?'未绑定':'绑定待核';
   if(guard.state!=='open')return guard.state==='blocked'?'本地保护中':'额度待核';
-  if(modelProbeGuard(meter).state==='blocked')return 'Token 本地保护中';
+  if(Math.max(meter?.until||0,status.coolUntil||0)>now)return '限流冷却中';
+  const token=modelProbeGuard(meter).state;
+  if(token==='blocked')return 'Token 本地保护中';
+  if(token==='unknown')return 'Token 读数待核';
+  if(token==='not-limited')return 'Token 上限未知';
   return null;
 }
-export function summary({quota:q,trends:t,limit,used,modelContext:context,stale=false}){
-  const guard=creditGuard(q,stale);
+export function summary({quota:q,trends:t,limit,used,modelContext:context,stale=false,now=Date.now()}){
+  const guard=creditGuard(q,stale,now);
   const c=q?.credits;
-  const items=[{group:'workbuddy',title:'账号积分',name:'WorkBuddy AI · 积分',remaining:c?.remaining,limit:c?.limit,
+  const items=[{group:'workbuddy',title:'账号积分',name:'WorkBuddy AI · 积分',
+    metric:guard.state==='unknown'?(Number.isFinite(c?.remaining)&&Number.isFinite(c?.limit)?fmt(c.remaining)+' / '+fmt(c.limit)+' 点 · 仅历史余额':'余额待核'):undefined,
+    remaining:guard.state==='unknown'?null:c?.remaining,limit:guard.state==='unknown'?null:c?.limit,
     detail:'账号共享积分 ≠ 免费模型费率（目录零价不等于实际回执）\n'+guard.label+'\n本地 50% 保留线是预防保护，不是模型计费规则\n更新 '+time(q?.asOf)},
     {group:'gpm',name:'GPM · 今日共享请求',remaining:limit-used,limit,
       detail:'已用 '+fmt(used)+' / '+fmt(limit)+' 次 · UTC 日界'}];
   for(const m of modelRows(q,context)){
     if(m.model.endsWith('/hy4.1-flash'))continue;
-    const status=modelStatus(context,m.model), blocked=quotaDisplayBlocked(status,guard,m);
+    const status=modelStatus(context,m.model), blocked=quotaDisplayBlocked(status,guard,m,now);
     const ok=!blocked&&q?.synced&&!m.missing&&Number.isFinite(m.limit)&&Number.isFinite(m.remaining);
     const id=m.model.split('/').pop();
     const title=({'deepseek-v4.1-flash':'DeepSeek V4.1 Flash','kimi-k3.2-flash':'Kimi K3.2 Flash'})[id]||id;
@@ -108,9 +115,9 @@ export function summary({quota:q,trends:t,limit,used,modelContext:context,stale=
   history('workbuddy','混元 HY4.1 Flash','WorkBuddy · HY4.1 Flash',t?.hy,'tokens');
   const hy=items.at(-1), hyStatus=modelStatus(context,'workbuddy-ai/hy4.1-flash');
   const hyMeter=q?.models?.find(m=>m.model==='workbuddy-ai/hy4.1-flash');
-  const hyBlocked=quotaDisplayBlocked(hyStatus,guard,hyMeter);
+  const hyBlocked=quotaDisplayBlocked(hyStatus,guard,hyMeter,now);
   hy.detail=[hyStatus.qualification,hyStatus.bound+' · 共享窗口成功/请求 '+fmt(hyMeter?.ok)+' / '+fmt(hyMeter?.calls),[hyStatus.observation,hyStatus.prior].filter(Boolean).join('；'),
-    hyBlocked==='Token 本地保护中'?modelProbeGuard(hyMeter).label:hyBlocked?'历史窗口不代表可用额度':hy.detail].filter(Boolean).join('\n');
+    hyBlocked==='Token 本地保护中'?modelProbeGuard(hyMeter).label:hyBlocked?'历史窗口不代表可用额度 · '+hy.detail:hy.detail].filter(Boolean).join('\n');
   if(hyBlocked){hy.metric=hyBlocked;hy.remaining=null;hy.limit=null;}
   const receipt=t?.receipt;
   items.push({group:'doubao',title:'豆包 AI · 个人账号',name:'豆包 AI · 个人账号',remaining:null,limit:null,

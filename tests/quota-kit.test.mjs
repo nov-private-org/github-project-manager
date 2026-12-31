@@ -15,11 +15,12 @@ test('forecast duration uses observed pace, not one tiny task',()=>{
 test('summary omits secrets, separates models and never treats peak as a limit',()=>{
   const hy='workbuddy-ai/hy4.1-flash';
   const data={limit:16,used:2,paid:[{key:'private'}],quota:{synced:true,asOf:Date.now(),credits:{remaining:200,limit:210}},
-    modelContext:{catalog:[{id:hy,free:true}],routeKnown:true,policy:{id:'gpm-synthetic',members:[hy]}},trends:{synced:true,
+    modelContext:{catalog:[{id:hy,free:true}],routeKnown:true,policy:{id:'gpm-synthetic',members:[hy],free:true}},trends:{synced:true,
     mira:{samples:0,peak:56,remaining:11,used:45,hours:24},hy:{samples:1,remaining:8,reference:10}}};
   const items=summary(data);
   assert.equal(items.find(x=>x.name.includes('Mira')).remaining,null);
-  assert.equal(items.find(x=>x.name.includes('HY4')).remaining,8);
+  assert.equal(items.find(x=>x.name.includes('HY4')).remaining,null);
+  assert.equal(items.find(x=>x.name.includes('HY4')).metric,'Token 读数待核');
   assert.ok(!JSON.stringify(items).includes('private'));
   data.trends.synced=false;
   assert.equal(summary(data).find(x=>x.name.includes('HY4')).remaining,null);
@@ -66,7 +67,7 @@ function fixture(){
       {model:HY,hours:24,remaining:null,limit:null,calls:0,ok:0,missing:0},
       {model:KIMI,hours:5,remaining:25000000,limit:25000000,calls:0,ok:0,missing:0}]},
     modelContext:{routeKnown:true,catalog:[{id:DS,free:true},{id:HY,free:true},{id:KIMI,free:false}],
-      policy:{id:'gpm-synthetic',members:[HY,DS]},log:[
+      policy:{id:'gpm-synthetic',members:[HY,DS],free:true},log:[
         {kind:'unverified',model:DS,status:200,at:now-100},
         {kind:'magpie',model:DS,status:200,total:844,credits:0,at:now-1000}],
       installed:false,doubao:false}};
@@ -139,4 +140,28 @@ test('one-shot 4096 output plus prompt and general 6000 buffer never become an u
   assert.equal(card.metric,'Token 本地保护中');assert.equal(card.remaining,null);assert.match(card.detail,/4096/);
   m.remaining=m.limit/2+5999;assert.equal(modelProbeGuard(m).state,'blocked');
   m.remaining=m.limit/2+6000;assert.equal(modelProbeGuard(m).state,'open');assert.match(modelProbeGuard(m).label,/不代表实测成功/);
+});
+
+test('unknown or inconsistent token meters and nonfree bindings never render a green estimate',()=>{
+  const x=fixture();x.quota.credits.remaining=200;
+  const m=x.quota.models[0],g=creditGuard(x.quota),status=modelStatus(x.modelContext,DS);
+  delete m.missing;
+  assert.equal(quotaDisplayBlocked(status,g,m),'Token 读数待核');
+  assert.equal(summary(x).find(i=>i.title==='DeepSeek V4.1 Flash').remaining,null);
+  m.missing=0;m.remaining=m.limit+1;
+  assert.equal(quotaDisplayBlocked(status,g,m),'Token 读数待核');
+  x.modelContext.policy.free=false;
+  assert.equal(modelStatus(x.modelContext,DS).binding,'unknown');
+});
+test('server anchored stale reads, refresh failure and cooldown suppress available estimates',()=>{
+  const x=fixture(), serverNow=Date.now();x.quota.credits.remaining=200;
+  x.quota.asOf=serverNow-300000;
+  assert.equal(creditGuard(x.quota,false,serverNow).state,'unknown');
+  assert.equal(summary({...x,now:serverNow}).find(i=>i.title==='账号积分').remaining,null);
+  assert.match(summary({...x,now:serverNow}).find(i=>i.title==='账号积分').metric,/仅历史余额/);
+  x.quota.asOf=serverNow-5;
+  assert.equal(creditGuard(x.quota,true,serverNow).state,'unknown');
+  x.modelContext.cool={[DS]:serverNow+10000};
+  const ds=summary({...x,now:serverNow}).find(i=>i.title==='DeepSeek V4.1 Flash');
+  assert.equal(ds.metric,'限流冷却中');assert.equal(ds.remaining,null);
 });
