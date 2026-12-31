@@ -244,7 +244,7 @@ export default function SeasonalTravel(){
        </div>)}</div>
        <Flex gap={8} wrap="wrap" align="center" style={{marginTop:12}}>
         <TravelPicker label="采集历史" history value={historyId} onChange={v=>{setHistoryId(v);resetFilters();}}
-         options={[opt('current','当前资料库'),...(snapshot?.runs||[]).map(r=>opt(r.id,(r.mode==='import'?'导入':sources.find(s=>s.id===r.sourceId)?.provider||'来源未核')+' · '+format(r.started)+' · '+(statusLabel[r.status]||r.status)))]}/>
+         options={[opt('current','当前资料库'),...(snapshot?.runs||[]).map(r=>opt(r.id,(r.mode==='import'?'导入':sources.find(s=>s.id===(r.mode==='collect'&&r.sourceId==null?'wikidata-cn':r.sourceId))?.provider||'来源未核')+' · '+format(r.started)+' · '+(statusLabel[r.status]||r.status)))]}/>
         {(selected||last)&&<span className="travel-note">{(selected||last)!.message} · {runStats((selected||last)!)}；尝试 {(selected||last)!.attempted} · 已结算 {(selected||last)!.settled} · 成功 {(selected||last)!.succeeded}</span>}
        </Flex>
        <details className="travel-import-help"><summary>JSON 导入格式与许可边界</summary>

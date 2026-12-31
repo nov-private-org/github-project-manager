@@ -20,8 +20,11 @@ nodes=[node('350000','福建省',None,'province'),node('350900','宁德市','350
  node('460000','海南省',None,'province'),node('469001','五指山市','460000','district')]
 rows=[row('a','合成蕉城景点','350000','350900','350902',seasons=['spring'],months=[3]),row('b','合成福鼎景观','350000','350900','350982',category='nature',seasons=['autumn'],months=[10]),row('c','合成宁德未核区县','350000','350900',category='food'),row('d','合成北京景点','110000',None,'110101'),row('e','合成直属县景点','460000',None,'469001'),row('f','合成中国区划未核'),row('g','合成新西兰公告',country='新西兰',category='notice'),row('h','合成国家未核',country='国家/地区未知')]
 sources=[dict(id='fujian-official',provider='合成验证来源',url='https://example.org/source',license='合成',cadence='合成',checkedAt='2026-12-31T10:00:00Z',latestRun=dict(id='r',mode='collect',sourceId='fujian-official',status='complete',started='2026-12-31T10:00:00Z',total=1,attempted=1,settled=1,succeeded=1,collected=8,newCount=0,recheckedCount=8,message='合成重核'))]
+sources.append(dict(id='wikidata-cn',provider='Wikidata · 合成历史来源',url='https://example.org/wd',license='合成',cadence='合成',checkedAt=None))
 old=row('old','合成历史没有编码')
-snapshot=dict(version=1,active=None,error=None,nextAllowedAt=None,coverage='合成测试，不代表全国覆盖',rows=rows,sources=sources,regions=dict(version='synthetic-only',sourceUrl='https://example.org/regions',observedAt='2026-12-31',sourceAsOf='2025-12-31',license='CC0',nodes=nodes),runs=[dict(id='old',mode='import',status='complete',started='2026-12-30T10:00:00Z',total=1,attempted=1,settled=1,succeeded=1,collected=1,message='合成历史',observations=[old])])
+legacy=dict(id='legacy-wd',mode='collect',status='unavailable',started='2026-12-29T10:00:00Z',total=1,attempted=1,settled=1,succeeded=0,collected=0,message='合成早期未带sourceId的WD失败',observations=[])
+future=dict(id='future-source',mode='collect',sourceId='future-unknown-source',status='unavailable',started='2026-12-28T10:00:00Z',total=1,attempted=1,settled=1,succeeded=0,collected=0,message='合成真正未知的来源',observations=[])
+snapshot=dict(version=1,active=None,error=None,nextAllowedAt=None,coverage='合成测试，不代表全国覆盖',rows=rows,sources=sources,regions=dict(version='synthetic-only',sourceUrl='https://example.org/regions',observedAt='2026-12-31',sourceAsOf='2025-12-31',license='CC0',nodes=nodes),runs=[dict(id='old',mode='import',status='complete',started='2026-12-30T10:00:00Z',total=1,attempted=1,settled=1,succeeded=1,collected=1,message='合成历史',observations=[old]),legacy,future])
 def assert_cards(page,*names):
  cards=page.locator('.travel-record')
  assert cards.count()==len(names),(cards.count(),names,cards.all_inner_texts())
@@ -96,6 +99,8 @@ with sync_playwright() as p:
    assert trigger.evaluate('(e)=>document.activeElement===e')
   choose('采集历史',r'^导入\s*·')
   assert_cards(page,'合成历史没有编码');choose(p_label,r'^福建省 · 0条（待补）$');assert_cards(page)
+  choose('采集历史',r'^Wikidata.*来源不可用$');assert_cards(page)
+  choose('采集历史',r'^来源未核.*来源不可用$');assert_cards(page)
   choose('采集历史',r'^当前资料库$');assert_cards(page,*[r['place'] for r in rows])
   assert page.locator('.travel-main').evaluate('(e)=>e.scrollWidth <= e.clientWidth+1')
   assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')
