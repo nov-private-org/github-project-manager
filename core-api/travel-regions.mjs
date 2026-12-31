@@ -102,5 +102,5 @@ export function projectTravelRegion(row){
  // Administrative ancestry comes from the dated administrative tree;
  // existence of a code does not constitute current opening/season evidence.
  const x=row.adminNames;
- return {...row,...(['fujian-official','beijing-official'].includes(row.sourceId)&&x?codesFromExplicitRegion(row.country,x.province,x.city,x.district):codesFromRegion(row.country,row.region))};
+ return {...row,...(['fujian-official','beijing-official','guangdong-official','yunnan-official','hebei-official','gansu-official'].includes(row.sourceId)&&x?codesFromExplicitRegion(row.country,x.province,x.city,x.district):codesFromRegion(row.country,row.region))};
 }

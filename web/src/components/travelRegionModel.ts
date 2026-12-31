@@ -1,7 +1,8 @@
 export type RegionLevel='province'|'city'|'district';
 export type RegionNode={code:string;name:string;parentCode:string|null;level:RegionLevel};
 export type RegionCatalog={version:string;sourceUrl:string|null;observedAt:string|null;sourceAsOf?:string|null;license?:string|null;nodes:RegionNode[]};
-export type RegionRow={country:string;category?:string;place?:string|null;provinceCode?:string|null;cityCode?:string|null;districtCode?:string|null};
+export type RegionLocation={provinceCode?:string|null;cityCode?:string|null;districtCode?:string|null;province?:string|null;city?:string|null;district?:string|null;regionRaw?:string|null};
+export type RegionRow=RegionLocation&{country:string;category?:string;place?:string|null;locations?:RegionLocation[]};
 export type RegionSelection={province:string;city:string;district:string};
 export type RegionOption={value:string;label:string};
 export const ALL_REGIONS:RegionSelection={province:'all',city:'all',district:'all'};
@@ -42,13 +43,24 @@ export function buildRegionModel(catalog:RegionCatalog|undefined,rows:RegionRow[
     if(!r.cityCode&&d?.level==='district'&&d.parentCode===p.code)return {province:p.code,city:DIRECT,district:d.code};
     return {province:p.code,city:UNKNOWN,district:UNKNOWN};
   };
+  // Multiple proven geographic memberships represent ONE source record.
+  // Match every selected administrative layer inside the SAME membership,
+  // count each node at most once per record, and never mix codes across paths.
+  const paths=(r:RegionRow):Path[]=>{
+    const list=Array.isArray(r.locations)&&r.locations.length?r.locations.map(loc=>path({...loc,country:r.country})): [path(r)];
+    return [...new Map(list.map(p=>[[p.province,p.city,p.district].join('/'),p])).values()];
+  };
   const counts=new Map<string,Count>();
   const bump=(key:string,r:RegionRow)=>{
     const x=counts.get(key)||{records:0,scenic:0};x.records++;if(isScenic(r))x.scenic++;counts.set(key,x);
   };
   for(const r of rows){
-    const p=path(r);bump(ALL,r);bump(p.province,r);
-    if(validCode(p.province)){bump(p.province+'/'+p.city,r);if(p.city!==UNKNOWN)bump(p.province+'/'+p.city+'/'+p.district,r);}
+    const keys=new Set<string>([ALL]);
+    for(const p of paths(r)){
+      keys.add(p.province);
+      if(validCode(p.province)){keys.add(p.province+'/'+p.city);if(p.city!==UNKNOWN)keys.add(p.province+'/'+p.city+'/'+p.district);}
+    }
+    for(const key of keys)bump(key,r);
   }
   const count=(key:string)=>counts.get(key)||{records:0,scenic:0};
   const option=(value:string,name:string,key=value):RegionOption=>{
@@ -82,9 +94,23 @@ export function buildRegionModel(catalog:RegionCatalog|undefined,rows:RegionRow[
   };
   const matches=(r:RegionRow,s:RegionSelection)=>{
     if(s.province===ALL)return true;
-    const p=path(r);
-    return p.province===s.province&&(s.city===ALL||p.city===s.city)&&(s.district===ALL||p.district===s.district);
+    return paths(r).some(p=>p.province===s.province&&(s.city===ALL||p.city===s.city)&&(s.district===ALL||p.district===s.district));
   };
   const back=(s:RegionSelection):RegionSelection=>s.district!==ALL?{...s,district:ALL}:s.city!==ALL?{...s,city:ALL}:ALL_REGIONS;
-  return {provinceOptions,cityOptions,districtOptions,normalize,matches,back,provinceCount:provinces.length,cityCount:[...byCode.values()].filter(n=>n.level==='city').length,districtCount:[...byCode.values()].filter(n=>n.level==='district').length,unexpandedProvinces:provinces.filter(n=>!children.get(n.code)?.length).map(n=>n.name),nodeCount:byCode.size};
+  const provinceKey=(r:RegionRow)=>{const values=paths(r).map(p=>p.province);return values.filter(validCode).sort()[0]||values[0]||UNKNOWN;};
+  return {provinceOptions,cityOptions,districtOptions,normalize,matches,back,provinceKey,coveredProvinceCount:provinces.filter(n=>count(n.code).records>0).length,scenicProvinceCount:provinces.filter(n=>count(n.code).scenic>0).length,provinceCount:provinces.length,cityCount:[...byCode.values()].filter(n=>n.level==='city').length,districtCount:[...byCode.values()].filter(n=>n.level==='district').length,unexpandedProvinces:provinces.filter(n=>!children.get(n.code)?.length).map(n=>n.name),nodeCount:byCode.size};
+}
+
+/** Deterministic default-only diversity: one record per province per pass.
+ * Preserve source order inside each group and each record exactly once.
+ * Validated province keys sort before unresolved/overseas; no hard-coded province.
+ */
+export function interleaveRegions<T extends RegionRow>(rows:readonly T[],provinceKey:(r:T)=>string):T[]{
+ const buckets=new Map<string,T[]>();
+ for(const row of rows){const k=provinceKey(row);const list=buckets.get(k)||[];list.push(row);buckets.set(k,list);}
+ const order=[...buckets.keys()].sort((a,b)=>Number(validCode(b))-Number(validCode(a))||a.localeCompare(b));
+ const lists=order.map(k=>buckets.get(k)!);
+ const max=lists.reduce((n,x)=>Math.max(n,x.length),0);const result:T[]=[];
+ for(let i=0;i<max;i++)for(const list of lists)if(i<list.length)result.push(list[i]);
+ return result;
 }

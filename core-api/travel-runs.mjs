@@ -3,10 +3,11 @@ import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
 import {REGIONS,projectTravelRegion} from './travel-regions.mjs';
 import {PINNED_SOURCES,readPinnedTravel} from './travel-pinned-sources.mjs';
+import {NATIONAL_REFERENCE_SOURCE,projectNationalReferences} from './travel-national-references.mjs';
 
 const SEASONS = ['spring','summer','autumn','winter'];
 const CATEGORIES = ['scenery','nature','food','notice'];
-const MAX_BODY = 1024 * 1024, MAX_HISTORY = 20, MAX_IMPORT = 200, MAX_ROWS = 1000;
+const MAX_BODY = 1024 * 1024, MAX_HISTORY = 20, MAX_IMPORT = 200, MAX_ROWS = 1000, MAX_TOTAL_ROWS = 5000;
 const HOUR = 3600000;
 export const OPEN_SOURCE = Object.freeze({
   id:'wikidata-cn', provider:'Wikidata 首批公开实体索引', url:'https://www.wikidata.org/wiki/Help:Data_access',
@@ -34,7 +35,7 @@ const WH_ITEMS=[
 const TRAVEL_SOURCES=[OPEN_SOURCE,WUHAN_SOURCE,...PINNED_SOURCES];
 const travelSourceIds=TRAVEL_SOURCES.map(s=>s.id);
 const sourceFor=id=>TRAVEL_SOURCES.find(s=>s.id===id);
-const nestedKeys={'wuhan-official':'wuhan','fujian-official':'fujian','beijing-official':'beijing'};
+const nestedKeys={'wuhan-official':'wuhan','fujian-official':'fujian','beijing-official':'beijing','guangdong-official':'guangdong','yunnan-official':'yunnan','hebei-official':'hebei','gansu-official':'gansu'};
 // Ten exact public entities observed in a successful wbgetentities request.
 // Supporting type/administrative entities are evidence for these ten, never extra destinations.
 const CATALOGUE=Object.freeze({
@@ -290,6 +291,8 @@ const sourceCheckedAt=(state,id=OPEN_SOURCE.id)=>sourceState(state,id).lastValid
   state.runs.find(r=>r.mode==='collect'&&collectId(r)===id&&['complete','empty'].includes(r.status))?.finished||null;
 const sourceLastDataAt=(state,id=OPEN_SOURCE.id)=>sourceState(state,id).lastDataAt||latestObservedAt(sourceState(state,id).indexRows);
 function withSource(state,id,patch){const key=nestedKeys[id];return key?{...state,[key]:{...sourceState(state,id),...patch}}:{...state,...patch};}
+const providerRows=state=>[...seeds,...TRAVEL_SOURCES.flatMap(s=>sourceState(state,s.id).indexRows),...state.imported].map(projectTravelRegion);
+const storedRowCount=state=>projectNationalReferences(providerRows(state)).rows.length;
 function mergeWuhanRows(previous,incoming){
   const byId=new Map(previous.map(r=>[r.id,{...r,indexStatus:'retained'}]));
   for(const row of incoming)byId.set(row.id,{...row,indexStatus:'observed'});
@@ -322,12 +325,11 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now,pinnedReader=
     // Recovery is safe and persisted exactly once, even before the next POST.
     save(file,state);
   }
-  const rows=()=>[...seeds,...TRAVEL_SOURCES.flatMap(s=>sourceState(state,s.id).indexRows),...state.imported].map(projectTravelRegion);
   const projectRun=run=>run?{...run,...(Array.isArray(run.observations)?{observations:run.observations.map(projectTravelRegion)}:{})}:null;
-  function snapshot(){return {version:1,active:state.active,error,nextAllowedAt:state.nextAllowedAt,regions:REGIONS,
-    sources:[...TRAVEL_SOURCES.map(s=>({...s,checkedAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id),nextAllowedAt:sourceState(state,s.id).nextAllowedAt||null,latestRun:projectRun(state.runs.find(r=>r.mode==='collect'&&collectId(r)===s.id))})),
-      {id:'curated',provider:'已核对季节/历史公告链接',url:null,license:'仅链接与短事实；DOC CC BY4.0',cadence:'人工原文核对，非实时',checkedAt:'2026-12-31'}],
-    runs:state.runs.map(projectRun),rows:rows(),coverage:'行政区划为2025-12-31固定快照（不等于旅游覆盖）；福建554及北京205条历史官方名录、武汉6条、Wikidata十条候选须分别手动核对，未采集不计当前资料；不自动切换、非全国覆盖或实时开放。更多地点可导入合法资料。'};
+  function snapshot(){const projected=projectNationalReferences(providerRows(state));return {version:1,active:state.active,error,nextAllowedAt:state.nextAllowedAt,regions:REGIONS,limits:{perSource:MAX_ROWS,imports:MAX_ROWS,total:MAX_TOTAL_ROWS,current:projected.rows.length},
+    sources:[...TRAVEL_SOURCES.map(s=>({...s,collectable:true,checkedAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id),nextAllowedAt:sourceState(state,s.id).nextAllowedAt||null,latestRun:projectRun(state.runs.find(r=>r.mode==='collect'&&collectId(r)===s.id))})),
+      NATIONAL_REFERENCE_SOURCE,{id:'curated',collectable:false,provider:'已核对季节/历史公告链接',url:null,license:'仅链接与短事实；DOC CC BY4.0',cadence:'人工原文核对，非实时',checkedAt:'2026-12-31'}],
+    runs:state.runs.map(projectRun),...projected,coverage:'行政区划为2025-12-31固定快照（不等于旅游全覆盖）；另有34省级61项已核历史官方地点证据，4项与省名录精确关联不重复计数；10条已核历史季节活动、使用、自然现象与推荐仅历史线索；福建554、北京205、广东754、云南671、河北526及甘肃480条历史官方名录（云南实际截止日期未知）、武汉6条、Wikidata十条候选须分别手动核对，未采集不计当前资料；不自动切换、非全国覆盖或实时开放。更多地点可导入合法资料。'};
   }
   function commit(next){save(file,next);state=next;}
   function finish(run,next){
@@ -340,6 +342,7 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now,pinnedReader=
       let incoming;try{incoming=parseTravelImport(input.data,now());}catch(e){return {ok:false,status:400,error:e.message};}
       const imported=[...new Map([...state.imported,...incoming].map(r=>[r.id,r])).values()];
       if(imported.length>MAX_ROWS)return {ok:false,status:400,error:'累计导入上限1000条'};
+      if(storedRowCount({...state,imported})>MAX_TOTAL_ROWS)return {ok:false,status:409,error:'旅行资料总量上限5000条；不截断既有资料，本批未导入'};
       const run={id:randomUUID(),mode:'import',started:iso(now()),status:'complete',total:incoming.length,attempted:0,settled:incoming.length,succeeded:incoming.length,rawCount:input.data.rows.length,collected:incoming.length,observations:incoming,message:'用户导入，来源和季节待独立核对',retained:false};
       const preserved=TRAVEL_SOURCES.reduce((next,s)=>withSource(next,s.id,{lastValidResponseAt:sourceCheckedAt(state,s.id),lastDataAt:sourceLastDataAt(state,s.id)}),state);
       finish(run,{...preserved,imported});return {ok:true,status:202,id:run.id};
@@ -365,6 +368,10 @@ export function createTravelRunner(dir,{fetcher=fetch,now=Date.now,pinnedReader=
         const newCount=result.rows.filter(r=>!previousIds.has(r.id)).length;
         const recheckedCount=result.rows.length-newCount;
         const indexRows=merge(before,result.rows);
+        if(result.rows.length>MAX_ROWS||indexRows.length>MAX_ROWS||storedRowCount(withSource(state,id,{indexRows}))>MAX_TOTAL_ROWS){
+          const next=withSource(state,id,{nextAllowedAt:result.nextAllowedAt,indexRows:before.map(row=>({...row,indexStatus:'retained'})),lastValidResponseAt:validResponse?iso(now()):sourceCheckedAt(state,id),lastDataAt:sourceLastDataAt(state,id)});
+          finish({...attempted,status:'capacity_exceeded',settled:1,succeeded:0,rawCount:result.rawCount??result.rows.length,collected:0,newCount:0,recheckedCount:0,observations:[],sourceDigest:result.sourceDigest??null,retained:before.length>0,retainedCount:before.length,message:'旅行资料容量已达单源1000/总量5000条上限；本批完整拒绝，保留旧资料，不截断'},next);return;
+        }
         const retainedCount=indexRows.filter(r=>r.indexStatus==='retained').length;
         const next=withSource(state,id,{nextAllowedAt:result.nextAllowedAt,indexRows,
           lastValidResponseAt:validResponse?iso(now()):sourceCheckedAt(state,id),
