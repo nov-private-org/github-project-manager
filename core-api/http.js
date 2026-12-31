@@ -421,11 +421,13 @@ function createCoreApi(options = {}) {
       if (p === '/api/v2/modules/distill' && method === 'GET') {
         const canRead = principal.type === 'owner' || ['inspiration:read', 'quest:read', 'quest:write'].some(s => principal.scopes.includes(s));
         if (!canRead) { const e = new Error('缺少所需 scope: inspiration:read 或 quest:read 或 quest:write'); e.status = 403; throw e; }
-        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool }));
+        const mode=url.searchParams.get('ready_only');
+        if(mode!==null&&!['1','true','0','false'].includes(mode))return sendJson(res,400,{error:'ready_only 须为1/0或true/false'});
+        return sendJson(res, 200, await aiOrganize.buildDistillInput({ pool, principal, readyOnly:mode==='1'||mode==='true' }));
       }
       if (p === '/api/v2/modules/distill' && method === 'POST') {
         needScope('quest:write');
-        return sendJson(res, 200, await aiOrganize.submitExternalGroups({ pool, body, logger }));
+        return sendJson(res, 200, await aiOrganize.submitExternalGroups({ pool, body, logger, principal, backupDir:options.distillBackupDir }));
       }
       if (p === '/api/v2/modules/group' && method === 'POST') {
         needScope('quest:write');
