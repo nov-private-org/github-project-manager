@@ -11,9 +11,9 @@ function shouldAutoStart() {
   return fs.existsSync(process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB);
 }
 
-function getShared() {
+function getShared({loadDistillArchive}={}) {
   if (!shared) {
-    shared = createCoreApi({ enableTimers: shouldAutoStart(), desktopMonitor: true });
+    shared = createCoreApi({ enableTimers: shouldAutoStart(), desktopMonitor: true,loadDistillArchive });
   }
   return shared;
 }

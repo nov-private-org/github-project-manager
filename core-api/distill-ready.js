@@ -112,4 +112,4 @@ function strictCoverage(groups,n,maxGroups){
  }
  if(seen.size!==n)fail('ready-only 必须恰好覆盖全部选中索引，不自动补全',400);
 }
-module.exports={MAX_READY_SCAN,reasons,substantive,languageText,normalizeURL,rowVersion,memberVersions,selectReadyRows,strictCoverage,stable,hash};
+module.exports={MAX_READY_SCAN,hasMediaReceipt,hasReadBody,reasons,substantive,languageText,normalizeURL,rowVersion,memberVersions,selectReadyRows,strictCoverage,stable,hash};
