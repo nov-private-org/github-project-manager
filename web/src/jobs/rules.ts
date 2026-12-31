@@ -24,7 +24,7 @@ export type Job = {
   start: string;
   work: string;
   skills: string[];
-  source: 'official' | 'direct' | 'headhunter' | 'internal' | 'community' | 'partner';
+  source: 'official' | 'direct' | 'headhunter' | 'internal' | 'community' | 'partner' | 'manual-import';
   activeAt?: string;
   verified?: boolean;
 };

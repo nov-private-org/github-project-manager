@@ -218,3 +218,18 @@
  .jh-paper h2,.jh-paper h3 {break-after:avoid}
  .jh-paper li,.jh-paper header {break-inside:avoid}
 }
+
+/* Additional evidence controls use the existing dashboard tokens and stay optional. */
+.jh-evidence-filters {border-top:1px solid var(--line);margin-top:8px;padding:10px 0 3px;color:var(--muted)}
+.jh-evidence-filters summary {cursor:pointer;color:var(--blue);font-weight:600;font-size:13px}
+.jh-evidence-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end;gap:10px;margin:12px 0 8px}
+.jh-evidence-grid label {display:grid;gap:4px;font-size:12px;min-width:0}
+.jh-evidence-grid .ant-select,.jh-evidence-grid .ant-input-number {width:100%;min-width:0}
+.jh-evidence-filters p,.jh-evidence-line {font-size:12px;color:var(--muted)}
+@media print {body:has(.jh-studio) .gh {display:none!important}}
+
+.jh-import-strip {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;color:var(--muted);font-size:12px}
+.jh-import-strip .ant-btn {min-height:34px}
+
+.jh-top .jh-classic + .jh-classic {margin-left:0}
+@media(max-width:800px){.jh-top .jh-classic {font-size:12px;margin-left:0}.jh-top .jh-classic:first-of-type {margin-left:auto}}

@@ -111,3 +111,11 @@ X 公开索引及站点检索覆盖“[僵尸岗位 反复刷新](https://x.com/
 云端 GPM 服务启动后按来源检查到期时间，无需打开浏览器。采集过程中仍可浏览已有列表。只有主动选择岗位、打开单岗深链或手动复核才按需查详情。保留原有六小时核验期限、过期隐藏与限流规则。登录工作台首页空闲时预读岗位，直达时并行读取代码和快照。列表在同一页面会话内保留五分钟，三十秒内复用，前台每五分钟读取服务器快照。其他列表（快讯、备稿、收件箱、雷达、任务）在页面切换时复用一分钟以内的内存数据，不做跨账号持久化。
 
 参考检索 GitHub 与 X / Twitter 公开索引，关键词 SWR stale while revalidate cache prefetch react、vercel swr cache preload deduplication stale。有效样本 [SWR 发布说明](https://github.com/vercel/swr/releases) 1 项，X 公开索引 0 条可核验原帖，未覆盖登录内容。借鉴提前读取、并发复用和缓存回显，在现有请求层实现，不增加依赖。
+
+### 2026-12-31：独立找工作入口
+
+- 主导航及手机版菜单进入 `/jobs`；`/jobs/`、原 `/?view=jobs` 兼容，简历/投递记录/详情可独立刷新与前后退。`/jobs?scope=licensed` 仍使用原授权公开远程来源，`/jobs?mode=classic` 保留原版工具。不扩大服务端来源许可，不新增采集商、后台任务或自动投递。
+- 原五城官网筛选之外，可按来源明确薪资、经验、办公方式、来源、首发/更新日期筛选。数值薪资下限只接受明确人民币/月及可确定下限；没有可靠币种、周期、日期或经验的结果标未知，不从采集时间推断发布日期。
+- 可手工导入 JSON 数组（或仅含 `jobs` 数组的对象），1–300 条、每文件不超 256 KiB。字段白名单：`title,company,url` 必填；`city,pay,experience,work,sourceName,skills,roles,publishedAt,updatedAt,deadline` 选填。日期为 YYYY-MM-DD，技能和方向为字符串数组。URL 必须是公开 HTTPS 域名形式、不含凭证/端口/内部地址；校验 DNS 字面格式、根尾点及内网后缀，并统一检查查询和 hash 参数中的常见签名、令牌及联系字段（包括百分号编码别名）。不做 DNS 解析，仍未验证真实域名、任意不透明私密参数或岗位有效性；请只提供公开岗位链接，GPM 不访问导入的任意网址。仅按原来源链接（忽略广告参数）+公司+岗位+城市完全匹配去重；不合并不同职位编号。导入记录只存本浏览器独立键，永远不进入官网优先看、官网覆盖或服务端采集缓存；不会修改已有简历及投递记录。清空需手动确认。
+- 本地验收：`node --test tests/city-jobs.test.js tests/cleanjobs.test.js tests/job-feeds.test.js tests/jobs-entry.test.js`，以及 `node scripts/check.js`、`cd web && npm run build`。实际服务器/浏览器使用一次性合成缓存/PG：设置 `GPM_TEST_PG_BIN`（initdb/pg_ctl 路径所在目录）、`GPM_TEST_PSQL`（psql 绝对路径）、必要时 `GPM_TEST_PG_LIB`，`GPM_TEST_PLAYWRIGHT` 和 `CHROMIUM_BIN` 为本机可执行 Playwright/Chromium，再运行 `node tests/jobs-route-harness.cjs`。只监听 loopback，清除实际凭据、拒绝外部网络；不使用生产数据。测试保留合成日志以便排错。
+- 单独源验证（非合成验收）：2026-12-31 09:03:26 UTC，Himalayas 官方公开 API 的原有中国前端搜索固定通道返回 HTTP 200，分页回包 20 条，响应自报总数 29，现有 parser 保留 20 条符合源记录基本条件。参见 [官方 API 条款和用法](https://himalayas.app/api)、[官方服务条款](https://himalayas.app/terms)。这并不验证各岗位的最新开放状态、工资、身份或是否能投递；未获取招聘方额外确认。详细样例打印因原脚本引用了 downstream 字段失败，未作为独立逐岗位验证。

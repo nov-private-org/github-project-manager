@@ -1,5 +1,5 @@
 import Tool from '../fieldkit/Tool';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -24,6 +24,9 @@ import {
 } from './hubModel';
 import BoardView from './BoardView';
 import './hub.css';
+import GlobalHeader from '../components/GlobalHeader';
+import { jobHref } from './entry';
+import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
 
 const Studio = lazy(() => import('./ResumeStudio'));
 const tabs = [
@@ -38,6 +41,8 @@ export default function JobHub() {
   const { message, modal } = App.useApp();
   const [page, setPage] = useState(current);
   const [board, setBoard] = useState<Board | undefined>(() => boards.read());
+  const [manual, setManual] = useState(readManualLeads);
+  const displayBoard = useMemo(() => withManualLeads(board, manual.items), [board, manual.items]);
   const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -48,7 +53,7 @@ export default function JobHub() {
   const scroll = useRef(0);
   const tab = tabs.find((t) => t.id === page.get('tab'))?.id || 'search';
   const version = versions.find((v) => v.id === page.get('cv')) || versions[0];
-  const target = board?.jobs.find((j) => j.id === page.get('target'));
+  const target = displayBoard?.jobs.find((j) => j.id === page.get('target'));
   const refresh = useCallback(async () => {
     const ticket = ++revision.current;
     setBusy(true);
@@ -153,17 +158,38 @@ export default function JobHub() {
     [message],
   );
   function go(section: string, params: Record<string, string> = {}, replace = false) {
-    const next = new URLSearchParams({ view: 'jobs', ...params });
-    if (section !== 'search') next.set('tab', section);
-    if (next.toString() === location.search.slice(1)) return;
+    const href = jobHref(section, params);
+    if (href === location.pathname + location.search) return;
     if (tab === 'search' && !page.get('detail')) scroll.current = window.scrollY;
-    history[replace ? 'replaceState' : 'pushState']({ jobs: true }, '', '/?' + next);
-    setPage(next);
+    history[replace ? 'replaceState' : 'pushState']({ jobs: true }, '', href);
+    setPage(new URL(href, location.origin).searchParams);
   }
   useEffect(() => {
     if (tab === 'search' && !page.get('detail')) window.scrollTo(0, scroll.current);
     else window.scrollTo(0, 0);
   }, [tab, page]);
+  function importLeads(raw: string) {
+    if (manual.blocked) throw Error('之前的本机导入数据不可读；原数据已保留，请核对或主动确认清空后重新导入。');
+    const result = mergeManual(manual.items, parseManualLeads(raw));
+    saveManualLeads(result.items);
+    setManual({items:result.items,blocked:false});
+    return result;
+  }
+  function clearImported() {
+    modal.confirm({
+      title: '清空此浏览器的导入岗位？',
+      content: '只移除此处导入的岗位，不修改官网缓存、简历或投递记录。',
+      okText: '清空导入', cancelText: '取消',
+      okButtonProps: {danger:true},
+      onOk() {
+        try {
+          localStorage.removeItem(manualLeadKey);
+          setManual({items:[],blocked:false});
+          message.success('已清空本机导入线索');
+        } catch { message.error('无法清空本机导入数据，原记录已保留'); }
+      },
+    });
+  }
   function backToList() {
     if (history.state?.jobs && page.get('detail')) history.back();
     else go('search', {}, true);
@@ -220,7 +246,7 @@ export default function JobHub() {
       <Button onClick={() => tracking.mark(j)}>标记已投</Button>
     );
   }
-  const activeJob = version.job && board?.jobs.find((j) => j.id === version.id);
+  const activeJob = version.job && displayBoard?.jobs.find((j) => j.id === version.id);
   return (
     <ConfigProvider
       theme={{
@@ -230,6 +256,7 @@ export default function JobHub() {
         },
       }}
     >
+      <GlobalHeader current="jobs" />
       <div className="jobhub">
         <header className="jh-top">
           <div className="jh-shell">
@@ -249,7 +276,10 @@ export default function JobHub() {
                 </button>
               ))}
             </nav>
-            <a className="jh-classic" href="/?view=jobs&mode=classic">
+            <a className="jh-classic" href="/jobs?scope=licensed">
+              授权远程来源
+            </a>
+            <a className="jh-classic" href="/jobs?mode=classic">
               原版工具
             </a>
           </div>
@@ -257,13 +287,17 @@ export default function JobHub() {
         <main className="jh-shell">
           <div hidden={tab !== 'search'}>
             <BoardView
-              board={board}
+              board={displayBoard}
               active={tab === 'search'}
               busy={busy || (!!board?.refreshing && !error)}
               checking={checking}
               checkJob={checkJob}
               error={error}
               onRefresh={() => refresh()}
+              importLeads={importLeads}
+              clearImported={clearImported}
+              importedCount={manual.items.length}
+              importBlocked={manual.blocked}
               versions={versions}
               apply={application}
               tailor={tailor}

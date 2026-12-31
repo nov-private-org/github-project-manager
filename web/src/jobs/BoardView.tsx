@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { App, Button, Empty, Input, Popover, Select, Skeleton, Tooltip } from 'antd';
+import { App, Button, Empty, Input, InputNumber, Popover, Select, Skeleton, Tooltip } from 'antd';
 import {
   ArrowLeftOutlined,
   ArrowUpOutlined,
@@ -11,6 +11,7 @@ import {
   StarOutlined,
 } from '@ant-design/icons';
 import { markPicks, newPicks, previousPicks } from './arrivals';
+import { blankEvidenceFilters, matchesEvidence, sourceLabel, stated, type EvidenceFilters } from './screen';
 import {
   cities,
   compare,
@@ -58,6 +59,10 @@ type Props = {
   detailId: string | null;
   open: (id: string) => void;
   close: () => void;
+  importLeads: (raw: string) => {added:number;duplicates:number};
+  clearImported: () => void;
+  importedCount: number;
+  importBlocked: boolean;
 };
 
 function Choices({
@@ -98,12 +103,14 @@ export default function BoardView({
   detailId,
   open,
   close,
+  importLeads, clearImported, importedCount, importBlocked,
 }: Props) {
   const { message } = App.useApp();
   const [city, setCity] = useState('');
   const [role, setRole] = useState('');
   const [company, setCompany] = useState('');
   const [query, search] = useState('');
+  const [filters, setFilters] = useState<EvidenceFilters>(blankEvidenceFilters);
   const [latest, order] = useState(false);
   const [onlySaved, toggle] = useState(false);
   const [all, setAll] = useState(false);
@@ -117,6 +124,8 @@ export default function BoardView({
   const [saved, save] = useState(readSaved);
   const [selection, select] = useState('');
   const [limit, setLimit] = useState(40);
+  const [importing,setImporting] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const deferred = useDeferredValue(query);
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -130,13 +139,13 @@ export default function BoardView({
   const visible = useMemo(
     () =>
       filterJobs(
-        (board?.jobs || []).filter((j) => currentListing(j, now)),
+        (board?.jobs || []).filter((j) => currentListing(j, now) && matchesEvidence(j, filters, now)),
         city,
         role,
         company,
         deferred,
       ),
-    [board, city, role, company, deferred, now],
+    [board, city, role, company, deferred, now, filters],
   );
   const eligible = visible.filter(
     (j) => (!onlySaved || saved.includes(j.id)) && (!hideApplied || !has(j.id)),
@@ -164,6 +173,8 @@ export default function BoardView({
   }, [detailId, selected?.id]);
   const retry = board?.retryAt || 0;
   const sources = board?.companies || [];
+  const citizenChoices = useMemo(() => [...new Set([...cities, ...(board?.jobs || []).filter(j => j.source === 'manual-import').flatMap(j => j.city.split(' / '))])], [board]);
+  const labels = useMemo(() => [...new Set((board?.jobs || []).map(sourceLabel))].sort(), [board]);
   const wait = retry > now && !error;
   const coverage = board?.coverage || [];
   const total = coverage.filter((s) => s.total != null);
@@ -190,7 +201,7 @@ export default function BoardView({
         {coverage.filter((s) => s.total == null && s.pages > 0 && !s.failed).length}{' '}
         个公司招聘页，未覆盖全网。
       </p>
-      <p>本次未覆盖百度、小米、字节跳动等官网。</p>
+      <p>本次未覆盖百度、小米、字节跳动等官网。手工 JSON 导入不计官网覆盖或优先看。</p>
     </div>
   );
   function star(job: Listing) {
@@ -208,8 +219,26 @@ export default function BoardView({
     setCity('');
     setRole('');
     setCompany('');
+    setFilters(blankEvidenceFilters);
     hide(false);
     toggle(false);
+  }
+  async function importFile(file?: File) {
+    if (!file) return;
+    setImporting(true);
+    try {
+      if (file.size > 256 * 1024) throw Error('JSON 文件不能超过 256 KB');
+      const result = importLeads(await file.text());
+      reset();
+      setAll(true);
+      message.success('本机新增 ' + result.added + ' 条，重复 ' + result.duplicates + ' 条；只进全部线索，待人工核验');
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '无法读取 JSON');
+    } finally { setImporting(false); }
+  }
+  function changeFilter<K extends keyof EvidenceFilters>(key: K, value: EvidenceFilters[K]) {
+    resetList();
+    setFilters((prev) => ({ ...prev, [key]: value }));
   }
   const viewed = useRef('');
   function pick(j: Listing) {
@@ -221,7 +250,7 @@ export default function BoardView({
   const job = selected;
   const reason = job ? rankReason(job, now) : '';
   const proof =
-    job?.proof === 'status'
+    job?.source === 'manual-import' ? '手工导入 · 待核验' : job?.proof === 'status'
       ? '官网标记招聘中'
       : job?.proof === 'id'
       ? '官网按编号查到相同岗位'
@@ -237,7 +266,7 @@ export default function BoardView({
     }, 650);
     return () => window.clearTimeout(timer);
   }, [active, job, canCheck, busy, detailId, checkJob]);
-  const loading = (!board || (busy && !board.at)) && !error;
+  const loading = (!board || (busy && !board.at && !board.jobs.length)) && !error;
 
   const ready = !!versions[0].updated && !!evidence(versions[0].doc);
   const cv = versions.find((v) => v.id === job?.id);
@@ -292,7 +321,7 @@ export default function BoardView({
         <Choices
           label="城市"
           value={city}
-          choices={cities}
+          choices={citizenChoices}
           change={(s) => {
             resetList();
             setCity(s);
@@ -307,6 +336,41 @@ export default function BoardView({
             setRole(s);
           }}
         />
+        <div className="jh-import-strip">
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden aria-label="选岗位 JSON 文件" onChange={(e) => {
+            void importFile(e.target.files?.[0]); e.target.value = '';
+          }}/>
+          <Button loading={importing} disabled={importBlocked} onClick={() => fileInput.current?.click()}>导入岗位 JSON</Button>
+          <span>{importBlocked ? '本机导入库不可读，已保留原数据。' : '本机导入 '+importedCount+' 条 · 不上传、不自动投递、待人工核验'}</span>
+          {(importedCount > 0 || importBlocked) && <Button type="link" onClick={clearImported}>清空本机导入</Button>}
+          <Popover trigger="click" content={<div className="jh-sources"><b>公开岗位 JSON 格式</b><p>数组或单一 jobs 数组，必填 title、company、url（公开 HTTPS）；可选 city、pay、experience、work、sourceName、skills、roles、publishedAt、updatedAt、deadline。日期 YYYY-MM-DD，skills/roles 为字符串数组。最多 300 条，不填个人信息，不带凭证。</p><p>只按完全一致的原链接（忽略广告参数）+公司+岗位+城市去重。日期、薪资和经验均由导入文件提供，不代表官网已经证实。</p></div>}><Button type="link">格式说明</Button></Popover>
+        </div>
+        <details className="jh-evidence-filters">
+          <summary>更多证据筛选 · 薪资 / 经验 / 办公方式 / 来源 / 发布更新</summary>
+          <div className="jh-evidence-grid">
+            <label>薪资披露<Select aria-label="薪资披露" value={filters.salary} onChange={(v) => changeFilter('salary', v)} options={[
+              {value:'',label:'全部'},{value:'known',label:'已披露'},{value:'unknown',label:'未披露 / 面议'},
+            ]}/></label>
+            <label>最低明确人民币月薪<InputNumber aria-label="最低明确人民币月薪" value={filters.salaryFloor} min={0} max={10000000} step={1000}
+              placeholder="不限" onChange={(v) => changeFilter('salaryFloor', v)} /></label>
+            <label>经验披露<Select aria-label="经验披露" value={filters.experience} onChange={(v) => changeFilter('experience', v)} options={[
+              {value:'',label:'全部'},{value:'known',label:'已注明'},{value:'unknown',label:'未知'},
+            ]}/></label>
+            <label>年限下限不超过（年）<InputNumber aria-label="经验年限下限" value={filters.years} min={0} max={100} step={1}
+              placeholder="不限" onChange={(v) => changeFilter('years', v)} /></label>
+            <label>办公方式<Select aria-label="办公方式" value={filters.work} onChange={(v) => changeFilter('work', v)} options={[
+              {value:'',label:'全部'},{value:'remote',label:'远程'},{value:'hybrid',label:'混合办公'},{value:'onsite',label:'到岗 / 坐班'},{value:'unknown',label:'未知'},
+            ]}/></label>
+            <label>来源<Select aria-label="来源" value={filters.source} onChange={(v) => changeFilter('source', v)} options={[
+              {value:'',label:'全部'}, ...labels.map(value => ({value,label:value})),
+            ]}/></label>
+            <label>来源发布 / 更新日期<Select aria-label="来源日期" value={filters.updated} onChange={(v) => changeFilter('updated', v)} options={[
+              {value:'',label:'全部'},{value:'7',label:'近 7 天'},{value:'14',label:'近 14 天'},{value:'30',label:'近 30 天'},{value:'unknown',label:'日期未知'},
+            ]}/></label>
+            <Button onClick={reset}>清除筛选</Button>
+          </div>
+          <p>数值筛选仅匹配来源明确注明的人民币/月薪资下限及经验最低年限；未知、币种和周期不明确的记录不推算。匹配不等于招聘资格。</p>
+        </details>
       </div>
       {(error || !!board?.failed.length) && (
         <div role="alert" className="jh-alert">
@@ -416,6 +480,7 @@ export default function BoardView({
                         <em>已备简历</em>
                       ) : null}
                     </span>
+                    <span className="jh-evidence-line">{stated(j.pay) ? j.pay : '薪资未知'} · {stated(j.experience) ? j.experience : '经验未知'}</span>
                   </button>
                   <button
                     className="jh-star"
@@ -450,7 +515,7 @@ export default function BoardView({
                 <div>
                   <b>{job.company}</b>
                   <p>
-                    <EnvironmentOutlined /> {job.city} {job.work}
+                    <EnvironmentOutlined /> {job.city} · {stated(job.work) ? job.work : '办公方式未知'}
                   </p>
                 </div>
                 <button
@@ -472,11 +537,15 @@ export default function BoardView({
                 <div>
                   <b>{checking === job.id ? '正在核验官网详情…' : reason || proof}</b>
                   <p>
-                    {job.firstPosted ? job.firstPosted + ' 首发 · ' : ''}
-                    {job.start ? job.start + (job.dateType ? ' 发布 · ' : ' 更新 · ') : ''}
-                    {job.check === 'matched' && job.detailAt
-                      ? time(job.detailAt) + ' 官网复核'
-                      : time(job.checkedAt) + ' 读取列表'}
+                    {job.source === 'manual-import' ? (
+                      <>导入所填来源日期 {job.start || '未知'} · {job.importedAt ? time(job.importedAt) + ' 本机导入（非官网核验时间）' : '导入时间未知'}</>
+                    ) : <>
+                      {job.firstPosted ? job.firstPosted + ' 首发 · ' : ''}
+                      {job.start ? job.start + (job.dateType ? ' 发布 · ' : ' 更新 · ') : '来源日期未知 · '}
+                      {job.check === 'matched' && job.detailAt
+                        ? time(job.detailAt) + ' 官网复核'
+                        : time(job.checkedAt) + ' 读取列表'}
+                    </>}
                   </p>
                 </div>
                 {canCheck && (
@@ -495,11 +564,11 @@ export default function BoardView({
                   {cv ? '编辑岗位简历' : '为此岗位改简历'}
                 </Button>
                 <Button href={job.url} target="_blank" rel="noreferrer">
-                  {reason ? '查看官网' : '去官网投递'} <ArrowUpOutlined rotate={45} />
+                  {job.source === 'manual-import' ? '查看来源（未核验）' : reason ? '查看官网' : '去官网投递'} <ArrowUpOutlined rotate={45} />
                 </Button>
                 {apply(job)}
               </div>
-              {!job.direct && <p className="jh-tip">官网的岗位在同一页，打开后查找「{job.title}」。</p>}
+              {job.source === 'manual-import' ? <p className="jh-tip">这是你导入的未核验线索。打开来源前请核对网址及职位是否仍开放，GPM 不读取该网址、不自动投递。</p> : !job.direct && <p className="jh-tip">官网的岗位在同一页，打开后查找「{job.title}」。</p>}
               {job.focus && <p className="jh-focus">{job.focus}</p>}
               <dl>
                 {job.team && (
@@ -508,12 +577,10 @@ export default function BoardView({
                     <dd>{job.team}</dd>
                   </>
                 )}
-                {job.experience && (
-                  <>
-                    <dt>经验</dt>
-                    <dd>{job.experience}</dd>
-                  </>
-                )}
+                <dt>薪资</dt>
+                <dd>{stated(job.pay) ? job.pay : '未知（来源未披露或面议）'}</dd>
+                <dt>经验</dt>
+                <dd>{stated(job.experience) ? job.experience : '未知（来源未注明）'}</dd>
                 {job.skills.length > 0 && (
                   <>
                     <dt>技术词</dt>
@@ -529,7 +596,7 @@ export default function BoardView({
                 <dt>来源</dt>
                 <dd>
                   <a target="_blank" rel="noreferrer" href={job.url}>
-                    {job.sourceName} ↗
+                    {sourceLabel(job)} ↗
                   </a>
                 </dd>
               </dl>
