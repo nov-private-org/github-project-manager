@@ -318,6 +318,20 @@ function buildAgentInstructions({ baseUrl = 'https://gpm.quads.ltd', scopes = []
     L.push('- 仅当 Owner 明确说“找租房”或“搜租房”时，单独 GET ' + base + '/api/v2/agent/instructions?workflow=rental 并只执行返回的工作流 E。“两个都跑/全跑”不包含找租房。');
     if(inspRead)L.push('- 仅当 Owner 明确要求技术情报雷达时，单独 GET '+base+'/api/v2/agent/instructions?workflow=technology；它不是创业或蒸馏的一部分，“两个都跑/全跑”不包含技术情报。');
   }
+  if(includeDistill)L.push('- 仅在源文实际可读、视频转写和摘要已核实完整后确认蒸馏完成；缺正文、访问信息或缺有效转写/总结的素材保留待处理，不因已有估算、补位或关联入箱而标记完成。');
+  // Market estimates are a completion step of the authorized write workflow,
+  // not a new paid model call or a mechanism to change the owner's decisions.
+  if((questWrite&&(questRead||inspRead))||(radarRead&&radarWrite)){
+    L.push('## 红蓝海坐标：每次新增或修改商业内容后处理持久待估队列');
+    if(questWrite&&(questRead||inspRead))L.push('- 普通模块：GET '+base+'/api/v2/market-quadrant/queue?kind=module&source=daily；有 quest:read + quest:write 时任务：GET '+base+'/api/v2/market-quadrant/queue?kind=quest。');
+    if(radarRead&&radarWrite)L.push('- 雷达候选模块：GET '+base+'/api/v2/market-quadrant/queue?kind=module&source=radar。');
+    L.push('- 优先使用当前外部 Agent 自身模型估算，不追加付费模型请求；每项返回的 input_version 与 revision 原样提交，按真实队列计数报告已估/不适用/未估。已人工修订不可改写。');
+    L.push('- X 为相对竞争压力：direct_competitors、leader_coverage、substitutes、acquisition_crowding 四维各取0/6/12.5/19/25，相加为 saturation。未知维度必须取12.5并列入 missing_dimensions；区间为已知之和加未知各0–25。无外部来源或缺维度须 low。');
+    L.push('- Y 使用客单×月付费客户数×12或已有年流水条件公式，不是实收、净利润或交易证明。annual_low<=annual<=annual_high；在 basis 说明四维理由、价格与客户假设、边界。纯资讯/内部改进/无独立商业对象标 not_applicable，六个坐标/区间字段均null。');
+    L.push('- POST '+base+'/api/v2/market-quadrant/estimate：kind,id,status,input_version,expectedRevision(队列 revision),saturation,saturation_low,saturation_high,annual,annual_low,annual_high,basis,sources,confidence,formula,dimensions,missing_dimensions。估算可用 record:kind:id（接口会自动注入本记录）及已核公开HTTPS；禁止编造数字来源或发凭据。409重领，429按Retry-After，不可标已完成。');
+    L.push('- 这是估算/待核，不改变立项审批、净订单硬门槛或原资料。队列无可处理项或权限失败如实记录，不能用已入箱冒充已估算。');
+  }
+
   L.push('## 每次会话的启动方式（长期配置一次即可）');
   L.push(`- 如果本文不是被直接注入，会话开始先调用 \`GET ${base}/api/v2/agent/instructions\`（默认或 \`?workflow=all\` 返回全部已授权工作流；只跑单条可加 \`?workflow=distill\` 或 \`?workflow=radar\`；带同一个 Bearer 头），把返回的 instructions 全文作为本次长期背景。以后 Owner 只说“跑蒸馏”“跑雷达”或“两个都跑”，不需要再复制提示词。`);
   L.push('- 执行前先用 1–2 句复述你本次要跑的工作流、权限范围和不会越权的边界；执行后只报告真实结果、准确统计、回执 ID、异常与下一步建议，不编造未执行的步骤或数据。');

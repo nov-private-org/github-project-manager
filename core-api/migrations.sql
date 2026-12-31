@@ -438,3 +438,23 @@ CREATE TABLE IF NOT EXISTS market_quadrant_assessments (
         (status='pending' AND (saturation IS NULL OR annual IS NULL)) OR
         (status='not_applicable' AND saturation IS NULL AND annual IS NULL))
 );
+
+-- AI estimates never share the owner-reviewed table or its write permissions.
+-- The source row itself is the durable queue: unassessed or changed market
+-- inputs are selected by anti-join, so every committed insertion is enqueued.
+CREATE TABLE IF NOT EXISTS market_quadrant_ai_estimates (
+ kind text NOT NULL CHECK(kind IN ('module','quest')),
+ id text NOT NULL,
+ module_id text REFERENCES idea_modules(id) ON DELETE CASCADE,
+ quest_id text REFERENCES quests(id) ON DELETE CASCADE,
+ input_version text NOT NULL,
+ revision integer NOT NULL DEFAULT 1 CHECK(revision>=1),
+ payload jsonb NOT NULL,
+ payload_digest text NOT NULL,
+ actor text NOT NULL,
+ estimated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(kind,id),
+ CHECK((kind='module' AND module_id IS NOT NULL AND module_id=id AND quest_id IS NULL) OR
+       (kind='quest' AND quest_id IS NOT NULL AND quest_id=id AND module_id IS NULL)),
+ CHECK(payload->>'status' IN ('estimated','not_applicable'))
+);

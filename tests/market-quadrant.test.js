@@ -39,7 +39,7 @@ test('real SQL/HTTP owner-only estimates, revision, persistence, non-destructive
     assert.equal((await req({header:false})).status,403);
     const tk=await req({path:'/api/v2/tokens',method:'POST',body:{name:'mixed',scopes:['quest:read','quest:write','inspiration:read','radar:read','radar:write']}});
     assert.equal(tk.status,200);assert.equal((await req({token:tk.value.token})).status,403);
-    const r0=await req();assert.equal(r0.status,200);assert.deepEqual(r0.value,{thresholds:{saturation:50,annual:600000,revision:0},assessments:[]});
+    const r0=await req();assert.equal(r0.status,200);assert.deepEqual(r0.value.thresholds,{saturation:50,annual:600000,revision:0});assert.deepEqual(r0.value.assessments,[]);assert.deepEqual(r0.value.estimates,[]);assert.equal(r0.value.estimation_summary.reduce((n,x)=>n+Number(x.pending),0),2);
     const a=await req({method:'PUT',body:{assessment:baseAssessment}});assert.equal(a.status,200);assert.equal(a.value.assessments[0].revision,1);
     assert.equal(a.value.assessments[0].currency,'CNY');assert.equal(a.value.assessments[0].period,'year');
     assert.equal((await req({method:'PUT',body:{assessment:baseAssessment}})).status,409);

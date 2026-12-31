@@ -146,6 +146,11 @@ function createCoreApi(options = {}) {
       // Full profile and revision history are owner-only. Only the expressly
       // allowlisted projection is available to radar:read, never to write-only
       // or ordinary tokens. All responses are no-store (sendJson).
+      if(p==='/api/v2/market-quadrant/queue'||p==='/api/v2/market-quadrant/estimate'){
+        if(principal.type==='owner'&&access.trustedBoard!==true)return sendJson(res,403,{error:'需登录工作台或从本机访问'});
+        const ai=require('./market-quadrant-ai');
+        return sendJson(res,200,method==='GET'?await ai.queue(pool,principal,{kind:url.searchParams.get('kind'),source:url.searchParams.get('source'),limit:url.searchParams.get('limit'),id:url.searchParams.get('id')}):await ai.submit(pool,principal,body));
+      }
       if (p === '/api/v2/owner/market-quadrant') {
         needOwner();
         const market = require('./market-quadrant');
