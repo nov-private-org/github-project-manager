@@ -57,11 +57,11 @@ async function fixture(t,extra={}){
     balance.calls++;balance.used+=d.usage.total_tokens;balance.left-=d.usage.total_tokens;balance.at=Math.max(Date.now(),balance.at+1);
   }
   const gateway=gatewayCreate(ctx);
-  const router=routerCreate({home,free:extra.free||gateway.chat,hasCli:()=>true,
+  const router=routerCreate({home,free:extra.free||gateway.chat,qaAvailability:gateway.qaAvailability,hasCli:()=>true,
     cli:async()=>{cli++;return {text:'unsafe cli'};},chat:async()=>{paid++;return 'unsafe paid';}});
   await router.admin('vt',{action:'doubao',enabled:true});
   await router.admin('vt',{action:'add',vendor:'openai',model:'fixture-paid',key:'fixture-only',limit:10});
-  const server=await listenVT(home,router.route,{qaTimeoutMs:extra.timeout||2000});
+  const server=await listenVT(home,router.route,{qaTimeoutMs:extra.timeout||2000,qaAvailability:router.qaAvailability});
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));await fs.rm(home,{recursive:true,force:true});});
   const sock=path.join(home,'private-router/vt.sock');
   return {home,sock,router,ctx,gateway,requests,balance,get used(){return used},get paid(){return paid},get cli(){return cli}};
@@ -70,7 +70,7 @@ test('real host-local socket: protocol capabilities, strict bound, audited zero-
   const f=await fixture(t);
   assert.equal((await fs.stat(f.sock)).mode&0o777,0o600);
   assert.equal((await fs.stat(path.dirname(f.sock))).mode&0o777,0o700);
-  assert.deepEqual(await req(f.sock,'/qa-capabilities',null,'GET'),{status:200,body:qa.capabilities()});
+  assert.deepEqual(await req(f.sock,'/qa-capabilities',null,'GET'),{status:200,body:{...qa.capabilities(),available:true,reason:null}});
   assert.equal(f.requests.length,0);
   for(const limit of [700,4]){
     const got=await req(f.sock,'/qa',{...fixturePrompt,max_tokens:limit});
@@ -227,4 +227,27 @@ test('bounded QA leaves paid day/counters/config unchanged even across an old pa
     for(const key of ['paid','day','counts','doubao'])assert.deepEqual(after[app][key],before[app][key]);
   }
   assert.equal(f.paid,0);assert.equal(f.cli,0);
+});
+test('capabilities reports actual read-only shared gate, not inference availability by declaration',async t=>{
+  for(const [extra,reason] of [
+    [{measure:()=>({balance:25})},'CREDIT_RESERVE'],
+    [{measure:()=>({balance:105})},'CREDIT_RESERVE'],
+    [{measure:()=>({missing:1})},'LEDGER_UNAVAILABLE'],
+    [{measure:()=>({at:Date.now()-600000})},'LEDGER_UNAVAILABLE'],
+    [{measure:()=>({used:24500,left:25500})},'TOKEN_RESERVE'],
+    [{measure:()=>({unavailable:true,until:Date.now()+5000})},'COOLDOWN'],
+    [{gateway:{catalog:async()=>members.map(id=>({id,free:false}))}},'FREE_UNVERIFIED'],
+    [{gateway:{read:()=>null}},'FREE_UNBOUND'],
+    [{gateway:{writer:()=>({free:false,dailyLimit:8})}},'FREE_DISABLED'],
+    [{gateway:{used:()=>16}},'DAILY_LIMIT'],
+    [{gateway:{connection:()=>({signedIn:false,safe:true})}},'CONNECTION_UNAVAILABLE'],
+    [{gateway:{checkpoint:()=>{throw Error('missing receipt source');}}},'LEDGER_UNAVAILABLE']
+  ]){
+    const f=await fixture(t,extra),file=path.join(f.home,'model-routes.private.json');
+    const before=await fs.readFile(file);
+    const r=await req(f.sock,'/qa-capabilities',null,'GET');
+    assert.deepEqual(r,{status:200,body:{...qa.capabilities(),available:false,reason}});
+    assert.deepEqual(await fs.readFile(file),before);
+    assert.equal(f.used,0);assert.equal(f.requests.length,0);assert.equal(f.paid,0);assert.equal(f.cli,0);
+  }
 });

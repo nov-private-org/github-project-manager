@@ -122,13 +122,18 @@ function create(ctx){
     });
   }
   const cliHistory=async()=>require('./usage-forecast').cliEvents(await load());
-  return {admin,route,cliHistory};
+  const qaAvailability=async()=>{
+    if(!ctx.qaAvailability)return {available:false,reason:'LEDGER_UNAVAILABLE'};
+    const state=await load({preservePaidCounters:true});
+    return ctx.qaAvailability(state.gpm.cool);
+  };
+  return {admin,route,cliHistory,qaAvailability};
 }
 module.exports={create,retryUntil};
 
 // VT and the dashboard run under the same Unix account. No network listener
 // and no owner session or API key are ever passed to the public service.
-async function listenVT(home,route,{qaTimeoutMs=120000}={}){
+async function listenVT(home,route,{qaTimeoutMs=120000,qaAvailability}={}){
   const http=require('node:http');
   const dir=path.join(home,'private-router');
   await fs.mkdir(dir,{recursive:true,mode:0o700});
@@ -140,8 +145,16 @@ async function listenVT(home,route,{qaTimeoutMs=120000}={}){
       res.end(JSON.stringify({text}));
     };
     if(req.method==='GET'&&req.url==='/qa-capabilities'){
+      let timer,availability={available:false,reason:'LEDGER_UNAVAILABLE'};
+      try{
+        if(qaAvailability)availability=await Promise.race([qaAvailability(),
+          new Promise(resolve=>{timer=setTimeout(()=>resolve(availability),10000);timer.unref();})]);
+      }catch{}finally{clearTimeout(timer);}
+      const reason=typeof availability?.reason==='string'&&/^[A-Z_]{1,40}$/.test(availability.reason)?
+        availability.reason:'LEDGER_UNAVAILABLE';
+      const available=availability?.available===true&&availability.reason===null;
       res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
-      return res.end(JSON.stringify(qa.capabilities()));
+      return res.end(JSON.stringify({...qa.capabilities(),available,reason:available?null:reason}));
     }
     if(req.method==='POST'&&req.url==='/qa'){
       let dispatched=false;

@@ -136,6 +136,51 @@ function create(ctx){
       return {ok:true};
     }finally{busy=false;}
   }
+  // Read-only capability snapshot: do not dispatch, change the group or
+  // acquire a quota reservation. POST still rechecks using the actual input.
+  async function qaAvailability(cool={}){
+    const no=reason=>({available:false,reason});
+    try{
+      const policy=ctx.read();
+      if(stopped||ctx.audit?.pending()||policy?.paused)return no('ACCOUNTING_UNAVAILABLE');
+      if(!policy?.id||policy.free!==true||!policy.members?.length||
+         !same(groups().find(g=>g.id===policy.id)?.members,policy.members))return no('FREE_UNBOUND');
+      if(busy||calling||['starting','waiting'].includes(login))return no('BUSY');
+      const {signedIn,safe}=ctx.connection();
+      if(!signedIn||!safe)return no('CONNECTION_UNAVAILABLE');
+      const w=ctx.writer();
+      if(w?.free!==true)return no('FREE_DISABLED');
+      if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit)return no('DAILY_LIMIT');
+      const models=await ctx.catalog();
+      let reason='FREE_UNVERIFIED';
+      for(const model of policy.members){
+        if(cool[model]>Date.now()){reason='COOLDOWN';continue;}
+        if(!models.some(m=>m.id===model&&m.free===true))continue;
+        const before=await ctx.measure(model);
+        if(!validReading(before))return no('LEDGER_UNAVAILABLE');
+        if(before.unavailable){reason=before.until?'COOLDOWN':'LEDGER_UNAVAILABLE';continue;}
+        if(before.balance<=before.credits/2){reason='CREDIT_RESERVE';continue;}
+        // Conservative allowance for a short text and the maximum QA output;
+        // the actual transcript/prompt token reserve is checked again on POST.
+        if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=qa.maxTokens+1024)){
+          reason='TOKEN_RESERVE';continue;
+        }
+        ctx.checkpoint(); // confirm the shared receipt source is readable, no write
+        const nowPolicy=ctx.read(),nowWriter=ctx.writer(),nowConnection=ctx.connection();
+        if(stopped||ctx.audit?.pending()||nowPolicy?.paused)return no('ACCOUNTING_UNAVAILABLE');
+        if(busy||calling)return no('BUSY');
+        if(nowPolicy?.id!==policy.id||nowPolicy.free!==true||!same(nowPolicy.members,policy.members)||
+           !same(groups().find(g=>g.id===policy.id)?.members,policy.members))return no('FREE_UNBOUND');
+        if(!nowConnection.signedIn||!nowConnection.safe)return no('CONNECTION_UNAVAILABLE');
+        if(nowWriter?.free!==true)return no('FREE_DISABLED');
+        if(!Number.isSafeInteger(nowWriter.dailyLimit)||nowWriter.dailyLimit<1||ctx.used()>=nowWriter.dailyLimit)
+          return no('DAILY_LIMIT');
+        if(!validReading(before))return no('LEDGER_UNAVAILABLE');
+        return {available:true,reason:null};
+      }
+      return no(reason);
+    }catch{return no('LEDGER_UNAVAILABLE');}
+  }
   async function chat(messages,opts={}){
     if(opts.boundedQA){qa.checkOptions(messages,opts);opts.signal?.throwIfAborted();}
     let policy=ctx.read();
@@ -226,7 +271,7 @@ function create(ctx){
       throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{status:400});
     }finally{calling=false;}
   }
-  return {handle,chat};
+  return {handle,chat,qaAvailability};
 }
 async function run(args){
   try{await promisify(execFile)(cli,args,{timeout:15000});}
