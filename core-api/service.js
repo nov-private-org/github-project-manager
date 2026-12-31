@@ -105,6 +105,7 @@ const QUEST_SELECT = `
 
 const MODULE_SELECT = `
   SELECT m.*,
+    to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
     (SELECT count(*)::int FROM inspirations i WHERE i.module_id=m.id) AS member_count,
     (SELECT count(*)::int FROM inspirations i WHERE i.module_id=m.id AND (i.kind IN ('image','file') OR jsonb_array_length(i.attachments)>0)) AS image_count,
     (SELECT count(*)::int FROM inspirations i WHERE i.module_id=m.id AND jsonb_array_length(i.urls)>0) AS link_count,
@@ -139,20 +140,19 @@ async function attachQuestStats(executor, modules) {
   if (!modules.length) return modules;
   const ids = modules.map(m => m.id);
   const rows = (await executor.query(
-    `SELECT DISTINCT q.id, q.status, q.module_id,
-       (SELECT i.module_id FROM quest_inspirations qi JOIN inspirations i ON i.id=qi.inspiration_id
-        WHERE qi.quest_id=q.id AND i.module_id IS NOT NULL LIMIT 1) AS linked_module_id
-     FROM quests q
-     WHERE q.module_id = ANY($1) OR EXISTS (
-       SELECT 1 FROM quest_inspirations qi JOIN inspirations i ON i.id=qi.inspiration_id
-       WHERE qi.quest_id=q.id AND i.module_id = ANY($1)
-     )`,
+    `SELECT q.module_id AS mid, q.id, q.status
+     FROM quests q WHERE q.module_id = ANY($1)
+     UNION
+     SELECT i.module_id AS mid, q.id, q.status
+     FROM quest_inspirations qi JOIN inspirations i ON i.id=qi.inspiration_id
+     JOIN quests q ON q.id=qi.quest_id WHERE i.module_id = ANY($1)`,
     [ids]
   )).rows;
-  const idSet = new Set(ids);
+  // Match module detail and quest filtering: each distinct (module, quest)
+  // counts once, regardless of other modules present on the current page.
   const per = new Map(ids.map(id => [id, { total: 0, completed: 0, counts: {} }]));
   for (const row of rows) {
-    const mid = row.module_id && idSet.has(row.module_id) ? row.module_id : row.linked_module_id;
+    const mid = row.mid;
     if (!mid || !per.has(mid)) continue;
     const p = per.get(mid);
     p.total++;
@@ -1111,7 +1111,13 @@ function createService(pool) {
     if (cursor) {
       try {
         const decoded = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
-        if (!decoded || typeof decoded.at !== 'string' || typeof decoded.id !== 'string' || Number.isNaN(Date.parse(decoded.at))) throw new Error('bad');
+        if (!decoded || typeof decoded.at !== 'string' || typeof decoded.id !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.(?:\d{3}|\d{6})Z$/.test(decoded.at)) throw new Error('bad');
+        // Validate the calendar time using milliseconds, but never round the
+        // actual SQL boundary. Old issued ISO millisecond cursors remain valid.
+        const millisecondAt = decoded.at.replace(/(\.\d{3})\d{3}Z$/, '$1Z');
+        if (Number.isNaN(Date.parse(millisecondAt)) ||
+            new Date(millisecondAt).toISOString() !== millisecondAt) throw new Error('bad');
         afterAt = decoded.at; afterId = decoded.id;
       } catch { fail('cursor 不合法'); }
     }
@@ -1130,7 +1136,7 @@ function createService(pool) {
     await attachQuestStats(pool, rows);
     const last = rows[rows.length - 1];
     const nextCursor = hasMore && last
-      ? Buffer.from(JSON.stringify({ at: new Date(last.updated_at).toISOString(), id: last.id })).toString('base64url')
+      ? Buffer.from(JSON.stringify({ at: last.cursor_at, id: last.id })).toString('base64url')
       : null;
     return { items: rows.map(moduleRowView), next_cursor: nextCursor, counts: await getStats({includeRadar:isOwner}) };
   }
