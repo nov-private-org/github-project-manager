@@ -86,7 +86,11 @@ function localBypass(req) {
 }
 function verifySession(req, config, load) {
   const pass = String(config.accessPass || '');
-  if (!pass || localBypass(req)) return true;
+  // The REST owner identity must fail closed when a remote request arrives
+  // before settings loaded (or no access password is configured). Local
+  // loopback remains supported. Bearer authentication is independent.
+  if (localBypass(req)) return true;
+  if (!pass) return false;
   const h = req.headers;
   const expected = String(config.gateUser || 'board') + ':' + pass;
   if (!h['sec-fetch-mode'] && h.authorization?.startsWith('Basic ') &&

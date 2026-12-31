@@ -1,3 +1,5 @@
+import MarketQuadrant, {MapMode} from './MarketQuadrant';
+import {allModules} from '../marketQuadrant';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -38,6 +40,7 @@ function ModuleStatusTag({ status }: { status: string }) {
 }
 
 export default function ModulesPanel({ openModuleId, toolbarSlot, hideSourceFilter = false }: { openModuleId?: string | null; toolbarSlot?: HTMLDivElement | null; hideSourceFilter?: boolean }) {
+  const [map,setMap]=useState(!openModuleId);
   const { message, modal } = App.useApp();
   const [modules, setModules] = useState<ModuleItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -76,8 +79,7 @@ export default function ModulesPanel({ openModuleId, toolbarSlot, hideSourceFilt
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const mods = await v2Req<{ items: ModuleItem[] }>(`/api/v2/modules?limit=100&source=${sourceFilter}`);
-      const items = mods.items || [];
+      const items=await allModules(v2Req,sourceFilter);
       const sig = JSON.stringify(items.map(m => [m.id, m.status, m.updated_at, m.member_count, m.direction, m.category, m.is_project, m.dismiss_reason]));
       setModules(prev => JSON.stringify(prev.map(m => [m.id, m.status, m.updated_at, m.member_count, m.direction, m.category, m.is_project, m.dismiss_reason])) === sig ? prev : items);
       setSelectedId(prev => prev && items.some(m => m.id === prev) ? prev : (items[0]?.id || null));
@@ -339,7 +341,8 @@ export default function ModulesPanel({ openModuleId, toolbarSlot, hideSourceFilt
     <div className="qm-root">
       {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 8, flexShrink: 0 }} />}
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
-      <div className="qm-split">
+      <MapMode map={map} onChange={setMap}/>{map&&<div className="mq-host"><MarketQuadrant title="灵感模块" kind="module" rows={visible} allRows={modules} loading={loading} onOpen={id=>{setSelectedId(id);setMap(false)}}/></div>}
+      <div className="qm-split" style={map?{display:"none"}:undefined}>
         <div className="qm-list">
           {filter === 'active' && !!visible.length && (
             <div className="qm-list-bar">

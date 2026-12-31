@@ -184,8 +184,9 @@ async function insertEvent(client, questId, actor, type, payload = {}) {
 
 async function syncModuleStatusForMembers(client, moduleId, actor, reason) {
   if (!moduleId) return null;
-  const mod = await client.query(`SELECT id, status FROM idea_modules WHERE id=$1 FOR UPDATE`, [moduleId]);
+  const mod = await client.query(`SELECT id, status, clustered_by FROM idea_modules WHERE id=$1 FOR UPDATE`, [moduleId]);
   if (!mod.rows[0]) return null;
+  if(mod.rows[0].clustered_by==='technology')return mod.rows[0].status;
   const members = await client.query(`SELECT triage_status FROM inspirations WHERE module_id=$1`, [moduleId]);
   if (!members.rows.length) return mod.rows[0].status;
   const statuses = members.rows.map(r => r.triage_status);
@@ -206,8 +207,8 @@ async function syncInspirationClosure(client, triggerQuestId, actor) {
   const links = await client.query(`SELECT inspiration_id FROM quest_inspirations WHERE quest_id=$1`, [triggerQuestId]);
   for (const link of links.rows) {
     const iid = link.inspiration_id;
-    const insp = await client.query(`SELECT id, triage_status, outcomes FROM inspirations WHERE id=$1 FOR UPDATE`, [iid]);
-    if (!insp.rows[0]) continue;
+    const insp = await client.query(`SELECT id, triage_status, outcomes, kind FROM inspirations WHERE id=$1 FOR UPDATE`, [iid]);
+    if (!insp.rows[0]||insp.rows[0].kind==='technology') continue;
     const qrows = await client.query(
       `SELECT q.id, q.title, q.status, q.result_summary, q.result_urls, q.pr_urls, q.updated_at
        FROM quests q JOIN quest_inspirations qi ON qi.quest_id=q.id WHERE qi.inspiration_id=$1`,
@@ -359,6 +360,8 @@ function createService(pool) {
     }
     const params = [];
     const where = [];
+    where.push("i.kind<>'technology'");
+    where.push("(m.clustered_by IS NULL OR m.clustered_by<>'technology')");
     if (statuses) { params.push(statuses); where.push(`i.triage_status = ANY($${params.length}::text[])`); }
     if (videoOnly) where.push("jsonb_path_exists(i.context, '$.videos[*] ? (exists(@.noteHash) && exists(@.videoId))')");
     if (ungrouped === true || ungrouped === 'true' || ungrouped === '1') where.push(`i.module_id IS NULL`);
@@ -401,7 +404,7 @@ function createService(pool) {
 
   async function getInspiration(id,isOwner=true) {
     const iid = str(id, 'id', { max: 100 });
-    const r = await pool.query(`SELECT i.*, m.title AS module_title, m.status AS module_status FROM inspirations i LEFT JOIN idea_modules m ON m.id=i.module_id WHERE i.id=$1`, [iid]);
+    const r = await pool.query(`SELECT i.*, m.title AS module_title, m.status AS module_status FROM inspirations i LEFT JOIN idea_modules m ON m.id=i.module_id WHERE i.id=$1 AND i.kind<>'technology' AND (m.clustered_by IS NULL OR m.clustered_by<>'technology')`, [iid]);
     if (!r.rows[0]) fail('灵感不存在', 404);
     const row = r.rows[0];
     if(row.kind==='radar'&&!isOwner&&!(await pool.query("SELECT 1 FROM idea_modules WHERE id=$1 AND status='processed' AND is_project IS TRUE",[row.module_id])).rows.length) fail('灵感不存在',404);
@@ -480,7 +483,7 @@ function createService(pool) {
       }
       const inspMap = new Map();
       if (allInspIds.length) {
-        const inspRes = await client.query(`SELECT id, triage_status, module_id FROM inspirations WHERE id = ANY($1) FOR UPDATE`, [allInspIds]);
+        const inspRes = await client.query(`SELECT id, triage_status, module_id, kind FROM inspirations WHERE id = ANY($1) FOR UPDATE`, [allInspIds]);
         for (const r of inspRes.rows) inspMap.set(r.id, r);
         for (const iid of allInspIds) if (!inspMap.has(iid)) fail(`灵感不存在: ${iid}`, 400);
       }
@@ -490,10 +493,13 @@ function createService(pool) {
         let moduleId = item.moduleId;
         let targetIds;
         if (moduleId) {
-          const members = await client.query(`SELECT id, triage_status FROM inspirations WHERE module_id=$1 FOR UPDATE`, [moduleId]);
+          if(modMap.get(moduleId)?.clustered_by==='technology')fail('技术情报须走专用工作流，不允许普通分诊',403);
+          const members = await client.query(`SELECT id, triage_status, kind FROM inspirations WHERE module_id=$1 FOR UPDATE`, [moduleId]);
           if (!members.rows.length) fail(`模块 ${moduleId} 没有成员`, 409);
+          if(members.rows.some(r=>r.kind==='technology'))fail('技术情报须走专用工作流，不允许普通分诊',403);
           targetIds = members.rows.map(r => r.id);
         } else {
+          if(inspMap.get(item.inspirationId)?.kind==='technology')fail('技术情报须走专用工作流，不允许普通分诊',403);
           targetIds = [item.inspirationId];
           const modOfInsp = inspMap.get(item.inspirationId)?.module_id || null;
           if (!moduleId && modOfInsp) {
@@ -506,6 +512,7 @@ function createService(pool) {
         }
 
         const mod=modMap.get(moduleId);
+        if(mod?.clustered_by==='technology')fail('技术情报须走专用工作流，不允许普通分诊',403);
         if(mod?.radar_case_id && !isOwner && (mod.status!=='processed'||mod.is_project!==true||item.action!=='create_quests')){
           fail('创业雷达必须由 owner 人工审阅并确认项目后，才允许 Agent 建任务草稿',403);
         }
@@ -713,7 +720,7 @@ function createService(pool) {
       for (const l of inspLinks.rows) {
         const upd = await client.query(
           `UPDATE inspirations SET triage_status='in_progress', updated_at=now()
-           WHERE id=$1 AND triage_status='draft_pending' RETURNING id`,
+           WHERE id=$1 AND triage_status='draft_pending' AND kind<>'technology' RETURNING id`,
           [l.inspiration_id]
         );
         if (upd.rows.length) await insertEvent(client, idList[0], actor, 'inspiration_status', { inspiration_id: l.inspiration_id, from: 'draft_pending', to: 'in_progress' });
@@ -1005,14 +1012,14 @@ function createService(pool) {
         count(*) FILTER (WHERE triage_status='unprocessed' AND NOT needs_retry)::int AS pending,
         count(*) FILTER (WHERE triage_status='unprocessed' AND needs_retry)::int AS retry,
         count(*) FILTER (WHERE triage_status <> 'unprocessed')::int AS processed
-      FROM inspirations WHERE kind<>'radar'`);
+      FROM inspirations WHERE kind NOT IN ('radar','technology')`);
     const modRes = await pool.query(`
       SELECT count(*)::int AS total,
         count(*) FILTER (WHERE status='unprocessed')::int AS unprocessed,
         count(*) FILTER (WHERE status='processed')::int AS processed,
         count(*) FILTER (WHERE status='archived')::int AS archived,
         count(*) FILTER (WHERE status='dismissed')::int AS dismissed
-      FROM idea_modules ${includeRadar?'':'WHERE radar_case_id IS NULL'}`);
+      FROM idea_modules WHERE clustered_by<>'technology' ${includeRadar?'':'AND radar_case_id IS NULL'}`);
     const radarRes = await pool.query(`
       SELECT count(*)::int AS total,
         (SELECT count(*)::int FROM desire_evidence) AS desire,
@@ -1020,10 +1027,20 @@ function createService(pool) {
         count(*) FILTER (WHERE status='processed')::int AS processed,
         count(*) FILTER (WHERE status='archived')::int AS archived,
         count(*) FILTER (WHERE status='dismissed')::int AS dismissed
-      FROM idea_modules WHERE radar_case_id IS NOT NULL`);
+      FROM idea_modules WHERE radar_case_id IS NOT NULL AND clustered_by<>'technology'`);
+    const techRes=await pool.query(`
+      SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE status='unprocessed')::int AS unprocessed,
+        count(*) FILTER (WHERE status='processed')::int AS processed,
+        count(*) FILTER (WHERE status='archived')::int AS archived,
+        count(*) FILTER (WHERE status='dismissed')::int AS dismissed,
+        (SELECT count(*)::int FROM inspirations WHERE kind='technology') AS observations,
+        (SELECT count(*)::int FROM quests q JOIN idea_modules m ON m.id=q.module_id WHERE m.clustered_by='technology') AS tasks,
+        (SELECT count(*)::int FROM quests q JOIN idea_modules m ON m.id=q.module_id WHERE m.clustered_by='technology' AND q.status='pending_approval') AS pending_approval
+      FROM idea_modules WHERE clustered_by='technology'`);
     const catRes = await pool.query(`
       SELECT direction, category, count(*)::int AS count FROM idea_modules
-      WHERE status <> 'dismissed' ${includeRadar?'':'AND radar_case_id IS NULL'} GROUP BY direction, category ORDER BY count DESC`);
+      WHERE status <> 'dismissed' AND clustered_by<>'technology' ${includeRadar?'':'AND radar_case_id IS NULL'} GROUP BY direction, category ORDER BY count DESC`);
     const qRes = await pool.query(`
       SELECT count(*)::int AS total,
         count(*) FILTER (WHERE status='pending_approval')::int AS pending_approval,
@@ -1035,7 +1052,7 @@ function createService(pool) {
         count(*) FILTER (WHERE status='cancelled')::int AS cancelled,
         count(*) FILTER (WHERE status='paused')::int AS paused
       FROM quests`);
-    return { raw: rawRes.rows[0], modules: modRes.rows[0], quests: qRes.rows[0], categories: catRes.rows, ...(includeRadar?{radar:radarRes.rows[0]}:{}) };
+    return { raw: rawRes.rows[0], modules: modRes.rows[0], quests: qRes.rows[0], categories: catRes.rows, technology:techRes.rows[0], ...(includeRadar?{radar:radarRes.rows[0]}:{}) };
   }
 
   async function moduleDetailWith(executor, id) {
@@ -1080,6 +1097,7 @@ function createService(pool) {
     const lim = Math.min(100, Math.max(1, Number(limit) || 20));
     const params = [];
     const where = [];
+    where.push("m.clustered_by<>'technology'");
     if (source && !['all','daily','radar'].includes(source)) fail('source 过滤值不合法');
     if (source==='daily') where.push('m.radar_case_id IS NULL');
     if(!isOwner) where.push("(m.radar_case_id IS NULL OR (m.status='processed' AND m.is_project IS TRUE))");
@@ -1119,7 +1137,7 @@ function createService(pool) {
 
   async function getModuleDetail(id,isOwner=true) {
     const mid = str(id, 'id', { max: 100 });
-    if(!isOwner&&!(await pool.query("SELECT 1 FROM idea_modules WHERE id=$1 AND (radar_case_id IS NULL OR (status='processed' AND is_project IS TRUE))",[mid])).rows.length) fail('模块不存在',404);
+    if(!(await pool.query("SELECT 1 FROM idea_modules WHERE id=$1 AND clustered_by<>'technology'"+(isOwner?'':" AND (radar_case_id IS NULL OR (status='processed' AND is_project IS TRUE))"),[mid])).rows.length) fail('模块不存在',404);
     const detail = await moduleDetailWith(pool, mid);
     if (!detail) fail('模块不存在', 404);
     return detail;
@@ -1128,6 +1146,7 @@ function createService(pool) {
   async function refreshModuleTx(client, moduleId, actorLabel, titleOverride, summaryOverride) {
     const existing = (await client.query(`SELECT * FROM idea_modules WHERE id=$1 FOR UPDATE`, [moduleId])).rows[0];
     if (!existing) return null;
+    if(existing.clustered_by==='technology')fail('技术情报须走专用工作流，不允许普通模块编辑',403);
     const members = (await client.query(
       `SELECT ${MODULE_MEMBER_COLS} FROM inspirations WHERE module_id=$1 ORDER BY source_created_at ASC, id ASC`,
       [moduleId]
@@ -1153,6 +1172,7 @@ function createService(pool) {
         const ids = idArray(body.module_ids, 'module_ids', 50);
         if (ids.length < 2) fail('merge 需要至少 2 个 module_ids');
         const existing = (await client.query(`SELECT * FROM idea_modules WHERE id = ANY($1) FOR UPDATE`, [ids])).rows;
+        if(existing.some(m=>m.clustered_by==='technology'))fail('技术情报专用模块不得合并',403);
         if(existing.some(m=>m.radar_case_id)) fail('创业雷达独立模块不得合并',409);
         const existSet = new Set(existing.map(m => m.id));
         const missing = ids.filter(id => !existSet.has(id));
@@ -1180,12 +1200,14 @@ function createService(pool) {
         const inspIds = idArray(body.inspiration_ids, 'inspiration_ids', 100);
         const src = (await client.query(`SELECT * FROM idea_modules WHERE id=$1 FOR UPDATE`, [sourceId])).rows[0];
         if (!src) fail('模块不存在', 404);
+        if(src.clustered_by==='technology')fail('技术情报专用模块不得拆分',403);
         if(src.radar_case_id) fail('创业雷达独立模块不得拆分',409);
         const rows = (await client.query(
           `SELECT ${MODULE_MEMBER_COLS} FROM inspirations WHERE id = ANY($1) AND module_id=$2 FOR UPDATE`,
           [inspIds, sourceId]
         )).rows;
         if (rows.length !== inspIds.length) fail('部分 inspiration_ids 不存在或不属于该模块', 400);
+        if(rows.some(r=>r.kind==='technology'))fail('技术情报专用成员不得移动',403);
         const meta = cluster.makeModuleMeta(rows);
         const newId = randomUUID();
         const title = body.title !== undefined ? str(body.title, 'title', { max: 120 }) : meta.title;
@@ -1208,10 +1230,13 @@ function createService(pool) {
         const targetId = str(body.target_module_id, 'target_module_id', { max: 100 });
         const target = (await client.query(`SELECT * FROM idea_modules WHERE id=$1 FOR UPDATE`, [targetId])).rows[0];
         if (!target) fail('目标模块不存在', 404);
+        if(target.clustered_by==='technology')fail('技术情报专用模块不得移动成员',403);
         if(target.radar_case_id) fail('创业雷达独立模块不得移动成员',409);
-        const rows = (await client.query(`SELECT id, module_id FROM inspirations WHERE id = ANY($1) FOR UPDATE`, [inspIds])).rows;
+        const rows = (await client.query(`SELECT id, module_id, kind FROM inspirations WHERE id = ANY($1) FOR UPDATE`, [inspIds])).rows;
         if (rows.length !== inspIds.length) fail('部分 inspiration_ids 不存在', 400);
+        if(rows.some(r=>r.kind==='technology'))fail('技术情报专用成员不得移动',403);
         const oldIds = [...new Set(rows.map(r => r.module_id).filter(id => id && id !== targetId))];
+        if(oldIds.length&&(await client.query("SELECT 1 FROM idea_modules WHERE id=ANY($1) AND clustered_by='technology'",[oldIds])).rows.length)fail('技术情报专用模块不得移动成员',403);
         if(oldIds.length&&(await client.query('SELECT 1 FROM idea_modules WHERE id=ANY($1) AND radar_case_id IS NOT NULL',[oldIds])).rows.length) fail('创业雷达独立模块不得移动成员',409);
         await client.query(`UPDATE inspirations SET module_id=$2, updated_at=now() WHERE id = ANY($1)`, [inspIds, targetId]);
         for (const oldId of oldIds) await refreshModuleTx(client, oldId, actor, undefined, undefined);
@@ -1226,6 +1251,7 @@ function createService(pool) {
         const mod = (await client.query(`SELECT * FROM idea_modules WHERE id=$1 FOR UPDATE`, [moduleId])).rows[0];
         if (!mod) fail('模块不存在', 404);
         if(mod.radar_case_id&&!isOwner) fail('创业雷达项目确认仅限 owner',403);
+        if(mod.clustered_by==='technology')fail('技术情报专用模块不得转换创业项目',403);
         if(mod.radar_case_id&&body.is_project&&!(await currentGate(client,mod.radar_case_id)).eligible) fail('雷达证据已失效或变更，停止项目确认',409);
         await client.query(`UPDATE idea_modules SET is_project=$2, updated_at=now() WHERE id=$1`, [moduleId, body.is_project]);
         await insertEvent(client, null, actor, 'module_project_kind', { module_id: moduleId, is_project: body.is_project });
@@ -1239,6 +1265,7 @@ function createService(pool) {
         const mod = (await client.query(`SELECT * FROM idea_modules WHERE id=$1 FOR UPDATE`, [moduleId])).rows[0];
         if (!mod) fail('模块不存在', 404);
         if(mod.radar_case_id&&!isOwner) fail('创业雷达模块仅限 owner 编辑',403);
+        if(mod.clustered_by==='technology')fail('技术情报专用模块不得通过普通接口改名',403);
         await client.query(
           `UPDATE idea_modules SET title=$2, summary=$3, clustered_by=$4, updated_at=now() WHERE id=$1`,
           [moduleId, title, summary !== undefined ? summary : mod.summary, mod.radar_case_id?'radar':actor]
@@ -1251,7 +1278,9 @@ function createService(pool) {
       const inspIds = idArray(body.inspiration_ids, 'inspiration_ids', 100);
       const rows = (await client.query(`SELECT ${MODULE_MEMBER_COLS}, module_id FROM inspirations WHERE id = ANY($1) FOR UPDATE`, [inspIds])).rows;
       if (rows.length !== inspIds.length) fail('部分 inspiration_ids 不存在', 400);
+      if(rows.some(r=>r.kind==='technology'))fail('技术情报专用成员不得移动',403);
       const oldIds = [...new Set(rows.map(r => r.module_id).filter(Boolean))];
+      if(oldIds.length&&(await client.query("SELECT 1 FROM idea_modules WHERE id=ANY($1) AND clustered_by='technology'",[oldIds])).rows.length)fail('技术情报专用模块不得移动成员',403);
       if(oldIds.length&&(await client.query('SELECT 1 FROM idea_modules WHERE id=ANY($1) AND radar_case_id IS NOT NULL',[oldIds])).rows.length) fail('创业雷达独立模块不得移动成员',409);
       const meta = cluster.makeModuleMeta(rows);
       const newId = randomUUID();
@@ -1281,6 +1310,7 @@ function createService(pool) {
       await client.query(`SELECT pg_advisory_xact_lock(hashtext('gpm_module_cluster'))`);
       const mods = (await client.query(`SELECT * FROM idea_modules WHERE id = ANY($1) FOR UPDATE`, [ids])).rows;
       if (mods.length !== ids.length) fail('部分模块不存在', 404);
+      if(mods.some(m=>m.clustered_by==='technology'))fail('技术情报须走专用工作流，不允许普通模块状态修改',403);
       let membersDismissed = 0;
       let membersRestored = 0;
       for (const m of mods) {
@@ -1339,6 +1369,7 @@ function createService(pool) {
         const mods = (await client.query(`SELECT * FROM idea_modules WHERE id = ANY($1) FOR UPDATE`, [ids])).rows;
         if (mods.length !== ids.length) fail('部分模块不存在', 404);
         if(!isOwner&&mods.some(m=>m.radar_case_id))fail('创业雷达分类仅限 owner',403);
+        if(mods.some(m=>m.clustered_by==='technology'))fail('技术情报须走专用工作流，不允许普通分类',403);
         for (const m of mods) {
           await client.query(`UPDATE idea_modules SET direction=$2, category=$3, updated_at=now() WHERE id=$1`, [m.id, direction, category]);
           await insertEvent(client, null, actor, 'module_classify_manual', { module_id: m.id, from: `${m.direction}/${m.category}`, to: `${direction}/${category}` });
@@ -1349,10 +1380,11 @@ function createService(pool) {
       }
       const ids = Array.isArray(body.ids) ? idArray(body.ids, 'ids', 500) : null;
       const mods = (await client.query(
-        `SELECT * FROM idea_modules WHERE ${ids ? 'id = ANY($1)' : "direction='待定' AND status<>'dismissed'"} FOR UPDATE`,
+        `SELECT * FROM idea_modules WHERE ${ids ? 'id = ANY($1)' : "direction='待定' AND status<>'dismissed' AND clustered_by<>'technology'"} FOR UPDATE`,
         ids ? [ids] : []
       )).rows;
       if(!isOwner&&ids&&mods.some(m=>m.radar_case_id))fail('创业雷达分类仅限 owner',403);
+      if(ids&&mods.some(m=>m.clustered_by==='technology'))fail('技术情报须走专用工作流，不允许普通分类',403);
       let updated = 0, recognized = 0;
       for (const m of mods) {
         if(m.radar_case_id&&(!isOwner||!ids))continue;

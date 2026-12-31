@@ -1,3 +1,5 @@
+import MarketQuadrant, {MapMode} from './MarketQuadrant';
+import {allModules} from '../marketQuadrant';
 import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Checkbox, Input, Tag } from 'antd';
@@ -9,6 +11,7 @@ import VideoSummaries from './VideoSummaries';
 
 /* 灵感模块与创业雷达点子合并：这里只决定「做 / 不做」，不在这里改模块 */
 export default function IdeasPanel() {
+  const [map,setMap]=useState(!new URLSearchParams(location.search).has('module'));
   const { message } = App.useApp();
   const [modules, setModules] = useState<ModuleItem[]>(() => moduleCache.read() || []);
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get('module'));
@@ -20,7 +23,7 @@ export default function IdeasPanel() {
 
   const load = async () => {
     try {
-      const r: { items: ModuleItem[] } = await v2Req('/api/v2/modules?limit=100');
+      const r = {items:await allModules(v2Req)};
       setModules(moduleCache.save(r.items || []));
       setSelected(prev => prev || r.items?.[0]?.id || null);
     } catch (e) { setError(e instanceof Error ? e.message : '加载失败'); }
@@ -79,7 +82,8 @@ export default function IdeasPanel() {
   return (
     <div className="ip">
       {error && <div className="ip-error">{error}</div>}
-      <div className="ip-split">
+      <MapMode map={map} onChange={setMap}/>{map&&<div className="mq-host"><MarketQuadrant kind="module" title="创业点子" rows={active} allRows={modules} onOpen={id=>{setSelected(id);setMap(false)}}/></div>}
+      <div className="ip-split" style={map?{display:"none"}:undefined}>
         <div className="ip-list">
           {active.map(m => (
             <button key={m.id} type="button" className={'ip-row' + (selected === m.id ? ' is-selected' : '')}

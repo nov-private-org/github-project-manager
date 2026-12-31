@@ -1,3 +1,4 @@
+import MarketQuadrant, {MapMode} from './MarketQuadrant';
 import { pageSnapshot } from '../pageSnapshot';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -71,7 +72,9 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
   const [detailId, setDetailId] = useState('');
   const [detailError, setDetailError] = useState('');
   const request = useRef<AbortController | null>(null);
-  const [compact, setCompact] = useState(() => !new URLSearchParams(location.search).has('market'));
+  const [map,setMap]=useState(true);
+  const [showControls,setShowControls]=useState(false);
+  const [compact, setCompact] = useState(false);
   const [queue, setQueue] = useState(previousDay);
   const [tab, setTab] = useState('all');
   const [page, setPage] = useState(1);
@@ -418,7 +421,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
           </section>
         ) : (
         <section className="qb-board">
-          <div className="qb-approval-bar">
+          <div className="mq-boardmodes"><MapMode map={map} onChange={setMap}/>{map&&<button type="button" aria-expanded={showControls} onClick={()=>setShowControls(!showControls)}>审批筛选与操作</button>}</div><div className="qb-approval-bar" style={map&&!showControls?{display:"none"}:undefined}>
             <Button onClick={() => { setSelected([]); setCompact(true); }}>返回今日</Button>
             <Radio.Group
               value={approval}
@@ -485,7 +488,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
               ),
             },
           ]} />
-          {tab !== 'inspirations' && ranking}
+          {tab !== 'inspirations' && (map ? <MarketQuadrant title="任务看板" kind="quest" rows={ranked} allRows={quests} loading={loading} onOpen={id=>void openDetail(id)}/> : ranking)}
         </section>
         )}
       </main>

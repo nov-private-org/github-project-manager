@@ -254,3 +254,187 @@ CREATE TABLE IF NOT EXISTS gpm_quick_posts (
   recorded_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS gpm_quick_post_history ON gpm_quick_posts(draft_id,recorded_at DESC);
+
+-- Owner-only profile snapshots. No initial personal data is embedded in the
+-- migration. The current snapshot is the most recent immutable revision.
+CREATE TABLE IF NOT EXISTS owner_profile_revisions (
+  revision integer PRIMARY KEY CHECK (revision > 0),
+  version integer NOT NULL CHECK (version > 0),
+  profile jsonb NOT NULL CHECK (jsonb_typeof(profile) = 'object' AND jsonb_typeof(profile->'statements') = 'array' AND profile ? 'statements'),
+  digest text NOT NULL CHECK (digest ~ '^[a-f0-9]{64}$'),
+  actor text NOT NULL CHECK (length(actor) BETWEEN 1 AND 200),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Owner-confirmed individual settlements. Revisions preserve corrections.
+-- The Agent scopes cannot insert, alter or read these private receipts.
+CREATE TABLE IF NOT EXISTS owner_trade_revisions (
+  order_key text NOT NULL CHECK (length(order_key) BETWEEN 1 AND 120),
+  revision integer NOT NULL CHECK (revision > 0),
+  payload jsonb NOT NULL CHECK (jsonb_typeof(payload)='object'),
+  actor text NOT NULL CHECK (length(actor) BETWEEN 1 AND 200),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(order_key,revision)
+);
+
+-- Private hash-only historical radar index. Imports append immutable entries;
+-- the source observations and owner profile are never embedded in this DDL.
+CREATE TABLE IF NOT EXISTS owner_history_index_batches (
+  batch_id text PRIMARY KEY CHECK(batch_id ~ '^[0-9a-f]{64}$'),
+  schema_version integer NOT NULL CHECK(schema_version=1),
+  coverage jsonb NOT NULL CHECK(jsonb_typeof(coverage)='object'),
+  imported_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS owner_history_index_entries (
+  entry_key text PRIMARY KEY CHECK(entry_key ~ '^[0-9a-f]{64}$'),
+  batch_id text NOT NULL REFERENCES owner_history_index_batches(batch_id),
+  status text NOT NULL CHECK(status IN ('rejected','held','observed','unknown','unexecuted')),
+  reason text NOT NULL,
+  aliases text[] NOT NULL,
+  terms text[] NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS owner_history_aliases_gin ON owner_history_index_entries USING gin(aliases);
+CREATE INDEX IF NOT EXISTS owner_history_terms_gin ON owner_history_index_entries USING gin(terms);
+CREATE TABLE IF NOT EXISTS owner_history_change_approvals (
+  approval_key text PRIMARY KEY CHECK(approval_key ~ '^[0-9a-f]{64}$'),
+  batch_id text NOT NULL REFERENCES owner_history_index_batches(batch_id),
+  candidate_digest text NOT NULL CHECK(candidate_digest ~ '^[0-9a-f]{64}$'),
+  material_digest text NOT NULL CHECK(material_digest ~ '^[0-9a-f]{64}$'),
+  entry_keys text[] NOT NULL,
+  actor text NOT NULL CHECK(actor='owner'),
+  approved_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Technology intelligence is neither the Feishu inbox nor the startup radar.
+-- One immutable project identity reuses one existing idea module; each
+-- meaningful evidence/profile observation reuses one inspiration. Raw facts,
+-- scores, share drafts and verification records remain append-only snapshots.
+CREATE TABLE IF NOT EXISTS tech_intel_projects (
+  id text PRIMARY KEY,
+  project_key text NOT NULL UNIQUE CHECK(length(project_key) BETWEEN 1 AND 1500),
+  module_id text NOT NULL UNIQUE REFERENCES idea_modules(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS tech_intel_observations (
+  id text PRIMARY KEY,
+  seq BIGSERIAL NOT NULL UNIQUE,
+  project_id text NOT NULL REFERENCES tech_intel_projects(id) ON DELETE RESTRICT,
+  inspiration_id text NOT NULL UNIQUE REFERENCES inspirations(id) ON DELETE RESTRICT,
+  version text,
+  evidence_hash text NOT NULL CHECK(evidence_hash ~ '^[a-f0-9]{64}$'),
+  profile_revision integer NOT NULL REFERENCES owner_profile_revisions(revision) ON DELETE RESTRICT,
+  profile_digest text NOT NULL CHECK(profile_digest ~ '^[a-f0-9]{64}$'),
+  record jsonb NOT NULL CHECK(jsonb_typeof(record)='object'),
+  submitted_by text NOT NULL CHECK(length(submitted_by) BETWEEN 1 AND 200),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(project_id,evidence_hash,profile_revision),
+  UNIQUE(project_id,id)
+);
+CREATE INDEX IF NOT EXISTS tech_intel_observations_latest_idx ON tech_intel_observations(project_id,seq DESC);
+CREATE INDEX IF NOT EXISTS tech_intel_observations_version_idx ON tech_intel_observations(project_id,version,seq DESC);
+CREATE TABLE IF NOT EXISTS tech_intel_requests (
+  request_key text PRIMARY KEY CHECK(length(request_key) BETWEEN 1 AND 200),
+  request_hash text NOT NULL CHECK(request_hash ~ '^[a-f0-9]{64}$'),
+  project_id text NOT NULL,
+  observation_id text NOT NULL,
+  submitted_by text NOT NULL CHECK(length(submitted_by) BETWEEN 1 AND 200),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(project_id,observation_id) REFERENCES tech_intel_observations(project_id,id) ON DELETE RESTRICT
+);
+CREATE TABLE IF NOT EXISTS tech_intel_observation_sources (
+  observation_id text NOT NULL REFERENCES tech_intel_observations(id) ON DELETE RESTRICT,
+  source_key text NOT NULL,
+  source_url text NOT NULL,
+  source_kind text NOT NULL CHECK(source_kind IN ('official','third_party','self_report','inference')),
+  observed_at date NOT NULL,
+  source_record jsonb NOT NULL CHECK(jsonb_typeof(source_record)='object'),
+  PRIMARY KEY(observation_id,source_key)
+);
+CREATE INDEX IF NOT EXISTS tech_intel_sources_url_idx ON tech_intel_observation_sources(source_url,observed_at DESC);
+-- Project release + intent, not report title or a calendar date, identifies
+-- an approval draft. Re-observation never overwrites or reopens its quest.
+CREATE TABLE IF NOT EXISTS tech_intel_quest_links (
+  project_id text NOT NULL,
+  version text NOT NULL CHECK(length(version) BETWEEN 1 AND 240),
+  intent text NOT NULL CHECK(intent IN ('share','verify')),
+  quest_id text NOT NULL UNIQUE REFERENCES quests(id) ON DELETE RESTRICT,
+  observation_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(project_id,version,intent),
+  FOREIGN KEY(project_id,observation_id) REFERENCES tech_intel_observations(project_id,id) ON DELETE RESTRICT
+);
+-- Do not let a generic update/delete accidentally rewrite evidence. The normal
+-- quest approval lifecycle still updates existing quests and quest events.
+CREATE OR REPLACE FUNCTION tech_intel_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'technology intelligence history is append-only' USING ERRCODE='55000';
+END;
+$$;
+DROP TRIGGER IF EXISTS tech_intel_projects_immutable ON tech_intel_projects;
+CREATE TRIGGER tech_intel_projects_immutable BEFORE UPDATE OR DELETE ON tech_intel_projects FOR EACH ROW EXECUTE FUNCTION tech_intel_immutable();
+DROP TRIGGER IF EXISTS tech_intel_observations_immutable ON tech_intel_observations;
+CREATE TRIGGER tech_intel_observations_immutable BEFORE UPDATE OR DELETE ON tech_intel_observations FOR EACH ROW EXECUTE FUNCTION tech_intel_immutable();
+DROP TRIGGER IF EXISTS tech_intel_requests_immutable ON tech_intel_requests;
+CREATE TRIGGER tech_intel_requests_immutable BEFORE UPDATE OR DELETE ON tech_intel_requests FOR EACH ROW EXECUTE FUNCTION tech_intel_immutable();
+DROP TRIGGER IF EXISTS tech_intel_observation_sources_immutable ON tech_intel_observation_sources;
+CREATE TRIGGER tech_intel_observation_sources_immutable BEFORE UPDATE OR DELETE ON tech_intel_observation_sources FOR EACH ROW EXECUTE FUNCTION tech_intel_immutable();
+DROP TRIGGER IF EXISTS tech_intel_quest_links_immutable ON tech_intel_quest_links;
+CREATE TRIGGER tech_intel_quest_links_immutable BEFORE UPDATE OR DELETE ON tech_intel_quest_links FOR EACH ROW EXECUTE FUNCTION tech_intel_immutable();
+
+-- Technology rotor receipts: coordinator-reported dispatch/result events,
+-- explicitly not live process telemetry. No claim of activity on plan creation.
+CREATE TABLE IF NOT EXISTS tech_intel_runs (
+  id text PRIMARY KEY,
+  idempotency_key text NOT NULL UNIQUE,
+  profile_revision integer NOT NULL CHECK(profile_revision >= 1),
+  profile_digest text NOT NULL,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS tech_intel_run_seats (
+  run_id text NOT NULL REFERENCES tech_intel_runs(id) ON DELETE RESTRICT,
+  seat_id text NOT NULL CHECK(seat_id IN ('01','02','03','04','05','06')),
+  role text NOT NULL,
+  state text NOT NULL CHECK(state IN ('planned','dispatched','reported','failed')),
+  task_ref text,
+  dispatched_at timestamptz,
+  reported_at timestamptz,
+  receipt jsonb NOT NULL DEFAULT '{}'::jsonb,
+  PRIMARY KEY(run_id,seat_id),
+  CHECK ((state='planned' AND task_ref IS NULL AND dispatched_at IS NULL AND reported_at IS NULL) OR
+         (state='dispatched' AND task_ref IS NOT NULL AND dispatched_at IS NOT NULL AND reported_at IS NULL) OR
+         (state IN ('reported','failed') AND task_ref IS NOT NULL AND dispatched_at IS NOT NULL AND reported_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tech_intel_distinct_task_ref ON tech_intel_run_seats(run_id,task_ref) WHERE task_ref IS NOT NULL;
+
+-- Owner-reviewed quadrant settings are separated from ranking, status and original evidence.
+CREATE TABLE IF NOT EXISTS market_quadrant_thresholds (
+  name text PRIMARY KEY CHECK(name='default'),
+  saturation double precision NOT NULL CHECK(saturation>=1 AND saturation<=99),
+  annual double precision NOT NULL CHECK(annual>=1 AND annual<=1000000000000),
+  revision integer NOT NULL DEFAULT 1 CHECK(revision>=1),
+  actor text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS market_quadrant_assessments (
+  kind text NOT NULL CHECK(kind IN ('module','quest')),
+  id text NOT NULL,
+  module_id text REFERENCES idea_modules(id) ON DELETE CASCADE,
+  quest_id text REFERENCES quests(id) ON DELETE CASCADE,
+  status text NOT NULL CHECK(status IN ('assessed','pending','not_applicable')),
+  saturation double precision CHECK(saturation>=0 AND saturation<=100),
+  annual double precision CHECK(annual>=0 AND annual<=1000000000000),
+  basis text NOT NULL,
+  sources jsonb NOT NULL DEFAULT '[]'::jsonb,
+  confidence text NOT NULL CHECK(confidence IN ('low','medium','high')),
+  revision integer NOT NULL DEFAULT 1 CHECK(revision>=1),
+  actor text NOT NULL,
+  reviewed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(kind,id),
+  CHECK((kind='module' AND module_id IS NOT NULL AND module_id=id AND quest_id IS NULL) OR
+        (kind='quest' AND quest_id IS NOT NULL AND quest_id=id AND module_id IS NULL)),
+  CHECK((status='assessed' AND saturation IS NOT NULL AND annual IS NOT NULL AND jsonb_array_length(sources)>0) OR
+        (status='pending' AND (saturation IS NULL OR annual IS NULL)) OR
+        (status='not_applicable' AND saturation IS NULL AND annual IS NULL))
+);

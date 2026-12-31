@@ -213,7 +213,7 @@ async function collectCandidates(pool, maxItems = MAX_ITEMS) {
   const rows = (await pool.query(
     `SELECT id, title, summary, detail, urls, kind, attachments, context, source_created_at, module_id
      FROM inspirations
-     WHERE triage_status='unprocessed' AND kind<>'radar'
+     WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')
        AND (module_id IS NULL OR module_id = ANY($1::text[]))
      ORDER BY source_created_at DESC, id DESC LIMIT $2`,
     [eligible.length ? eligible : ['__none__'], maxItems]
@@ -234,7 +234,7 @@ async function applyGroups(pool, { candidateIds, eligible, groups }) {
     )).rows;
     const usable = new Set();
     for (const r of locked) {
-      if (r.kind !== 'radar' && r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id))) usable.add(r.id);
+      if (!['radar','technology'].includes(r.kind) && r.triage_status === 'unprocessed' && (r.module_id == null || eligibleSet.has(r.module_id))) usable.add(r.id);
     }
     const dissolve = [];
     for (const mid of eligibleSet) {
@@ -408,7 +408,7 @@ async function autoTick(deps) {
   if (!deps.aiDeps?.chatWithFallback) return { skipped: 'no-model' };
   try {
     const r = await deps.pool.query(
-      `SELECT count(*)::int AS c FROM inspirations WHERE triage_status='unprocessed' AND kind<>'radar'`
+      `SELECT count(*)::int AS c FROM inspirations WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')`
     );
     if (!r.rows[0]?.c) return { skipped: 'empty' };
     return await run({ ...deps, ...deps.aiDeps });

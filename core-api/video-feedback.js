@@ -88,7 +88,7 @@ async function deliver(db,{owner,videoId,url,keys,plan,generated}){
   }
   const note=videoNote(record,url);
   const matched=await db.query(`SELECT id,external_key,urls,context->'videos' AS videos FROM inspirations
-    WHERE external_key=ANY($1::text[]) AND kind<>'radar' ORDER BY external_key FOR UPDATE`,[keys]);
+    WHERE external_key=ANY($1::text[]) AND kind NOT IN ('radar','technology') ORDER BY external_key FOR UPDATE`,[keys]);
   check(matched.rowCount===new Set(keys).size,'等待同步原灵感');
   let changed=0;
   for(const row of matched.rows){
@@ -111,7 +111,7 @@ async function complete(pool,request,record,generate){
   check(usable(record)&&record.item?.id===request.videoId,'未取得视频原文');
   let generated;
   if(!record.summary?.trim()){
-    const {rows}=await pool.query(`SELECT urls FROM inspirations WHERE external_key=ANY($1::text[]) AND kind<>'radar'`,[request.keys]);
+    const {rows}=await pool.query(`SELECT urls FROM inspirations WHERE external_key=ANY($1::text[]) AND kind NOT IN ('radar','technology')`,[request.keys]);
     check(rows.length===request.keys.length&&rows.every(r=>r.urls.some(u=>cleanUrl(u)===request.url)),'等待同步原灵感');
     generated=await generate({text:record.text,item:{title:record.item.title}});
   }

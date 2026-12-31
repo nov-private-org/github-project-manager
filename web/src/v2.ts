@@ -18,6 +18,7 @@ export async function v2Req<T = unknown>(path: string, opts: { method?: string; 
 }
 
 export interface PriorityEval {
+  scenario?: { annual_revenue?: number; annual_cash?:number; formula?:string } | null;
   score?: number; ceiling_monthly?: number; effort_days?: number; suitability?: number;
   competition?: string; rationale?: string; evidence?: string[]; keyword?: string; evaluated_at?: string;
 }
