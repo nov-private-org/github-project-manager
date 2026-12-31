@@ -1,5 +1,5 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
-import {Alert,Button,Card,Empty,Flex,Input,Pagination,Space,Spin,Tag,Typography} from 'antd';
+import {Button,Card,Empty,Flex,Input,Pagination,Space,Spin,Tag,Typography} from 'antd';
 import {CloudDownloadOutlined,EnvironmentOutlined,LinkOutlined,ReloadOutlined,UploadOutlined} from '@ant-design/icons';
 import GlobalHeader from './GlobalHeader';
 import TravelPhoto from './TravelPhoto';
@@ -128,6 +128,7 @@ export default function SeasonalTravel(){
  const [season,setSeason]=useState('all'),[month,setMonth]=useState('all'),[category,setCategory]=useState('all');
  const [region,setRegion]=useState<RegionSelection>(ALL_REGIONS),[query,setQuery]=useState(''),[historyId,setHistoryId]=useState('current');
  const [page,setPage]=useState(1);
+ const [officialSourceId,setOfficialSourceId]=useState('none');
  const fileRef=useRef<HTMLInputElement>(null);
  const [now,setNow]=useState(Date.now());
  useEffect(()=>{
@@ -168,6 +169,8 @@ export default function SeasonalTravel(){
  const pendingSeason=rows.filter(r=>r.seasons.length>0&&r.evidence==='user-import').length;
  const last=snapshot?.runs[0];
  const sources=snapshot?.sources.filter(s=>s.id!=='curated')||[];
+ const officialSources=sources.filter(s=>['fujian-official','beijing-official','wuhan-official'].includes(s.id));
+ const officialSource=officialSources.find(s=>s.id===officialSourceId);
  const cooling=(id:string)=>{const t=sources.find(s=>s.id===id)?.nextAllowedAt;return !!t&&Date.parse(t)>now;};
  function resetPage(){setPage(1);}
  function resetFilters(){setSeason('all');setMonth('all');setCategory('all');setRegion(ALL_REGIONS);setQuery('');resetPage();}
@@ -190,28 +193,18 @@ export default function SeasonalTravel(){
       <div><Typography.Title level={3} style={{margin:'0 0 6px'}}>四季旅游</Typography.Title>
        <div className="travel-note">按季节、地区寻找山水、自然景观和地方美食。先看真实来源，再决定去哪。</div></div>
       <Space wrap>
-       {sources.filter(s=>s.id==='fujian-official'||s.id==='beijing-official').map(s=><Button key={s.id} type={s.id==='fujian-official'?'primary':'default'} icon={<CloudDownloadOutlined/>} loading={busy} disabled={!snapshot||cooling(s.id)} onClick={()=>void submit('collect',undefined,s.id)}>核对{s.id==='fujian-official'?'福建':'北京'}官方景区名录</Button>)}
-       <Button type={sources.some(s=>s.id==='fujian-official')?'default':'primary'} icon={<CloudDownloadOutlined/>} loading={busy} disabled={!snapshot||cooling('wuhan-official')} onClick={()=>void submit('collect',undefined,'wuhan-official')}>核对武汉官方景区资料</Button>
-       <Button icon={<CloudDownloadOutlined/>} disabled={!snapshot||busy||cooling('wikidata-cn')} onClick={()=>void submit('collect',undefined,'wikidata-cn')}>采集首批公开实体</Button>
+       <div className="travel-official-source"><TravelPicker label="官方景区名录来源" value={officialSource?officialSourceId:'none'} onChange={setOfficialSourceId} disabled={!officialSources.length} options={[opt('none','选择官方景区名录来源'),...officialSources.map(s=>opt(s.id,s.provider+(cooling(s.id)?' · 冷却中':'')))]}/></div>
+       <Button type="primary" icon={<CloudDownloadOutlined/>} loading={busy} disabled={!officialSource||busy||cooling(officialSource.id)} onClick={()=>void submit('collect',undefined,officialSource?.id)}>核对官方景区名录</Button>
+       <Button icon={<CloudDownloadOutlined/>} disabled={!snapshot||busy||!sources.some(s=>s.id==='wikidata-cn')||cooling('wikidata-cn')} onClick={()=>void submit('collect',undefined,'wikidata-cn')}>采集首批公开实体</Button>
        <Button icon={<ReloadOutlined/>} onClick={()=>setRefresh(v=>v+1)}>刷新记录</Button>
        <Button icon={<UploadOutlined/>} disabled={!snapshot||busy} onClick={()=>fileRef.current?.click()}>导入资料 JSON</Button>
        <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label="导入资料 JSON 文件" onChange={e=>{const f=e.target.files?.[0];if(f)void submit('import',f);e.target.value='';}}/>
       </Space>
     </section>
-    <Alert type="info" showIcon title="这里是资料聚合，不是实时客流、天气或开放状态"
-      description={snapshot?.coverage||'仅采集明确授权的开放数据与来源短事实，未证实数据保持未知。'}/>
-    {error&&<Alert type="error" showIcon title={error} description="已有资料不会因本次失败而被当作新数据。"/>}
-    {snapshot?.active&&<Alert type="info" showIcon title={snapshot.active.message}
-      description={'尝试 '+snapshot.active.attempted+' / 已结算 '+snapshot.active.settled+' / 成功 '+snapshot.active.succeeded+' / 计划 '+snapshot.active.total+'；保留历史资料'}/>}
-    {sources.map(source=>{const run=source.latestRun;return <div key={source.id}>
-      {cooling(source.id)&&<Alert type="warning" title={source.provider+' · 来源冷却至 '+format(source.nextAllowedAt)} description="仅限制该来源，不自动切换；可浏览或导入合法资料。"/>}
-      {run&&(run.status!=='complete'||run.retained||!!run.missingCount)&&<Alert type="warning" title={run.status==='complete'&&run.missingCount?'部分记录未取得':statusLabel[run.status]||run.status} description={source.provider+' · '+run.message+(run.retained?'；'+(run.retainedCount??'部分')+' 条旧资料保留原采集时间，未计入本轮新增。':'')}/>}
-      {source.lastDataAt&&now-Date.parse(source.lastDataAt)>24*60*60*1000&&<Alert type="warning" title={source.provider+' · 超过24小时未取得新资料，属于历史参考。'}/>}
-    </div>;})}
     {!snapshot&&!error?<Spin size="large"/>:<>
       <div className="travel-season-grid" role="group" aria-label="季节快捷筛选">
        {seasonOrder.map(s=><button key={s} type="button" aria-pressed={season===s} className={'travel-season travel-'+s+(season===s?' is-active':'')} onClick={()=>{setSeason(season===s?'all':s);resetPage();}}>
-         <span>{seasonLabel[s]}</span><b>{rows.filter(r=>r.seasons.includes(s)).length}</b><small>季节线索（含待核）</small>
+         <span>{seasonLabel[s]}</span><b>{rows.filter(r=>r.seasons.includes(s)).length}</b><small>{season===s?'已选择 · 再点取消':'季节线索（含待核）'}</small>
        </button>)}
       </div>
       <Card size="small" title="旅行资料" extra={<Button type="link" onClick={resetFilters}>清空筛选</Button>}>
@@ -238,10 +231,17 @@ export default function SeasonalTravel(){
          <Empty description={snapshot?'当前筛选没有符合条件的资料':'暂无可读取资料'}/>}
       </Card>
       <Card size="small" title="采集来源与历史" extra={<span className="travel-note">当前资料 {rows.length} 条 · 季节线索 {known}（待核 {pendingSeason}） · 未知 {unknown}</span>}>
-       <div className="travel-sources-grid">{snapshot?.sources.map(s=><div key={s.id} className="travel-source-info">
-        <strong><SourceLink url={s.url}>{s.provider}</SourceLink></strong><div className="travel-note">{s.cadence}</div><div className="travel-note">本资料视图：{rows.filter(r=>r.sourceId===s.id).length} 条</div>{s.latestRun&&<div className="travel-note">最近运行：{runStats(s.latestRun)}</div>}
+       <div className="travel-source-overview"><Tag>历史资料 · 非实时</Tag><span className="travel-note">当前开放、客流、天气及游览体验未核实。</span></div>
+       {snapshot?.coverage&&<details className="travel-import-help"><summary>资料范围与限制</summary><p>{snapshot.coverage}</p></details>}
+       {error&&<div className="travel-source-message" role="alert"><Tag color="error">读取/采集失败</Tag>{error}；历史资料未视为新数据。</div>}
+       {snapshot?.active&&<div className="travel-source-message" role="status"><Tag color="processing">采集中</Tag>{snapshot.active.message} · 尝试 {snapshot.active.attempted} / 已结算 {snapshot.active.settled} / 成功 {snapshot.active.succeeded} / 计划 {snapshot.active.total}</div>}
+       <div className="travel-sources-grid">{snapshot?.sources.map(s=>{const run=s.latestRun;return <div key={s.id} className="travel-source-info">
+        <strong><SourceLink url={s.url}>{s.provider}</SourceLink></strong><div className="travel-note">{s.cadence}</div><div className="travel-note">本资料视图：{rows.filter(r=>r.sourceId===s.id).length} 条</div>
+        {run&&<><div className="travel-note"><Tag color={run.status==='complete'?'success':'warning'}>{run.status==='complete'&&run.missingCount?'部分记录未取得':statusLabel[run.status]||run.status}</Tag> 最近运行：{runStats(run)}</div><div className="travel-note">{run.message}{run.retained?'；'+(run.retainedCount??'部分')+' 条旧资料保留原采集时间，未计入本轮新增。':''}</div></>}
+        {cooling(s.id)&&<div className="travel-note"><Tag color="orange">来源冷却</Tag>至 {format(s.nextAllowedAt)} · 不自动切换</div>}
+        {s.lastDataAt&&now-Date.parse(s.lastDataAt)>24*60*60*1000&&<div className="travel-note">超过24小时未取得新资料，属于历史参考。</div>}
         <div><SourceLink url={s.termsUrl||null}>{s.license}</SourceLink></div><div className="travel-note">{s.id!=='curated'?'最近有效来源应答：':'最近原文核对：'}{format(s.checkedAt)}</div>{s.id!=='curated'&&<div className="travel-note">最近取得数据时间：{format(s.lastDataAt)}</div>}
-       </div>)}</div>
+       </div>;})}</div>
        <Flex gap={8} wrap="wrap" align="center" style={{marginTop:12}}>
         <TravelPicker label="采集历史" history value={historyId} onChange={v=>{setHistoryId(v);resetFilters();}}
          options={[opt('current','当前资料库'),...(snapshot?.runs||[]).map(r=>opt(r.id,(r.mode==='import'?'导入':sources.find(s=>s.id===(r.mode==='collect'&&r.sourceId==null?'wikidata-cn':r.sourceId))?.provider||'来源未核')+' · '+format(r.started)+' · '+(statusLabel[r.status]||r.status)))]}/>
