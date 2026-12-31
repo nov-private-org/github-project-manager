@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
+import {createHash} from 'node:crypto';
+import {REGIONS,codesFromRegion,projectTravelRegion} from '../core-api/travel-regions.mjs';
+import {projectNationalReferences} from '../core-api/travel-national-references.mjs';
+import {PINNED_SOURCES,buildPinnedRows,readPinnedTravel,matchPinnedFingerprint} from '../core-api/travel-pinned-sources.mjs';
 import {createTravelRunner,parseTravelImport,readOpenTravel,readWuhanTravel,parseWuhanAnnouncement,WUHAN_SOURCE,handleTravelRuns} from '../core-api/travel-runs.mjs';
 
 const clock0=Date.parse('2026-12-31T09:00:00Z');
@@ -25,7 +29,7 @@ const settled=async runner=>{for(let i=0;i<100&&runner.snapshot().active;i++)awa
 test('curated rows are dated reference facts, not live travel recommendations; no file on read',t=>{
  const d=dir(t),run=createTravelRunner(d,{now:()=>clock0,fetcher:()=>{throw Error('unexpected request')}});
  const s=run.snapshot();
- assert.equal(s.rows.length,7);assert.deepEqual(s.runs,[]);assert.equal(s.active,null);
+ assert.equal(s.rows.length,68);assert.equal(s.coverageStats.coveredProvinceCount,34);assert.equal(s.unlinkedSeasonEvidence.length,10);assert.equal(s.coverageStats.seasonEvidenceCount,0);assert.deepEqual(s.runs,[]);assert.equal(s.active,null);
  assert.ok(s.rows.every(r=>r.currentStatus==='unknown'&&!r.isLive&&r.sourceUrl.startsWith('https://')&&r.sourceUpdatedAt===null));
  assert.deepEqual(new Set(s.rows.flatMap(r=>r.seasons)),new Set(['spring','summer','autumn','winter']));
  assert.ok(s.rows.some(r=>r.category==='food'));assert.ok(s.rows.some(r=>r.event==='closure_reported'));assert.ok(s.rows.filter(r=>r.event==='closure_reported'||r.event==='reopening_reported').every(r=>r.eventDate===null&&r.publishedDate));assert.ok(s.rows.every(r=>r.sourceLocator));
@@ -94,7 +98,7 @@ test('import persists own deduplicated rows and history without any network; ren
  assert.equal(r.snapshot().rows.filter(a=>a.evidence==='user-import').length,1);
  assert.equal(r.snapshot().runs.length,2);assert.equal(r.snapshot().runs[0].rawCount,2);
  assert.equal(r.snapshot().runs[0].observations.length,1);assert.equal(r.snapshot().runs[0].attempted,0);
- const reloaded=createTravelRunner(d,{now:()=>clock0});assert.equal(reloaded.snapshot().rows.length,8);assert.equal(n,0);
+ const reloaded=createTravelRunner(d,{now:()=>clock0});assert.equal(reloaded.snapshot().rows.length,69);assert.equal(n,0);
  assert.equal(fs.statSync(join(d,'seasonal-travel-v1.json')).mode&0o777,0o600);
  assert.equal(fs.readFileSync(join(d,'rental-runs.json'),'utf8'),'{"keep":true}');
 });
@@ -319,6 +323,219 @@ test('Wuhan and Wikidata source-specific cooldown/history/data stay independent 
  assert.equal(s.runs.find(x=>x.sourceId==='wuhan-official').status,'blocked');
 });
 
+test('pinned Chinese administrative hierarchy, Ningde 9 counties and conservative code projection',()=>{
+ assert.equal(REGIONS.sourceAsOf,'2025-12-31');
+ assert.equal(REGIONS.nodes.length,3212);assert.equal(new Set(REGIONS.nodes.map(n=>n.code)).size,3212);
+ assert.equal(REGIONS.nodes.filter(n=>n.level==='province').length,34);
+ assert.equal(REGIONS.nodes.filter(n=>n.level==='city').length,333);
+ assert.equal(REGIONS.nodes.filter(n=>n.level==='district').length,2845);
+ assert.deepEqual(REGIONS.nodes.filter(n=>n.parentCode==='350900').map(n=>n.code).sort(),['350902','350921','350922','350923','350924','350925','350926','350981','350982'].sort());
+ const codes=(region)=>codesFromRegion('中国',region);
+ assert.deepEqual(codes('福建·宁德·福鼎市'),{provinceCode:'350000',cityCode:'350900',districtCode:'350982'});
+ assert.deepEqual(codes('福建·宁德·福安'),{provinceCode:'350000',cityCode:'350900',districtCode:'350981'});
+ assert.deepEqual(codes('福建·宁德·鼓楼区'),{provinceCode:'350000',cityCode:'350900',districtCode:null});
+ assert.deepEqual(codes('福建·宁德·东侨开发区'),{provinceCode:'350000',cityCode:'350900',districtCode:null});
+ assert.deepEqual(codes('福建·宁德'),{provinceCode:'350000',cityCode:'350900',districtCode:null});
+ assert.deepEqual(codes('北京·朝阳区'),{provinceCode:'110000',cityCode:null,districtCode:'110105'});
+ assert.deepEqual(codes('安徽省'),{provinceCode:'340000',cityCode:null,districtCode:null});
+ assert.deepEqual(codes('安图县 / 抚松县'),{provinceCode:null,cityCode:null,districtCode:null});
+ assert.deepEqual(codesFromRegion('新西兰','南岛'),{provinceCode:null,cityCode:null,districtCode:null});
+});
+test('reviewed pinned factual assets have actual counts and district boundaries, no live/season or fake QID',()=>{
+ const all=PINNED_SOURCES.flatMap(s=>buildPinnedRows(s.id,clock0).map(projectTravelRegion));
+ assert.equal(all.length,3190);assert.equal(new Set(all.map(r=>r.id)).size,3190);
+ const f=all.filter(r=>r.sourceId==='fujian-official'),b=all.filter(r=>r.sourceId==='beijing-official');
+ assert.equal(f.length,554);assert.equal(b.length,205);
+ assert.equal(f.filter(r=>r.announcementDate).length,491);assert.equal(b.filter(r=>r.announcementDate).length,0);
+ assert.ok(f.every(r=>r.provinceCode==='350000'&&r.snapshotDate==='2025-12-31'&&r.publishedDate==='2026-01-05'));
+ assert.ok(b.every(r=>r.provinceCode==='110000'&&r.cityCode===null&&r.districtCode&&r.snapshotDate===null));
+ assert.equal(new Set(b.map(r=>r.districtCode)).size,16);
+ const n=f.filter(r=>r.cityCode==='350900');
+ assert.equal(n.length,86);
+ assert.equal(n.filter(r=>r.districtCode==='350982').length,15);
+ assert.deepEqual(n.reduce((a,r)=>(a[r.districtCode??'unknown']=(a[r.districtCode??'unknown']||0)+1,a),{}),{'350902':7,'350921':11,'350922':17,'350923':6,'350924':4,'350925':7,'350926':9,'350981':9,'350982':15,unknown:1});
+ assert.ok(all.every(r=>!r.isLive&&!r.seasons.length&&!r.months.length&&r.eventDate===null&&!/^Q\d+$/.test(r.entityId)&&r.category==='attraction'&&r.license.includes('无商业转载许可')));
+ assert.equal(f.filter(r=>r.districtCode===null).length,18);
+ const g=all.filter(r=>r.sourceId==='guangdong-official');
+ assert.equal(g.length,754);assert.equal(g.filter(r=>r.cityCode).length,752);
+ assert.equal(new Set(g.filter(r=>r.cityCode).map(r=>r.cityCode)).size,21);
+ assert.ok(g.every(r=>r.provinceCode==='440000'&&r.districtCode===null&&r.announcementDate===null&&Number.isInteger(r.assessmentYear)&&r.snapshotDate==='2026-08-31'&&r.publishedDate==='2026-09-02'));
+ assert.ok(g.filter(r=>!r.cityCode).every(r=>r.regionRaw==='横琴粤澳深度合作区'&&r.region==='广东省·横琴粤澳深度合作区'));
+ assert.equal(g.filter(r=>r.cityCode==='440100').length,114);
+ const y=all.filter(r=>r.sourceId==='yunnan-official'),ynSource=PINNED_SOURCES.find(s=>s.id==='yunnan-official');
+ assert.equal(y.length,671);assert.equal(y.filter(r=>r.cityCode).length,671);
+ assert.equal(new Set(y.map(r=>r.cityCode)).size,16);assert.equal(y.filter(r=>r.districtCode).length,1);
+ assert.equal(ynSource.publishedDate,null);assert.equal(ynSource.snapshotDate,null);assert.equal(ynSource.declaredSnapshotDate,'2024-12-31');assert.equal(ynSource.snapshotDateConflict,true);assert.equal(ynSource.dateConflictCount,17);
+ assert.ok(y.every(r=>r.provinceCode==='530000'&&r.announcementDate===null&&r.publishedDate===null&&r.snapshotDate===null&&r.declaredSnapshotDate==='2024-12-31'&&r.snapshotDateConflict&&/^\d{4}-(0[1-9]|1[0-2])$/.test(r.assessmentMonth)&&r.assessmentYear===Number(r.assessmentMonth.slice(0,4))&&r.sourceLocator.startsWith('PDF 第')));
+ const conflicting=y.filter(r=>r.assessmentAfterDeclaredSnapshot);
+ assert.equal(conflicting.length,17);assert.ok(conflicting.every(r=>r.assessmentMonth==='2025-01'));
+ const one=y.find(r=>r.districtCode);assert.equal(one.districtCode,'530802');assert.equal(one.cityCode,'530800');assert.equal(one.regionRaw,'思茅区');
+ for(const [id,provinceCode,n,county,city,province,snapshot] of [
+  ['hebei-official','130000',526,472,49,5,null],
+  ['gansu-official','620000',480,445,33,2,'2024-06-30']]){
+  const rows=all.filter(r=>r.sourceId===id);
+  assert.equal(rows.length,n);assert.equal(rows.filter(r=>r.districtCode).length,county);
+  assert.equal(rows.filter(r=>r.cityCode&&!r.districtCode).length,city);
+  assert.equal(rows.filter(r=>!r.cityCode&&!r.districtCode).length,province);
+  assert.ok(rows.every(r=>r.provinceCode===provinceCode&&r.announcementDate===null&&r.snapshotDate===snapshot&&typeof r.regionRaw==='string'&&!Object.hasOwn(r,'assessmentYear')));
+  assert.ok(rows.filter(r=>!r.cityCode).every(r=>r.region.includes(r.regionRaw)));
+ }
+
+
+});
+test('fixed official bytes are fail-closed on changed hash/mime/restriction, no parser or fallback',async()=>{
+ const body=Buffer.from('synthetic byte identity fixture'),expected={bytes:body.length,sha256:createHash('sha256').update(body).digest('hex')};
+ assert.equal(matchPinnedFingerprint(body,expected),true);
+ assert.equal(matchPinnedFingerprint(Buffer.from('changed'),expected),false);
+ assert.equal(matchPinnedFingerprint(body,{...expected,sha256:'0'.repeat(64)}),false);
+ let calls=0;
+ const f=PINNED_SOURCES.find(s=>s.id==='fujian-official');
+ const changed=await readPinnedTravel(f.id,{now:()=>clock0,fetcher:(url,opts)=>{calls++;assert.equal(url,f.endpoint);assert.equal(opts.redirect,'manual');assert.equal(opts.credentials,'omit');return new Response(Buffer.from('PKchanged'),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});}});
+ assert.equal(changed.status,'version_changed');assert.equal(changed.rows.length,0);assert.equal(calls,1);
+ for(const res of [
+  new Response('<html>verify</html>',{headers:{'Content-Type':'text/html'}}),new Response(null,{status:403}),
+  new Response(null,{status:429,headers:{'Retry-After':'172800'}}),new Response(null,{status:302})]){
+   const stopped=await readPinnedTravel(f.id,{now:()=>clock0,fetcher:()=>res});
+   assert.equal(stopped.status,'blocked');assert.equal(stopped.rows.length,0);
+ }
+ const tooLarge=await readPinnedTravel(f.id,{now:()=>clock0,fetcher:()=>new Response(Buffer.alloc(1024*1024+1),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}})});
+ assert.equal(tooLarge.status,'unavailable');assert.equal(tooLarge.rows.length,0);
+ const gd=PINNED_SOURCES.find(s=>s.id==='guangdong-official');
+ let gdCalls=0;
+ const gdChanged=await readPinnedTravel(gd.id,{now:()=>clock0,fetcher:(url,options)=>{
+   gdCalls++;assert.equal(url,gd.endpoint);assert.equal(options.credentials,'omit');assert.equal(options.redirect,'manual');assert.match(options.headers.Accept,/spreadsheetml/);
+   return new Response(Buffer.alloc(64122),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
+ }});
+ assert.equal(gdChanged.status,'version_changed');assert.equal(gdChanged.rows.length,0);assert.equal(gdCalls,1);
+ const gdBlocked=await readPinnedTravel(gd.id,{now:()=>clock0,fetcher:()=>new Response(null,{status:429,headers:{'Retry-After':'172800'}})});
+ assert.equal(gdBlocked.status,'blocked');assert.equal(Date.parse(gdBlocked.nextAllowedAt),clock0+172800000);
+ const yn=PINNED_SOURCES.find(s=>s.id==='yunnan-official');
+ let ynCalls=0;
+ const changedPdf=await readPinnedTravel(yn.id,{now:()=>clock0,fetcher:(url,options)=>{
+   ynCalls++;assert.equal(url,yn.endpoint);assert.equal(options.credentials,'omit');assert.equal(options.redirect,'manual');assert.match(options.headers.Accept,/application\/pdf/);
+   const content=Buffer.alloc(362825);content.write('%PDF-1.7 synthetic content');
+   return new Response(content,{headers:{'Content-Type':'application/pdf'}});
+ }});
+ assert.equal(changedPdf.status,'version_changed');assert.equal(changedPdf.rows.length,0);assert.equal(ynCalls,1);
+ const notPdf=await readPinnedTravel(yn.id,{now:()=>clock0,fetcher:()=>new Response('<html>challenge</html>',{headers:{'Content-Type':'text/html'}})});
+ assert.equal(notPdf.status,'blocked');assert.equal(notPdf.rows.length,0);
+ const hb=PINNED_SOURCES.find(s=>s.id==='hebei-official'),gs=PINNED_SOURCES.find(s=>s.id==='gansu-official');
+ let hbCalls=0,gsCalls=0;
+ const hbChanged=await readPinnedTravel(hb.id,{now:()=>clock0,fetcher:(url,options)=>{
+   hbCalls++;assert.equal(url,hb.endpoint);assert.match(options.headers.Accept,/spreadsheetml/);assert.equal(options.redirect,'manual');
+   const bytes=Buffer.alloc(34224);bytes.write('PK\u0003\u0004');
+   return new Response(bytes,{headers:{'Content-Type':'application/octet-stream'}});
+ }});
+ assert.equal(hbChanged.status,'version_changed');assert.equal(hbCalls,1);assert.equal(hbChanged.rows.length,0);
+ const gsBody=Buffer.alloc(1427030);gsBody.write('<html>synthetic changed document');
+ const gsChanged=await readPinnedTravel(gs.id,{now:()=>clock0,fetcher:(url,options)=>{
+   gsCalls++;assert.equal(url,gs.endpoint);assert.equal(options.headers.Accept,'text/html');assert.equal(options.credentials,'omit');
+   return new Response(gsBody,{headers:{'Content-Type':'text/html'}});
+ }});
+ assert.equal(gsChanged.status,'version_changed');assert.equal(gsCalls,1);assert.equal(gsChanged.rows.length,0);
+ const gsDigest={bytes:gsBody.length,sha256:createHash('sha256').update(gsBody).digest('hex')};
+ assert.equal(matchPinnedFingerprint(gsBody,gsDigest),false);
+ assert.equal(matchPinnedFingerprint(gsBody,{...gsDigest,id:'gansu-official'}),true);
+ const gsOversize=await readPinnedTravel(gs.id,{now:()=>clock0,fetcher:()=>new Response(Buffer.alloc(1536*1024+1),{headers:{'Content-Type':'text/html'}})});
+ assert.equal(gsOversize.status,'unavailable');assert.equal(gsOversize.rows.length,0);
+ await assert.rejects(()=>readPinnedTravel('https://example.org'));
+});
+test('old thirteen observations and two runs survive; per-source pinned verification is distinct, stable and not incremental on recheck',async t=>{
+ const d=dir(t),file=join(d,'seasonal-travel-v1.json');
+ const whRows=parseWuhanAnnouncement(whFixture(),clock0);
+ const oldTime=new Date(clock0).toISOString(),cooldown=new Date(clock0+48*3600000).toISOString();
+ const old={version:1,runs:[{id:'wh-old',mode:'collect',sourceId:'wuhan-official',status:'complete',finished:oldTime,observations:whRows,collected:6},{id:'wd-old',mode:'collect',sourceId:'wikidata-cn',status:'unavailable',finished:oldTime,observations:[],collected:0}],indexRows:[],imported:[],active:null,nextAllowedAt:cooldown,wuhan:{indexRows:whRows,lastDataAt:oldTime,lastValidResponseAt:oldTime,nextAllowedAt:cooldown}};
+ const oldBytes=JSON.stringify(old);fs.writeFileSync(file,oldBytes);
+ let time=clock0,mode='success',calls=[];
+ // Synthetic transport-success seam for persistence tests. Real source-byte
+ // integrity is checked above and verified against the actual official response
+ // in the independent source preflight. No external network in this fixture.
+ const reader=async(id)=>{calls.push(id);if(mode==='changed')return {status:'version_changed',rows:[],nextAllowedAt:new Date(time+24*3600000).toISOString(),message:'fixture changed'};const rows=buildPinnedRows(id,time);return {status:'success',rows,rawCount:rows.length,missingCount:0,message:'fixture',nextAllowedAt:new Date(time+24*3600000).toISOString()};};
+ const r=createTravelRunner(d,{now:()=>time,pinnedReader:reader,fetcher:()=>{throw Error('outside request forbidden')}});
+ const initial=r.snapshot();assert.equal(initial.rows.length,74);assert.equal(initial.runs.length,2);
+ assert.equal(initial.regions.nodes.length,3212);assert.equal(fs.readFileSync(file,'utf8'),oldBytes);
+ assert.equal(r.start({action:'collect',sourceId:'wikidata-cn'}).status,429);
+ assert.equal(r.start({action:'collect',sourceId:'fujian-official'}).status,202);let state=await settled(r);
+ assert.equal(state.rows.length,627);assert.equal(state.runs[0].newCount,554);assert.equal(state.runs[0].recheckedCount,0);
+ assert.equal(r.start({action:'collect',sourceId:'beijing-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,831);assert.equal(state.runs[0].collected,205);assert.equal(state.runs[0].newCount,205);
+ assert.deepEqual(state.rows.filter(x=>x.sourceId!=='national-reference'&&initial.rows.some(z=>z.id===x.id)),initial.rows.filter(x=>x.sourceId!=='national-reference'));
+ assert.deepEqual(state.runs.filter(x=>initial.runs.some(z=>z.id===x.id)),initial.runs);
+ const disk=JSON.parse(fs.readFileSync(file,'utf8'));assert.deepEqual(disk.wuhan,old.wuhan);assert.equal(disk.nextAllowedAt,cooldown);
+ time+=24*3600000+1;r.start({action:'collect',sourceId:'fujian-official'});state=await settled(r);
+ assert.equal(state.rows.length,831);assert.equal(state.runs[0].collected,554);assert.equal(state.runs[0].newCount,0);assert.equal(state.runs[0].recheckedCount,554);
+ time+=24*3600000+1;mode='changed';r.start({action:'collect',sourceId:'fujian-official'});state=await settled(r);
+ assert.equal(state.runs[0].status,'version_changed');assert.equal(state.runs[0].collected,0);assert.equal(state.runs[0].retainedCount,554);
+ assert.equal(state.rows.filter(x=>x.sourceId==='fujian-official'&&x.indexStatus==='retained').length,554);
+ assert.equal(state.rows.filter(x=>x.sourceId==='beijing-official'&&x.indexStatus==='observed').length,205);
+ assert.equal(state.rows.length,831);assert.deepEqual(calls,['fujian-official','beijing-official','fujian-official','fujian-official']);
+ assert.equal(createTravelRunner(d,{now:()=>time,pinnedReader:reader}).snapshot().rows.length,831);
+ mode='success';
+ assert.equal(r.start({action:'collect',sourceId:'guangdong-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,1584);assert.equal(state.runs[0].sourceId,'guangdong-official');assert.equal(state.runs[0].newCount,754);
+ assert.deepEqual(state.limits,{perSource:1000,imports:1000,total:5000,current:1584});
+ assert.ok(state.sources.filter(s=>!['curated','national-reference'].includes(s.id)).every(s=>s.collectable===true));
+ assert.equal(state.sources.find(s=>s.id==='curated').collectable,false);
+ assert.deepEqual(state.rows.filter(x=>x.sourceId!=='national-reference'&&initial.rows.some(z=>z.id===x.id)),initial.rows.filter(x=>x.sourceId!=='national-reference'));
+ assert.deepEqual(state.runs.filter(x=>initial.runs.some(z=>z.id===x.id)),initial.runs);
+ assert.equal(r.start({action:'collect',sourceId:'guangdong-official'}).status,429);
+ time+=24*3600000+1;
+ assert.equal(r.start({action:'collect',sourceId:'guangdong-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,1584);assert.equal(state.runs[0].newCount,0);assert.equal(state.runs[0].recheckedCount,754);
+ const oldGdSource=state.sources.find(s=>s.id==='guangdong-official');
+ time+=24*3600000+1;mode='changed';
+ assert.equal(r.start({action:'collect',sourceId:'guangdong-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,1584);assert.equal(state.runs[0].status,'version_changed');assert.equal(state.runs[0].retainedCount,754);
+ const gdSource=state.sources.find(s=>s.id==='guangdong-official');
+ assert.equal(gdSource.checkedAt,oldGdSource.checkedAt);assert.equal(gdSource.lastDataAt,oldGdSource.lastDataAt);
+ assert.equal(state.rows.filter(x=>x.sourceId==='guangdong-official'&&x.indexStatus==='retained').length,754);
+ assert.equal(createTravelRunner(d,{now:()=>time,pinnedReader:reader}).snapshot().rows.length,1584);
+ const preYunnan=state;
+ mode='success';
+ assert.equal(r.start({action:'collect',sourceId:'yunnan-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,2255);assert.equal(state.runs[0].newCount,671);assert.equal(state.runs[0].sourceId,'yunnan-official');
+ assert.deepEqual(state.rows.filter(x=>x.sourceId!=='yunnan-official'),preYunnan.rows);
+ assert.deepEqual(state.runs.filter(x=>preYunnan.runs.some(z=>z.id===x.id)),preYunnan.runs);
+ assert.equal(state.limits.current,2255);
+ time+=24*3600000+1;
+ assert.equal(r.start({action:'collect',sourceId:'yunnan-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,2255);assert.equal(state.runs[0].newCount,0);assert.equal(state.runs[0].recheckedCount,671);
+ const preYunnanFailure=state.sources.find(s=>s.id==='yunnan-official');
+ time+=24*3600000+1;mode='changed';
+ assert.equal(r.start({action:'collect',sourceId:'yunnan-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,2255);assert.equal(state.runs[0].status,'version_changed');assert.equal(state.runs[0].retainedCount,671);
+ assert.deepEqual(state.rows.filter(x=>x.sourceId!=='yunnan-official'),preYunnan.rows);
+ const postYunnanFailure=state.sources.find(s=>s.id==='yunnan-official');
+ assert.equal(postYunnanFailure.checkedAt,preYunnanFailure.checkedAt);assert.equal(postYunnanFailure.lastDataAt,preYunnanFailure.lastDataAt);
+ assert.equal(state.rows.filter(x=>x.sourceId==='yunnan-official'&&x.indexStatus==='retained').length,671);
+ assert.equal(createTravelRunner(d,{now:()=>time,pinnedReader:reader}).snapshot().rows.length,2255);
+ const preHb=state;mode='success';
+ assert.equal(r.start({action:'collect',sourceId:'hebei-official'}).status,202);
+ assert.equal(r.start({action:'collect',sourceId:'gansu-official'}).status,409);state=await settled(r);
+ assert.equal(state.rows.length,2780);assert.equal(state.runs[0].newCount,526);
+ assert.deepEqual(state.rows.filter(x=>!['hebei-official','national-reference'].includes(x.sourceId)),preHb.rows.filter(x=>x.sourceId!=='national-reference'));
+ assert.equal(r.start({action:'collect',sourceId:'gansu-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,3260);assert.equal(state.runs[0].newCount,480);
+ assert.deepEqual(state.rows.filter(x=>!['hebei-official','gansu-official','national-reference'].includes(x.sourceId)),preHb.rows.filter(x=>x.sourceId!=='national-reference'));
+ assert.deepEqual(state.runs.filter(x=>preHb.runs.some(z=>z.id===x.id)),preHb.runs);
+ assert.equal(state.limits.current,3260);assert.equal(state.coverageStats.nationalMergedCount,4);assert.equal(state.coverageStats.seasonEvidenceCount,10);assert.equal(state.unlinkedSeasonEvidence.length,0);
+ time+=24*3600000+1;
+ for(const [id,n] of [['hebei-official',526],['gansu-official',480]]){
+   assert.equal(r.start({action:'collect',sourceId:id}).status,202);state=await settled(r);
+   assert.equal(state.rows.length,3260);assert.equal(state.runs[0].newCount,0);assert.equal(state.runs[0].recheckedCount,n);
+ }
+ mode='changed';time+=24*3600000+1;
+ const preGansuFailure=state.sources.find(s=>s.id==='gansu-official');
+ assert.equal(r.start({action:'collect',sourceId:'gansu-official'}).status,202);state=await settled(r);
+ assert.equal(state.rows.length,3260);assert.equal(state.runs[0].status,'version_changed');assert.equal(state.runs[0].retainedCount,480);
+ assert.equal(state.sources.find(s=>s.id==='gansu-official').lastDataAt,preGansuFailure.lastDataAt);
+ assert.equal(state.rows.filter(x=>x.sourceId==='hebei-official'&&x.indexStatus==='observed').length,526);
+ assert.deepEqual(state.rows.filter(x=>!['hebei-official','gansu-official','national-reference'].includes(x.sourceId)),preHb.rows.filter(x=>x.sourceId!=='national-reference'));
+ assert.equal(createTravelRunner(d,{now:()=>time,pinnedReader:reader}).snapshot().rows.length,3260);
+
+
+});
+
 test('handler owner gate rejects missing header, bearer, cross-site and invalid body; GET does not write',async t=>{
  const d=dir(t);
  async function invoke({method='GET',headers={},trusted=true,body=''}={}){
@@ -334,6 +551,72 @@ test('handler owner gate rejects missing header, bearer, cross-site and invalid 
  assert.equal((await invoke({method:'POST',headers:{'x-repo-board':'1'},body:'{}'})).status,415);
  assert.equal((await invoke({method:'POST',headers:good,body:'{"action":"collect","data":{"url":"https://example.invalid"}}'})).status,400);
  assert.equal((await invoke({method:'POST',headers:good,body:'{"action":"collect","sourceId":"https://example.org"}'})).status,400);
+ assert.equal((await invoke({method:'POST',headers:good,body:'{"action":"collect","sourceId":"national-reference"}'})).status,400);
  const result=await invoke({method:'POST',headers:good,body:JSON.stringify({action:'import',data:{version:1,rows:[sample]}})});
- assert.equal(result.status,202);assert.equal((await invoke({headers:good})).result.rows.length,8);
+ assert.equal(result.status,202);assert.equal((await invoke({headers:good})).result.rows.length,69);
+});
+
+
+test('capacity rejects whole source/import batch and keeps every historical current row',async t=>{
+ const d=dir(t),file=join(d,'seasonal-travel-v1.json'),obs=buildPinnedRows('guangdong-official',clock0)[0];
+ const mk=(prefix,n)=>Array.from({length:n},(_,i)=>({...obs,id:prefix+i,entityId:prefix+i}));
+ const base={version:1,runs:[],indexRows:[],imported:[],active:null,nextAllowedAt:null};
+ fs.writeFileSync(file,JSON.stringify({...base,guangdong:{indexRows:mk('legacy-gd-',1000),lastDataAt:obs.observedAt}}));
+ const reader=async id=>({status:'success',rows:buildPinnedRows(id,clock0),nextAllowedAt:new Date(clock0+86400000).toISOString()});
+ const r=createTravelRunner(d,{now:()=>clock0,pinnedReader:reader,fetcher:()=>{throw Error('no network')}});
+ assert.equal(r.start({action:'collect',sourceId:'guangdong-official'}).status,202);
+ let out=await settled(r);assert.equal(out.runs[0].status,'capacity_exceeded');assert.equal(out.runs[0].succeeded,0);assert.equal(out.runs[0].collected,0);assert.equal(out.runs[0].retainedCount,1000);
+ assert.equal(out.rows.length,1068);assert.equal(out.sources.find(s=>s.id==='guangdong-official').lastDataAt,obs.observedAt);
+ const d2=dir(t),f2=join(d2,'seasonal-travel-v1.json');
+ fs.writeFileSync(f2,JSON.stringify({...base,indexRows:mk('legacy-wd-',1000),wuhan:{indexRows:mk('legacy-wh-',1000)},fujian:{indexRows:mk('legacy-fj-',1000)},beijing:{indexRows:mk('legacy-bj-',1000)},guangdong:{indexRows:mk('legacy-gd-',931)},imported:[]}));
+ const capped=createTravelRunner(d2,{now:()=>clock0,pinnedReader:reader,fetcher:()=>{throw Error('no network')}});
+ assert.equal(capped.snapshot().rows.length,4999);
+ const before=fs.readFileSync(f2,'utf8');
+ const importResult=capped.start({action:'import',data:{version:1,rows:[sample,{...sample,place:'第二个合成地点'}]}});
+ assert.equal(importResult.status,409);assert.equal(fs.readFileSync(f2,'utf8'),before);assert.equal(capped.snapshot().rows.length,4999);
+ const sourceResult=async()=>({status:'success',rows:mk('new-gd-',2),nextAllowedAt:new Date(clock0+86400000).toISOString()});
+ const runner=createTravelRunner(d2,{now:()=>clock0,pinnedReader:sourceResult,fetcher:()=>{throw Error('no network')}});
+ assert.equal(runner.start({action:'collect',sourceId:'guangdong-official'}).status,202);
+ out=await settled(runner);
+ assert.equal(out.rows.length,4999);assert.equal(out.runs[0].rawCount,2);
+ assert.equal(out.runs[0].retainedCount,931);assert.equal(out.runs[0].status,'capacity_exceeded');
+ assert.equal(out.rows.filter(x=>x.id.startsWith('new-gd-')).length,0);
+
+});
+
+
+test('national static reference covers 34 real province codes, exact four associations only, cross-province identity once and ten historical seasons',()=>{
+ const fresh=projectNationalReferences([]);
+ assert.equal(fresh.rows.length,61);assert.equal(fresh.coverageStats.coveredProvinceCount,34);
+ assert.equal(fresh.rows.flatMap(r=>r.locations).length,62);
+ assert.equal(new Set(fresh.rows.map(r=>r.id)).size,61);
+ const cross=fresh.rows.find(r=>r.locations.length===2);
+ assert.equal(cross.id,'mct-5a-2022-07-15-01');assert.equal(cross.provinceCode,null);assert.equal(cross.cityCode,null);
+ assert.deepEqual(cross.locations.map(l=>[l.provinceCode,l.cityCode,l.districtCode]),[['610000','610600',null],['140000','141000',null]]);
+ assert.equal(fresh.rows.filter(r=>['710000','810000','820000'].includes(r.provinceCode)).length,3);
+ assert.ok(fresh.rows.filter(r=>['710000','810000','820000'].includes(r.provinceCode)).every(r=>r.grade===null&&r.cityCode===null&&r.districtCode===null));
+ const base=PINNED_SOURCES.flatMap(s=>buildPinnedRows(s.id,clock0)).map(projectTravelRegion);
+ const result=projectNationalReferences(base),out=result.rows;
+ assert.equal(out.length,3247);assert.equal(result.coverageStats.nationalMergedCount,4);assert.equal(result.coverageStats.nationalStandaloneCount,57);
+ assert.equal(result.coverageStats.seasonEvidenceCount,10);assert.equal(result.unlinkedSeasonEvidence.length,0);
+ assert.equal(new Set(out.map(r=>r.id)).size,out.length);
+ const merged=out.filter(r=>r.sourceId!=='national-reference'&&r.supportingSources?.length);
+ assert.equal(merged.length,4);
+ assert.ok(merged.every(r=>r.supportingSources.length===1&&r.supportingSources[0].sourceDigest&&r.supportingSources[0].announcementDate));
+ assert.ok(out.some(r=>r.id==='mct-5a-2024-02-06-19')); // unlike-name Yunnan not guessed
+ const verified=out.filter(r=>r.seasonEvidence?.length);
+ assert.equal(verified.length,10);assert.ok(verified.every(r=>r.seasons.length===0&&r.months.length===0));
+ const events=verified.flatMap(r=>r.seasonEvidence);
+ assert.ok(events.every(e=>e.nextSeasonEventConfirmed===false&&e.currentOpen===null));
+ assert.equal(events.filter(e=>e.bodySHA===null).length,4);assert.equal(events.filter(e=>e.bodySHA).length,6);
+ assert.equal(events.filter(e=>e.scope==='sub-place').length,1);
+ const unknownMonth=events.find(e=>e.year===2020);assert.deepEqual(unknownMonth.months,[]);assert.equal(unknownMonth.eventStart,null);
+ assert.deepEqual(events.find(e=>e.placeName==='金塔县沙漠胡杨林景区').months,[9,10]);
+ assert.equal(verified.find(r=>r.place==='金塔县沙漠胡杨林景区').districtCode,null);
+ assert.equal(verified.find(r=>r.place==='棋盘山景区').districtCode,'130129');
+ assert.ok(!out.find(r=>r.id==='he-b778afee7d20a934ef3324cb').seasonEvidence);
+ const tampered=base.map(r=>r.id==='be-f78438f6cc50d210aff8a586'?{...r,place:'不同名称'}:r);
+ const denied=projectNationalReferences(tampered);
+ assert.equal(denied.coverageStats.nationalMergedCount,3);assert.equal(denied.rows.length,3248);
+ assert.ok(denied.rows.some(r=>r.id==='mct-5a-2024-02-06-01'));
 });
