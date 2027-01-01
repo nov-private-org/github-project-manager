@@ -127,7 +127,7 @@ function create(ctx){
     const state=await load({preservePaidCounters:true});
     return ctx.qaAvailability(state.gpm.cool);
   };
-  return {admin,route,cliHistory,qaAvailability};
+  return {admin,route,cliHistory,qaAvailability,readHistory:()=>load({preservePaidCounters:true})};
 }
 module.exports={create,retryUntil};
 

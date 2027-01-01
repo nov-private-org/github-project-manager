@@ -22,6 +22,7 @@ const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof Appsto
   { key: 'shop', label: '万能购', href: '/?view=shop', icon: ShoppingOutlined },
   { key: 'jobs', label: '找工作', href: '/jobs', icon: SolutionOutlined },
   { key: 'radar', label: '创业雷达', href: '/radar', icon: RadarChartOutlined },
+  { key: 'model-admin', label: '模型管理', href: '/admin/models?view=history', icon: SettingOutlined },
   { key: 'blue', label: '蓝海工作台', href: '/blue', icon: CompassOutlined },
 ];
 
@@ -86,7 +87,7 @@ export default function GlobalHeader({
 
   const userMenu = {
     items: [
-      { key: 'models', icon: <SettingOutlined />, label: <a href="/?panel=models">模型与额度设置</a> },
+      { key: 'models', icon: <SettingOutlined />, label: <a href="/admin/models?view=history">模型管理</a> },
       { key: 'agent-tokens', icon: <KeyOutlined />, label: 'Agent Token 管理' },
       ...(login ? [{ key: 'logout', icon: <LogoutOutlined />, danger: true, label: '退出登录' }] : []),
     ],

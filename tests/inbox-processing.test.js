@@ -26,6 +26,14 @@ test('pause survives reload, preserves original and gates automatic and local wo
   const core=require('../core-api/http').createCoreApi({pool});
   await core.ensureReady();
   await query("INSERT INTO inspirations(id,external_key,detail) VALUES ('a','om_a','保留原文'),('b','om_b','另一条')");
+  const history=require('../core-api/model-history');
+  const read=async()=>({vt:{log:[{at:2,model:'demo',kind:'magpie',total:14,extra:'private'}]},gpm:{log:[]}});
+  await history.publish(pool,read);
+  const log=await history.list(pool,read);
+  assert.equal(log.logs.length,1);
+  assert.equal(log.logs[0].total,14);
+  assert.equal(log.logs[0].extra,undefined);
+  assert.equal(authorize({type:'token',scopes:['quest:write']},'GET','/api/v2/owner/model-history').ok,false);
   const req={headers:{}};
   const data={title:'整理',instruction:'写一份记录',acceptance:'可核对',deliverable_desc:'文档'};
   const invoke=async text=>{ assert.equal(text,'保留原文'); return {data,provider:'Codex CLI',model:'sample'}; };

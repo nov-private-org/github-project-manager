@@ -484,3 +484,9 @@ ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS revision integer NOT NULL 
 ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS receipt jsonb;
 ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS workers jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE inbox_conversions ADD COLUMN IF NOT EXISTS audit jsonb;
+
+CREATE TABLE IF NOT EXISTS model_history_snapshots (
+  device text PRIMARY KEY CHECK (device IN ('mac','cloud')),
+  records jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

@@ -21,6 +21,7 @@ const loadRadar = () => import('./components/RadarWorkspace');
 const loadMobile = () => import('./components/MobileApp');
 
 const Briefing = React.lazy(() => import('./components/Briefing'));
+const ModelHistory = React.lazy(() => import('./components/ModelHistory'));
 const ModelAdmin = React.lazy(() => import('./components/ModelAdmin'));
 const Rental = React.lazy(() => import('./components/Rental'));
 const SeasonalTravel = React.lazy(() => import('./components/SeasonalTravel'));
@@ -50,7 +51,7 @@ function PageFor({ route }: { route: string }) {
   const url = new URL(route, location.origin);
   if (isJobPage(url)) return isJobHub(url) ? <JobHub /> : <CleanJobs />;
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
-  if (pathname === '/admin/models' || pathname === '/admin/vt') return <ModelAdmin />;
+  if (pathname === '/admin/models' || pathname === '/admin/vt') return url.searchParams.get('view')==='history'?<ModelHistory/>:<ModelAdmin />;
   if (pathname === '/admin/shop') return <ShopChannelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile key={route} />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;

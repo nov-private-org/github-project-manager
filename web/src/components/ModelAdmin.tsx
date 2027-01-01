@@ -189,7 +189,7 @@ export default function ModelAdmin(){
   const overviewData=overview?{...overview,stale:checking||snapshotError||overview.stale||overviewNow==null,now:overviewNow,modelContext:context}:undefined;
   const doubaoReceipt=data?.log.find(r=>r.kind==='doubao');
   return <main className="model-admin">
-      <Space wrap><Button href="/">返回 GPM</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
+      <Space wrap><Button href="/">返回 GPM</Button><Button type="primary" href={location.pathname+'?view=history'}>模型使用记录</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
         {!vt&&<Tool name="timezones">重置时间换算</Tool>}
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
         <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);}} loading={busy||checking}>刷新额度</Button></Space>

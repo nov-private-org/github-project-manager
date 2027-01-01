@@ -356,6 +356,10 @@ function createCoreApi(options = {}) {
         ]);
         return sendJson(res, 200, withReceipt ? { ...page, receipt } : page);
       }
+      if (p === '/api/v2/owner/model-history' && method==='GET') {
+        needOwner();
+        return sendJson(res,200,await require('./model-history').list(pool,aiDeps.readHistory));
+      }
       if (p === '/api/v2/owner/inbox-processing') {
         needOwner();
         const state = await processing.control(pool, req, method === 'POST' ? body : null);
@@ -608,6 +612,7 @@ function createCoreApi(options = {}) {
         const blocked=aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO==='0'?'定时整理已停用':'');
         const dotStatus=dot?.reconcile(await processing.read(pool));
         await processing.heartbeat(pool,blocked,cloud?await inbox.receipt():null,dotStatus);
+        void require('./model-history').publish(pool,aiDeps.readHistory).catch(()=>logger.warn('模型流水同步失败'));
         if(cloud && !(await inbox.syncOnce({limit:200})).skipped)
           await require('./image-ocr').refresh(pool,inbox.inboxDbPath);
       } catch(e) { logger.warn('[inbox-sync] 同步或离线识字失败:',e.message); }

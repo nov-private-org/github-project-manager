@@ -1,3 +1,4 @@
+import ModelNav from './ModelNav';
 import MarketQuadrant, {MapMode} from './MarketQuadrant';
 import {allQuests} from '../questRanking';
 import {allModules} from '../marketQuadrant';
@@ -186,6 +187,7 @@ export default function MobileApp() {
         </>}
       </main>
 
+      <ModelNav/>
       <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} placement="right" width="min(86vw, 340px)" title="菜单" styles={{ body: { padding: 12 } }}>
         <div className="mob-menu">
           <a className="mob-menu-link" href="/travel"><span>四季旅游</span><RightOutlined /></a>
