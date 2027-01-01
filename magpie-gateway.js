@@ -220,6 +220,7 @@ function create(ctx){
         const w=ctx.writer();
         check(w?.free===true,'免费开关关闭');
         if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
+        if(opts.inboxReceipt && ctx.used()>=Math.floor(w.dailyLimit/2))throw Error('已到每日请求保留线');
         verifyConnection();
         if(opts.boundedQA)opts.signal?.throwIfAborted();
         const readReceipt=ctx.checkpoint(opts.boundedQA===true);

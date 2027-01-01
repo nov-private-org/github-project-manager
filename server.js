@@ -2912,7 +2912,7 @@ function getCoreApi() {
       loadDistillArchive: async id => {const owner=await currentLogin();return owner?videoHistory.get(owner,id):null;}
     });
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ readHistory:modelRouter.readHistory, chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()) || (readBinding()?.free===true?'':'尚未绑定免费模型组'), distillChat:routeText });
+    coreApiShared.setAI?.({ inboxBudget:()=>Math.floor((draftConfig().writer?.dailyLimit||0)/2)-(usageToday()['distill-magpie']||0), readHistory:modelRouter.readHistory, chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()) || (readBinding()?.free===true?'':'尚未绑定免费模型组'), distillChat:routeText });
   }
   return coreApiShared;
 }

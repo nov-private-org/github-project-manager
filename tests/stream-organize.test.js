@@ -79,3 +79,18 @@ test('多会话编号连续，末条素材可独立生成任务，非法编号�
     assert.throws(() => so.mapTaskSources([{ index: 0, sources }], 0, members));
   }
 });
+
+test('a deployment trial excludes unrelated rows, neighbouring context and replays',{skip:!process.env.GPM_RADAR_TEST_PGLITE},async t=>{
+  const {PGlite}=require(process.env.GPM_RADAR_TEST_PGLITE);
+  const db=new PGlite();
+  const old=process.env.GPM_INBOX_TRIAL_ID;
+  t.after(async()=>{if(old===undefined)delete process.env.GPM_INBOX_TRIAL_ID;else process.env.GPM_INBOX_TRIAL_ID=old;await db.close();});
+  await db.exec(require('node:fs').readFileSync(require.resolve('../core-api/migrations.sql'),'utf8'));
+  await db.exec(`INSERT INTO inspirations(id,external_key,context) VALUES ('a','om_a','{"nearby_hint":"private"}'),('b','om_b','{}')`);
+  process.env.GPM_INBOX_TRIAL_ID='a';
+  const {rows}=await so.collectCandidates(db);
+  assert.deepEqual(rows.map(x=>x.id),['a']);
+  assert.deepEqual(rows[0].context,{});
+  await require('../core-api/inbox-processing').record(db,['a'],'分组',{},'已解析');
+  assert.equal((await so.collectCandidates(db)).rows.length,0);
+});

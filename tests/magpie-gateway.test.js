@@ -182,3 +182,9 @@ test('write failure leaves gateway blocked without repeating inference',async()=
   await assert.rejects(f.chat([]),/暂停/);
   assert.equal(f.calls.length,1);
 });
+
+test('inbox stops at half the daily request allowance before dispatch',async()=>{
+  const f=fixture({used:()=>8});
+  await assert.rejects(f.chat([],{freeOnly:true,inboxReceipt(){}}),/每日请求保留线/);
+  assert.equal(f.calls.length,0);
+});

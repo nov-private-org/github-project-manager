@@ -190,7 +190,8 @@ async function callJSON(prompt, { pool, revision, ids, chatWithFallback, parseJs
   let lastErr = null;
   for (let ai = 0; ai < attempts.length; ai++) {
     const extra = attempts[ai];
-    const tries = ai === 0 ? 2 : 1;
+    if (process.env.GPM_INBOX_TRIAL_ID && ai>0) break;
+    const tries = ai === 0 && !process.env.GPM_INBOX_TRIAL_ID ? 2 : 1;
     for (let t = 0; t < tries; t++) {
       if (t > 0) await new Promise(r => setTimeout(r, 2000));
       const beforeSend=()=>processing.guard(pool,revision);
@@ -232,15 +233,21 @@ function mediaReady(row) {
 }
 
 async function collectCandidates(pool, maxItems = MAX_ITEMS) {
-  const eligible = (await pool.query(STREAM_ELIGIBLE_MODULE_SQL)).rows.map(r => r.id);
+  // A deployment trial may only consume one fresh, unlinked Feishu text.
+  const trial=process.env.GPM_INBOX_TRIAL_ID;
+  const eligible = trial?[]:(await pool.query(STREAM_ELIGIBLE_MODULE_SQL)).rows.map(r => r.id);
   const rows = (await pool.query(
     `SELECT id, title, summary, detail, urls, kind, attachments, context, source_created_at, module_id
      FROM inspirations
      WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')
        AND (module_id IS NULL OR module_id = ANY($1::text[]))
+       AND ($3::text IS NULL OR (id=$3 AND left(external_key,3)='om_' AND kind='text'
+         AND module_id IS NULL AND urls='[]'::jsonb AND attachments='[]'::jsonb
+         AND NOT EXISTS (SELECT 1 FROM inbox_conversions c WHERE c.inspiration_id=inspirations.id)))
      ORDER BY source_created_at DESC, id DESC LIMIT $2`,
-    [eligible.length ? eligible : ['__none__'], maxItems]
+    [eligible.length ? eligible : ['__none__'], maxItems,trial??null]
   )).rows.reverse();
+  if(trial)for(const row of rows)row.context={};
   return { eligible, rows };
 }
 
@@ -315,12 +322,12 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
         logger?.log?.('[stream-organize] 同步前收件:', r.synced || 0, '条');
       } catch (e) { logger?.warn?.('[stream-organize] 同步跳过:', e.message); }
     }
-    const { eligible, rows:candidates } = await collectCandidates(pool, Number(body.maxItems) || MAX_ITEMS);
-    if(processing.device==='cloud' && candidates.length) {
+    const { eligible, rows:candidates } = await collectCandidates(pool, MAX_ITEMS);
+    if(processing.device==='cloud' && candidates.length && !body.auto) {
       const inboxDb = process.env.GPM_INBOX_DB || require('./inbox-sync').DEFAULT_INBOX_DB;
       await require('./image-ocr').prepare(pool, candidates, path.dirname(inboxDb));
     }
-    const rows=candidates.filter(mediaReady);
+    const rows=candidates.filter(mediaReady).slice(-Math.max(1,Number(body.maxItems)||MAX_ITEMS));
     if (!rows.length) {
       const res = { ok: true, items: 0, streams: 0, modules_created: 0, tasks_created: 0, elapsed_ms: Date.now() - t0 };
       lastRun = { running: false, last: { ...res, at: new Date().toISOString() } };
@@ -441,7 +448,9 @@ async function autoTick(deps) {
       `SELECT count(*)::int AS c FROM inspirations WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')`
     );
     if (!r.rows[0]?.c) return { skipped: 'empty' };
-    return await run({ ...deps, ...deps.aiDeps });
+    // Keep each automatic pass within one draft batch, with space for both stages.
+    if(deps.aiDeps.inboxBudget && deps.aiDeps.inboxBudget()<2)return {skipped:'daily-reserve'};
+    return await run({ ...deps, ...deps.aiDeps, body:{maxItems:8,auto:true} });
   } catch (e) {
     return { ok: false, error: String(e.message || e).slice(0, 200) };
   }
