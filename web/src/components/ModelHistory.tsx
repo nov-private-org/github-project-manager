@@ -11,7 +11,7 @@ type Conversion={created_at:string;provider:string;channel:string;model:string;i
 type History={logs:Row[];inbox:Conversion[];updated:Record<string,string>};
 const format=(n?:number)=>n==null?'未知':n.toLocaleString('zh-CN');
 const time=(n:string|number)=>new Date(n).toLocaleString('zh-CN',{hour12:false});
-const device=(s?:string)=>s==='mac'?'本机':s==='cloud'?'云端':'未知';
+const device=(s?:string)=>s==='mac'?'本机':s==='cloud'?'云端':'设备未知';
 const start='/admin/models?view=history';
 export default function ModelHistory(){
   const vt=location.pathname==='/admin/vt';
@@ -52,8 +52,8 @@ export default function ModelHistory(){
         <b>{rows.length} {inbox?'条关联记录':'次请求'}</b>
         {!inbox&&<span>已知用量 {metered.length?format(metered.reduce((a,r)=>a+(r.total||0),0)):'未知'} tokens · {metered.length} 次有回执</span>}
       </Space>
-      <p style={{color:'#546475'}}>{inbox?'最近 500 条关联，同一请求可对应多条灵感，不能重复计费。':'每台设备最近 300 次路由请求。缺失用量显示未知。'}
-        {data&&!inbox&&['cloud','mac'].map(k=>'　'+device(k)+'同步 '+(data.updated[k]?time(data.updated[k]):'未收到'))}</p>
+      <p style={{color:'#546475'}}>{inbox?'最近 500 条关联，同一请求可对应多条灵感，不能重复计费。':'两端共享最近 300 次路由请求。旧记录未标记设备。'}
+        {data&&!inbox&&'　读取于 '+time(data.updated.shared)}</p>
       <Table<Row> size="small" loading={!data&&!error} scroll={{x:920}} pagination={{pageSize:15,showSizeChanger:false}}
         locale={{emptyText:'没有匹配的记录'}} rowKey={r=>[r.request,r.id,r.device,r.at,r.model].join('-')} dataSource={rows} columns={[
           {title:'时间',width:164,render:(_,r)=>time(r.at)},

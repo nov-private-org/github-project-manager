@@ -77,7 +77,7 @@ function create(ctx){
       if(opts.boundedQA)opts.signal?.throwIfAborted();
       const state=await load({preservePaidCounters:opts.boundedQA===true}),c=state[app],shared=state.gpm;
       const note=(model,status,usage,kind='magpie',until)=>{
-        c.log.push({at:Date.now(),kind,model,status,until,input:usage?.input,output:usage?.output,total:usage?.total,credits:usage?.credits});
+        c.log.push({at:Date.now(),device:process.platform==='darwin'?'mac':'cloud',kind,model,status,until,input:usage?.input,output:usage?.output,total:usage?.total,credits:usage?.credits});
         c.log=c.log.slice(-300);
         if(until&&kind!=='paid')shared.cool[model]=until;
       };

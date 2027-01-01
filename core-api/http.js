@@ -612,7 +612,6 @@ function createCoreApi(options = {}) {
         const blocked=aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO==='0'?'定时整理已停用':'');
         const dotStatus=dot?.reconcile(await processing.read(pool));
         await processing.heartbeat(pool,blocked,cloud?await inbox.receipt():null,dotStatus);
-        void require('./model-history').publish(pool,aiDeps.readHistory).catch(()=>logger.warn('模型流水同步失败'));
         if(cloud && !(await inbox.syncOnce({limit:200})).skipped)
           await require('./image-ocr').refresh(pool,inbox.inboxDbPath);
       } catch(e) { logger.warn('[inbox-sync] 同步或离线识字失败:',e.message); }

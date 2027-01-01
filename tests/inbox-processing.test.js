@@ -28,7 +28,9 @@ test('pause survives reload, preserves original and gates automatic and local wo
   await query("INSERT INTO inspirations(id,external_key,detail) VALUES ('a','om_a','保留原文'),('b','om_b','另一条')");
   const history=require('../core-api/model-history');
   const read=async()=>({vt:{log:[{at:2,model:'demo',kind:'magpie',total:14,extra:'private'}]},gpm:{log:[]}});
-  await history.publish(pool,read);
+  await query('CREATE TABLE IF NOT EXISTS blobs(key text,content text,encoding text)');
+  await query("INSERT INTO blobs(key,content,encoding) VALUES('model-routes.private.json',$1,'base64')",
+    [Buffer.from(JSON.stringify(await read())).toString('base64')]);
   const log=await history.list(pool,read);
   assert.equal(log.logs.length,1);
   assert.equal(log.logs[0].total,14);
