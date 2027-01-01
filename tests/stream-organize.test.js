@@ -91,6 +91,11 @@ test('a deployment trial excludes unrelated rows, neighbouring context and repla
   const {rows}=await so.collectCandidates(db);
   assert.deepEqual(rows.map(x=>x.id),['a']);
   assert.deepEqual(rows[0].context,{});
+  await db.exec("INSERT INTO idea_modules(id,title,status,clustered_by) VALUES('single','测试','unprocessed','auto'); UPDATE inspirations SET module_id='single' WHERE id='a'");
+  assert.deepEqual((await so.collectCandidates(db)).eligible,['single']);
+  await db.exec("UPDATE inspirations SET module_id='single' WHERE id='b'");
+  assert.equal((await so.collectCandidates(db)).rows.length,0);
+  await db.exec("UPDATE inspirations SET module_id=NULL WHERE id='b'");
   await require('../core-api/inbox-processing').record(db,['a'],'分组',{},'已解析');
   assert.equal((await so.collectCandidates(db)).rows.length,0);
 });

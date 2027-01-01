@@ -235,14 +235,18 @@ function mediaReady(row) {
 async function collectCandidates(pool, maxItems = MAX_ITEMS) {
   // A deployment trial may only consume one fresh, unlinked Feishu text.
   const trial=process.env.GPM_INBOX_TRIAL_ID;
-  const eligible = trial?[]:(await pool.query(STREAM_ELIGIBLE_MODULE_SQL)).rows.map(r => r.id);
+  const eligible = (await pool.query(trial ? STREAM_ELIGIBLE_MODULE_SQL + `
+    AND m.clustered_by='auto'
+    AND EXISTS (SELECT 1 FROM inspirations WHERE module_id=m.id AND id=$1)
+    AND NOT EXISTS (SELECT 1 FROM inspirations WHERE module_id=m.id AND id<>$1)` : STREAM_ELIGIBLE_MODULE_SQL,
+    trial?[trial]:[])).rows.map(r => r.id);
   const rows = (await pool.query(
     `SELECT id, title, summary, detail, urls, kind, attachments, context, source_created_at, module_id
      FROM inspirations
      WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')
        AND (module_id IS NULL OR module_id = ANY($1::text[]))
        AND ($3::text IS NULL OR (id=$3 AND left(external_key,3)='om_' AND kind='text'
-         AND module_id IS NULL AND urls='[]'::jsonb AND attachments='[]'::jsonb
+         AND urls='[]'::jsonb AND attachments='[]'::jsonb
          AND NOT EXISTS (SELECT 1 FROM inbox_conversions c WHERE c.inspiration_id=inspirations.id)))
      ORDER BY source_created_at DESC, id DESC LIMIT $2`,
     [eligible.length ? eligible : ['__none__'], maxItems,trial??null]
