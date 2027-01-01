@@ -32,7 +32,8 @@ test('quota groups follow the provider even for the same model or GPM caller',()
   assert.deepEqual(group('workbuddy').map(i=>i.title),['账号积分','DeepSeek V4.1 Flash','Kimi K3.2 Flash','混元 HY4.1 Flash']);
   assert.equal(group('doubao').length,4);
   assert.deepEqual(group('doubao').slice(-2).map(i=>i.title),['DeepSeek V4.1 Flash · Mira','DeepSeek V4.1 Flash · GPM']);
-  assert.deepEqual(group('gpm').map(i=>i.remaining),[9]);
+  assert.equal(group('gpm')[0].remaining,null);
+  assert.equal(group('gpm')[0].metric,'7 次');
 });
 test('official receipt is a dated snapshot and session activity never counts as paid tasks',()=>{
   const t={receipt:{at:Date.now(),before:500,after:500,listed:0.2,free:true},synced:true,
@@ -50,12 +51,13 @@ test('official receipt is a dated snapshot and session activity never counts as 
 
 test('channel selection isolates shared meters without resetting usage',async()=>{
   const {channelItems}=await import('../quota-kit/dashboard.mjs');
-  const data={limit:16,used:7};
+  const data={limit:null,used:17};
   const groups=['workbuddy','doubao','gpm'];
   const views=groups.map(g=>channelItems(data,g));
   assert.ok(views.every((rows,i)=>rows.length&&rows.every(r=>r.group===groups[i])));
   assert.equal(views.flat().length,summary(data).length);
-  assert.equal(views[2][0].remaining,9);
+  assert.equal(views[2][0].remaining,null);
+  assert.equal(views[2][0].metric,'17 次');
   assert.deepEqual(channelItems(data,'workbuddy'),views[0]);
 });
 

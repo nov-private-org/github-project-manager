@@ -44,7 +44,7 @@ export function useProcessing() {
       state.blocked ? '暂停 · '+state.blocked : '自动整理为待审任务 · 不执行')}</div>
     <details><summary>使用条件</summary>
       <p>{state?.local?'三选一，本机模式需保持 GPM 运行。':'此处仅控制云端。'}关闭当前项只收件。已发出的请求可能完成。</p>
-      <p>Magpie 仅用免费白名单，保留一半额度，对账异常暂停。豆包 CLI 免费余额未核实，暂不调用。无付费回退。</p>
+      <p>Magpie 仅用免费白名单，不限每日请求次数。tokens 和积分各保留 50%，任一不足或对账异常即暂停。豆包 CLI 免费余额未核实，暂不调用。无付费回退。</p>
       {state?.local&&<p>Dot 需有效订阅和试跑对账。仅选中不会发送原文。</p>}
       <p>图片识字、视频转写与摘录可在云端离线完成。</p>
     </details>

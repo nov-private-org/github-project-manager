@@ -114,17 +114,16 @@ test('credit retention, non-free catalog and normal/exhausted 429 never use paid
     assert.equal(f.requests.length,0);assert.equal(f.used,0);assert.equal(f.paid,0);assert.equal(f.cli,0);
   }
 });
-test('real GPM + VT legacy and QA share the identical free account and daily cap',async t=>{
+test('real GPM + VT legacy and QA share balance checks without a daily cap',async t=>{
   const f=await fixture(t,{dailyLimit:2});
   const old=await req(f.sock,'/summary',{system:'s',prompt:'p',max_tokens:1,free_only:true});
   assert.deepEqual(old,{status:200,body:{text:'完成'}});
   assert.equal(f.used,1);
   assert.equal((await req(f.sock)).status,200);
-  assert.equal((await req(f.sock)).body.dispatched,false);
-  assert.equal(f.used,2);
-  await assert.rejects(f.router.route('gpm',msg,{external429:true,maxTokens:700}),/每日请求/);
-  assert.equal(f.used,2);
-  assert.equal(f.requests.length,1);assert.equal(f.paid,0);assert.equal(f.cli,0);
+  assert.equal((await req(f.sock)).status,200);
+  await f.router.route('gpm',msg,{external429:true,maxTokens:700});
+  assert.equal(f.used,4);
+  assert.equal(f.requests.length,2);assert.equal(f.paid,0);assert.equal(f.cli,0);
 });
 test('upstream 429 halts shared audit and records per-model Retry-After; never retries or invokes paid',async t=>{
   const f=await fixture(t,{fetch:async()=>new Response('',{status:429,headers:{'Retry-After':'300'}})});
@@ -202,17 +201,19 @@ test('raw JSON payload is bounded before any model dispatch',async t=>{
   });
   assert.equal(r.status,413);assert.equal(r.body.dispatched,false);assert.equal(f.requests.length,0);
 });
-test('eight mock turns on shared account, bounded output receipts and cap reset prohibited',async t=>{
+test('bounded output receipts continue past eight turns until credit reserve',async t=>{
   const f=await fixture(t,{dailyLimit:8});
   for(let i=1;i<=8;i++){
     const r=await req(f.sock,'/qa',{...fixturePrompt,prompt:'合成问题 '+i,max_tokens:700});
     assert.equal(r.status,200);assert.equal(r.body.max_tokens,700);
   }
-  const last=await req(f.sock,'/qa',{...fixturePrompt,prompt:'第九次尝试'});
+  assert.equal((await req(f.sock)).status,200);
+  f.balance.balance=105;
+  const last=await req(f.sock,'/qa',{...fixturePrompt,prompt:'到达积分保留线'});
   assert.equal(last.status,503);assert.equal(last.body.dispatched,false);
-  assert.equal(f.requests.length,8);assert.equal(f.used,8);
+  assert.equal(f.requests.length,9);assert.equal(f.used,9);
   assert(f.requests.every(r=>r.body.max_tokens===700&&!Object.hasOwn(r.body,'tools')));
-  assert.equal(f.balance.balance,106);assert.equal(f.paid,0);assert.equal(f.cli,0);
+  assert.equal(f.balance.balance,105);assert.equal(f.paid,0);assert.equal(f.cli,0);
 });
 test('bounded QA leaves paid day/counters/config unchanged even across an old paid-ledger day',async t=>{
   const f=await fixture(t),file=path.join(f.home,'model-routes.private.json');
@@ -240,7 +241,6 @@ test('capabilities reports actual read-only shared gate, not inference availabil
     [{gateway:{catalog:async()=>members.map(id=>({id,free:false}))}},'FREE_UNVERIFIED'],
     [{gateway:{read:()=>null}},'FREE_UNBOUND'],
     [{gateway:{writer:()=>({free:false,dailyLimit:8})}},'FREE_DISABLED'],
-    [{gateway:{used:()=>16}},'DAILY_LIMIT'],
     [{gateway:{connection:()=>({signedIn:false,safe:true})}},'CONNECTION_UNAVAILABLE'],
     [{gateway:{checkpoint:()=>{throw Error('missing receipt source');}}},'LEDGER_UNAVAILABLE']
   ]){

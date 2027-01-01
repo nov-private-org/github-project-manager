@@ -69,7 +69,7 @@ test('AI 和手稿互不覆盖，额度不足不调模型，失败按平台重�
   let resolve;
   const pending=new Promise(r=>{resolve=r});
   let n=0;
-  const job=await generate(pool,input,{remaining:()=>2,write:()=>++n===1?pending:null});
+  const job=await generate(pool,input,{remaining:()=>null,write:()=>++n===1?pending:null});
   await update(id,'在模型返回前，我已经写完了。','xiaohongshu');
   await assert.rejects(generate(pool,input,{remaining:()=>2}),{status:409});
   const result={model:'test',texts:['用手机把最开始的想法保存下来','没带电脑能不能完成一篇文案？','我想直接选一张路上的照片当封面']};

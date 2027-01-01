@@ -67,15 +67,15 @@ export function quotaDisplayBlocked(status,guard,meter,now=Date.now()){
   if(token==='not-limited')return 'Token 上限未知';
   return null;
 }
-export function summary({quota:q,trends:t,limit,used,modelContext:context,stale=false,now=Date.now()}){
+export function summary({quota:q,trends:t,used,modelContext:context,stale=false,now=Date.now()}){
   const guard=creditGuard(q,stale,now);
   const c=q?.credits;
   const items=[{group:'workbuddy',title:'账号积分',name:'WorkBuddy AI · 积分',
     metric:guard.state==='unknown'?(Number.isFinite(c?.remaining)&&Number.isFinite(c?.limit)?fmt(c.remaining)+' / '+fmt(c.limit)+' 点 · 仅历史余额':'余额待核'):undefined,
     remaining:guard.state==='unknown'?null:c?.remaining,limit:guard.state==='unknown'?null:c?.limit,
     detail:'账号共享积分 ≠ 免费模型费率（目录零价不等于实际回执）\n'+guard.label+'\n本地 50% 保留线是预防保护，不是模型计费规则\n更新 '+time(q?.asOf)},
-    {group:'gpm',name:'GPM · 今日共享请求',remaining:limit-used,limit,
-      detail:'已用 '+fmt(used)+' / '+fmt(limit)+' 次 · UTC 日界'}];
+    {group:'gpm',name:'GPM · 今日共享请求',remaining:null,limit:null,metric:fmt(used)+' 次',
+      detail:'按 UTC 日统计，不设每日次数上限。免费模型的 tokens 和积分各保留 50%，任一不足即暂停。'}];
   for(const m of modelRows(q,context)){
     if(m.model.endsWith('/hy4.1-flash'))continue;
     const status=modelStatus(context,m.model), blocked=quotaDisplayBlocked(status,guard,m,now);

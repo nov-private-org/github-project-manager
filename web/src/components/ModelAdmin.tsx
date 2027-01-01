@@ -29,7 +29,7 @@ type State = {
   trends?:{synced:boolean;at?:number;hy:Trend;native?:Trend;mira:Trend;cli:Trend;legacy?:number};
   vendors:string[]; paid:Channel[]; doubao:boolean; installed:boolean; log:Receipt[];
   cool:Record<string,number>; policy?: Policy & {free?:boolean}; pauseReason?: string;
-  used:number;limit:number; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
+  used:number;limit:number|null; quota?:{models:Meter[];credits:{remaining:number;limit:number};synced:boolean;asOf:number};
 };
 const fmt=(n?:number|null)=>n==null?'未知':n.toLocaleString('zh-CN',{maximumFractionDigits:3});
 const time=(t?:number|string)=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'—';

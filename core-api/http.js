@@ -615,7 +615,7 @@ function createCoreApi(options = {}) {
     const runSync = async () => {
       try {
         const cloud=processing.device==='cloud';
-        const blocked=aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO==='0'?'定时整理已停用':aiDeps.inboxBudget?.()<2?'今日可用请求不足两次，等待每日额度重置':'');
+        const blocked=aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO==='0'?'定时整理已停用':aiDeps.inboxBlocked?.()||'');
         const dotStatus=dot?.reconcile(await processing.read(pool));
         await processing.heartbeat(pool,blocked,cloud?await inbox.receipt():null,dotStatus);
         if(cloud && !(await inbox.syncOnce({limit:200})).skipped)

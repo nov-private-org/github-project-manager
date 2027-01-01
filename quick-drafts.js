@@ -58,7 +58,7 @@ async function compose(platform, source, write, storyId) {
     const versions=STYLES[platform].map((card,i)=>({style:card.name,text:result.texts[i].trim()}));
     return {versions,model:result.model||'AI'};
   } catch(e) {
-    return {error:e.message==='timeout'?'等待超过 90 秒':e.message==='quota'?'免费模型未开启或今日次数已用完':'模型调用失败'};
+    return {error:e.message==='timeout'?'等待超过 90 秒':e.message==='quota'?'免费模型未开启或额度不足':'模型调用失败'};
   } finally { clearTimeout(timer); }
 }
 const fail=(msg,status=400)=>{throw Object.assign(Error(msg),{status})};

@@ -56,8 +56,8 @@ test('429 without a verifiable receipt stops the group instead of retrying a sec
   assert.deepEqual(f.calls,[members[0]]);
   assert.equal(f.ctx.read().incident.kind,'receipt');
 });
-test('reserve, changed prices and cap block inference, no fallback',async()=>{
-  for(const opts of [{connection:()=>({signedIn:true,safe:false})},{used:()=>16},{catalog:async()=>members.map(id=>({id,free:false}))},
+test('reserve, changed prices and disabled gateway block inference, no fallback',async()=>{
+  for(const opts of [{connection:()=>({signedIn:true,safe:false})},{catalog:async()=>members.map(id=>({id,free:false}))},
     {writer:()=>({free:false})},{measure:async()=>({...fixture().balance,left:51000})}]){
     const f=fixture(opts);
     await assert.rejects(f.chat([]));
@@ -145,8 +145,8 @@ test('不同暂停原因保留数字快照和已批准组，隐去内容，暂�
     assert.equal(f.ctx.read().paused,undefined);
   }
 });
-test('调用前区分未登录、每日上限、保留线、账本不完整和限流',async()=>{
-  for(const [extra,re] of [[{connection:()=>({signedIn:false,safe:true})},/登录/],[{used:()=>16},/每日请求/],
+test('调用前区分未登录、保留线、账本不完整和限流',async()=>{
+  for(const [extra,re] of [[{connection:()=>({signedIn:false,safe:true})},/登录/],
     [{measure:async()=>({...fixture().balance,balance:49})},/积分保留线/],
     [{measure:async()=>({...fixture().balance,left:50500,used:49500})},/token 保留线/],
     [{measure:async()=>({...fixture().balance,missing:1})},/记录不完整/],
@@ -183,8 +183,27 @@ test('write failure leaves gateway blocked without repeating inference',async()=
   assert.equal(f.calls.length,1);
 });
 
-test('inbox stops at half the daily request allowance before dispatch',async()=>{
-  const f=fixture({used:()=>8});
-  await assert.rejects(f.chat([],{freeOnly:true,inboxReceipt(){}}),/每日请求保留线/);
-  assert.equal(f.calls.length,0);
+test('inbox counts do not block requests at the former half and daily caps',async()=>{
+  for(const count of [8,16,100]){
+    const f=fixture({used:()=>count});
+    assert.equal((await f.chat([],{freeOnly:true,inboxReceipt(){}})).model,members[0]);
+    assert.equal(f.calls.length,1);
+    assert.equal(f.inboxBlocked(),'');
+  }
+});
+test('inbox protects both half balances, rejects unknown limits and resumes after refresh',async()=>{
+  for(const [patch,reason] of [[{balance:50},/积分保留线/],[{left:50000,used:50000},/token 保留线/],
+    [{left:60000,used:40000},/token 保留线/],[{left:null,limit:null},/上限未知/]]){
+    const f=fixture();
+    const prior={...f.balance};
+    Object.assign(f.balance,patch);
+    const opts={freeOnly:true,inboxReceipt(){},maxTokens:11000};
+    await assert.rejects(f.chat([],opts),reason);
+    assert.match(f.inboxBlocked(),reason);
+    assert.equal(f.calls.length,0);
+    Object.assign(f.balance,prior);
+    await f.chat([],opts);
+    assert.equal(f.calls.length,1);
+    assert.equal(f.inboxBlocked(),'');
+  }
 });

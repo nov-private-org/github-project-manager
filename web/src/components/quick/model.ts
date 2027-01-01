@@ -19,7 +19,7 @@ export type Topic = {
   posts:{id:string;platform:Channel;version:number;at:string;url:string;snapshot:Edit}[];
 };
 export type Desk = {
-  draft:Topic|null;items:{id:string;day:string;label:string;posted:number}[];remaining:number;
+  draft:Topic|null;items:{id:string;day:string;label:string;posted:number}[];remaining:number|null;
 };
 export type Imported = {source:string;rows:Record<Channel,Copy>};
 export type Legacy = {day:string;source:string;token:string};

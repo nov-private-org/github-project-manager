@@ -2686,7 +2686,8 @@ const draftSync=syncOwner?require('./draft-sync').create({
 }):null;
 function draftRemaining(){
   const writer=draftConfig().writer;
-  return writer?.free===true&&Number.isInteger(writer.dailyLimit)?Math.max(0,writer.dailyLimit-(usageToday()['daily-magpie']||0)):0;
+  // null means metered per request. Never turn a token balance into a request count.
+  return writer?.free===true ? null : 0;
 }
 function writeQuickDraft(messages,accept){
   const task=writeDraft(draftConfig().writer,messages,accept,{temperature:0.3,maxTokens:1800});
@@ -2695,7 +2696,7 @@ function writeQuickDraft(messages,accept){
 }
 function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
   const id=video?'video-magpie':'daily-magpie';
-  if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
+  if(config?.free!==true)return;
   return routeText(messages,{purpose:video?'videoDraft':'writing',temperature,maxTokens,freeOnly:true}).then(r=>{
     bumpUsage(id);
     onModel?.(r.model)?.(r.usage||{});
@@ -2816,7 +2817,7 @@ const distillGateway=magpie.create({
     return {signedIn:plugin?.signedIn===true,safe:!!config&&!fallback};
   },
   catalog:magpie.catalog,run:magpie.run,read:readBinding,write:value=>writeJson(bindingFile,value),
-  writer:()=>draftConfig().writer,used:()=>usageToday()['distill-magpie']||0,
+  writer:()=>draftConfig().writer,
   bump:()=>bumpUsage('distill-magpie'),chat:chatOnce,fallback:chatWithFallback,
   async measure(model){
     const q=await routeQuota(true);
@@ -2868,7 +2869,7 @@ const quotaOverview=require('./quota-overview').create(async force=>{
   const q=await routeQuota(force).catch(()=>null);
   let trends;
   try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
-  return {trends,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+  return {trends,limit:null,used:usageToday()['distill-magpie']||0,
     quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null};
 });
 function routeText(messages,opts={}){
@@ -2912,7 +2913,7 @@ function getCoreApi() {
       loadDistillArchive: async id => {const owner=await currentLogin();return owner?videoHistory.get(owner,id):null;}
     });
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ inboxBudget:()=>Math.floor((draftConfig().writer?.dailyLimit||0)/2)-(usageToday()['distill-magpie']||0), readHistory:modelRouter.readHistory, chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()) || (readBinding()?.free===true?'':'尚未绑定免费模型组'), distillChat:routeText });
+    coreApiShared.setAI?.({ inboxBlocked:distillGateway.inboxBlocked, readHistory:modelRouter.readHistory, chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()) || (readBinding()?.free===true?'':'尚未绑定免费模型组'), distillChat:routeText });
   }
   return coreApiShared;
 }
@@ -2990,7 +2991,7 @@ const server = http.createServer(async (req, res) => {
         if (url.search) throw bad('搜索词请放在请求体中');
         const {searchConfig,searchShop,readSearchBody} = await import('./web/src/components/shop/search.mjs');
         const env = {...process.env,...readJson(path.join(CONF_DIR,'shop-search.json'),{})};
-        const gpm = env.SHOP_MODEL==='gpm' && draftRemaining()>0 ? async messages=>{
+        const gpm = env.SHOP_MODEL==='gpm' && draftRemaining()!==0 ? async messages=>{
           const r = await routeText(messages,{purpose:'shop',temperature:0,maxTokens:110,freeOnly:true,auditFree:true,external429:true});
           bumpUsage('daily-magpie');
           return r;
@@ -3073,8 +3074,8 @@ const server = http.createServer(async (req, res) => {
             // Preserve the date-based contract and its original storage for old clients.
             if (!Object.hasOwn(item,'action')) {
               const quick=require('./quick-drafts');
-              if ((item.retry?1:new Set(Array.isArray(item.platforms)?item.platforms:quick.ALLOWED).size)>draftRemaining())
-                throw bad('今日备稿次数不足，请减少平台数量或稍后再试',409);
+              if (draftRemaining()===0)
+                throw bad('免费备稿未开启',409);
               const {date,batch}=quick.start({topic:item.topic,platforms:item.platforms,retry:item.retry,date:item.date,
                 home:CONF_DIR,write:writeQuickDraft});
               return json(res,{ok:true,date,batch},202);
@@ -3601,7 +3602,7 @@ const server = http.createServer(async (req, res) => {
           const policy=readBinding();
           let trends;
           try{trends=videoLedger.trends(await currentLogin(),await modelRouter.cliHistory());}catch{}
-          return json(res,{...data,trends,pauseReason:magpie.pauseReason(policy),diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:draftConfig().writer?.dailyLimit,used:usageToday()['distill-magpie']||0,
+          return json(res,{...data,trends,pauseReason:magpie.pauseReason(policy),diagnostic:app==='gpm'?getCoreApi().probe.status():undefined,policy,limit:null,used:usageToday()['distill-magpie']||0,
             quota:q?{models:q.models,credits:q.credits,asOf:q.asOf,synced:q.ledger.synced&&!q.ledger.partial}:null});
         }catch(e){return json(res,{error:e.status===400?e.message:'线路管理暂不可用'},e.status||503);}
       }

@@ -66,6 +66,8 @@ function loginLink(output){
   }
 }
 function create(ctx){
+  let inboxBlocked='';
+
   let login='idle',busy=false,calling=false;
   let stopped=false;
   let lastSuccess=null,lastLimit=null;
@@ -150,7 +152,6 @@ function create(ctx){
       if(!signedIn||!safe)return no('CONNECTION_UNAVAILABLE');
       const w=ctx.writer();
       if(w?.free!==true)return no('FREE_DISABLED');
-      if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit)return no('DAILY_LIMIT');
       const models=await ctx.catalog();
       let reason='FREE_UNVERIFIED';
       for(const model of policy.members){
@@ -163,7 +164,7 @@ function create(ctx){
         if(before.limit===null){reason='TOKEN_LIMIT_UNKNOWN';continue;}
         // Conservative allowance for a short text and the maximum QA output;
         // the actual transcript/prompt token reserve is checked again on POST.
-        if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=qa.maxTokens+1024)){
+        if(budget.gate(before)!=='可用'||before.left-before.limit/2<=qa.maxTokens+1024){
           reason='TOKEN_RESERVE';continue;
         }
         ctx.checkpoint(true); // confirm the shared receipt source is a readable regular file; no write
@@ -174,8 +175,6 @@ function create(ctx){
            !same(groups().find(g=>g.id===policy.id)?.members,policy.members))return no('FREE_UNBOUND');
         if(!nowConnection.signedIn||!nowConnection.safe)return no('CONNECTION_UNAVAILABLE');
         if(nowWriter?.free!==true)return no('FREE_DISABLED');
-        if(!Number.isSafeInteger(nowWriter.dailyLimit)||nowWriter.dailyLimit<1||ctx.used()>=nowWriter.dailyLimit)
-          return no('DAILY_LIMIT');
         if(!validReading(before))return no('LEDGER_UNAVAILABLE');
         return {available:true,reason:null};
       }
@@ -214,13 +213,12 @@ function create(ctx){
         check(validReading(before),'用量记录不完整或过期，尚未发送请求');
         if(before.unavailable){skipped.add(before.until?'请求限流，等待恢复':'模型暂不可用');continue;}
         if(before.balance<=before.credits/2){skipped.add('已到积分保留线');continue;}
-        if((opts.boundedQA||opts.beforeSend)&&before.limit===null){skipped.add('Token 窗口上限未知');continue;}
-        if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
-          Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048))){skipped.add('预计会触及 token 保留线');continue;}
+        if(before.limit===null){skipped.add('Token 窗口上限未知');continue;}
+        if(budget.gate(before)!=='可用'||before.left-before.limit/2<=
+          Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048)){skipped.add('预计会触及 token 保留线');continue;}
         const w=ctx.writer();
         check(w?.free===true,'免费开关关闭');
-        if(!Number.isSafeInteger(w.dailyLimit)||w.dailyLimit<1||ctx.used()>=w.dailyLimit){skipped.add('已达工作台每日请求上限');break;}
-        if(opts.inboxReceipt && ctx.used()>=Math.floor(w.dailyLimit/2))throw Error('已到每日请求保留线');
+        if(opts.inboxReceipt)inboxBlocked='';
         verifyConnection();
         if(opts.boundedQA)opts.signal?.throwIfAborted();
         const readReceipt=ctx.checkpoint(opts.boundedQA===true);
@@ -273,10 +271,11 @@ function create(ctx){
           ...(opts.boundedQA?{qaVerified:true}:{}),
           ...(typeof returned==='string'&&/^[a-z0-9._/-]{1,100}$/i.test(returned)?{reportedModel:returned}:{})};
       }
+      if(opts.inboxReceipt)inboxBlocked=[...skipped].join('，');
       throw Object.assign(Error('免费组暂不可用。'+[...skipped].join('，')),{status:400});
     }finally{calling=false;}
   }
-  return {handle,chat,qaAvailability};
+  return {handle,chat,qaAvailability,inboxBlocked:()=>inboxBlocked};
 }
 async function run(args){
   try{await promisify(execFile)(cli,args,{timeout:15000});}

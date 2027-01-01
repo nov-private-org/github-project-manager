@@ -452,8 +452,7 @@ async function autoTick(deps) {
       `SELECT count(*)::int AS c FROM inspirations WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')`
     );
     if (!r.rows[0]?.c) return { skipped: 'empty' };
-    // Keep each automatic pass within one draft batch, with space for both stages.
-    if(deps.aiDeps.inboxBudget && deps.aiDeps.inboxBudget()<2)return {skipped:'daily-reserve'};
+    // Each request, including retries and the second stage, checks the live gateway balance.
     return await run({ ...deps, ...deps.aiDeps, body:{maxItems:8,auto:true} });
   } catch (e) {
     return { ok: false, error: String(e.message || e).slice(0, 200) };

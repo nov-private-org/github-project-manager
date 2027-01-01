@@ -19,7 +19,7 @@ type Issue={
   cards?:{title:string}[]; images?:string[];
   sources?:{date:string;name:string;url:string}[];
 };
-type Archive={remaining?:number;sync?:SyncInfo;today:string;line:string;lines:Record<string,string[]>;dates:string[];draft:Issue|null;previous?:Issue|null};
+type Archive={remaining?:number|null;sync?:SyncInfo;today:string;line:string;lines:Record<string,string[]>;dates:string[];draft:Issue|null;previous?:Issue|null};
 
 const LINES:Record<string,string>={
   'baxian':'八仙读数据','aiblog':'AI博主日常','video-transcriber':'视频转文字',

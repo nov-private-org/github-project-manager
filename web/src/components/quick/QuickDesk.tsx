@@ -190,7 +190,7 @@ function Composer({moduleId,initial,busy,error,create,cancel,unlink}:{
 }
 
 function Workspace({draft,remaining,refresh,committed,openModule}:SourceProps & {
-  draft:Topic;remaining:number;refresh:()=>void;committed:(key:string,edit:Edit)=>void
+  draft:Topic;remaining:number|null;refresh:()=>void;committed:(key:string,edit:Edit)=>void
 }) {
   const last=draft.lastSlot?.split(':');
   const [p,pick]=useState<Channel>(()=>platforms.find(x=>x===last?.[0])||platforms[0]);
@@ -237,20 +237,20 @@ function Workspace({draft,remaining,refresh,committed,openModule}:SourceProps & 
     <Editor key={p+':'+version} draft={draft} platform={p} version={version} committed={committed} refresh={refresh}/>
     <Modal title="按选题生成三个版本" open={!!selected} onCancel={()=>{if(!busy)select(undefined);}}
       onOk={generate} okText="开始生成" cancelText="返回" confirmLoading={busy}
-      okButtonProps={{disabled:!eligible||!targets.length||targets.length>remaining||!!running.length}}>
+      okButtonProps={{disabled:!eligible||!targets.length||(remaining!==null&&targets.length>remaining)||!!running.length}}>
       <div className="qw-generate">
         <pre className="qw-snapshot">{draft.source}</pre>
         <strong>叙述思路</strong>
         <StoryPicker optional disabled={busy} value={story} onChange={setStory}/>
-        <p>按选定写法处理上面的原话，不发送手稿或素材。每个平台用 1 次，今天剩余 {remaining} 次。手稿、图片和视频会保留。</p>
+        <p>按选定写法处理上面的原话，不发送手稿或素材。每个平台请求一次，逐次核对额度并保留一半。手稿、图片和视频会保留。</p>
         <div className="qw-row">
           {platforms.map(k=><Checkbox key={k} checked={targets.includes(k)} disabled={!available.includes(k)||busy}
             onChange={e=>select(e.target.checked?[...targets,k]:targets.filter(x=>x!==k))}>
             {channels[k].name}{draft.variants[k]?.versions?'（已有）':''}</Checkbox>)}
         </div>
         {!eligible?<p role="alert">请新建一条 4 到 120 字的选题，现有手稿不受影响。</p>:
-          !remaining?<p role="alert">未开启免费备稿或次数已用完。仍可继续写手稿。</p>:
-          targets.length>remaining&&<p role="alert">请选择不超过 {remaining} 个平台。</p>}
+          remaining===0?<p role="alert">免费备稿未开启。仍可继续写手稿。</p>:
+          remaining!==null&&targets.length>remaining&&<p role="alert">请选择不超过 {remaining} 个平台。</p>}
         {error&&<p role="alert">{error}</p>}
       </div>
     </Modal>

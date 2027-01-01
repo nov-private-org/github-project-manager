@@ -214,7 +214,8 @@ async function generate(pool,input,{write,remaining}) {
   const story=storyById(input.story);
   const platforms=[...new Set(input.platforms.map(channel))];
   if (running) fail('正在生成其他稿件，请稍后再试',409);
-  if (remaining()<platforms.length) fail('今日备稿次数不足，可继续编辑手稿',409);
+  const available=remaining();
+  if (available!==null && available<platforms.length) fail('免费备稿不可用，可继续编辑手稿',409);
   running=true;
   let launched=false;
   try {

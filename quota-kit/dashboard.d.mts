@@ -38,7 +38,7 @@ export function modelRows<T extends Meter>(q:{models:T[]}|undefined,context:Mode
 export function modelProbeGuard(m?:Meter):{state:'blocked'|'open'|'not-limited'|'unknown';label:string;headroom?:number;need?:number};
 export function quotaDisplayBlocked(status:ModelStatus,guard:ReturnType<typeof creditGuard>,meter?:Meter,now?:number):string|null;
 export function summary(data: {
-  limit:number; used:number;
+  limit:number|null; used:number;
   quota?:Quota; modelContext?:ModelContext; stale?:boolean;now?:number;
   trends?:{receipt?:{at:number;before:number;after:number;listed:number;free:boolean};sessions?:{latest:number;recent:number};synced:boolean;hy:Trend;native?:Trend;mira:Trend;cli:Trend};
 }):QuotaItem[];
