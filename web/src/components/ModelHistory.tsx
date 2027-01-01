@@ -1,3 +1,4 @@
+import { SubscriptionQuota } from './Briefing';
 import { InboxControls } from './InboxProcessing';
 import {useEffect,useState} from 'react';
 import {Alert, Button, Card, Input, Select, Space, Table, Tag} from 'antd';
@@ -14,12 +15,11 @@ type History={logs:Row[];inbox:Conversion[];updated:Record<string,string>};
 const format=(n?:number)=>n==null?'未知':n.toLocaleString('zh-CN');
 const time=(n:string|number)=>new Date(n).toLocaleString('zh-CN',{hour12:false});
 const device=(s?:string)=>s==='mac'?'本机':s==='cloud'?'云端':'设备未知';
-const start='/admin/models?view=history';
 const purposes:Record<string,string>={
   sample:'收件箱 → 任务看板（脱敏试跑）',group:'收件箱 → 灵感模块分组',draft:'灵感模块 → 起草看板任务',
   modules:'灵感模块整理',video:'视频提取 · 总结',videoDraft:'视频备稿',writing:'备稿中心 · 起草',
   shop:'万能购 · 搜索',review:'任务池 · 材料复核',probe:'模型试跑',distill:'文字蒸馏',
-  qa:'视频问答',vtText:'VT 文字处理',text:'单条文字起草',
+  qa:'视频问答',vtText:'视频转文字处理',text:'单条文字起草',
 };
 const states:Record<string,string>={pending_approval:'待审核，未执行',available:'待领取',claimed:'进行中',
   submitted:'待验收',completed:'已完成',rejected:'已驳回',paused:'已搁置',cancelled:'已取消'};
@@ -59,7 +59,7 @@ function Result({row:r}:{row:Row}){
 }
 export default function ModelHistory(){
   const vt=location.pathname==='/admin/vt';
-  const inbox=new URLSearchParams(location.search).get('tab')==='inbox';
+  const inbox=!vt&&new URLSearchParams(location.search).get('tab')==='inbox';
   const [data,setData]=useState<History>();
   const [error,fail]=useState(false);
   const [tick,reload]=useState(0);
@@ -88,16 +88,16 @@ export default function ModelHistory(){
     .join(' ').toLowerCase().includes(term.trim().toLowerCase()));
   const metered=rows.filter(r=>r.total!=null);
   return <main className="model-admin">
-    <Space wrap><h2>模型管理</h2><Button href="/radar#inbox">收件箱</Button>
-      <Button href={location.pathname}>额度与线路</Button><Button href="/video#usage">视频使用记录</Button></Space>
-      {!vt && <InboxControls/>}
     <Space wrap>
-      <Button type={!vt&&!inbox?'primary':'default'} href={start}>GPM 用量</Button>
-      <Button type={vt?'primary':'default'} href="/admin/vt?view=history">VT 用量</Button>
-      <Button type={inbox?'primary':'default'} href={start+'&tab=inbox'}>收件箱转化</Button>
+      <h2>{inbox?'飞书转换':vt?'视频转文字用量':'模型管理'}</h2>
+      {inbox&&<Button href="/radar#inbox">收件箱</Button>}
+      <Button href={location.pathname}>额度与线路</Button>
+      {vt&&<Button href="/video#usage">视频使用记录</Button>}
     </Space>
+    {!vt&&!inbox&&<SubscriptionQuota refreshKey={tick}/>}
+    {!vt&&<InboxControls/>}
     {error&&<Alert type="error" title="暂时无法更新记录，请重试"/>}
-    <Card title={inbox?'收件箱转化记录':(vt?'VT':'GPM')+' 模型使用记录'} extra={<Button onClick={()=>reload(n=>n+1)}>刷新</Button>}>
+    <Card title={inbox?'收件箱转化记录':vt?'视频转文字调用记录':'GPM 模型使用记录'} extra={<Button onClick={()=>reload(n=>n+1)}>刷新</Button>}>
       <Space wrap>
         <Input allowClear placeholder="搜索任务、灵感、模块或模型" value={term} onChange={e=>search(e.target.value)}/>
         <Select aria-label="设备" value={host} onChange={select} options={['all','cloud','mac'].map(value=>({value,label:value==='all'?'全部设备':device(value)}))}/>

@@ -81,7 +81,7 @@ const routes:RouteObject[]=[
     {path:'jobs',element:<Jobs/>},
     {path:'admin/shop',element:<ShopChannelAdmin/>,handle:'shop'},
     {path:'admin/models',element:<Models/>,handle:'model-admin'},
-    {path:'admin/vt',element:<Models/>,handle:'model-admin'},
+    {path:'admin/vt',element:<Models/>,handle:'video-usage'},
   ]},
 ];
 
@@ -91,7 +91,8 @@ function Workspace() {
   const view=new URLSearchParams(route.search).get('view');
   const homeKey=view==='table'||view==='graph'?'board':
     view==='rental'||view==='shop'||view==='jobs'?view:'home';
-  const current=leaf?.handle ?? leaf?.path ?? homeKey;
+  const inbox=leaf?.handle==='model-admin' && view==='history' && new URLSearchParams(route.search).get('tab')==='inbox';
+  const current=inbox?'inbox-history':leaf?.handle ?? leaf?.path ?? homeKey;
   const login=useBoard(s=>s.login);
   const authed=useBoard(s=>s.authed);
   const aiOpen=useBoard(s=>s.aiOpen);

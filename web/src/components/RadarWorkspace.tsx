@@ -1,5 +1,4 @@
 import { useLocation, useNavigate } from 'react-router';
-import ModelNav from './ModelNav';
 import { pageSnapshot } from '../pageSnapshot';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import InboxPanel from './RadarInbox';
@@ -97,7 +96,6 @@ export default function RadarWorkspace() {
         {tab === 'atlas' && <Suspense fallback={<p>正在加载地球…</p>}><Atlas board /></Suspense>}
         {tab === 'runs' && <Suspense fallback={<p>正在读取执行记录…</p>}><BlueRuns /></Suspense>}
       </main>
-      <ModelNav/>
     </>
   );
 }

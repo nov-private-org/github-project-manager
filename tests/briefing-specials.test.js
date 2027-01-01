@@ -93,3 +93,18 @@ test('weekly mirror only supplies a missing verified display meter',()=>{
   for(const change of [{verified:false},{at:101},{reset:100},{used:null},{used:101},{used:-1},{reset:9999999}])
     assert.equal(withWeekly(feed,{...q,...change},100),feed);
 });
+
+test('subscription display keeps provider readings, periods and links isolated', () => {
+  const {subscriptionCard}=require('../briefing-specials');
+  const reading={used:14, at:100, reset:200, verified:true};
+  const q={...reading,plan:'Pro 100'};
+  const legacy=subscriptionCard(q);
+  assert.equal(legacy.label,'ChatGPT Pro 100');
+  assert.equal(legacy.period,'Codex 周额度');
+  assert.deepEqual(legacy.reading,reading);
+  const alt={provider:'gemini',label:'Gemini',period:'日额度'};
+  assert.deepEqual(subscriptionCard(q,alt),{...alt,reading:null});
+  assert.deepEqual(subscriptionCard(q,{...alt,usageUrl:'javascript:alert(0)',reading:{...reading,extra:1}}),{...alt,reading});
+  assert.equal(subscriptionCard(q,{...alt,reading:{...reading,used:101}}).reading,null);
+  assert.equal(subscriptionCard(q,null),null);
+});

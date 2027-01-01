@@ -9,7 +9,8 @@ import './briefing.css';
 type Post = { template?:{title:string;text:string}; evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
 type Feed = { ascend?:{at:number;url:string;excerpt:string}; shared?:{topic:string;count:number}[]; at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
-  quota:null|{verified?:boolean;plan?:string;used:number;reset:number;at:number} };
+  subscription:null|{provider:string;label:string;period:string;usageUrl?:string;
+    reading:null|{verified:boolean;used:number;reset:number;at:number}} };
 const external = {target:'_blank',rel:'noreferrer'};
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const date = (t:number)=>clock.format(t*1000);
@@ -54,18 +55,20 @@ export function SubscriptionQuota({refreshKey}:{refreshKey:number}){
 
 function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
   const {data,now,error,busy,refresh}=feed;
-  const q=data?.quota, s=data?.signal;
+  const card=data?.subscription;
+  const q=card?.reading, s=card?.provider==='codex'?data?.signal:null;
   const valid=q && q.reset>now && q.at<=now && Number.isFinite(q.used) && q.used>=0 && q.used<=100;
   const announced=!error&&resetConfidence(s??null,data?.sources.find(a=>a.name==='Tibo'),now)==='高';
   return <>
     {error && <p role="alert">读取失败或超时，请重试。</p>}
     {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
-    <section className="bf-summary bf-account" data-tone={!valid||error||now-q.at>1800?'muted':q.used>70?'low':q.used>20?'medium':'ready'} aria-label="Codex 额度与重置">
+    <section className="bf-summary bf-account" data-tone={!valid||error||now-q.at>1800?'muted':q.used>70?'low':q.used>20?'medium':'ready'} aria-label="订阅额度与重置">
       <div>
-        <div className="bf-line"><strong>{q?.plan?'ChatGPT '+q.plan:'GPT 订阅'} · Codex 周额度</strong><a {...external} href="https://chatgpt.com/codex/settings/usage">核对用量 ↗</a></div>
-        <h2 role="status">{valid?(error||now-q.at>1800?'上次剩余 ':'剩余 ')+Number((100-q.used).toFixed(1))+'%':error?'暂不可用':q?(q.reset<=now?'上周记录已过期':'额度记录异常'):data?'尚无周额度记录':'读取中…'}</h2>
+        <div className="bf-line"><strong>{card?card.label+' · '+card.period:'订阅额度'}</strong>
+          {card?.usageUrl&&<a {...external} href={card.usageUrl}>核对用量 ↗</a>}</div>
+        <h2 role="status">{valid?(error||now-q.at>1800?'上次剩余 ':'剩余 ')+Number((100-q.used).toFixed(1))+'%':error?'暂不可用':q?(q.reset<=now?'本期记录已过期':'额度记录异常'):data?'暂无额度记录':'读取中…'}</h2>
         {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor={window.QuotaKit.batteryColor((100-q.used)/100)}/>}
-        <small>{q?(q.verified?'已核验':'会话记录')+' · '+date(q.at)+' 采集':data?'快讯已读取，额度尚未同步':''}
+        <small>{q?(q.verified?'已核验':'会话记录')+' · '+date(q.at)+' 采集':data?'等待额度同步':''}
           {data && ' · 每分钟检查'}
           <Button type="link" size="small" loading={busy} onClick={refresh}>重新读取</Button>
         </small>
@@ -254,7 +257,8 @@ export default function Briefing(){
         <small>{data && (data.xAt?'X 每分钟检查 · '+date(data.xAt)+' 北京时间':'X 上次同步 '+date(data.at))+' · 社区每 10 分钟同步'}</small>
         <Button type="primary" href="/drafts/tech">技术口播</Button>
         <Button icon={<ReloadOutlined/>} loading={feed.busy} onClick={feed.refresh}>刷新</Button></div></header>
-      <div className="bf-box"><Summary feed={feed}/></div>
+      {feed.error && <p role="alert">快讯读取失败，请刷新重试。</p>}
+      {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
       <div className="bf-layout">
         <section className="bf-box">
           <div className="bf-tools">{['全部','热门','X 原帖','发现','AI','前后端','额度','全部搜索'].map(t=>

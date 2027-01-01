@@ -107,3 +107,28 @@ function withWeekly(feed, q, now) {
   return {...(feed || {at,sources:[]}),quota:{plan,used,reset,at,verified:true}};
 }
 module.exports.withWeekly=withWeekly;
+
+// Display-only subscription snapshot. Never relabel Codex readings as another provider.
+function subscriptionCard(quota, override) {
+  const text = value => typeof value === 'string' ? value.trim().slice(0, 90) : '';
+  const source = override === undefined ? {
+    provider: 'codex', label: text(quota?.plan) ? 'ChatGPT ' + text(quota.plan) : 'GPT 订阅',
+    period: 'Codex 周额度', usageUrl: 'https://chatgpt.com/codex/settings/usage', reading: quota,
+  } : override;
+  const provider = text(source?.provider);
+  const label = text(source?.label);
+  if (!provider || !label) return null;
+  const card = { provider, label, period: text(source.period) || '额度', reading: null };
+  if (typeof source.usageUrl === 'string' && URL.canParse(source.usageUrl)) {
+    const url = new URL(source.usageUrl);
+    if (url.protocol === 'https:' && !url.username && !url.password) card.usageUrl = url.href;
+  }
+  const r = source.reading;
+  if (r && Number.isFinite(r.used) && r.used >= 0 && r.used <= 100 &&
+      Number.isSafeInteger(r.at) && r.at > 0 && Number.isSafeInteger(r.reset) &&
+      r.reset > r.at && r.reset < 1e11) {
+    card.reading = {used:r.used, at:r.at, reset:r.reset, verified:r.verified === true};
+  }
+  return card;
+}
+module.exports.subscriptionCard = subscriptionCard;

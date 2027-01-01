@@ -27,7 +27,11 @@ const { chromium } = require('playwright');
         return route.fulfill({ path: path.join(__dirname, '../web/dist', pathname === '/' ? 'index.html' : pathname) });
       if (pathname === '/api/auth/status') return route.fulfill({ json: { authenticated: true, login: 'demo' } });
       if (pathname === '/api/clean-jobs') return route.fulfill({ json: { ids: [] } });
-      if (pathname.includes('briefing')) return route.fulfill({ status: 503 });
+      if (pathname === '/api/briefing') {
+        const at=Math.floor(Date.now()/1000);
+        return route.fulfill({json:{at,sources:[],signal:{at:at+60,url:'https://example.test'},
+          subscription:{provider:'gemini',label:'Gemini',period:'日额度',reading:{used:25,at,reset:at+3600,verified:true}}}});
+      }
       return route.fulfill({ json: [] });
     });
     await page.addInitScript(() => localStorage.setItem('repo-board:video-launch:1', '3'));
@@ -44,11 +48,12 @@ const { chromium } = require('playwright');
       if (width < 1100) await page.getByLabel('打开主导航').click();
       const nav = page.locator('.gh-nav:visible');
       await nav.waitFor();
-      assert.equal(await nav.locator('a').count(), 12);
+      assert.equal(await nav.locator('a').count(), 14);
       assert.equal(await nav.locator('ul').count(), 5);
       assert.equal(await nav.locator('[aria-current]').innerText(), '工作台');
       if (width >= 1100) {
         const box = await nav.boundingBox();
+        assert.ok(box.y + box.height <= 800);
         assert.ok(box.x + box.width <= (await page.locator('.ev-home').boundingBox()).x);
       } else if (width === 390) {
         await nav.getByText('仓库看板').click();
@@ -62,6 +67,12 @@ const { chromium } = require('playwright');
     }
     assert.equal(await page.evaluate(() => localStorage.getItem('repo-board:video-launch:1')), '3');
     await page.setViewportSize({width:1440,height:800});
+    const sidebar=page.locator('.gh-sidebar');
+    assert.equal(await page.locator('.model-nav').count(),0);
+    assert.deepEqual(await sidebar.getByRole('list',{name:'系统'}).getByRole('link').allTextContents(),['模型管理','飞书转换','视频转文字用量']);
+    await sidebar.getByText('AI 快讯').click();
+    await page.locator('main.bf-page').waitFor();
+    assert.equal(await page.locator('.bf-account').count(),0);
     const shell = await page.evaluateHandle(() => [document.querySelector('.gh'),document.querySelector('.gh-sidebar')]);
     const sameShell = () => page.evaluate(([top,side]) =>
       top === document.querySelector('.gh') && side === document.querySelector('.gh-sidebar'), shell);
@@ -71,7 +82,10 @@ const { chromium } = require('playwright');
     const pending = page.waitForRequest(/ModelHistory-.*\.js/);
     await page.locator('.gh-sidebar').getByText('工作台',{exact:true}).click();
     await page.locator('#workspace-query').waitFor();
-    await page.locator('.gh-sidebar').getByText('模型管理').click();
+    await page.locator('.bf-account').getByText('Gemini · 日额度').waitFor();
+    assert.match(await page.locator('.bf-account').innerText(),/剩余 75%/);
+    assert.doesNotMatch(await page.locator('.bf-account').innerText(),/Tibo|GPT|Codex/);
+    await sidebar.getByText('模型管理').click();
     await pending;
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert.ok(await sameShell());
@@ -85,14 +99,18 @@ const { chromium } = require('playwright');
     assert.equal(await active.innerText(),'模型管理');
     assert.equal(await modes.count(),1);
     assert.ok((await panel.boundingBox()).x >= 192);
-    await panel.getByText('收件箱转化',{exact:true}).click();
+    await panel.getByText('Gemini · 日额度').waitFor();
+    await sidebar.getByText('飞书转换',{exact:true}).click();
     await panel.getByText('收件箱转化记录').waitFor();
-    await panel.getByText('VT 用量',{exact:true}).click();
-    await panel.getByText('VT 模型使用记录').waitFor();
+    assert.equal(await active.innerText(),'飞书转换');
+    await sidebar.getByText('视频转文字用量',{exact:true}).click();
+    await panel.getByText('视频转文字调用记录').waitFor();
+    assert.equal(await active.innerText(),'视频转文字用量');
     await page.goBack();
     await panel.getByText('收件箱转化记录').waitFor();
     await page.goForward();
-    await panel.getByText('VT 模型使用记录').waitFor();
+    await panel.getByText('视频转文字调用记录').waitFor();
+    assert.equal(await active.innerText(),'视频转文字用量');
     await page.goBack();
     await panel.getByText('收件箱转化记录').waitFor();
     assert.ok(await sameShell());

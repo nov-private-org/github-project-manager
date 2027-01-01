@@ -3107,14 +3107,18 @@ const server = http.createServer(async (req, res) => {
       if ((p === '/api/briefing' && req.method === 'GET') || (p === '/api/briefing/search' && POST)) {
         if (!settings().accessPass && !siteGate.localBypass(req)) return json(res, {error:'需要工作台登录'}, 403);
         const supplemental=['releases.json','community.json'].map(file=>readJson(path.join(path.dirname(briefingFile),file),null));
-        const {supplement,withWeekly} = require('./briefing-specials');
+        const {supplement,withWeekly,subscriptionCard} = require('./briefing-specials');
         const now = Math.floor(Date.now()/1000);
         const snapshot = withWeekly(supplement(briefingSnapshot(),supplemental,now),
           readJson(path.join(path.dirname(briefingFile),'weekly.json'),null),now);
         if (!snapshot) return json(res, {error:'快讯尚未同步'}, 503);
         const insights = require('./briefing-insights');
         const feed = insights.enrich(snapshot);
-        if (!POST) return snapshotJson(req,res,feed);
+        if (!POST) {
+          const file = path.join(path.dirname(briefingFile),'subscription.json');
+          const override = fs.existsSync(file) ? readJson(file,null) : undefined;
+          return snapshotJson(req,res,{...feed, subscription:subscriptionCard(feed.quota,override)});
+        }
         if (typeof body?.q !== 'string' || !body.q.trim() || body.q.length>240)
           return json(res, {error:'请输入 1 至 240 字的问题'}, 400);
         return json(res, {rows:insights.search(feed, body.q)});

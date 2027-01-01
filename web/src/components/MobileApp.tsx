@@ -1,4 +1,4 @@
-import ModelNav from './ModelNav';
+import { SYSTEM_LINKS } from './GlobalHeader';
 import MarketQuadrant, {MapMode} from './MarketQuadrant';
 import {allQuests} from '../questRanking';
 import {allModules} from '../marketQuadrant';
@@ -185,7 +185,6 @@ export default function MobileApp({workspace=false}:{workspace?:boolean}) {
         </>}
       </main>
 
-      <ModelNav/>
       <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} placement="right" width="min(86vw, 340px)" title="菜单" styles={{ body: { padding: 12 } }}>
         <div className="mob-menu">
           <a className="mob-menu-link" href="/travel"><span>四季旅游</span><RightOutlined /></a>
@@ -206,6 +205,8 @@ export default function MobileApp({workspace=false}:{workspace?:boolean}) {
             <span className="mob-menu-icon"><SolutionOutlined aria-hidden="true" /></span>
             <span><b>找工作</b><small>已核官网岗位、导入线索和简历</small></span>
           </a>
+          <div className="mob-menu-sep">系统</div>
+          {SYSTEM_LINKS.map(({label,href})=><a key={href} className="mob-menu-link" href={href}><span>{label}</span><RightOutlined /></a>)}
           <div className="mob-menu-sep">桌面端功能</div>
           {[
             ['AI 快讯', '/briefing'], ['视频提取', '/video'], ['备稿中心', '/drafts'], ['创业雷达', '/radar#radar'], ['仓库看板', '/?view=table'], ['完整工作台', '/'],

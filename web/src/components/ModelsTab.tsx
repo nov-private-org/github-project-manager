@@ -63,7 +63,7 @@ export default function ModelsTab() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
-      <Space wrap><Button type="primary" href="/admin/models">GPM 额度与付费线路</Button><Button href="/admin/vt">VT 私有后台</Button></Space>
+      <Space wrap><Button type="primary" href="/admin/models">GPM 额度与付费线路</Button><Button href="/admin/vt?view=history">视频转文字用量</Button></Space>
       <MagpiePanel />
       {providers.map(p => p.cli ? (
         <Card key={p.id} size="small" style={{ marginTop: 10, borderLeft: '3px solid #1a7f37' }}

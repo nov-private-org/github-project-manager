@@ -190,19 +190,19 @@ export default function ModelAdmin(){
   const overviewData=overview?{...overview,stale:checking||snapshotError||overview.stale||overviewNow==null,now:overviewNow,modelContext:context}:undefined;
   const doubaoReceipt=data?.log.find(r=>r.kind==='doubao');
   return <main className="model-admin">
-      <Space wrap><h2>模型管理</h2><Button type="primary" href={location.pathname+'?view=history'}>模型使用记录</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理 Video Transcriber'}</Button>
+      <Space wrap><h2>{vt?'视频转文字用量':'模型管理'}</h2><Button type="primary" href={location.pathname+'?view=history'}>模型使用记录</Button><Button href={vt?'/admin/models':'/admin/vt'}>{vt?'管理 GPM':'管理视频转文字用量'}</Button>
         {!vt&&<Tool name="timezones">重置时间换算</Tool>}
         <Button href={standalone?location.pathname:location.pathname+'?view=quota'}>{standalone?'线路管理':'独立额度看板'}</Button>
         <Button onClick={()=>{refreshQuota(k=>k+1);void check(true);}} loading={busy||checking}>刷新额度</Button></Space>
       {!vt && <InboxControls/>}
-      <SubscriptionQuota refreshKey={refreshKey}/>
+      {!vt&&<SubscriptionQuota refreshKey={refreshKey}/>}
       <CloudResources refreshKey={refreshKey}/>
       {error&&<Alert type="error" showIcon title={error}/>}
       {snapshotError&&<Alert type="warning" showIcon title={overview?'暂时无法更新，保留上次额度快照':'额度快照暂不可用，请稍后刷新'}/>}
       {catalogError&&<Alert type="warning" showIcon title="WorkBuddy 模型目录不可读，免费资格待核，不显示可用模型额度"/>}
       {overviewData&&<Dashboard data={overviewData}/>}
       {data&&!standalone&&<>
-        <h2>{vt?'Video Transcriber · 摘要':'GPM'}线路管理</h2>
+        <h2>{vt?'视频转文字 · 摘要':'GPM'}线路管理</h2>
         <Card title="WorkBuddy AI · 路由组" extra={<Tag color={q?.synced?'green':'orange'}>{q?.synced?'两端已同步':'账本未同步'}</Tag>}>
           <Space orientation="vertical" size={12} style={{width:'100%'}}>
             <div>路由组 <b>{data.policy?.id||'未绑定'}</b>　{members.map(short).join(' → ')}</div>

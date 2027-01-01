@@ -91,3 +91,13 @@ node scripts/check.js
 - 服务只监听 `127.0.0.1`
 
 > 代码只能防止本应用乱调用，**无法知道某个模型是否计费**。真正的兜底请在各平台控制台设置消费限额/告警，或使用没有余额的子账号。
+
+### 工作台订阅额度
+
+首页和「系统 → 模型管理」共用服务端返回的 `subscription`。默认读取已有的 Codex 周额度。切换展示来源时，可让对应采集器在运行 GPM 的机器上更新 `~/.local/share/gpm-briefing/subscription.json`。以下为未接入读数时的示例。
+
+```json
+{"provider":"gemini","label":"Gemini","period":"日额度","reading":null}
+```
+
+有真实数据时，`reading` 包含已用百分比 `used`（0 到 100）、采集时间 `at`、重置时间 `reset`（均为 Unix 秒）及核验标记 `verified`。可在顶层增加公开的 HTTPS 核对链接 `usageUrl`，勿放入账号凭据。覆盖文件存在但缺少有效读数时，界面不会借用 Codex 余额。移除文件可恢复默认来源。此配置只控制展示，不更换推理模型或启动采集。

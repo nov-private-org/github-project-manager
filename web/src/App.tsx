@@ -1,5 +1,4 @@
 import { useNavigate, useSearchParams } from 'react-router';
-import ModelNav from './components/ModelNav';
 /* ===== 应用骨架：登录门 / 顶栏 / 圈子栏 / 主区（表格|图库） / AI 抽屉 / 版本看门狗 ===== */
 import { useEffect, useState, useCallback } from 'react';
 import { App as AntApp, Button, Result } from 'antd';
@@ -104,7 +103,6 @@ export default function App({view}:{view:'plan'|'table'|'graph'}) {
         </div>
         {aiOpen && <ChatPanel />}
       </div>
-      <ModelNav/>
       <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
       <LocalReposModal open={localOpen} onClose={() => setLocalOpen(false)} />
       <PublishProjectModal open={publishOpen} onClose={() => setPublishOpen(false)} />

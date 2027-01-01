@@ -4,13 +4,19 @@ import { Dropdown, App, Drawer } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import GlobalSearch from './GlobalSearch';
 import {
-  MenuOutlined, HomeOutlined, ReadOutlined, ShoppingOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
+  InboxOutlined, BarChartOutlined, MenuOutlined, HomeOutlined, ReadOutlined, ShoppingOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
   EditOutlined, RadarChartOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, SearchOutlined, SolutionOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
 import './global.css';
 
 export type NavKey = 'home' | 'board' | 'video' | 'radar' | 'flow' | 'drafts' | string;
+
+export const SYSTEM_LINKS = [
+  { key: 'model-admin', label: '模型管理', href: '/admin/models?view=history', icon: SettingOutlined },
+  { key: 'inbox-history', label: '飞书转换', href: '/admin/models?view=history&tab=inbox', icon: InboxOutlined },
+  { key: 'video-usage', label: '视频转文字用量', href: '/admin/vt?view=history', icon: BarChartOutlined },
+];
 
 const NAV_GROUPS = [
   { title: '常用', items: [
@@ -32,9 +38,7 @@ const NAV_GROUPS = [
     { key: 'travel', label: '四季旅游', href: '/travel', icon: CompassOutlined },
     { key: 'shop', label: '万能购', href: '/?view=shop', icon: ShoppingOutlined },
   ] },
-  { title: '系统', items: [
-    { key: 'model-admin', label: '模型管理', href: '/admin/models?view=history', icon: SettingOutlined },
-  ] },
+  { title: '系统', items: SYSTEM_LINKS },
 ];
 
 export default function GlobalHeader({

@@ -415,3 +415,9 @@
 .gh .gh-ai-btn:is(:hover,.is-active){background:#5835bd;color:white}
 .gh-home .gh-ai-btn{color:var(--ws-blue);background:var(--ws-wash);border-color:var(--ws-line)}
 .gh-home .gh-ai-btn:is(:hover,.is-active){color:white;background:var(--ws-action)}
+
+@media (min-width:1100px) and (max-height:849px) {
+  .gh-sidebar { padding-block:10px; }
+  .gh-sidebar .gh-nav { gap:10px; }
+  .gh-sidebar .gh-link { height:34px; }
+}
