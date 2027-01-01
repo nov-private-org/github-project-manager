@@ -40,6 +40,7 @@ async function check(browser,width) {
   await panel.getByRole('button',{name:'AI',exact:true}).click();
   await panel.getByText('Dot 提示词').click();
   await page.getByText('复制后发给 Dot').waitFor();
+  await page.getByText(/qingque-01.*人物篇：.*公司篇：.*早期信号/s).first().waitFor();
   await page.keyboard.press('Escape');
   assert.equal(tasks.length,0);
   report={result:'模拟人物报告',usage:'未知',sources:['https://example.org']};
