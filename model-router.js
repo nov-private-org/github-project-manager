@@ -77,7 +77,8 @@ function create(ctx){
       if(opts.boundedQA)opts.signal?.throwIfAborted();
       const state=await load({preservePaidCounters:opts.boundedQA===true}),c=state[app],shared=state.gpm;
       const note=(model,status,usage,kind='magpie',until)=>{
-        c.log.push({at:Date.now(),device:process.platform==='darwin'?'mac':'cloud',kind,model,status,until,input:usage?.input,output:usage?.output,total:usage?.total,credits:usage?.credits});
+        c.log.push({request:opts.inboxRequest,purpose:opts.boundedQA?'qa':opts.purpose,
+          at:Date.now(),device:process.platform==='darwin'?'mac':'cloud',kind,model,status,until,input:usage?.input,output:usage?.output,total:usage?.total,credits:usage?.credits});
         c.log=c.log.slice(-300);
         if(until&&kind!=='paid')shared.cool[model]=until;
       };
@@ -216,7 +217,7 @@ async function listenVT(home,route,{qaTimeoutMs=120000,qaAvailability}={}){
       }
       const {system,prompt}=JSON.parse(Buffer.concat(chunks).toString());
       if(typeof system!=='string'||typeof prompt!=='string'||!prompt.trim())return end(400);
-      const result=await route('vt',[{role:'system',content:system},{role:'user',content:prompt}],{maxTokens:8192,temperature:0.2,external429:true,signal:AbortSignal.timeout(240000)});
+      const result=await route('vt',[{role:'system',content:system},{role:'user',content:prompt}],{purpose:'vtText',maxTokens:8192,temperature:0.2,external429:true,signal:AbortSignal.timeout(240000)});
       end(200,result.text);
     }catch(e){end(e.status===429?429:503);}
   });
@@ -230,7 +231,7 @@ module.exports.listenVT=listenVT;
 module.exports.freeText=async function freeText(route,prompt){
   check(typeof prompt==='string'&&prompt.trim()&&Buffer.byteLength(prompt)<=32768,'请输入短文本');
   const r=await route('gpm',[{role:'user',content:prompt}],{
-    external429:true,freeOnly:true,auditFree:true,maxTokens:4096,temperature:0.1
+    purpose:'text',external429:true,freeOnly:true,auditFree:true,maxTokens:4096,temperature:0.1
   });
   return {model:r.model,group:r.group,text:r.text,usage:r.usage,finish:r.finish,
     before:r.before.balance,after:r.after.balance};

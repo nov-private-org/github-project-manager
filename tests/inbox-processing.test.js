@@ -83,11 +83,12 @@ test('pause survives reload, preserves original and gates automatic and local wo
   assert.deepEqual(entry.audit.before,{balance:100});
   assert.equal(entry.audit.usage.input,12);
   const pilot=require('../core-api/inbox-sample');
-  let requests=0;
+  let requests=0, requestId;
   const mock=async(messages,opts)=>{
     assert.equal(opts.freeOnly,true);
     assert.equal(opts.probeGroup,'free-only');
     await opts.beforeSend();
+    requestId=opts.inboxRequest;
     requests++;
     opts.inboxReceipt({verified:true});
     return {text:JSON.stringify(data),provider:'magpie',model:'test',usage:{credits:0,total:10}};
@@ -95,6 +96,10 @@ test('pause survives reload, preserves original and gates automatic and local wo
   assert.equal((await pilot.run(pool,core.service,mock)).status,'pending_approval');
   await assert.rejects(pilot.run(pool,core.service,mock),/不重复/);
   assert.equal(requests,1);
+  const pilotRow=(await history.list(pool,read)).inbox.find(r=>r.inspiration_id===pilot.id);
+  assert.ok(requestId);
+  assert.equal(pilotRow.request_id,requestId);
+  assert.equal(pilotRow.tasks[0].status,'pending_approval');
   assert.equal((await core.service.getInspiration(pilot.id)).inspiration.triage_status,'draft_pending');
   await query("UPDATE quests SET created_at='2026-12-25' WHERE id IN (SELECT quest_id FROM quest_inspirations WHERE inspiration_id='a')");
   const sql=require('node:fs').readFileSync(require.resolve('../scripts/backfill-inbox-history.sql'),'utf8');
@@ -130,4 +135,25 @@ test('Dot starts only a single tunnel and never dispatches an event',()=>{
   worker.reconcile({mode:'dot',revision:1});
   worker.reconcile({mode:'cloud',revision:2});
   assert.deepEqual([starts,stops],[1,1]);
+});
+
+test('legacy sample requires a unique receipt and never becomes a verified request',()=>{
+  const {markLegacyCandidates}=require('../core-api/model-history');
+  const usage={input:76,output:63,total:139,credits:0};
+  const row={app:'gpm',at:10000,status:200,model:'demo',device:'mac',kind:'magpie',...usage};
+  const conversion={stage:'脱敏试跑',request_id:'sample',created_at:new Date(36000).toISOString(),
+    provider:'magpie',model:'demo',audit:{usage,device:'mac',receiptHash:'hash'}};
+  const one={...row};
+  markLegacyCandidates([one],[conversion]);
+  assert.equal(one.candidate,'sample');
+  assert.equal(one.request,undefined);
+  for(const other of [{...row},{...row,request:'verified'}]){
+    markLegacyCandidates([row,other],[conversion]);
+    assert.equal(row.candidate,undefined);
+  }
+  for(const change of [{app:'vt'},{input:77},{at:100000},{device:'cloud'},{request:'another'}]){
+    const unrelated={...row,...change};
+    markLegacyCandidates([unrelated],[conversion]);
+    assert.equal(unrelated.candidate,undefined);
+  }
 });

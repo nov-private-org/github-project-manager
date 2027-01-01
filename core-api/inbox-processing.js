@@ -29,11 +29,11 @@ function audit(reply) {
     receiptHash:/^[a-f0-9]{64}$/.test(reply?.usage?.receipt)?reply.usage.receipt:undefined,reportedModel:reply?.reportedModel,freeOnly:reply?.provider==='magpie'};
 }
 
-async function record(pool, ids, stage, reply, outcome) {
+async function record(pool, ids, stage, reply, outcome, requestId=randomUUID()) {
   if (!ids.length) return;
   await pool.query(`INSERT INTO inbox_conversions(inspiration_id, request_id, stage, provider, model, channel, outcome, audit)
     SELECT id,$2,$3,$4,$5,$6,$7,$8::jsonb FROM (SELECT DISTINCT unnest($1::text[]) AS id) sources`,
-    [ids, randomUUID(), stage, reply?.provider || '', reply?.model || '', reply?.group || '', outcome,JSON.stringify(audit(reply))]);
+    [ids, requestId, stage, reply?.provider || '', reply?.model || '', reply?.group || '', outcome,JSON.stringify(audit(reply))]);
 }
 
 async function history(pool, id) {

@@ -87,3 +87,12 @@ test('private draft client cannot select paid or override routing',async t=>{
   assert.equal(r.finish,'stop');
   assert.equal(r.secret,undefined);
 });
+
+test('route links an inbox request without retaining its prompt',async t=>{
+  const {router}=await setup(t,{free:async(_,opts)=>opts.controls.note('demo',200,{total:10})});
+  await router.route('gpm',[{role:'user',content:'private input'}],{inboxRequest:'example',purpose:'group'});
+  const [entry]=(await router.readHistory()).gpm.log;
+  assert.equal(entry.request,'example');
+  assert.equal(entry.purpose,'group');
+  assert.ok(!JSON.stringify(entry).includes('private input'));
+});

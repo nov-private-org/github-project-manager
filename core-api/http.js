@@ -415,7 +415,7 @@ function createCoreApi(options = {}) {
             if(opts?.visionImages?.length)throw Error('图片等待离线识字');
             const beforeSend=()=>processing.guard(pool,revision);
             await beforeSend();
-            return (aiDeps.distillChat||aiDeps.chatWithFallback)(messages,{...opts,freeOnly:true,beforeSend});
+            return (aiDeps.distillChat||aiDeps.chatWithFallback)(messages,{...opts,purpose:'modules',freeOnly:true,beforeSend});
           },
           parseJsonLoose: aiDeps.parseJsonLoose,
           body, logger,
@@ -456,7 +456,7 @@ function createCoreApi(options = {}) {
         }
         const revision=await processing.guard(pool);
         const result = await aiDeps.distillChat([{role: 'user', content: prompt}], {external429:true,freeOnly:true,
-          beforeSend:()=>processing.guard(pool,revision),probeGroup,maxTokens,temperature:0});
+          purpose:probeGroup?'probe':'distill',beforeSend:()=>processing.guard(pool,revision),probeGroup,maxTokens,temperature:0});
         return sendJson(res, 200, result);
       }
       if (p === '/api/v2/modules/distill' && method === 'GET') {

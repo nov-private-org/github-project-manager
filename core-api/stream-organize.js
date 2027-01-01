@@ -196,9 +196,11 @@ async function callJSON(prompt, { pool, revision, ids, chatWithFallback, parseJs
       const beforeSend=()=>processing.guard(pool,revision);
       await beforeSend();
       const t0 = Date.now();
+      const requestId=randomUUID();
       let out, receipt, parsed = false;
       try {
-        out = await chatWithFallback([{ role: 'user', content: prompt }], { ...extra, freeOnly:true,auditFree:true,beforeSend,inboxReceipt:r=>{receipt=r;} });
+        out = await chatWithFallback([{ role: 'user', content: prompt }], { ...extra, inboxRequest:requestId,
+          purpose:stage==='意图分组'?'group':'draft',freeOnly:true,auditFree:true,beforeSend,inboxReceipt:r=>{receipt=r;} });
         const json = (parseGroupsLoose ? parseGroupsLoose(out.text, parseJsonLoose) : null) || (parseJsonLoose ? parseJsonLoose(out.text) : null);
         if (json && typeof json === 'object') {
           await beforeSend();
@@ -212,7 +214,7 @@ async function callJSON(prompt, { pool, revision, ids, chatWithFallback, parseJs
         lastErr = e;
         if (receipt || /对账|保留线|已暂停|免费组暂不可用|未发送请求/.test(e.message)) throw e;
       } finally {
-        if(out || receipt)await processing.record(pool, ids, stage, out||receipt, parsed ? '已解析' : out ? '解析失败' : receipt.verified?'请求失败':'对账异常');
+        if(out || receipt)await processing.record(pool, ids, stage, out||receipt, parsed ? '已解析' : out ? '解析失败' : receipt.verified?'请求失败':'对账异常',requestId);
       }
       logger?.warn?.('[stream-organize] ' + stage + ' 通道失败:', extra.providerId || 'default', String(lastErr.message || lastErr).slice(0, 140));
     }

@@ -2696,7 +2696,7 @@ function writeQuickDraft(messages,accept){
 function writeDraft(config,messages,accept,{temperature=0.55,maxTokens=4200,onModel,video=false}={}) {
   const id=video?'video-magpie':'daily-magpie';
   if(config?.free!==true||!Number.isInteger(config.dailyLimit)||(usageToday()[id]||0)>=config.dailyLimit)return;
-  return routeText(messages,{temperature,maxTokens,freeOnly:true}).then(r=>{
+  return routeText(messages,{purpose:video?'videoDraft':'writing',temperature,maxTokens,freeOnly:true}).then(r=>{
     bumpUsage(id);
     onModel?.(r.model)?.(r.usage||{});
     const result=parseJsonLoose(r.text);
@@ -2747,7 +2747,7 @@ const videoPanel = require('./video').create({
     const router=require('./video-router'),ledger=require('./video-usage'),summary=require('./video-summary');
     const routes=router.candidates(config,models().providers,readJson(probeFile(owner),{}));
     const write=readBinding()?async(messages,accept,onModel)=>{
-      const result=await routeText(messages,{temperature:0.15,maxTokens:12000});
+      const result=await routeText(messages,{purpose:'video',temperature:0.15,maxTokens:12000});
       bumpUsage('video-magpie');
       const finish=onModel(result.model);
       const value=parseJsonLoose(result.text);
@@ -2991,7 +2991,7 @@ const server = http.createServer(async (req, res) => {
         const {searchConfig,searchShop,readSearchBody} = await import('./web/src/components/shop/search.mjs');
         const env = {...process.env,...readJson(path.join(CONF_DIR,'shop-search.json'),{})};
         const gpm = env.SHOP_MODEL==='gpm' && draftRemaining()>0 ? async messages=>{
-          const r = await routeText(messages,{temperature:0,maxTokens:110,freeOnly:true,auditFree:true,external429:true});
+          const r = await routeText(messages,{purpose:'shop',temperature:0,maxTokens:110,freeOnly:true,auditFree:true,external429:true});
           bumpUsage('daily-magpie');
           return r;
         } : undefined;

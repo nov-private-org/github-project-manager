@@ -5,6 +5,7 @@ const sample='周末把分散的阅读清单按主题归类，合并重复文章
 const prompt='将以下灵感整理为一条中文待审任务，不执行。只输出 JSON 对象，字段 title、instruction、deliverable_desc、acceptance 均为简短非空字符串，每项不超过30字。灵感：'+sample;
 async function run(pool,service,chat){
   // Claim only at the last gate before dispatch. No user-supplied text or automatic retries.
+  const requestId=require('node:crypto').randomUUID();
   let receipt,claimed=false;
   const beforeSend=async()=>{
     const r=await pool.query(`INSERT INTO inspirations(id,external_key,title,detail,triage_status)
@@ -15,7 +16,7 @@ async function run(pool,service,chat){
   let reply,task;
   try{
     reply=await chat([{role:'user',content:prompt}],{external429:true,freeOnly:true,probeGroup:'free-only',
-      auditFree:true,maxTokens:384,temperature:0,beforeSend,inboxReceipt:r=>{receipt=r;}});
+      inboxRequest:requestId,purpose:'sample',auditFree:true,maxTokens:384,temperature:0,beforeSend,inboxReceipt:r=>{receipt=r;}});
     if(!claimed||!receipt?.verified||reply.usage?.credits!==0)throw Error('未通过单笔对账');
     const data=JSON.parse(reply.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
     const fields=['title','instruction','deliverable_desc','acceptance'];
@@ -30,7 +31,7 @@ async function run(pool,service,chat){
     return {id,status:task.status,title:task.title,model:reply.model,usage:reply.usage,before:reply.before,after:reply.after};
   }finally{
     if(claimed)await processing.record(pool,[id],'脱敏试跑',reply||receipt,
-      task?.status==='pending_approval'?'待审核':receipt?.verified?'制单未完成':'对账未确认');
+      task?.status==='pending_approval'?'待审核':receipt?.verified?'制单未完成':'对账未确认',requestId);
   }
 }
 module.exports={run,id};
