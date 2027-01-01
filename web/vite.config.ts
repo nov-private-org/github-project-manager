@@ -1,3 +1,4 @@
+import { uiPick } from './ui-pick.ts';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { execFileSync } from 'node:child_process';
@@ -31,7 +32,7 @@ function resumeSource(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), resumeSource()],
+  plugins: [uiPick(), react(), resumeSource()],
   server: {
     port: 5173,
     proxy: {

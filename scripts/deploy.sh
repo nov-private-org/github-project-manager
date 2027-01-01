@@ -27,6 +27,11 @@ if (fs.existsSync('public')) for (const f of fs.readdirSync('public')) {
 fi
 [ -f web/dist/index.html ] || { echo "缺少 web/dist/index.html" >&2; exit 1; }
 
+if grep -q 'gpm-ui-pick' web/dist/index.html || grep -rlF --include='*.js' 'data-ui-source' web/dist/assets >/dev/null; then
+  echo "本地元素定位构建不能部署，请重新构建生产版" >&2
+  exit 1
+fi
+
 # Test the exact production build, including releases that skip the build step.
 node scripts/resume-e2e.cjs
 
