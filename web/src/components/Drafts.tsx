@@ -1,3 +1,4 @@
+import Editions from './manuscript/Editions';
 import {useCallback,useEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import {Modal,Segmented} from 'antd';
 import {MobileOutlined,FileTextOutlined} from '@ant-design/icons';
@@ -437,6 +438,7 @@ export default function Drafts(){
     </select>}
   </nav>
   <div className="bx-lines">
+    <a className="bx-quick-btn" href="/drafts/income" target="_blank" rel="noreferrer">自媒体收入账 · 平台排名 ↗</a>
     <label>稿件分类　<select value={line||archive?.line||''} onChange={e=>navigate('/drafts?line='+encodeURIComponent(e.target.value))}>
       {!line&&!archive&&<option value="">{error?'选择分类':'正在读取…'}</option>}
       {lineSlugs.map(slug=><option key={slug} value={slug}>{lineName(slug)}
@@ -449,6 +451,7 @@ export default function Drafts(){
     <p>{archive?'「'+lineName(archive.line)+'」今天还没有备稿。':'正在取稿…'}</p>:<>
     <div className="bx-row"><div className="bx-date">{issue.date===archive!.today?'今日备稿':date?'历史稿件':'今日尚未出稿，最近一期'}　/　{issue.date}</div><SyncIndicator initial={archive?.sync}/></div>
     <div className="bx-heading"><h1>{issue.topic}</h1>
+      {issue.line==='video-transcriber'&&issue.edition==='daily'&&<Editions key={issue.date} date={issue.date} source={issue.reviews?.xiaohongshu}/>}
       {archive?.previous && <button onClick={()=>showPrevious(!previous)}>{previous?'返回最新稿':'查看旧稿'}</button>}
     </div>
     <div className="draft-layout">

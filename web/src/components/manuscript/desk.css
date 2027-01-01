@@ -71,3 +71,17 @@
 .auth-check b{color:#263f39;margin-right:8px}
 .auth-check label{display:flex;align-items:flex-start;gap:7px;margin:8px 0;cursor:pointer}
 .auth-check input[type=checkbox]{width:auto;flex:none;margin:4px 0;accent-color:#106655}
+.editions{display:grid;grid-template-columns:170px minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+.editions aside{display:grid;gap:4px}
+.editions aside button{background:white;border:1px solid #dde5e2;border-radius:8px;cursor:pointer;padding:9px 12px;text-align:left;color:#27433b}
+.editions aside button[aria-pressed=true]{background:#e6f5ef;border-color:#148368}
+.editions aside span{display:block;font-size:12px;margin-top:3px}
+.edition-media{display:grid;gap:12px}
+.edition-media video,.edition-media img{display:block;max-height:52vh;width:100%;object-fit:contain;border-radius:8px;background:#f5f6f6}
+.edition-media video{background:#16191d}
+.edition-images{display:flex;gap:8px;text-align:center}
+.edition-images a{flex:1;min-width:0}
+.edition-media p{white-space:pre-wrap}
+.edition-media summary{cursor:pointer;color:#146953}
+.editions section>.ant-input{margin-bottom:10px}
+@media(max-width:860px){.editions{grid-template-columns:minmax(0,1fr)}.editions aside{grid-template-columns:repeat(2,minmax(0,1fr))}.editions aside button{padding:6px;font-size:12px}}

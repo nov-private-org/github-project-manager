@@ -2964,6 +2964,13 @@ const server = http.createServer(async (req, res) => {
         return fs.createReadStream(att.file).pipe(res);
       } catch { return json(res, { error: '附件服务不可用' }, 404); }
     }
+    if(p==='/drafts/income' && req.method==='GET'){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-cache'});
+      return res.end(fs.readFileSync(path.join(__dirname,'docs','draft-income.html')));
+    }
+    const editionFile=/^\/drafts\/editions\/([^/]+)\/([^/]+)$/.exec(p);
+    if(editionFile && ['GET','HEAD'].includes(req.method))
+      return await require('./draft-editions').asset(getCoreApi().pool,req,res,editionFile[1],editionFile[2]);
     if (p.startsWith('/drafts/images/') || p === '/api/drafts') {
       return require('./drafts').serve(req, res, url, draftDir, draftSync?.status(),draftRemaining());
     }
@@ -3127,6 +3134,9 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/drafts/sync') {
         if(!draftSync) return json(res,{state:'disabled'});
         return json(res,POST?await draftSync.run():draftSync.status());
+      }
+      if(p==='/api/drafts/editions' && (POST||req.method==='GET')){
+        return json(res,{edition:await require('./draft-editions').desk(getCoreApi().pool,url.searchParams.get('date'),POST?body:null)});
       }
       if (p === '/api/drafts/feedback' && POST) {
         const event=await draftFeedback.change(draftDir,body,(messages,accept)=>

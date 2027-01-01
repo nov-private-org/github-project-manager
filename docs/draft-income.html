@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>AI 实测内容 · 分发收益对照</title>
+<style>body{font:15px/1.65 system-ui;margin:4vw;color:#163633;background:#f7f8f5}main{max-width:1300px;margin:auto}h1{margin:6px 0}small,a{color:#08695b}button,input{font:inherit;border:1px solid #c7d6cf;border-radius:7px;background:white;padding:5px 12px;margin:4px;color:inherit}button{cursor:pointer}button.active{color:white;background:#07594d}section{background:#e3f0e9;padding:16px;margin:20px 0}input{width:95px}article,header{display:grid;grid-template-columns:1fr 2fr 2fr 1.65fr;gap:16px;padding:16px;background:white;border-bottom:1px solid #dce5dd;overflow-wrap:anywhere}header{position:sticky;top:0;background:#153c35;color:white}b{font-size:17px}a{display:inline-block;margin-right:10px}output{font-weight:bold} @media(max-width:760px){header{display:none}article{grid-template-columns:1fr;gap:8px;margin:10px 0}h1{font-size:25px}}@media print{button,section{display:none}article{break-inside:avoid}header{position:static}}table{border-collapse:collapse;background:white;width:100%;text-align:left}th,td{border-bottom:1px solid #dde7e4;padding:12px}th{background:#153c35;color:white}td:first-child{font-weight:700}section{border-radius:12px}.costs{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}.costs label{display:grid}h2{margin-top:28px}h1{letter-spacing:-1px}
+@media(max-width:680px){table{font-size:13px}th,td{padding:5px}.costs{display:grid;grid-template-columns:1fr 1fr}}
+</style>
+<main><small>GPM　/　自媒体孵化　　 2027.01.01</small>
+<h1>自媒体收入账 · 平台排名</h1>17 个平台 · 18 行对照。下方万次收益只计内容分成，另设商单和产品试算。样本来自公开报道、作者自述或调查，未覆盖本人后台。未知表示没有可靠可比单价。<h2>六平台怎么排</h2>
+<p>面向在中国大陆起步、做 AI 实测和自研产品的个人博主。综合排序先看教程与产品的匹配度，再看商单机会和内容复用成本。纯分成按开通难度、公开样本和复用成本安排试验顺序。两列都是编辑判断，没有使用账号后台收入。</p>
+<table>
+<thead>
+<tr>
+<th>综合优先</th>
+<th>纯分成试验顺序</th>
+<th>选择依据</th>
+<th>先看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1　B站</td>
+<td>4</td>
+<td>完整演示能解释操作限制，适合建立技术可信度。</td>
+<td>观看时长、试用反馈</td>
+</tr>
+<tr>
+<td>2　公众号</td>
+<td>1</td>
+<td>截图和步骤能沉淀为教程，广告门槛低，适合回访。</td>
+<td>每万阅读实收、复访</td>
+</tr>
+<tr>
+<td>3　小红书</td>
+<td>6</td>
+<td>对照图能快速说明价值，侧重商单和需求验证。</td>
+<td>收藏、合规咨询</td>
+</tr>
+<tr>
+<td>4　抖音</td>
+<td>5</td>
+<td>短片覆盖新观众，分成要先过互动粉等条件。</td>
+<td>完播、互动粉</td>
+</tr>
+<tr>
+<td>5　今日头条</td>
+<td>3</td>
+<td>图文起步快，横版可复用。同日多发别选独占。</td>
+<td>获利阅读和播放</td>
+</tr>
+<tr>
+<td>6　百家号</td>
+<td>2</td>
+<td>具体报错适合搜索解答，图文案例值得验证。</td>
+<td>搜索阅读、每万实收</td>
+</tr>
+</tbody>
+</table>
+<section>
+<b>收入账 · 每月试算</b>
+<p>不接商单、不卖产品，符合条件的内容也可能获得流量分成。先按平台核对可结算收入，再合计。下方仅为可改的假设，不会保存或上传。</p>
+<div class="costs">
+<label>分成合计（元）<input type="number" value="0">
+</label>
+<label>商单实收（元）<input type="number" value="0">
+</label>
+<label>工具实收（元）<input type="number" value="0">
+</label>
+<label>成本与税费（元）<input type="number" value="0">
+</label>
+</div>
+<strong>扣除成本后　<output id="net">
+</output>
+</strong>
+<p>商单按扣除返点后的金额，工具按实际到账扣退款。推广稿不符合分成时剔除该项。制作工时、投流、模型与服务器、售后和税费各扣一次，跨端结算不要重复计入。</p>
+</section>
+<h2>原始案例</h2>
+<p>橙飞一下 <a href="https://www.bilibili.com/video/BV1rK411i7oU/?t=38">2022 收入复盘</a>披露约 22.23 万元，包含播放和其他收入，不含保密商单及直播签约。<a href="https://www.bilibili.com/video/BV1L6iuBCEz5/?t=18">2025 复盘</a>提到减少分发，商单成为主要来源。美食案例不能直接推算 AI 账号收入。</p>
+<p>AI 个人博主样本　<a href="https://www.xiaohongshu.com/explore/6aeb0abd000000000602c2bc">鲤哥的四个项目</a> · <a href="https://www.xiaohongshu.com/explore/6b10136a00000000220330e6">Cyrus 宇的九个月复盘</a> · <a href="https://www.xiaohongshu.com/explore/6a71efc70000000025016c32">陈欣睿的上线经历</a>。点赞和粉丝不能代替收入数据。</p>
+<h2>各平台开通门槛与收益样本</h2>
+<section id="estimate">单平台试算　每月 <input type=number id=cnt min=0 value=12> 篇　每篇 <input type=number id=views min=0 value=10000> 次　每万次 <input id=rate type=number min=0 value=10> 元　→　<output id=result>
+</output>
+<br><small>示例参数可改。请用同一平台、同一口径的实收与流量，不要把合格播放单价乘总播放。</small>
+</section>
+<button class="active">全部</button>
+<button class="">优先</button>
+<button class="">顺发</button>
+<button class="">低优先</button>
+<button class="">海外</button>
+<header>
+<span>平台 / 形式</span>
+<span>开通条件摘要</span>
+<span>每万次参考及口径</span>
+<span>一稿多发建议 / 资料</span>
+</header>
+<article data-prio="优先">
+<div>
+<b>今日头条</b>
+<br><small>图文 · 优先</small>
+</div>
+<div>普通个人加入创作者计划，投放头条广告；微头条另申请，0 粉可申请</div>
+<div>
+<b>约25.5元</b>
+<br>热点稿1.6万阅读、40.83元，非AI垂类均价。微头条不套用此数。</div>
+<div>截图步骤长文。同日多发不声明首发，首发须保留72小时独占。<br>
+<a target="_blank" rel="noreferrer" href="https://baike.toutiao.com/detail/192/198/0">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://baike.toutiao.com/detail/192/200/0?enter_from=left_navigation">来源2</a>
+<a target="_blank" rel="noreferrer" href="https://baike.toutiao.com/detail/195/263/0?enter_from=left_navigation">来源3</a>
+<a target="_blank" rel="noreferrer" href="https://www.miaoxuew.com/toutiao-chuangzuo-shouyi/">来源4</a>
+</div>
+</article>
+<article data-prio="优先">
+<div>
+<b>今日头条</b>
+<br><small>横屏视频 · 优先</small>
+</div>
+<div>个人信用分100，开通头条视频收益，横屏</div>
+<div>
+<b>未知</b>
+<br>按获利播放、时长和广告价值等算。未采用招募广告中的单价。</div>
+<div>复用横版录屏，核对是否跨端结算，避免重复计算。<br>
+<a target="_blank" rel="noreferrer" href="https://baike.toutiao.com/detail/192/567/0">来源1</a>
+</div>
+</article>
+<article data-prio="优先">
+<div>
+<b>B站</b>
+<br><small>视频 · 优先</small>
+</div>
+<div>个人号权益等级≥3、信用分≥80，通过审核。基础激励另看近6个月平台收入低于5000元/月等</div>
+<div>
+<b>约5–10元</b>
+<br>媒体估计，有受访者10万播放不足10元。</div>
+<div>完整实测先在B站上线，商业推广稿不计激励。<br>
+<a target="_blank" rel="noreferrer" href="https://www.bilibili.com/opus/1198858284376784900">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://www.bilibili.com/opus/77399369418311052">来源2</a>
+<a target="_blank" rel="noreferrer" href="https://iot.ofweek.com/2026-12/ART-132215-8420-30714550.html">来源3</a>
+<a target="_blank" rel="noreferrer" href="https://www.thepaper.cn/newsDetail_forward_30614679">来源4</a>
+</div>
+</article>
+<article data-prio="优先">
+<div>
+<b>微信公众号</b>
+<br><small>图文 · 优先</small>
+</div>
+<div>100粉申请程序化广告，开通流量主并设置广告位</div>
+<div>
+<b>十万多阅读获三百多元</b>
+<br>单篇个案，约每万数十元量级。按广告表现，广告曝光和阅读不等价。</div>
+<div>复盘、参数和踩坑记录，人工审校。<br>
+<a target="_blank" rel="noreferrer" href="https://finance.sina.com.cn/roll/2026-03-24/doc-inhsavws1657899.shtml">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://liangmouyin.com/blog/two-years-of-wechat-earnings/">来源2</a>
+</div>
+</article>
+<article data-prio="优先">
+<div>
+<b>百家号</b>
+<br><small>图文、视频 · 优先</small>
+</div>
+<div>实名、V2、信用≥80、无严重作弊，按权益页确认</div>
+<div>
+<b>图文约28.5元，视频约9.6元</b>
+<br>第三方转述同一作者。图文5665阅读赚16.18元。</div>
+<div>实测步骤和故障解答优先转图文。<br>
+<a target="_blank" rel="noreferrer" href="https://www.miaoxuew.com/baijiahao-zhuanqian/">来源1</a>
+</div>
+</article>
+<article data-prio="顺发">
+<div>
+<b>微信视频号</b>
+<br><small>视频 · 顺发</small>
+</div>
+<div>有效关注≥100，优质原创、符合规范，申请或受邀</div>
+<div>
+<b>约0.23、0.84元</b>
+<br>40万播放9元、100万播放84元，低收益个案。按广告效果。</div>
+<div>竖屏演示，商业推广不能预设分成。<br>
+<a target="_blank" rel="noreferrer" href="https://training.tencentads.com/uploads/202406/lUKWuerT_DtCfUk.pdf#page=6">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://post.smzdm.com/p/ae6qxlg4/">来源2</a>
+<a target="_blank" rel="noreferrer" href="https://aitanyan.com/articles/wechat-channels-income-conditions/">来源3</a>
+</div>
+</article>
+<article data-prio="顺发">
+<div>
+<b>抖音</b>
+<br><small>视频 · 顺发</small>
+</div>
+<div>伙伴计划，18岁实名个人；受邀或常见申请条件近30天互动粉≥5000、2022年以来公开非广告作品≥20。以本人入口为准</div>
+<div>
+<b>约5–10元</b>
+<br>知识科普创作者自报，门槛为站内作者展示，非统一承诺。</div>
+<div>一次展示一个操作，互动粉不是总粉。<br>
+<a target="_blank" rel="noreferrer" href="https://www.douyin.com/video/7619938330692770299">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://www.miaoxuew.com/douyin-zhuanqian/">来源2</a>
+</div>
+</article>
+<article data-prio="顺发">
+<div>
+<b>快手</b>
+<br><small>视频 · 顺发</small>
+</div>
+<div>快接单创作者激励计划，有参与资格后确认；未核实统一粉丝线</div>
+<div>
+<b>未知</b>
+<br>广告效果计酬</div>
+<div>同一干净母片裁竖版。<br>
+<a target="_blank" rel="noreferrer" href="https://www.kuaishou.com/help/feedback/2784?categoryId=2780">来源1</a>
+</div>
+</article>
+<article data-prio="顺发">
+<div>
+<b>知乎</b>
+<br><small>图文、视频 · 顺发</small>
+</div>
+<div>致知计划Lv4、100关注者、内容优质分3000，近30天≥1篇、无违规并通过审核</div>
+<div>
+<b>未知</b>
+<br>创作和内容表现综合结算。</div>
+<div>回答或文章≥500字；视频≥60秒、720p、标题≥4字。避免商业推广。<br>
+<a target="_blank" rel="noreferrer" href="https://www.zhihu.com/parker/campaign/1787133401637089281?t=1731297901462">来源1</a>
+</div>
+</article>
+<article data-prio="低优先">
+<div>
+<b>微博</b>
+<br><small>图文、视频 · 低优先</small>
+</div>
+<div>广告共享个人入驻后自然月累计阅读>100万，次月起分成</div>
+<div>
+<b>未知</b>
+<br>这是分成起点，不是入驻资格。</div>
+<div>简短对比、更新日志。<br>
+<a target="_blank" rel="noreferrer" href="https://kefu.weibo.com/faqdetail?id=21801">来源1</a>
+</div>
+</article>
+<article data-prio="低优先">
+<div>
+<b>小红书</b>
+<br><small>视频 · 低优先</small>
+</div>
+<div>蒲公英视频分成有试点报道，未核实普遍开放</div>
+<div>
+<b>不计预算</b>
+<br>没查到普遍按图文阅读结算的规则。</div>
+<div>继续做三图实测，单独看获客价值。<br>
+<a target="_blank" rel="noreferrer" href="https://news.inewsweek.cn/observe/2026-05-28/30369.shtml">来源1</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>YouTube</b>
+<br><small>长视频 · 海外</small>
+</div>
+<div>符合YPP地区，1000订阅+过去12个月4000有效公开观看小时或90天1000万有效公开Shorts观看，通过审核</div>
+<div>
+<b>30–60美元</b>
+<br>6位创作者访谈，非中文区均值。</div>
+<div>大陆不在YPP开放名单。教程可加英文音轨。<br>
+<a target="_blank" rel="noreferrer" href="https://support.google.com/youtube/answer/13429240">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://support.google.com/youtube/answer/7101720">来源2</a>
+<a target="_blank" rel="noreferrer" href="https://digiday.com/media/how-youtube-shorts-revenue-compares-to-long-form-video-revenue-for-creators/">来源3</a>
+<a target="_blank" rel="noreferrer" href="https://support.google.com/youtube/answer/1311392">来源4</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>YouTube Shorts</b>
+<br><small>短视频 · 海外</small>
+</div>
+<div>同一YPP广告门槛，接受Shorts条款</div>
+<div>
+<b>低于2美元</b>
+<br>同一组六人，每万次对应口径观看。</div>
+<div>大陆不在YPP开放名单。用于展示亮点。<br>
+<a target="_blank" rel="noreferrer" href="https://support.google.com/youtube/answer/13429240">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://digiday.com/media/how-youtube-shorts-revenue-compares-to-long-form-video-revenue-for-creators/">来源2</a>
+<a target="_blank" rel="noreferrer" href="https://support.google.com/youtube/answer/7101720">来源3</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>TikTok</b>
+<br><small>视频 · 海外</small>
+</div>
+<div>开放地区个人合规账号，通常18岁以上、1万粉、近30天10万播放、原创超过1分钟</div>
+<div>
+<b>总播放约3.6美元，合格播放约9美元</b>
+<br>第三方35条公开付款样本研究，两个口径为各自子样本中位数，含奖励，不能相加。</div>
+<div>大陆未列入所查开放地区。<br>
+<a target="_blank" rel="noreferrer" href="https://newsroom.tiktok.com/introducing-the-new-creator-rewards-program/?lang=en">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://newsroom.tiktok.com/programa-recompensas-creadores-tiktok-mexico?lang=es-419">来源2</a>
+<a target="_blank" rel="noreferrer" href="https://www.creafico.com/research/tiktok-creator-rewards-payouts">来源3</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>X</b>
+<br><small>图文、视频 · 海外</small>
+</div>
+<div>Premium等付费资格，近3个月500万自然展示、500名已认证关注者及身份和收款验证</div>
+<div>
+<b>未知</b>
+<br>按合格展示等计算。大陆未见列入支持收款名单。</div>
+<div>英文开发日志，不建议仅靠分成。<br>
+<a target="_blank" rel="noreferrer" href="https://help.x.com/en/using-x/creator-revenue-sharing">来源1</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>Facebook</b>
+<br><small>图文、视频 · 海外</small>
+</div>
+<div>内容变现邀请制，可在专业面板表达兴趣</div>
+<div>
+<b>未知</b>
+<br>符合条件的观看和内容表现。大陆收款未确认。</div>
+<div>英语版可复用，先确认后台资格。<br>
+<a target="_blank" rel="noreferrer" href="https://about.fb.com/news/2026/03/creator-fast-track-grow-your-audience-earn-money-on-facebook/amp/">来源1</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>Medium</b>
+<br><small>图文 · 海外</small>
+</div>
+<div>18岁以上、有效付费方案、完整资料、已发1篇，银行和税务居住地均符合要求</div>
+<div>
+<b>未知</b>
+<br>与会员阅读和互动有关。大陆未列入开放名单。</div>
+<div>英文技术长文。<br>
+<a target="_blank" rel="noreferrer" href="https://help.medium.com/hc/en-us/articles/39121627791639-Medium-Partner-Program-eligibility">来源1</a>
+<a target="_blank" rel="noreferrer" href="https://help.medium.com/hc/en-us/articles/360036691193-Medium-Partner-Program-earnings-calculation">来源2</a>
+</div>
+</article>
+<article data-prio="海外">
+<div>
+<b>Snapchat</b>
+<br><small>视频 · 海外</small>
+</div>
+<div>受邀，Snap Star、5万粉，28天1.5万观看小时，其中Spotlight至少3000小时，年龄和地区合格</div>
+<div>
+<b>未知</b>
+<br>大陆收款未确认。</div>
+<div>门槛较高。<br>
+<a target="_blank" rel="noreferrer" href="https://help.snapchat.com/hc/en-us/articles/14669003687444-About-Snapchat-s-Monetization-Program">来源1</a>
+</div>
+</article>
+<p>海外平台还需满足当地税务、支付和身份要求。各平台规则会更新，先核对创作者中心再发布。所列收益均不保底。</p>
+</main>
+<script>function calc(){
+const [flow,brand,product,expense]=Array.from(document.querySelectorAll('.costs input'),i=>Number(i.value)||0);
+document.getElementById('net').textContent=(flow+brand+product-expense).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 元/月';
+document.querySelector("#result").textContent=Array.from(document.querySelectorAll('#estimate input')).reduce((v,x)=>v*Math.max(0,Number(x.value)),1/10000).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 元/月'}document.oninput=calc;calc();document.querySelectorAll('button').forEach(b=>b.onclick=()=>{document.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('article').forEach(x=>x.style.display=b.textContent==='全部'||x.dataset.prio===b.textContent?'':'none')})</script>
+</html>

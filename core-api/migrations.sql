@@ -490,3 +490,16 @@ CREATE TABLE IF NOT EXISTS model_history_snapshots (
   records jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Private editorial snapshots. Deliberately independent of the publishing queue.
+CREATE TABLE IF NOT EXISTS draft_editions (
+  day text PRIMARY KEY,
+  payload jsonb NOT NULL,
+  revision integer NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS draft_edition_assets (
+  day text NOT NULL REFERENCES draft_editions(day),
+  name text NOT NULL,
+  content bytea NOT NULL,
+  PRIMARY KEY(day,name)
+);
