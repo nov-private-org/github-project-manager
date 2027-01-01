@@ -1,7 +1,7 @@
+import { useLocation, useNavigate } from 'react-router';
 import ModelNav from './ModelNav';
 import { pageSnapshot } from '../pageSnapshot';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import GlobalHeader from './GlobalHeader';
 import InboxPanel from './RadarInbox';
 import IdeasPanel from './IdeasPanel';
 import Quests from './Quests';
@@ -25,7 +25,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'runs', label: '执行监控' },
 ];
 
-function readRoute() {
+function readRoute(location: ReturnType<typeof useLocation>) {
   const h = location.hash.slice(1);
   const search = location.pathname==='/ideas' && !location.search ? '?view=modules' : location.search;
   const params = new URLSearchParams(search);
@@ -37,17 +37,16 @@ function readRoute() {
 }
 
 export default function RadarWorkspace() {
-  const [{ tab, search, desire, owner, modules }, setRoute] = useState(readRoute);
+  const location=useLocation();
+  const navigate=useNavigate();
+  const {tab,search,desire,owner,modules}=readRoute(location);
   const [stats, setStats] = useState<Stats | null>(() => statsCache.read() ?? null);
 
   useEffect(() => {
     document.title = tab === 'tech' ? '技术情报雷达 · GitHub Project Manager' : (owner ? '主人画像 · ' : desire ? '欲望雷达 · ' : '') + '创业雷达 · GitHub Project Manager';
-    if (location.pathname !== '/radar' || !location.hash) history.replaceState(null, '', '/radar' + search + '#' + tab);
-    const sync = () => setRoute(readRoute());
-    window.addEventListener('hashchange', sync);
-    window.addEventListener('popstate', sync);
-    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
-  }, [tab, desire, owner,search]);
+    if (location.pathname !== '/radar' || !location.hash)
+      void navigate('/radar'+search+'#'+tab,{replace:true});
+  }, [tab,desire,owner,search,location,navigate]);
 
   useEffect(() => {
     const load = () => v2Req<Stats>('/api/v2/stats').then(data => setStats(statsCache.save(data))).catch(() => {});
@@ -58,8 +57,7 @@ export default function RadarWorkspace() {
 
   const go = (next: Tab) => {
     if (next === tab) return;
-    history.pushState(null, '', '/radar#' + next);
-    setRoute(readRoute());
+    void navigate('/radar#'+next);
   };
   const count = (t: Tab): number | null => {
     if (!stats || t === 'atlas' || t === 'runs' || t === 'tech') return null;
@@ -70,7 +68,7 @@ export default function RadarWorkspace() {
 
   return (
     <>
-      <GlobalHeader current="radar" />
+
       <div className="rw-tabs" role="tablist" aria-label="创业雷达">
         {TABS.map(t => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}

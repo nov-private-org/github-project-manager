@@ -6,7 +6,6 @@ import {
 } from 'antd';
 import { LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import QuestEditor, { canEdit } from './QuestEditor';
-import GlobalHeader from './GlobalHeader';
 import blueSoftware from '../blue/docs/board.json';
 import { v2Req, type InspirationItem, type Quest, type QuestDetail, type PriorityEval } from '../v2';
 import { dailyQueue, needsDecision, type DailyQueue, allQuests, defaultDirection, hourly, market, matchesMarket, orders, productTitle, rankQuests, type Direction, type Order } from '../questRanking';
@@ -400,7 +399,7 @@ export default function Quests({ embedded = false, desireCount }: { embedded?: b
 
   return (
     <>
-      {!embedded && <GlobalHeader current="radar" />}
+
       <main className="qb">
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 12 }} />}
         {compact ? (

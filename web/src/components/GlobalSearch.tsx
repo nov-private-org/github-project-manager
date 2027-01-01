@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Empty, Input, Modal, Segmented, Spin, Tag } from 'antd';
 import { AppstoreOutlined, BranchesOutlined, InboxOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
@@ -23,13 +24,8 @@ const SOURCES = [
   { key: 'repos', label: '仓库', Icon: BranchesOutlined, href: () => '/?view=table' },
 ] as const;
 
-function go(href: string) {
-  history.pushState(null, '', href);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-  window.scrollTo(0, 0);
-}
-
 export default function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const go=useNavigate();
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'ai' | 'keyword'>('ai');
   const [data, setData] = useState<Resp | null>(null);

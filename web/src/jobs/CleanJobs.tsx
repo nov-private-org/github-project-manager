@@ -8,7 +8,6 @@ import { v2Req } from '../v2';
 import { Desk, Apply, mode, empty, type Data } from './Desk';
 import { useTracking } from './Tracking';
 import './jobs.css';
-import GlobalHeader from '../components/GlobalHeader';
 const filters: Record<string, (job: Job) => boolean> = {
   内推: (j) => !!j.referral,
   大厂: (j) => !!j.large,
@@ -181,7 +180,7 @@ export default function CleanJobs() {
   }
   return (
     <>
-    <GlobalHeader current="jobs" />
+
     <div className="cj">
       <header>
         <a href="/" aria-label="回工作台">

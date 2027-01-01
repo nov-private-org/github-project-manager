@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useEffect, useState } from 'react';
 import { Dropdown, App, Drawer } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
@@ -37,13 +38,12 @@ const NAV_GROUPS = [
 ];
 
 export default function GlobalHeader({
-  current, login = '', aiOpen, onToggleAi, onNavSelect,
+  current, login = '', aiOpen, onToggleAi,
 }: {
   current: NavKey;
   login?: string;
   aiOpen?: boolean;
   onToggleAi?: () => void;
-  onNavSelect?: (key: string, e: React.MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const { modal } = App.useApp();
   const [poolAlerts, setPoolAlerts] = useState(0);
@@ -98,7 +98,7 @@ export default function GlobalHeader({
 
   const userMenu = {
     items: [
-      { key: 'models', icon: <SettingOutlined />, label: <a href="/admin/models?view=history">模型管理</a> },
+      { key: 'models', icon: <SettingOutlined />, label: <Link to="/admin/models?view=history">模型管理</Link> },
       { key: 'agent-tokens', icon: <KeyOutlined />, label: 'Agent Token 管理' },
       ...(login ? [{ key: 'logout', icon: <LogoutOutlined />, danger: true, label: '退出登录' }] : []),
     ],
@@ -116,18 +116,18 @@ export default function GlobalHeader({
               const Icon = item.icon;
               return (
                 <li key={item.key}>
-                  <a
-                    href={item.href}
+                  <Link
+                    to={item.href}
                     className={'gh-link' + (active ? ' is-active' : '')}
                     aria-current={active ? 'page' : undefined}
-                    onClick={e => { setMenuOpen(false); onNavSelect?.(item.key, e); }}
+                    onClick={() => setMenuOpen(false)}
                   >
                     <Icon className="gh-link-icon" aria-hidden="true" />
                     <span>{item.label}</span>
                     {item.key === 'radar' && poolAlerts > 0 && (
                       <span className="gh-alert-dot" title={`${poolAlerts} 个渠道到达半额保留线`} aria-label={`${poolAlerts} 条提醒`}>{poolAlerts}</span>
                     )}
-                  </a>
+                  </Link>
                 </li>
               );
             })}
@@ -144,7 +144,7 @@ export default function GlobalHeader({
         <button type="button" className="gh-toggle" aria-label="打开主导航" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <MenuOutlined />
         </button>
-        <a className="gh-brand" href="/" aria-label="Repo Board 首页">
+        <Link className="gh-brand" to="/" aria-label="Repo Board 首页">
           <svg className="gh-logo" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="#1f2937" />
             <rect x="7" y="7" width="8" height="8" rx="2" fill="#5b8cff" />
@@ -153,7 +153,7 @@ export default function GlobalHeader({
             <rect x="17" y="17" width="8" height="8" rx="2" fill="#5b8cff" opacity="0.7" />
           </svg>
           <span className="gh-title">Repo Board</span>
-        </a>
+        </Link>
 
         <div className="gh-right">
           <button type="button" className="gh-search-btn" onClick={() => openSearch()} aria-label="全局搜索">
@@ -164,9 +164,9 @@ export default function GlobalHeader({
               <RobotOutlined aria-hidden="true" /><span className="gh-ai-label">AI 助手</span>
             </button>
           ) : (
-            <a className="gh-ai-btn" href="/?panel=chat" aria-label="AI 助手">
+            <Link className="gh-ai-btn" to="/?panel=chat" aria-label="AI 助手">
               <RobotOutlined aria-hidden="true" /><span className="gh-ai-label">AI 助手</span>
-            </a>
+            </Link>
           )}
           {login ? (
             <Dropdown menu={userMenu} trigger={['click']} placement="bottomRight">

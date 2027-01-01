@@ -1,3 +1,4 @@
+import {useSearchParams,useNavigate} from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Empty, Input, Modal, Select, Spin, Tag } from 'antd';
 import { CopyOutlined, LinkOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
@@ -263,7 +264,9 @@ export default function TechIntelligencePanel(){
   const [category,setCategory]=useState('');
   const [band,setBand]=useState('');
   const [risk,setRisk]=useState('');
-  const [selected,setSelected]=useState(()=>new URLSearchParams(location.search).get('tech')||'');
+  const [params]=useSearchParams();
+  const selected=params.get('tech')||'';
+  const navigate=useNavigate();
   const detailRef=useRef<HTMLElement>(null);
   const moreAbort=useRef<AbortController|null>(null);
   useEffect(()=>{
@@ -276,10 +279,6 @@ export default function TechIntelligencePanel(){
     }).catch(e=>{if(!ctrl.signal.aborted)setList({data:null,loading:false,error:e instanceof Error?e.message:'无法读取列表'});});
     return ()=>{ctrl.abort();moreAbort.current?.abort();};
   },[revision]);
-  useEffect(()=>{
-    const sync=()=>setSelected(new URLSearchParams(location.search).get('tech')||'');
-    addEventListener('popstate',sync);return()=>removeEventListener('popstate',sync);
-  },[]);
   const entries=list.data||[];
   const matches=filterRecords(entries,q,category,band,risk);
   const hasFilter=Boolean(q.trim()||category||band||risk);
@@ -289,7 +288,7 @@ export default function TechIntelligencePanel(){
   const current = detail.data && (obj(detail.data.item).id?obj(detail.data.item):detail.data);
   const resolved=current?.id===activeId?current:null;
   function select(id:string){
-    setSelected(id);window.history.replaceState(null,'',techHref(id));
+    void navigate(techHref(id),{replace:true});
     if(matchMedia('(max-width: 760px)').matches)requestAnimationFrame(()=>detailRef.current?.scrollIntoView({block:'start'}));
   }
   async function loadMore(){

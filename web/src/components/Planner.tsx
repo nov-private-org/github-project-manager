@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Empty, InputNumber, Modal, Select, Spin } from 'antd';
 import { api } from '../api';
-import { useBoard } from '../store';
 import type { GraphNode, GraphNodeStatus, PlanData, PlanTrack } from '../types';
 import { budget, closed, daily, localDay, shift, tasksFor, type Task } from './planning';
 import './planner.css';
@@ -170,7 +169,7 @@ export default function Planner({back}:{back:()=>void}) {
       {list('已完成或跳过的未排期任务',tasks.filter(t=>!t.day&&closed(t.n)))}
       {list('其他日期的未完成任务',tasks.filter(t=>t.day&&!visible.includes(t)&&!closed(t.n)))}
     </section>}
-    <Button type="link" onClick={()=>useBoard.getState().setView('graph')}>到图库添加任务或编辑 SOP →</Button>
+    <Button type="link" href="/?view=graph">到图库添加任务或编辑 SOP →</Button>
     {editing&&<Editor task={editing} busy={busy} close={()=>setEditing(undefined)} save={changes=>change(editing,changes)}/>}
   </main></div>
 }

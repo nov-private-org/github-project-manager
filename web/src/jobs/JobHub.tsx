@@ -1,3 +1,4 @@
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import Tool from '../fieldkit/Tool';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
@@ -24,7 +25,6 @@ import {
 } from './hubModel';
 import BoardView from './BoardView';
 import './hub.css';
-import GlobalHeader from '../components/GlobalHeader';
 import { jobHref } from './entry';
 import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
 
@@ -34,12 +34,14 @@ const tabs = [
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
 ];
-const current = () => new URLSearchParams(location.search);
+
 
 
 export default function JobHub() {
   const { message, modal } = App.useApp();
-  const [page, setPage] = useState(current);
+  const [page]=useSearchParams();
+  const navigate=useNavigate();
+  const {state}=useLocation();
   const [board, setBoard] = useState<Board | undefined>(() => boards.read());
   const [manual, setManual] = useState(readManualLeads);
   const displayBoard = useMemo(() => withManualLeads(board, manual.items), [board, manual.items]);
@@ -71,8 +73,6 @@ export default function JobHub() {
     const old = document.title;
     document.title = '纯净招聘 · GPM';
     const ctrl = new AbortController();
-    const pop = () => setPage(current());
-    window.addEventListener('popstate', pop);
     const read = () => {
       const ticket = revision.current;
       return readBoard()
@@ -96,7 +96,6 @@ export default function JobHub() {
       ctrl.abort();
       document.removeEventListener('visibilitychange', resume);
       document.title = old;
-      window.removeEventListener('popstate', pop);
     };
   }, []);
 
@@ -161,8 +160,7 @@ export default function JobHub() {
     const href = jobHref(section, params);
     if (href === location.pathname + location.search) return;
     if (tab === 'search' && !page.get('detail')) scroll.current = window.scrollY;
-    history[replace ? 'replaceState' : 'pushState']({ jobs: true }, '', href);
-    setPage(new URL(href, location.origin).searchParams);
+    void navigate(href,{replace,state:{jobs:true}});
   }
   useEffect(() => {
     if (tab === 'search' && !page.get('detail')) window.scrollTo(0, scroll.current);
@@ -191,7 +189,7 @@ export default function JobHub() {
     });
   }
   function backToList() {
-    if (history.state?.jobs && page.get('detail')) history.back();
+    if (state?.jobs && page.get('detail')) void navigate(-1);
     else go('search', {}, true);
   }
   function persist(next: Version[]) {
@@ -256,7 +254,7 @@ export default function JobHub() {
         },
       }}
     >
-      <GlobalHeader current="jobs" />
+
       <div className="jobhub">
         <header className="jh-top">
           <div className="jh-shell">

@@ -1,5 +1,5 @@
-import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import GlobalHeader from '../../components/GlobalHeader';
+import {useLocation} from 'react-router';
+import { Component, lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { ChevronLeft, ExternalLink } from '../icons';
 import { currentApp, clearUnrelatedHandoff } from './bridge';
 import {tools as board} from './catalog';
@@ -37,17 +37,16 @@ class Boundary extends Component<{children:ReactNode},{error:boolean}> {
 }
 let returnTo='#/';
 function Shell(){
- const [route,setRoute]=useState(location.hash);
+ const route=useLocation().hash;
  const slug=currentApp();
  const entry=board.find(x=>x.slug===slug);
  const Product=entry && apps[slug];
  if(!entry)returnTo=route||'#/';
  const lastLabel=returnTo.startsWith('#/app/media21')?'自媒体孵化':/^#\/(runs|sessions)/.test(returnTo)?'执行监控':returnTo.startsWith('#/markets')?'生意机会':returnTo.startsWith('#/path/')?'工作流程':returnTo.startsWith('#/practice')?'面试复盘':returnTo.startsWith('#/ranking')?'成交排行':'产品排行';
  useEffect(()=>{
-   const onHash=()=>{ clearUnrelatedHandoff();setRoute(location.hash);window.scrollTo(0,0); };
-   window.addEventListener('hashchange',onHash);
-   return ()=>{window.removeEventListener('hashchange',onHash)};
- },[]);
+   clearUnrelatedHandoff();
+   window.scrollTo(0,0);
+ },[route]);
  useEffect(()=>{document.title=entry ? entry.name+' · 蓝海工作台 · GPM':slug==='media21'?'今天发什么 · 自媒体孵化 · GPM':'蓝海工作台 · GPM'},[entry,slug]);
  return <Boundary key={entry?.slug || 'library'}><Suspense fallback={<div className="bol-fallback" role="status">正在打开…</div>}>
    {entry ? <>
@@ -62,5 +61,5 @@ function Shell(){
  </Suspense></Boundary>
 }
 export default function BlueWorkspace(){
-  return <><GlobalHeader current="blue"/><div className="gpm-blue"><Shell/></div></>;
+  return <div className="gpm-blue"><Shell/></div>;
 }

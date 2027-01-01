@@ -10,7 +10,6 @@ import {
 } from '@ant-design/icons';
 import { v2Req, type ModuleDetail, type ModuleItem, type Quest } from '../v2';
 import './MobileApp.css';
-import GlobalHeader from './GlobalHeader';
 import Shop from './shop/Shop';
 import QuickDesk from './quick/QuickDesk';
 
@@ -30,7 +29,7 @@ const MODULE_STATUS: Record<string, { text: string; color: string }> = {
 };
 type CaseRow = { id: string; title: string; topic: string; use: string; reason: string; next_check: string; sources: { id: string; label: string; url: string; role: string; access: string; observed_at: string }[]; claims: { subject: string; metric: string; value: number | null; currency: string | null; period: string; verified: string; note: string; source_id: string }[]; market?: { eligible?: boolean; checks?: Record<string, boolean>; evaluated_at?: string } };
 
-export default function MobileApp() {
+export default function MobileApp({workspace=false}:{workspace?:boolean}) {
   const { message, modal } = App.useApp();
   const [section, setSection] = useState<SectionKey>(() => {
     if (location.pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return 'shop';
@@ -114,13 +113,12 @@ export default function MobileApp() {
     media.addEventListener('change',resize);
     return () => media.removeEventListener('change',resize);
   }, []);
-  const desktopShop = section === 'shop' && wide;
   const current = SECTIONS.find(s => s.key === section)!;
   const statusTag = (s: string) => { const m = MODULE_STATUS[s] || { text: s, color: 'default' }; return <Tag color={m.color}>{m.text}</Tag>; };
 
   return (
     <div className={section === 'shop' ? 'case-shop ' + (wide ? 'case-pc' : 'case-h5') : 'mob-root'}>
-      {desktopShop ? <GlobalHeader current="shop" /> : <>
+      {!workspace && <>
       <header className="mob-header">
         <a className="mob-brand" href="/m" onClick={() => setSection('radar')} aria-label="Repo Board 手机版">Repo Board</a>
         <div className="mob-head-title">{current.label}</div>

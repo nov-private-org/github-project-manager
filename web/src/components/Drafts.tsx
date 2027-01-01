@@ -1,7 +1,6 @@
 import Tool from '../fieldkit/Tool';
 import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useRef, useState } from 'react';
-import GlobalHeader from './GlobalHeader';
 import './drafts.css';
 import DraftStory from './DraftStory';
 import QuickDesk from './quick/QuickDesk';
@@ -311,7 +310,7 @@ export default function Drafts(){
   const activePlatform=platforms.includes(platform)?platform:platforms.find(p=>issue?.methods?.[p]==='AI')||platforms[0];
   const quick=(line||archive?.line)==='quick';
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
-  return <><GlobalHeader current="drafts"/><div className={quick?"bx bx-quick-header":"bx"}><header><nav>
+  return <><div className={quick?"bx bx-quick-header":"bx"}><header><nav>
     <span>备稿中心</span><div className="qd-tools">
     <Tool name="sponsor">商单回款</Tool>
     <a className="bx-quick-btn" href="/drafts/tech">技术口播</a>

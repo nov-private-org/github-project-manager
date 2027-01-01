@@ -1,3 +1,4 @@
+import { useNavigate, useSearchParams } from 'react-router';
 /* ===== 仓库看板工具栏：视图切换 / 搜索筛选 / 紧凑统计 / 操作按钮 ===== */
 import { useMemo, useState } from 'react';
 import { Button, Dropdown, Input, Segmented, Tooltip } from 'antd';
@@ -24,7 +25,10 @@ const FILTER_ITEMS = [
 const FILTER_LABEL: Record<string, string> = Object.fromEntries(FILTER_ITEMS.filter(i => 'key' in i).map(i => [(i as { key: string }).key, (i as { label: string }).label]));
 
 export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { onOpenSkills: () => void; onOpenLocal: () => void; onOpenPublish: () => void }) {
-  const { repos, filter, setFilter, search, setSearch, view, setView, markOf } = useBoard();
+  const navigate=useNavigate();
+  const [params]=useSearchParams();
+  const view=params.get('view');
+  const { repos, filter, setFilter, search, setSearch, markOf } = useBoard();
   const [status, setStatus] = useState('');
   const [todoOpen, setTodoOpen] = useState(false);
 
@@ -52,7 +56,7 @@ export default function Topbar({ onOpenSkills, onOpenLocal, onOpenPublish }: { o
       <Segmented
         className="rb-view-switch"
         value={view === 'graph' ? 'graph' : 'table'}
-        onChange={v => setView(v as 'table' | 'graph')}
+        onChange={v => navigate('/?view='+v)}
         options={[
           { value: 'table', label: '仓库列表' },
           { value: 'graph', label: '图库甘特' },

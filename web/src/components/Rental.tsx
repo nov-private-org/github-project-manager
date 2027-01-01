@@ -1,6 +1,5 @@
 import {useEffect, useState} from 'react';
 import {Alert, Button, Card, Flex, Select, Space, Table, Tag, Typography} from 'antd';
-import GlobalHeader from './GlobalHeader';
 
 type Query = {skipped?:Record<string,number>; firstError?:string; direct?:string; directCalls?:number; directError?:string; engine?:string; indexCalls?:number; indexError?:string; domain:string; region:string; query:string; error?:string; hits:number; collected:number};
 type Platform = {
@@ -113,8 +112,8 @@ export default function Rental() {
     finally{setTick(t=>t+1);}
   }
   const run=data?.runs[index];
-  return <div style={{height:'100dvh',overflow:'auto'}}>
-    <GlobalHeader current="rental"/>
+  return <div style={{height:'calc(100dvh - 56px)',overflow:'auto'}}>
+
     <Flex vertical gap={16} style={{maxWidth:1280,margin:'auto',padding:16}}>
       <Typography.Title level={3}>找租房</Typography.Title>
       <div>广州新塘、惠州 · 月租 ≤ 1000 元 · 35–45㎡ · 纯住宅一室一厅 · 朝南独立阳台</div>

@@ -1,19 +1,12 @@
 import './workspace.css';
 import GlobalHeader from './components/GlobalHeader';
 import { readBoard } from './jobs/snapshot';
-import { isJobPage, isJobHub } from './jobs/entry';
-/* ===== 轻量 History API 路由（零新增依赖）：内部页面切换不整页刷新，空闲预取分包 ===== */
+import { isJobHub } from './jobs/entry';
+import { BrowserRouter, Link, Outlet, useLocation, useNavigate, useRoutes, matchRoutes, type RouteObject } from 'react-router';
 import React, { useEffect, useState } from 'react';
 import { Button, ConfigProvider, App as AntApp, Result, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { useBoard } from './store';
-
-function applyLocationView() {
-  if (location.pathname !== '/') return;
-  const v = new URLSearchParams(location.search).get('view');
-  const target = v === 'table' || v === 'graph' ? v : 'plan';
-  if (useBoard.getState().view !== target) useBoard.getState().setView(target);
-}
 
 const loadApp = () => import('./App');
 const loadVideo = () => import('./components/Video');
@@ -43,34 +36,85 @@ const LazyRadar = React.lazy(loadRadar);
 const BlueWorkspace = React.lazy(() => import('./blue/src/main'));
 const LazyMobile = React.lazy(loadMobile);
 
-const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|travel|jobs|m|admin\/(?:shop|models|vt))?\/?$/;
 
-function PageFor({ route }: { route: string }) {
-  const pathname = route.split('?')[0];
-  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'rental') return <Rental />;
-  if (pathname === '/' && new URLSearchParams(location.search).get('view') === 'shop') return <LazyMobile key={route} />;
-  const url = new URL(route, location.origin);
-  if (isJobPage(url)) return isJobHub(url) ? <JobHub /> : <CleanJobs />;
-  if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
-  if (pathname === '/admin/models' || pathname === '/admin/vt') return <>
-    <GlobalHeader current="model-admin" />
-    {url.searchParams.get('view')==='history'?<ModelHistory/>:<ModelAdmin key={route}/>}
+function Jobs() {
+  const {pathname,search}=useLocation();
+  return isJobHub(new URL(pathname+search, location.origin)) ? <JobHub/> : <CleanJobs/>;
+}
+
+function Home() {
+  const {search}=useLocation();
+  const view=new URLSearchParams(search).get('view');
+  if (view==='rental') return <Rental/>;
+  if (view==='shop') return <LazyMobile key={search} workspace/>;
+  if (view==='jobs') return <Jobs/>;
+  return <LazyApp view={view==='table'||view==='graph'?view:'plan'}/>;
+}
+
+function Models() {
+  const {pathname,search}=useLocation();
+  return new URLSearchParams(search).get('view')==='history'
+    ? <ModelHistory/> : <ModelAdmin key={pathname+search}/>;
+}
+
+function Drafts() {
+  const {search}=useLocation();
+  return <LazyDrafts key={search}/>;
+}
+
+function Mobile() {
+  const {search}=useLocation();
+  return <LazyMobile key={search}/>;
+}
+
+const routes:RouteObject[]=[
+  {path:'m',element:<Mobile/>},
+  {element:<Workspace/>,children:[
+    {index:true,element:<Home/>},
+    {path:'briefing',element:<Briefing/>},
+    {path:'video',element:<LazyVideo/>},
+    {path:'drafts',element:<Drafts/>},
+    {path:'drafts/tech',element:<TechCues/>,handle:'drafts'},
+    ...['pools','quests','ideas','radar'].map(path=>({path,element:<LazyRadar/>,handle:'radar'})),
+    {path:'blue',element:<BlueWorkspace/>},
+    {path:'travel',element:<SeasonalTravel/>},
+    {path:'jobs',element:<Jobs/>},
+    {path:'admin/shop',element:<ShopChannelAdmin/>,handle:'shop'},
+    {path:'admin/models',element:<Models/>,handle:'model-admin'},
+    {path:'admin/vt',element:<Models/>,handle:'model-admin'},
+  ]},
+];
+
+function Workspace() {
+  const route=useLocation();
+  const leaf=matchRoutes(routes,route)?.at(-1)?.route;
+  const view=new URLSearchParams(route.search).get('view');
+  const homeKey=view==='table'||view==='graph'?'board':
+    view==='rental'||view==='shop'||view==='jobs'?view:'home';
+  const current=leaf?.handle ?? leaf?.path ?? homeKey;
+  const login=useBoard(s=>s.login);
+  const authed=useBoard(s=>s.authed);
+  const aiOpen=useBoard(s=>s.aiOpen);
+  const board=current==='home'||current==='board';
+  React.useLayoutEffect(()=>{ window.scrollTo(0,0); },[current]);
+  return <>
+    {(!board||authed!==false)&&<GlobalHeader current={current} login={login} aiOpen={aiOpen}
+      onToggleAi={board?()=>useBoard.getState().setAiOpen(!aiOpen):undefined}/>}
+    <PageBoundary resetKey={route.key}>
+      <React.Suspense fallback={<div className="app-loading">正在打开页面…</div>}>
+        <Outlet/>
+      </React.Suspense>
+    </PageBoundary>
   </>;
-  if (pathname === '/admin/shop') return <ShopChannelAdmin />;
-  if (/^\/m\/?$/.test(pathname)) return <LazyMobile key={route} />;
-  if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;
-  if (/^\/video\/?$/.test(pathname)) return <LazyVideo />;
-  if (pathname === '/travel' || pathname === '/travel/') return <SeasonalTravel />;
-  if (pathname === '/blue' || pathname === '/blue/') return <BlueWorkspace />;
-  if (pathname === '/drafts/tech') return <TechCues />;
-  if (/^\/drafts\/?$/.test(pathname)) return <LazyDrafts key={route} />;
-  return <LazyApp />;
 }
 
 // Lazy module failures otherwise unmount the entire application. Never reload
 // automatically: another tab or an editor may have unsaved work.
-class PageBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
+class PageBoundary extends React.Component<React.PropsWithChildren<{resetKey:string}>, { failed: boolean }> {
   state = { failed: false };
+  componentDidUpdate(prev:Readonly<{resetKey:string}>) {
+    if(this.state.failed && prev.resetKey!==this.props.resetKey)this.setState({failed:false});
+  }
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     if (!this.state.failed) return this.props.children;
@@ -81,49 +125,29 @@ class PageBoundary extends React.Component<React.PropsWithChildren, { failed: bo
         subTitle="请重新加载当前页面，或返回工作台。"
         extra={[
           <Button key="reload" type="primary" onClick={() => location.reload()}>重新加载</Button>,
-          <Button key="home" onClick={() => location.assign('/')}>返回工作台</Button>,
+          <Link key="home" to="/">返回工作台</Link>,
         ]}
       />
     );
   }
 }
 
-export default function Root() {
-  const [pathname, setPathname] = useState(location.pathname + location.search);
-  const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  useEffect(() => {
-    const media = matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduceMotion(media.matches);
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-
-  useEffect(() => {
-    applyLocationView();
-    const sync = () => {
-      applyLocationView();
-      const next = location.pathname + location.search;
-      React.startTransition(() => setPathname(next));
-    };
-    window.addEventListener('popstate', sync);
-
-    // 事件委托拦截内部 SPA 链接；带修饰键/新窗口/外站/非 SPA 路由一律放行默认行为
+function Pages(){
+  const navigate=useNavigate();
+  const content=useRoutes(routes);
+  useEffect(()=>{
+    // Ant Design buttons and older content still render native anchors.
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const target = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!target || target.target || target.hasAttribute('download')) return;
       let url: URL;
       try { url = new URL(target.href, location.href); } catch { return; }
-      if (url.origin !== location.origin || !SPA_PATH.test(url.pathname)) return;
-      // 同页面只变 hash：交给浏览器原生 hashchange，不重挂载组件
-      if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+      if (url.origin !== location.origin || !matchRoutes(routes,url)) return;
+      if (url.pathname===location.pathname && url.search===location.search && url.hash) return;
       e.preventDefault();
-      if (url.pathname + url.search + url.hash !== location.pathname + location.search + location.hash) {
-        history.pushState(null, '', url.pathname + url.search + url.hash);
-      }
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      window.scrollTo(0, 0);
+      void navigate(url.pathname+url.search+url.hash);
     };
     document.addEventListener('click', onClick);
 
@@ -148,13 +172,24 @@ export default function Root() {
     }, 1500);
 
     return () => {
-      window.removeEventListener('popstate', sync);
       document.removeEventListener('click', onClick);
       document.removeEventListener('pointerover', warm);
       document.removeEventListener('focusin', warm);
       document.removeEventListener('pointerdown', warm);
       clearTimeout(prefetchTimer);
     };
+  },[navigate]);
+  return content;
+}
+
+export default function Root() {
+  const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduceMotion(media.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
   }, []);
 
   return (
@@ -189,11 +224,11 @@ export default function Root() {
       }}
     >
       <AntApp>
-        <PageBoundary>
+        <BrowserRouter>
           <React.Suspense fallback={<div className="app-loading">正在打开页面…</div>}>
-            <PageFor route={pathname} />
+            <Pages/>
           </React.Suspense>
-        </PageBoundary>
+        </BrowserRouter>
       </AntApp>
     </ConfigProvider>
   );

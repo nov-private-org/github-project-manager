@@ -2,7 +2,6 @@ import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useState } from 'react';
 import { Button, Input, Progress, Segmented, Select, Tag } from 'antd';
 import { ArrowRightOutlined, ThunderboltFilled, ReloadOutlined } from '@ant-design/icons';
-import GlobalHeader from './GlobalHeader';
 import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
@@ -249,7 +248,7 @@ export default function Briefing(){
     setLimit(25);setOnlyTemplates(false);setShowAds(false);setShowExpired(false);
   }
   function select(name:string){setSource(name);setMode('关键词');setTab('全部');setTopic('');resetFilters();}
-  return <><GlobalHeader current="briefing"/>
+  return <>
     <main className="bf-page">
       <header className="bf-line"><h1>AI 快讯</h1><div className="bf-tools">
         <small>{data && (data.xAt?'X 每分钟检查 · '+date(data.xAt)+' 北京时间':'X 上次同步 '+date(data.at))+' · 社区每 10 分钟同步'}</small>

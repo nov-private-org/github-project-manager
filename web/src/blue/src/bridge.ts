@@ -8,15 +8,11 @@ export function currentApp() {
 }
 
 // Deliberately memory-only. Documents should never appear in URLs or survive a page reload.
-export function sendTo(to: string, title: string, text: string) {
+export function sendTo(to: string, title: string, text: string, navigate?: (to:string)=>void) {
   if (!apps.some(a=>a.slug===to) || !text.trim() || to===currentApp()) return false;
   pending={from:currentApp()||'home', title, text, to};
-  if(location.pathname==='/blue'||location.pathname==='/blue/')window.location.hash='/app/'+to;
-  else{
-    history.pushState(null,'','/blue#/app/'+to);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo(0,0);
-  }
+  if(navigate) navigate('/blue#/app/'+to);
+  else window.location.hash='/app/'+to;
   return true;
 }
 

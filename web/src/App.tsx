@@ -1,3 +1,4 @@
+import { useNavigate, useSearchParams } from 'react-router';
 import ModelNav from './components/ModelNav';
 /* ===== 应用骨架：登录门 / 顶栏 / 圈子栏 / 主区（表格|图库） / AI 抽屉 / 版本看门狗 ===== */
 import { useEffect, useState, useCallback } from 'react';
@@ -14,10 +15,11 @@ import ChatPanel from './components/ChatPanel';
 import SkillsModal from './components/SkillsModal';
 import LocalReposModal from './components/LocalReposModal';
 import PublishProjectModal from './components/PublishProjectModal';
-import GlobalHeader from './components/GlobalHeader';
 
-export default function App() {
-  const { authed, setAuthed, loadRepos, loadCircles, view, setView, aiOpen, setAiOpen, login } = useBoard();
+export default function App({view}:{view:'plan'|'table'|'graph'}) {
+  const [params]=useSearchParams();
+  const navigate=useNavigate();
+  const { authed, setAuthed, loadRepos, loadCircles, aiOpen, setAiOpen } = useBoard();
   const { message } = AntApp.useApp();
   const [verBanner, setVerBanner] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -26,26 +28,14 @@ export default function App() {
 
   /* 深链：/?panel=models 直达 AI 抽屉某页签（lab 页「配置模型」入口用），消费一次后抹掉参数 */
   useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    const panel = q.get('panel');
-    if (panel) {
-      setAiOpen(true);
-      useBoard.getState().setAiTab(panel);
-      const clean = new URLSearchParams(location.search);
-      clean.delete('panel');
-      const qs = clean.toString();
-      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (location.pathname !== '/') return;
-    const nextSearch = view === 'plan' ? '' : '?view=' + view;
-    if (location.search !== nextSearch && !location.search.includes('panel=')) {
-      history.replaceState(null, '', '/' + nextSearch);
-    }
-  }, [view]);
+    const panel=params.get('panel');
+    if (!panel) return;
+    setAiOpen(true);
+    useBoard.getState().setAiTab(panel);
+    const clean=new URLSearchParams(params);
+    clean.delete('panel');
+    void navigate({search:clean.toString()},{replace:true});
+  }, [params,navigate,setAiOpen]);
 
   useEffect(() => {
     const st = useBoard.getState();
@@ -96,7 +86,7 @@ export default function App() {
   if (!authed) return <Gate onAuth={onAuth} />;
 
   return (
-    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--rb-bg)' }}>
+    <div style={{ height: 'calc(100dvh - 56px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--rb-bg)' }}>
       {verBanner && (
         <Button
           type="text" block
@@ -106,16 +96,6 @@ export default function App() {
           ⚠️ 看板已在后台更新，此页面是旧版——点击此处刷新
         </Button>
       )}
-      <GlobalHeader
-        current={view === 'plan' ? 'home' : view}
-        login={login}
-        aiOpen={aiOpen}
-        onToggleAi={() => setAiOpen(!aiOpen)}
-        onNavSelect={(key, e) => {
-          if (key === 'home') { e.preventDefault(); setView('plan'); }
-          else if (key === 'board') { e.preventDefault(); setView('table'); }
-        }}
-      />
       {view !== 'plan' && <Topbar onOpenSkills={() => setSkillsOpen(true)} onOpenLocal={() => setLocalOpen(true)} onOpenPublish={() => setPublishOpen(true)} />}
       {view !== 'plan' && view !== 'graph' && <CircleBar />}
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>

@@ -475,7 +475,7 @@ export default function GraphView() {
             {canvasMode ? '返回甘特图' : '画布编辑'}
           </Button>
         )}
-        <Button size="small" type="text" onClick={() => useBoard.getState().setView('table')}>返回表格</Button>
+        <Button size="small" type="text" href="/?view=table">返回表格</Button>
         <span style={{ fontSize: 11, color: '#8f959e' }}>
           {processMode
             ? (canvasMode ? '画布编辑：拖节点摆位，点 ⇄ 再点目标连线，双击改 SOP' : '')

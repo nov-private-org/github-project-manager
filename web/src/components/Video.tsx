@@ -1,10 +1,10 @@
+import {useLocation,useNavigate} from 'react-router';
 import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Button, Checkbox, Drawer, Empty, Input, Pagination, Spin, Typography} from 'antd'
 import {ArrowLeftOutlined, ArrowRightOutlined, AudioOutlined, BookOutlined, CalendarOutlined, InfoCircleOutlined, RightOutlined, CheckOutlined, CheckCircleFilled, CloseCircleFilled, ClockCircleOutlined, ExportOutlined, FileTextOutlined, InboxOutlined, LikeOutlined, LinkOutlined, PlayCircleOutlined, PlaySquareOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/icons'
 import {budgets,percent,remaining,usageMeter} from './video-budget'
 import {parseNote} from './video-note'
 import {Preview} from './Ideas'
-import GlobalHeader from './GlobalHeader'
 import './Video.css'
 
 type Item={fromInbox?:boolean;origin?:'panel'|'feishu';id:string;url:string;title:string;author?:string;duration?:number;likes?:number;views?:number}
@@ -648,9 +648,9 @@ function Ledger({query,setQuery,page,setPage}:ReturnType<typeof useLedgerFilter>
     </section>
   </>
 }
-const legacyHashTarget=()=>{
-  const seg=location.hash.replace(/^#/,'').split('/')[0]
-  if(seg==='ideas'||seg==='flow')return '/radar#modules'
+const legacyHashTarget=(hash:string)=>{
+  const seg=hash.replace(/^#/,'').split('/')[0]
+  if(seg==='ideas'||seg==='flow')return '/radar?view=modules#radar'
   if(seg==='inbox'||seg==='check-inbox')return '/radar#inbox'
   return ''
 }
@@ -658,8 +658,11 @@ const legacyHashTarget=()=>{
 export default function Video(){
   const budget=useBudgetState()
   const ledgerFilter=useLedgerFilter()
-  const [ledger,setLedger]=useState(location.hash==='#usage')
-  const [library,setLibrary]=useState(archivePath())
+  const launched=useRef(false)
+  const {hash}=useLocation()
+  const navigate=useNavigate()
+  const ledger=hash==='#usage'
+  const library=/^#archive(?:\/|$)/.test(hash)
   const [input,setInput]=useState('')
   const [data,setData]=useState<Data>()
   const [err,setErr]=useState('')
@@ -671,19 +674,16 @@ export default function Video(){
   const [reload,setReload]=useState(0)
   const seq=useRef(0)
   useEffect(()=>{
-    if(legacyHashTarget()){location.replace(legacyHashTarget());return}
-    const nav=()=>{
-      if(legacyHashTarget()){location.replace(legacyHashTarget());return}
-      setLedger(location.hash==='#usage');setLibrary(archivePath());window.scrollTo(0,0)
-    }
-    window.addEventListener('hashchange',nav)
-    return ()=>window.removeEventListener('hashchange',nav)
-  },[])
+    const legacy=legacyHashTarget(hash)
+    if(legacy)void navigate(legacy,{replace:true})
+    window.scrollTo(0,0)
+  },[hash,navigate])
   useEffect(()=>{document.title=(ledger?'使用记录':library?'视频归档':'视频提取')+' · GitHub Project Manager'},[library,ledger])
   useEffect(()=>{
     const qUrl=new URLSearchParams(location.search).get('url')
-    if(!qUrl)return
-    history.replaceState(null,'','/video'+(location.hash||'#extract'))
+    if(!qUrl||launched.current)return
+    launched.current=true
+    void navigate('/video'+(location.hash||'#extract'),{replace:true})
     setInput(qUrl)
     void submit(qUrl)
   },[])
@@ -717,7 +717,7 @@ export default function Video(){
       else setIds(prev=>prev.filter(k=>!selected.includes(k)))
     }catch(e){setErr((e as Error).message)}finally{setBusy(false)}
   }
-  function openFromArchive(url:string){location.hash='extract';setLibrary(false);setInput(url);submit(url)}
+  function openFromArchive(url:string){location.hash='extract';setInput(url);submit(url)}
   function change(q:Partial<Query>){setQuery(prev=>({...prev,page:1,...q}))}
   const rows=data?.rows||[]
   const checked=rows.filter(v=>ids.includes(v.id)).length
@@ -733,7 +733,7 @@ export default function Video(){
     <Button icon={<AudioOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'text',single?[single]:ids)}>{single?'转写':'批量转写'}</Button>
     <Button type="primary" icon={<ThunderboltOutlined/>} disabled={busy||(!single&&!ids.length)} onClick={()=>submit(undefined,'summary',single?[single]:ids)}>{single?'总结':'批量总结'}</Button>
   </div>
-  return <><GlobalHeader current="video"/><div className={library?"vp vd-open":"vp"}>
+  return <><div className={library?"vp vd-open":"vp"}>
     <aside>
       <div className="vp-side-label">视频工作台</div>
       <nav><a className={!ledger&&!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>

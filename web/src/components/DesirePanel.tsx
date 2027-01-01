@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Empty, Input, Modal, Select, Spin, Tag } from 'antd';
 import { ArrowLeftOutlined, LinkOutlined, SearchOutlined } from '@ant-design/icons';
@@ -6,12 +7,6 @@ import { allQuests, productTitle } from '../questRanking';
 import { behaviors, desireHref, desireState, matchDesire, matchesScope, opposite, questHref, scopes, type DesireItem } from '../desire';
 import { StatusTag } from './Quests';
 import './DesirePanel.css';
-
-function navigate(url: string, replace = false) {
-  if (replace) history.replaceState(history.state, '', url);
-  else history.pushState(null, '', url);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-}
 
 function describe(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请重试';
@@ -22,6 +17,7 @@ function EvidenceTag({ item }: { item: DesireItem }) {
 }
 
 function TaskActions({ item, target, reload }: { item: DesireItem; target?: Quest; reload: () => void }) {
+  const navigate=useNavigate();
   const { message, modal } = App.useApp();
   const [mode, setMode] = useState<'draft' | 'attach' | null>(null);
   const [title, setTitle] = useState('验证 ' + item.product + ' 的付费动机 · ' + (item.kind === '反例' ? '核对反例' : item.behavior));
@@ -104,6 +100,7 @@ function TaskActions({ item, target, reload }: { item: DesireItem; target?: Ques
 }
 
 export default function DesirePanel({ search }: { search: string }) {
+  const navigate=useNavigate();
   const filters = desireState(search);
   const { task, item, scope, behavior, q } = filters;
   const [items, setItems] = useState<DesireItem[]>();
@@ -157,7 +154,7 @@ export default function DesirePanel({ search }: { search: string }) {
     <div className="dr-filters">
       <div className="dr-search">
         <Input prefix={<SearchOutlined />} allowClear placeholder="搜索产品、动机、替代品" aria-label="搜索买家证据"
-          value={q} onChange={e => navigate(options({ q: e.target.value }), true)} />
+          value={q} onChange={e => navigate(options({ q: e.target.value }), {replace:true})} />
         <Select aria-label="消费行为" value={behavior} onChange={value => navigate(options({ behavior: value }))}
           options={['', ...behaviors].map(value => ({ value, label: value || '全部行为' }))} />
       </div>

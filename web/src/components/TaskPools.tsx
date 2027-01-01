@@ -1,7 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
 import {Alert,Button,Checkbox,Drawer,Empty,Popconfirm,Tag} from 'antd'
 import {SyncOutlined,SendOutlined} from '@ant-design/icons'
-import GlobalHeader from './GlobalHeader'
 import CaseRadar from './CaseRadar'
 import './TaskPools.css'
 
@@ -46,7 +45,7 @@ export default function TaskPools({ embedded = false }: { embedded?: boolean }) 
   const label=(id:string)=>board?.channels.find(c=>c.id===id)?.name||id
   const names=(ids:string[])=>ids.map(id=>board?.pools[id]?.name||label(id)).join('、')
   const disabled=!routes.length||!kinds.length||!!loading||board?.busy||routes.some(r=>!board?.channels.some(c=>c.enabled&&c.id===r))
-  return <>{!embedded&&<GlobalHeader current="radar"/>}<main className="tp">
+  return <><main className="tp">
     {!embedded&&<div className="tp-topline"><h1>任务池</h1><Button onClick={()=>refresh('sync')} disabled={!!loading} icon={<SyncOutlined spin={loading==='sync'}/>}>同步 GitHub</Button></div>}
     <p>选择调研方向和执行渠道。模型按勾选顺序优先使用，达到保留线后切换。混合派发时，Dot 最多保留一条在途任务。</p>
     <CaseRadar/>

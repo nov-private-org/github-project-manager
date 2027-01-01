@@ -1,8 +1,8 @@
+import {useLocation,useNavigate} from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Empty, Input, Segmented, Select, Spin } from 'antd';
 import { CopyOutlined, LinkOutlined, PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { v2Req } from '../v2';
-import GlobalHeader from './GlobalHeader';
 import './TechCues.css';
 
 const labels = {draft:'草稿',ready:'待录',recorded:'已录'};
@@ -73,7 +73,8 @@ function Prompter({body,onClose}:{body:string;onClose:()=>void}){
 export default function TechCues(){
   const {message}=App.useApp();
   const [feed,setFeed]=useState<Feed>();
-  const [id,select]=useState(()=>location.hash.slice(1));
+  const id=useLocation().hash.slice(1);
+  const navigate=useNavigate();
   const [filter,setFilter]=useState('全部');
   const [query,search]=useState('');
   const [edits,setEdits]=useState<Record<string,string>>({});
@@ -110,7 +111,7 @@ export default function TechCues(){
   const item=matches.find(r=>r.id===id)||matches[0];
   const value=item?(edits[item.id]??item.body):'';
   function choose(key:string){
-    select(key);history.replaceState(null,'','#'+key);
+    void navigate('#'+key,{replace:true});
     if(matchMedia('(max-width: 820px)').matches)editor.current?.scrollIntoView({block:'start'});
   }
   async function save(state:State){
@@ -128,14 +129,14 @@ export default function TechCues(){
     if(dirty){message.info('请先保存改过的口播稿，避免切换时丢失文稿');return;}
     try{
       const {sendTo}=await import('../blue/src/bridge');
-      sendTo('speech',item.title,value.trim());
+      sendTo('speech',item.title,value.trim(),navigate);
     }catch{message.error('暂时无法打开表达练习');}
   }
   async function copy(){
     try{await navigator.clipboard.writeText(value.trim());message.success('已复制口播正文');}
     catch{document.querySelector<HTMLTextAreaElement>('#tc-script')?.select();message.info('已选中正文，请用系统复制');}
   }
-  return <><GlobalHeader current="drafts"/>
+  return <>
     <main className="tc-wrap">
       <header>
         <div><a href="/drafts">备稿中心</a><span> / </span><h1>技术口播</h1></div>

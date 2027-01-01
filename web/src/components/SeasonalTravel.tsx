@@ -1,7 +1,6 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Button,Card,Empty,Flex,Input,Pagination,Space,Spin,Tag,Typography} from 'antd';
 import {CloudDownloadOutlined,EnvironmentOutlined,LinkOutlined,ReloadOutlined,UploadOutlined} from '@ant-design/icons';
-import GlobalHeader from './GlobalHeader';
 import TravelPhoto from './TravelPhoto';
 import {ALL_REGIONS,buildRegionModel,interleaveRegions,type RegionCatalog,type RegionSelection,type RegionLocation} from './travelRegionModel';
 import {historicalSeasons,hasSeasonClue,matchesSeasonMonth,type SeasonEvidence} from './travelEvidenceModel';
@@ -245,7 +244,7 @@ export default function SeasonalTravel(){
  const lastResult=Math.min(currentPage*pageSize,filtered.length);
  const pageControls=filtered.length>0&&<Pagination simple current={currentPage} total={filtered.length} pageSize={pageSize} showSizeChanger={false} onChange={goPage} className="travel-pagination"/>;
  return <div className="travel-shell">
-  <GlobalHeader current="travel"/>
+
   <main className="travel-main">
     <section className="travel-head">
       <div><Typography.Title level={3} style={{margin:'0 0 6px'}}>四季旅游</Typography.Title>
