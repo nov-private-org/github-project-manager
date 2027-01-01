@@ -119,3 +119,17 @@ X 公开索引及站点检索覆盖“[僵尸岗位 反复刷新](https://x.com/
 - 可手工导入 JSON 数组（或仅含 `jobs` 数组的对象），1–300 条、每文件不超 256 KiB。字段白名单：`title,company,url` 必填；`city,pay,experience,work,sourceName,skills,roles,publishedAt,updatedAt,deadline` 选填。日期为 YYYY-MM-DD，技能和方向为字符串数组。URL 必须是公开 HTTPS 域名形式、不含凭证/端口/内部地址；校验 DNS 字面格式、根尾点及内网后缀，并统一检查查询和 hash 参数中的常见签名、令牌及联系字段（包括百分号编码别名）。不做 DNS 解析，仍未验证真实域名、任意不透明私密参数或岗位有效性；请只提供公开岗位链接，GPM 不访问导入的任意网址。仅按原来源链接（忽略广告参数）+公司+岗位+城市完全匹配去重；不合并不同职位编号。导入记录只存本浏览器独立键，永远不进入官网优先看、官网覆盖或服务端采集缓存；不会修改已有简历及投递记录。清空需手动确认。
 - 本地验收：`node --test tests/city-jobs.test.js tests/cleanjobs.test.js tests/job-feeds.test.js tests/jobs-entry.test.js`，以及 `node scripts/check.js`、`cd web && npm run build`。实际服务器/浏览器使用一次性合成缓存/PG：设置 `GPM_TEST_PG_BIN`（initdb/pg_ctl 路径所在目录）、`GPM_TEST_PSQL`（psql 绝对路径）、必要时 `GPM_TEST_PG_LIB`，`GPM_TEST_PLAYWRIGHT` 和 `CHROMIUM_BIN` 为本机可执行 Playwright/Chromium，再运行 `node tests/jobs-route-harness.cjs`。只监听 loopback，清除实际凭据、拒绝外部网络；不使用生产数据。测试保留合成日志以便排错。
 - 单独源验证（非合成验收）：2026-12-31 09:03:26 UTC，Himalayas 官方公开 API 的原有中国前端搜索固定通道返回 HTTP 200，分页回包 20 条，响应自报总数 29，现有 parser 保留 20 条符合源记录基本条件。参见 [官方 API 条款和用法](https://himalayas.app/api)、[官方服务条款](https://himalayas.app/terms)。这并不验证各岗位的最新开放状态、工资、身份或是否能投递；未获取招聘方额外确认。详细样例打印因原脚本引用了 downstream 字段失败，未作为独立逐岗位验证。
+
+### 2027-01-02 · [招聘市场](https://gpm.quads.ltd/jobs?tab=market)
+
+在找工作里选择方向，看国内外占比、正文补充识别数、常见技能和 GPM 已核验的相关岗位。统计是离线快照，岗位列表使用现有城市缓存。列表的更新按钮不会重算快照。未把训练集当作可投职位，无简历依赖、原文入库或额外运行时采集。
+
+- 2027-01-02 北京时间复用 city-sources.js 的社招列表范围与分页格式，覆盖[美团](https://zhaopin.meituan.com/)、[网易](https://hr.163.com/)、[蚂蚁](https://talent.antgroup.com/)、[小红书](https://job.xiaohongshu.com/)、[携程](https://job.ctrip.com/)。不按 GPM 既有方向预筛，先按内地城市、来源编号、职责及要求字段留 6,564 条。携程用合并字段，腾讯列表缺单独任职要求未纳入。再去重和筛选，开发岗 898 条。不是全国或三家综合平台正文普查。
+- Greenhouse 53 个企业公开列表使用 content=true，企业名和各自地址在页面来源区。按招聘系统内部编号合并，过滤缺少地点、中国及部分相关地名，余 13,483 条，同法筛出开发岗 1,748 条。以海外科技公司为主，远程及多地岗位归属可能不准。前一日 [CodeMind](https://jobs.codemind.site/career-insights/market) 检索的 2026-12-30 全球汇总另列，不能作为海外正文样本的分母。
+- [中文学历要求语料](https://huggingface.co/datasets/wangzihaogithub/job-educational-parser-dataset-08-0-0805) 2025-08 版，Apache-2.0。仅取 default 下 train、validation、test 三个 CSV，SHA-256 与仓库文件元数据一致。共读 265,897 条，去重非空 223,892 条，开发岗 16,960 条。不含可核实的全国地点与统一招聘日期，不并入当日样本。未用学历标注做岗位技能判断。
+- 标题筛职业，正文至少 80 字符并含编程证据，排除明显的销售、运营、测试等。按公司、标题和规范化正文去重，历史集无公司字段。对官网同雇主至少重复 5 次且覆盖两成记录的长句降噪。正文提到不等于主要职责，可能包括加分项、协作与工具使用。全栈优先，方向可重叠。未归入六类的开发岗计入分母。未做抽样权重校正或独立标注精度验证。
+- 企业类型沿用 01-01 独立样本，检索软件工程师、软件开发、开发工程师及城市变体。BOSS 直聘与智联直接访问遇验证，使用近期公开索引。猎聘读公开列表。仅智联字段统计所有制，不把企业名称推断为所有制。[独角兽名单](https://resource.emagecompany.com/world/2026hurununicorn.html)按 2026 年上榜时品牌核对。国聘和 Apple 中国定向结果不进分母。
+
+离线重算使用 python3 scripts/job_market.py 本地快照目录 YYYY-MM-DD 输出 JSON，核对后更新 web/src/jobs/market.json。输入只读，包含三份按分区重命名的 CSV、cn-来源键-页码（mt/ne/ant/red/trip）原始 JSON、jd-企业标识 Greenhouse JSON，均不提交。原始数据不在服务器上。历史公告和发布状态变化后，不能靠日期回溯重建相同快照。
+
+验证使用 python3 -B scripts/test_job_market.py 与构建后的 node tests/job-market-browser.cjs。检索 GitHub “job description skills extraction job market dashboard” 和 “grouped bar chart job market skills comparison”，参考 [SkillNER](https://github.com/AnasAito/SkillNER) 和 [Basic Job Market Dashboard](https://github.com/Abhis129/Basic-Job-Market-Dashboard) 两个项目的规则抽取、图表筛选方式。为复用现有招聘页与中英文分类，不引入额外模型或图表依赖。X 公开索引搜 job skills extraction job description dashboard 和 China recruitment dataset，无有效原帖，未覆盖登录内容。

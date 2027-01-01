@@ -1,0 +1,326 @@
+{
+  "date": "2027-01-02",
+  "domestic": {
+    "scanned": 6564,
+    "unique": 6494,
+    "total": 898,
+    "covered": 573,
+    "sources": {
+      "小红书": 215,
+      "携程": 51,
+      "网易": 226,
+      "美团": 241,
+      "蚂蚁集团": 165
+    },
+    "roles": [
+      {
+        "name": "前端",
+        "count": 19,
+        "named": 10,
+        "skills": {
+          "React": 16,
+          "TypeScript": 14,
+          "JavaScript": 10,
+          "Java": 7,
+          "LLM": 7,
+          "Vue": 6
+        }
+      },
+      {
+        "name": "后端",
+        "count": 120,
+        "named": 72,
+        "skills": {
+          "Java": 90,
+          "SQL": 52,
+          "Redis": 45,
+          "LLM": 38,
+          "Python": 38,
+          "C++": 34
+        }
+      },
+      {
+        "name": "全栈",
+        "count": 86,
+        "named": 69,
+        "skills": {
+          "Java": 58,
+          "React": 41,
+          "LLM": 33,
+          "SQL": 26,
+          "TypeScript": 25,
+          "Vue": 24
+        }
+      },
+      {
+        "name": "AI Agent",
+        "count": 342,
+        "named": 106,
+        "skills": {
+          "LLM": 290,
+          "Python": 191,
+          "Java": 179,
+          "RAG": 139,
+          "PyTorch": 88,
+          "React": 61
+        }
+      },
+      {
+        "name": "AI Native",
+        "count": 63,
+        "named": 6,
+        "skills": {
+          "LLM": 43,
+          "Java": 42,
+          "Python": 31,
+          "RAG": 27,
+          "React": 14,
+          "MCP": 12
+        }
+      },
+      {
+        "name": "3D",
+        "count": 110,
+        "named": 5,
+        "skills": {
+          "C++": 78,
+          "Unity": 67,
+          "Python": 53,
+          "Unreal": 12,
+          "Java": 10,
+          "LLM": 8
+        }
+      }
+    ]
+  },
+  "overseas": {
+    "scanned": 13483,
+    "unique": 13161,
+    "total": 1748,
+    "covered": 976,
+    "sources": {
+      "adyen": 8,
+      "affirm": 56,
+      "airbnb": 25,
+      "anthropic": 91,
+      "asana": 16,
+      "block": 17,
+      "brex": 15,
+      "canonical": 40,
+      "carvana": 1,
+      "cloudflare": 60,
+      "coinbase": 53,
+      "coreweave": 37,
+      "databricks": 65,
+      "datadog": 8,
+      "deliveroo": 22,
+      "discord": 6,
+      "dropbox": 10,
+      "duolingo": 4,
+      "elastic": 34,
+      "epicgames": 7,
+      "fastly": 4,
+      "figma": 15,
+      "flexport": 9,
+      "gitlab": 40,
+      "grafanalabs": 6,
+      "greenhouse": 2,
+      "hellofresh": 10,
+      "instacart": 9,
+      "intercom": 9,
+      "lyft": 23,
+      "mongodb": 52,
+      "monzo": 9,
+      "newrelic": 4,
+      "okta": 97,
+      "pinterest": 31,
+      "reddit": 43,
+      "riotgames": 33,
+      "robinhood": 54,
+      "roblox": 112,
+      "rubrik": 15,
+      "samsara": 19,
+      "scaleai": 30,
+      "sofi": 8,
+      "spacex": 200,
+      "squarespace": 8,
+      "stripe": 57,
+      "toast": 40,
+      "tripactions": 11,
+      "tripadvisor": 3,
+      "twilio": 24,
+      "verkada": 54,
+      "waymo": 71,
+      "zscaler": 71
+    },
+    "roles": [
+      {
+        "name": "前端",
+        "count": 153,
+        "named": 34,
+        "skills": {
+          "React": 134,
+          "TypeScript": 109,
+          "JavaScript": 70,
+          "Java": 52,
+          "Python": 49,
+          "Go": 45
+        }
+      },
+      {
+        "name": "后端",
+        "count": 381,
+        "named": 160,
+        "skills": {
+          "Python": 181,
+          "Java": 163,
+          "Kubernetes": 162,
+          "SQL": 124,
+          "Go": 120,
+          "C++": 62
+        }
+      },
+      {
+        "name": "全栈",
+        "count": 187,
+        "named": 92,
+        "skills": {
+          "React": 126,
+          "Python": 100,
+          "SQL": 97,
+          "TypeScript": 74,
+          "JavaScript": 73,
+          "Java": 71
+        }
+      },
+      {
+        "name": "AI Agent",
+        "count": 423,
+        "named": 35,
+        "skills": {
+          "Python": 228,
+          "LLM": 225,
+          "TypeScript": 116,
+          "Kubernetes": 109,
+          "Java": 108,
+          "Go": 105
+        }
+      },
+      {
+        "name": "AI Native",
+        "count": 55,
+        "named": 1,
+        "skills": {
+          "Python": 24,
+          "LLM": 22,
+          "Go": 16,
+          "React": 15,
+          "Java": 13,
+          "Kubernetes": 12
+        }
+      },
+      {
+        "name": "3D",
+        "count": 64,
+        "named": 1,
+        "skills": {
+          "C++": 51,
+          "Unreal": 26,
+          "Python": 20,
+          "PyTorch": 13,
+          "Java": 12,
+          "React": 10
+        }
+      }
+    ]
+  },
+  "archive": {
+    "scanned": 265897,
+    "unique": 223892,
+    "total": 16960,
+    "covered": 6118,
+    "sources": {
+      "中文历史集": 16960
+    },
+    "roles": [
+      {
+        "name": "前端",
+        "count": 1814,
+        "named": 1558,
+        "skills": {
+          "Vue": 1246,
+          "JavaScript": 1193,
+          "React": 1004,
+          "Node.js": 329,
+          "Java": 289,
+          "TypeScript": 251
+        }
+      },
+      {
+        "name": "后端",
+        "count": 2045,
+        "named": 1055,
+        "skills": {
+          "Java": 1361,
+          "SQL": 1115,
+          "Python": 836,
+          "Spring": 826,
+          "Linux": 563,
+          "Redis": 542
+        }
+      },
+      {
+        "name": "全栈",
+        "count": 502,
+        "named": 214,
+        "skills": {
+          "Vue": 339,
+          "Java": 303,
+          "SQL": 302,
+          "Spring": 261,
+          "JavaScript": 236,
+          "Python": 195
+        }
+      },
+      {
+        "name": "AI Agent",
+        "count": 1101,
+        "named": 200,
+        "skills": {
+          "LLM": 922,
+          "Python": 781,
+          "RAG": 442,
+          "PyTorch": 437,
+          "Java": 292,
+          "C++": 291
+        }
+      },
+      {
+        "name": "AI Native",
+        "count": 72,
+        "named": 3,
+        "skills": {
+          "LLM": 59,
+          "Python": 50,
+          "RAG": 30,
+          "PyTorch": 26,
+          "Kubernetes": 24,
+          "Java": 20
+        }
+      },
+      {
+        "name": "3D",
+        "count": 1024,
+        "named": 170,
+        "skills": {
+          "C++": 610,
+          "Python": 469,
+          "PyTorch": 267,
+          "Unity": 226,
+          "LLM": 165,
+          "Java": 126
+        }
+      }
+    ]
+  }
+}

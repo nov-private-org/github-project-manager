@@ -233,3 +233,12 @@
 
 .jh-top .jh-classic + .jh-classic {margin-left:0}
 @media(max-width:800px){.jh-top .jh-classic {font-size:12px;margin-left:0}.jh-top .jh-classic:first-of-type {margin-left:auto}}
+@media(max-width:960px) and (min-width:801px) {
+ .jh-top nav {margin-left:0;gap:14px}
+ .jh-top nav .anticon {display:none}
+}
+@media(max-width:440px) {
+ .jh-top nav .anticon {display:none}
+ .jh-top .jh-shell {padding-inline:10px;column-gap:8px}
+ .jh-top .jh-home {padding-right:6px}
+}

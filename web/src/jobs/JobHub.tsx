@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
   ArrowLeftOutlined,
+  BarChartOutlined,
   FileTextOutlined,
   InboxOutlined,
   SearchOutlined,
@@ -28,9 +29,11 @@ import './hub.css';
 import { jobHref } from './entry';
 import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
 
+const Market = lazy(() => import('./JobMarket'));
 const Studio = lazy(() => import('./ResumeStudio'));
 const tabs = [
   { id: 'search', label: '找岗位', icon: <SearchOutlined /> },
+  { id: 'market', label: '招聘市场', icon: <BarChartOutlined /> },
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
 ];
@@ -305,6 +308,12 @@ export default function JobHub() {
               close={backToList}
             />
           </div>
+          {tab === 'market' && (
+            <Suspense fallback={<Spin />}>
+              <Market board={board} error={error} busy={busy} refresh={refresh}
+                open={id => go('search', { detail: id })} />
+            </Suspense>
+          )}
           {tab === 'tracking' && (
             <div className="jh-track">
               <div><Tool name="jobs">投递核对</Tool><Tool name="reply">职场回复</Tool></div>
