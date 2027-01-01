@@ -32,59 +32,30 @@
 
 /* 工作台按阅读顺序排列，分隔线只用于区分功能。 */
 .pl-root:has(>.ev-home){background:white}
-.pl-root main.ev-home{max-width:1220px;margin:auto;padding:30px 36px 52px;color:#1b2431}
-.ev-home-head,.ev-home-head>div,.ev-panel-meta,.ev-current-actions,.ev-quick-grid{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.ev-home-head,.ev-panel-meta{justify-content:space-between}
+.pl-root main.ev-home{max-width:980px;margin:auto;padding:30px 36px 52px;color:#1b2431}
+.ev-home-head,.ev-home-head>div,.ev-quick-grid{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ev-home-head{justify-content:space-between}
 .ev-home-head{padding-bottom:19px;border-bottom:1px solid #dce1e7}
 .ev-home h1{font-size:26px;letter-spacing:-.02em;margin:0}
-.ev-eyebrow,.ev-panel-meta,.ev-empty-note{color:#576372}
+.ev-eyebrow{color:#576372}
 .ev-head-actions .ant-btn{background:white;border-color:#dce1e7;border-radius:6px;font-weight:500;box-shadow:none}
-.ev-home-grid{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(380px,1fr);gap:4%;margin:26px 0 0}
-.ev-desk,.ev-side{min-width:0}
-.ev-side{border-left:1px solid #e0e5eb;padding-left:9%}
-.ev-panel-meta{font-weight:550;font-size:14px}
-.ev-panel-meta .ant-btn{color:#445064;font-weight:500}
-.ev-home .ev-current-panel h2{font-size:clamp(24px,2.1vw,32px);line-height:1.4;letter-spacing:-.025em;margin:20px 0 12px;color:#151c25}
-.ev-current-desc{color:#475364;line-height:1.8;font-size:16px;max-width:38em;margin:0 0 23px;white-space:pre-wrap}
-.ev-current-actions .ant-btn{font-size:14px;border-radius:6px;font-weight:550;box-shadow:none}
-.ev-current-actions .ant-btn-default:not(:disabled){background:#fff;border-color:#cfd7e2}
-.ev-current-actions .ant-btn-primary{background:#192839}
 .ev-error{color:#aa3030}
-.ev-next{margin-top:36px}
-.ev-home .ev-next h3{margin:0 0 8px;font-size:14px;font-weight:550;color:#566375}
-.pl-root .ev-next button.ev-next-item{width:100%;min-height:51px;display:flex;gap:18px;align-items:center;text-align:left;border-top:1px solid #e3e7ed;color:#212a36;padding:9px 2px;font-size:15px}
-.pl-root .ev-next button.ev-next-item:hover,.pl-root .ev-quick-grid button:hover{background:#f5f7fb}
-.ev-next-num,.ev-next-arrow{font:13px ui-monospace,monospace;color:#667384}
-.ev-next-title{flex:1}
-.ev-quick-grid{gap:14px 24px;border-top:1px solid #e3e7ed;padding:25px 0}
-.ev-quick-grid a,.pl-root .ev-quick-grid button:not(.ant-btn){padding:0;display:inline-flex;align-items:center;gap:7px;color:#384c68;font-size:14px;text-decoration:none}
-.ev-quick-grid a:hover,.pl-root .ev-quick-grid button:not(.ant-btn):hover{color:#154aba;text-decoration:underline}
+.ev-quick-grid{gap:14px 24px;margin-top:16px}
+.ev-quick-grid a{display:inline-flex;align-items:center;gap:7px;color:#384c68;font-size:14px;text-decoration:none}
+.ev-quick-grid a:hover{color:#154aba;text-decoration:underline}
+.ev-home .work-find form{max-width:none}
 .ev-home .bf-preview{border:0;border-top:1px solid #dce1e7;border-radius:0;padding:22px 0;background:none;margin:22px 0 0}
 .ev-home .bf-preview>.bf-line strong{font-size:17px}
 .ev-home .bf-preview .bf-post>span{color:#324d73}
 .ev-home .bf-preview .bf-account[data-tone=ready]{background:#f5f7fa;border-radius:5px}
 .ev-home .bf-preview .bf-account[data-tone=ready] h2{color:#202c3c}
-.ev-home-grid:has(.comparing){display:block}
-.ev-home-grid:has(.comparing) .ev-side{border:none;padding:0}
-.ev-home-grid:has(.comparing) .ev-desk{display:none}
-@media(max-width:900px){
- .ev-home-grid{grid-template-columns:1fr;gap:17px}
- .ev-side{border:0;border-top:1px solid #dce1e7;padding:20px 0 0}
- .ev-quick-grid{padding:16px 0 4px}
-}
 @media(max-width:620px){
  .pl-root main.ev-home{padding:16px 18px 32px}
  .ev-home-head{padding-bottom:14px}
  .ev-home-grid{margin-top:14px}
  .ev-home h1{font-size:22px}
- .ev-home .ev-current-panel h2{margin-top:10px;font-size:22px}
- .ev-current-desc{font-size:14px;margin-bottom:16px}
- .ev-current-actions{gap:7px}
- .ev-current-actions .ant-btn{padding:0 9px;font-size:13px}
- .ev-next{margin-top:24px}
  .ev-quick-grid{display:grid;grid-template-columns:1fr 1fr}
 }
-.ev-home .ev-side .bf-preview{border:0;margin:0;padding:0}
-.ev-side .bf-preview .bf-post{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.ev-side .bf-preview .bf-post time{margin-left:auto}
+.ev-home .bf-preview .bf-post{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ev-home .bf-preview .bf-post time{margin-left:auto}
 .ev-quick-grid .ev-job-count{color:#0369a1;font-size:12px;white-space:nowrap}

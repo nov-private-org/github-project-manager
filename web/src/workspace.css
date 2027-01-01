@@ -1,5 +1,5 @@
 /* UI UX Pro Max · Analytics Dashboard. Shared between the workspace and the radar's map. */
-.ev-home,.atlas,.pl-root:has(>.ev-home),.rw-main:has(>.atlas),.gh:has(.gh-link.is-active[href="/"]) {
+.ev-home,.atlas,.pl-root:has(>.ev-home),.rw-main:has(>.atlas),.gh-home {
   --ws-page:#f4f7fc;
   --ws-paper:#fff;
   --ws-title:#12213d;

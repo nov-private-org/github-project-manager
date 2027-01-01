@@ -1,13 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Dropdown } from 'antd';
+import { Button } from 'antd';
 import {
-  SolutionOutlined, ArrowRightOutlined, DownOutlined, RightOutlined, BranchesOutlined,
-  PlaySquareOutlined, FileTextOutlined, RadarChartOutlined, CalendarOutlined, OrderedListOutlined,
+  SolutionOutlined, FileTextOutlined, CalendarOutlined, OrderedListOutlined,
 } from '@ant-design/icons';
-import { useBoard } from '../store';
 import { v2Req } from '../v2';
 import { newPicks, previousPicks } from '../jobs/arrivals';
-import { eveningKey, focusIndex, lanes, launchSteps, stepFor, type Journal, type Night } from './eveningPlan';
+import { eveningKey, lanes, stepFor, type Journal, type Night } from './eveningPlan';
 import { BriefingPreview } from './Briefing';
 import './evening.css';
 
@@ -17,11 +15,6 @@ const key = 'repo-board:evenings:1';
 function read():Journal {
   return JSON.parse(localStorage.getItem(key) || '{}');
 }
-const focusKey='repo-board:video-launch:1';
-function currentStep() {
-  try { return focusIndex(localStorage.getItem(focusKey)); } catch { return 0; }
-}
-
 function JobsLink() {
   const [hint,setHint]=useState('');
   useEffect(()=>{
@@ -46,28 +39,7 @@ function JobsLink() {
 
 export default function Evening({all}:{all:()=>void}) {
   const [schedule,setSchedule]=useState(false);
-  const [index,setIndex]=useState(currentStep);
-  const [error,setError]=useState('');
-  useEffect(()=>{
-    function sync(e:StorageEvent) {
-      if(e.key===focusKey || !e.key) setIndex(currentStep());
-    }
-    window.addEventListener('storage',sync);
-    return ()=>window.removeEventListener('storage',sync);
-  },[]);
-  function go(next:number) {
-    const target=focusIndex(String(next));
-    try {
-      localStorage.setItem(focusKey,String(target));
-      setIndex(target);
-      setError('');
-    } catch {setError('进度未保存，请允许浏览器使用本地存储。')}
-  }
-  function move(delta:-1|1) { go(index+delta); }
   if(schedule) return <Schedule all={all} back={()=>setSchedule(false)}/>;
-  const step=launchSteps[index];
-
-  const upcoming=launchSteps.slice(index+1,index+4).map((s,k)=>({s,n:index+2+k}));
   const now=new Date();
   const today=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'});
   const weekday=now.toLocaleDateString('zh-CN',{weekday:'long'});
@@ -85,51 +57,11 @@ export default function Evening({all}:{all:()=>void}) {
 
     <Suspense fallback={null}><Finder/></Suspense>
     <div className="ev-home-grid">
-      <div className="ev-desk">
-        <section className="ev-panel ev-current-panel" aria-live="polite">
-          <div className="ev-panel-meta">
-            <span>视频转文字 / 上线清单</span>
-            <Dropdown trigger={['click']} menu={{
-              selectable:true, selectedKeys:[String(index)],
-              items:launchSteps.map(([title],i)=>({key:String(i),label:(i+1)+'. '+title})),
-              onClick:({key})=>go(Number(key))
-            }}>
-              <Button type="text" title="切换步骤，进度保存在本机">
-                {step ? `第 ${index+1} / ${launchSteps.length} 步` : '全部完成'} <DownOutlined/>
-              </Button>
-            </Dropdown>
-          </div>
-          <h2>{step?.[0] || '视频转文字首发已完成'}</h2>
-          <p className="ev-current-desc">{step?.[1] || '可以回到原排期，查看八仙和健身 App。'}</p>
-          <div className="ev-current-actions">
-            {index===0 && <Button size="large" href="https://open.alipay.com/" target="_blank" rel="noreferrer">打开支付宝开放平台 <ArrowRightOutlined/></Button>}
-            {step && <Button type="primary" size="large" onClick={()=>move(1)}>{index===0?'已签约，进入下一步':'完成这一步'}</Button>}
-            {index>0 && <Button size="large" onClick={()=>move(-1)}>上一步</Button>}
-          </div>
-          {error && <p role="alert" className="ev-error">{error}</p>}
-        </section>
-        <section className="ev-next">
-          <h3>后续步骤</h3>
-          {upcoming.length?upcoming.map(({s,n})=>
-            <button type="button" key={s[0]} className="ev-next-item" onClick={()=>go(n-1)}>
-              <span className="ev-next-num">{String(n).padStart(2,'0')}</span><span className="ev-next-title">{s[0]}</span><RightOutlined className="ev-next-arrow"/>
-            </button>
-          ):<p className="ev-empty-note">后面没有更多首发步骤了。</p>}
-        </section>
-        <section className="ev-panel ev-quick-panel">
-
-          <div className="ev-quick-grid">
-            <button type="button" onClick={()=>useBoard.getState().setView('table')}><BranchesOutlined/><span>仓库看板</span></button>
-            <a href="/radar#inbox"><FileTextOutlined/><span>灵感收件</span></a>
-            <a href="/video"><PlaySquareOutlined/><span>视频提取</span></a>
-            <JobsLink/>
-            <a href="/radar#radar"><RadarChartOutlined/><span>创业雷达</span></a>
-          </div>
-        </section>
+      <div className="ev-quick-grid">
+        <a href="/radar#inbox"><FileTextOutlined/><span>灵感收件</span></a>
+        <JobsLink/>
       </div>
-      <aside className="ev-side">
-        <BriefingPreview />
-      </aside>
+      <BriefingPreview />
     </div>
   </main></div>;
 }

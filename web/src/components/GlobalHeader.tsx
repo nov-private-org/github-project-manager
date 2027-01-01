@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Dropdown, App } from 'antd';
+import { Dropdown, App, Drawer } from 'antd';
 import AgentTokensModal from './AgentTokensModal';
 import GlobalSearch from './GlobalSearch';
 import {
-  HomeOutlined, ReadOutlined, ShoppingOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
+  MenuOutlined, HomeOutlined, ReadOutlined, ShoppingOutlined, CompassOutlined, AppstoreOutlined, BranchesOutlined, PlaySquareOutlined,
   EditOutlined, RadarChartOutlined, RobotOutlined, LogoutOutlined, SettingOutlined, DownOutlined, KeyOutlined, SearchOutlined, SolutionOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
@@ -11,19 +11,29 @@ import './global.css';
 
 export type NavKey = 'home' | 'board' | 'video' | 'radar' | 'flow' | 'drafts' | string;
 
-const NAV_ITEMS: { key: string; label: string; href: string; icon: typeof AppstoreOutlined }[] = [
-  { key: 'home', label: '工作台', href: '/', icon: AppstoreOutlined },
-  { key: 'briefing', label: 'AI 快讯', href: '/briefing', icon: ReadOutlined },
-  { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
-  { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
-  { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
-  { key: 'rental', label: '找租房', href: '/?view=rental', icon: HomeOutlined },
-  { key: 'travel', label: '四季旅游', href: '/travel', icon: CompassOutlined },
-  { key: 'shop', label: '万能购', href: '/?view=shop', icon: ShoppingOutlined },
-  { key: 'jobs', label: '找工作', href: '/jobs', icon: SolutionOutlined },
-  { key: 'radar', label: '创业雷达', href: '/radar', icon: RadarChartOutlined },
-  { key: 'model-admin', label: '模型管理', href: '/admin/models?view=history', icon: SettingOutlined },
-  { key: 'blue', label: '蓝海工作台', href: '/blue', icon: CompassOutlined },
+const NAV_GROUPS = [
+  { title: '常用', items: [
+    { key: 'home', label: '工作台', href: '/', icon: AppstoreOutlined },
+    { key: 'briefing', label: 'AI 快讯', href: '/briefing', icon: ReadOutlined },
+    { key: 'board', label: '仓库看板', href: '/?view=table', icon: BranchesOutlined },
+  ] },
+  { title: '内容创作', items: [
+    { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
+    { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
+  ] },
+  { title: '创业研究', items: [
+    { key: 'radar', label: '创业雷达', href: '/radar', icon: RadarChartOutlined },
+    { key: 'blue', label: '蓝海工作台', href: '/blue', icon: CompassOutlined },
+  ] },
+  { title: '工作与生活', items: [
+    { key: 'jobs', label: '找工作', href: '/jobs', icon: SolutionOutlined },
+    { key: 'rental', label: '找租房', href: '/?view=rental', icon: HomeOutlined },
+    { key: 'travel', label: '四季旅游', href: '/travel', icon: CompassOutlined },
+    { key: 'shop', label: '万能购', href: '/?view=shop', icon: ShoppingOutlined },
+  ] },
+  { title: '系统', items: [
+    { key: 'model-admin', label: '模型管理', href: '/admin/models?view=history', icon: SettingOutlined },
+  ] },
 ];
 
 export default function GlobalHeader({
@@ -65,15 +75,16 @@ export default function GlobalHeader({
     return () => { alive = false; clearInterval(t); };
   }, []);
 
+  const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
-    const menu=document.querySelector<HTMLElement>('.gh-menu');
-    const active=menu?.querySelector<HTMLElement>('[aria-current="page"]');
-    if(menu&&active&&menu.scrollWidth>menu.clientWidth){
-      const rect=active.getBoundingClientRect(), box=menu.getBoundingClientRect();
-      if(rect.right>box.right)menu.scrollLeft+=rect.right-box.right+8;
-      else if(rect.left<box.left)menu.scrollLeft-=box.left-rect.left+8;
-    }
-  },[current]);
+    const desktop = window.matchMedia('(min-width: 1100px)');
+    const close = () => setMenuOpen(false);
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, []);
+  useEffect(() => {
+    document.querySelector('.gh-sidebar [aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
 
   const logout = () => {
     modal.confirm({
@@ -94,24 +105,13 @@ export default function GlobalHeader({
     onClick: ({ key }: { key: string }) => { if (key === 'logout') logout(); if (key === 'agent-tokens') setTokenModalOpen(true); },
   };
 
-  return (
-    <>
-    <header className="gh">
-      <div className="gh-inner">
-        <a className="gh-brand" href="/" aria-label="Repo Board 首页">
-          <svg className="gh-logo" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#1f2937" />
-            <rect x="7" y="7" width="8" height="8" rx="2" fill="#5b8cff" />
-            <rect x="17" y="7" width="8" height="8" rx="2" fill="#fff" />
-            <rect x="7" y="17" width="8" height="8" rx="2" fill="#fff" opacity="0.85" />
-            <rect x="17" y="17" width="8" height="8" rx="2" fill="#5b8cff" opacity="0.7" />
-          </svg>
-          <span className="gh-title">Repo Board</span>
-        </a>
-
-        <nav className="gh-nav" aria-label="主导航">
-          <ul className="gh-menu">
-            {NAV_ITEMS.map(item => {
+  const navigation = (
+    <nav className="gh-nav" aria-label="主导航">
+      {NAV_GROUPS.map(group => (
+        <div key={group.title}>
+          <div className="gh-group">{group.title}</div>
+          <ul className="gh-menu" aria-label={group.title}>
+            {group.items.map(item => {
               const active = item.key === current || (item.key === 'board' && current === 'graph');
               const Icon = item.icon;
               return (
@@ -120,7 +120,7 @@ export default function GlobalHeader({
                     href={item.href}
                     className={'gh-link' + (active ? ' is-active' : '')}
                     aria-current={active ? 'page' : undefined}
-                    onClick={e => onNavSelect?.(item.key, e)}
+                    onClick={e => { setMenuOpen(false); onNavSelect?.(item.key, e); }}
                   >
                     <Icon className="gh-link-icon" aria-hidden="true" />
                     <span>{item.label}</span>
@@ -132,7 +132,28 @@ export default function GlobalHeader({
               );
             })}
           </ul>
-        </nav>
+        </div>
+      ))}
+    </nav>
+  );
+
+  return (
+    <>
+    <header className={current === 'home' ? 'gh gh-home' : 'gh'}>
+      <div className="gh-inner">
+        <button type="button" className="gh-toggle" aria-label="打开主导航" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+          <MenuOutlined />
+        </button>
+        <a className="gh-brand" href="/" aria-label="Repo Board 首页">
+          <svg className="gh-logo" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#1f2937" />
+            <rect x="7" y="7" width="8" height="8" rx="2" fill="#5b8cff" />
+            <rect x="17" y="7" width="8" height="8" rx="2" fill="#fff" />
+            <rect x="7" y="17" width="8" height="8" rx="2" fill="#fff" opacity="0.85" />
+            <rect x="17" y="17" width="8" height="8" rx="2" fill="#5b8cff" opacity="0.7" />
+          </svg>
+          <span className="gh-title">Repo Board</span>
+        </a>
 
         <div className="gh-right">
           <button type="button" className="gh-search-btn" onClick={() => openSearch()} aria-label="全局搜索">
@@ -159,6 +180,10 @@ export default function GlobalHeader({
         </div>
       </div>
     </header>
+    <aside className="gh-sidebar">{navigation}</aside>
+    <Drawer title="主导航" placement="left" size={260} open={menuOpen} onClose={() => setMenuOpen(false)} destroyOnHidden>
+      {navigation}
+    </Drawer>
     <AgentTokensModal open={tokenModalOpen} onClose={() => setTokenModalOpen(false)} />
     <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
