@@ -481,6 +481,12 @@ function createService(pool) {
         for (const m of modRes.rows) modMap.set(m.id, m);
         for (const mid of allModuleIds) if (!modMap.has(mid)) fail(`模块不存在: ${mid}`, 400);
       }
+      const pilot = actor === 'system:dot-pilot' && isOwner && items.length === 1 &&
+        items[0].inspirationId === 'gpm-dot-pilot-v1' && items[0].action === 'create_quests';
+      if (pilot) {
+        await client.query(`INSERT INTO inspirations(id,external_key,title,detail) VALUES ($1,$1,'Dot 脱敏试跑',$2)
+          ON CONFLICT (id) DO NOTHING`, [items[0].inspirationId, require('./dot-pilot').sample]);
+      }
       const inspMap = new Map();
       if (allInspIds.length) {
         const inspRes = await client.query(`SELECT id, triage_status, module_id, kind FROM inspirations WHERE id = ANY($1) FOR UPDATE`, [allInspIds]);
@@ -663,6 +669,8 @@ function createService(pool) {
             }
           }
           if (anyNew) {
+            if (pilot) await require('./inbox-processing').record(client, targetIds, '脱敏试跑',
+              {provider:'Dot 专用连接',group:'MCP Events'}, '待审任务已创建');
             await client.query(`UPDATE inspirations SET triage_status='draft_pending', needs_retry=false, updated_at=now()
               WHERE id = ANY($1) AND triage_status NOT IN ('landed','in_progress')`, [[...covered]]);
             await insertEvent(client, allIds[0], actor, item.moduleId ? 'module_triage_quests' : 'triage_create_quests', {

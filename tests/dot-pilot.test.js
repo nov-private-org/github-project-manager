@@ -1,0 +1,63 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {randomBytes}=require('node:crypto');
+const {create,callback}=require('../core-api/dot-pilot');
+const subscription=()=>({name:'gpm.pilot.ready',arguments:{},delivery:{
+  mode:'webhook',url:'https://api.openai.com/example',secret:'whsec_'+randomBytes(32).toString('base64')}});
+test('private trial rejects unknown callbacks, failed challenges and unissued tickets',async()=>{
+  for(const url of ['http://api.openai.com','https://localhost','https://openai.com.example.org','https://127.0.0.1']) assert.throws(()=>callback(url));
+  const db=new DatabaseSync(':memory:');
+  const p=create(db,null,async()=> 'wrong');
+  await assert.rejects(p.handle('events/subscribe',subscription()));
+  await assert.rejects(p.send());
+  await assert.rejects(p.handle('tools/call',{name:'read_pilot',arguments:{}}));
+  db.close();
+});
+test('one synthetic event, real GPM transaction, reviewed task only and durable receipt',{skip:!process.env.GPM_RADAR_TEST_PGLITE},async t=>{
+  const {PGlite}=require(process.env.GPM_RADAR_TEST_PGLITE);
+  const pg=new PGlite(),db=new DatabaseSync(':memory:');
+  t.after(async()=>{db.close();await pg.close();});
+  const query=async(s,p)=>{
+    if(!p&&s.includes('CREATE TABLE IF NOT EXISTS api_tokens'))return pg.exec(s);
+    const r=await pg.query(s,p);return {...r,rowCount:r.affectedRows||r.rows.length};
+  };
+  const pool={query,connect:async()=>({query,release(){}})};
+  const core=require('../core-api/http').createCoreApi({pool,enableTimers:false});
+  await core.ensureReady();
+  let ticket;
+  const transport=async(_,body)=>{
+    if(body.challenge)return body.challenge;
+    assert.deepEqual(Object.keys(body.data),['ticket']);
+    ticket=body.data.ticket;return 202;
+  };
+  const p=create(db,pool,transport);
+  const sub=subscription();
+  await p.handle('events/subscribe',sub);
+  assert.equal(await p.send(),202);
+  await assert.rejects(p.send());
+  const call=(name,args)=>p.handle('tools/call',{name,arguments:{ticket,...args}});
+  const data={title:'阅读清单',instruction:'按主题归类',deliverable_desc:'去重后的清单',acceptance:'每篇有原始链接'};
+  await assert.rejects(call('submit_pilot',data));
+  await assert.rejects(call('read_pilot',{ticket:'other'}));
+  assert.match((await call('read_pilot')).content[0].text,/周末/);
+  await assert.rejects(call('submit_pilot',{...data,status:'available'}));
+  await assert.rejects(call('approve',{}));
+  await query("CREATE FUNCTION reject_pilot() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'blocked'; END $$");
+  await query("CREATE TRIGGER stop_pilot BEFORE INSERT ON inbox_conversions FOR EACH ROW EXECUTE FUNCTION reject_pilot()");
+  await assert.rejects(call('submit_pilot',data));
+  assert.equal((await query('SELECT * FROM quests')).rows.length,0);
+  await query('DROP TRIGGER stop_pilot ON inbox_conversions');
+  await call('submit_pilot',data);
+  const again=create(db,pool,transport);
+  await assert.rejects(again.send());
+  await again.handle('tools/call',{name:'submit_pilot',arguments:{ticket,...data}});
+  const result=await core.service.getInspiration('gpm-dot-pilot-v1');
+  assert.equal(result.quests.length,1);
+  assert.equal(result.quests[0].status,'pending_approval');
+  assert.equal(result.quests[0].require_human_review,true);
+  assert.equal((await query('SELECT * FROM inbox_conversions')).rows.length,1);
+  await p.handle('events/unsubscribe',sub);
+  await assert.rejects(call('read_pilot'));
+});
