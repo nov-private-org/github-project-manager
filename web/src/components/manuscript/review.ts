@@ -69,12 +69,14 @@ export function inspect(text:string,ledger:Entry[]){
     });
     const excerpt=opposite||refs.find(r=>r.includes(sentence))||similar[0]||matches[0]||'';
     const gap=sentence.match(/待补充|待填写|(?:^|[：:【（[])待(?:核实|验证)|\bTODO\b|\{\{[^}]+\}\}/i);
+    const authorship=/我(?:们)?(?:给|为|把|在)[^，。！？]{0,28}(?:加了|做了|写了|开发了|上线了|移除了|实现了|改了|修复了)/.test(sentence);
     const personal=/亲测|实测|我(?:们)?(?:自己|以前|曾经|连续|用过|用了|测了|试过|试了|做了|发现|花了|移除了|改了|加了|测试|体验|亲自)|朋友说|用户反馈/.test(sentence);
     const missing=nums.filter(n=>!similar.some(r=>numbers(r).includes(n)));
     const reasons:string[]=[];
     if(gap)reasons.push('请补全「'+gap[0]+'」');
     if(opposite)reasons.push('同一数字的升降方向可能相反，请核对指标');
-    if(personal&&!refs.some(r=>r.includes(sentence)))reasons.push('请确认这是本人经历或有记录的反馈，否则改为客观描述');
+    if(authorship&&!refs.some(r=>r.includes(sentence)))reasons.push('请核实开发者身份，或改写为功能说明');
+    else if(personal&&!refs.some(r=>r.includes(sentence)))reasons.push('请确认这是本人经历或有记录的反馈，否则改为客观描述');
     if(/零风险|永久有效|保证收益|绝对安全|永不失效|全网第一/.test(sentence))reasons.push('请删除无法证明的承诺或说明条件');
     if(missing.length)reasons.push('素材未列出 '+missing.join('、')+'，请核对出处');
     else if(!opposite&&(nums.length||attribution(sentence)))reasons.push('核对原文、时间和统计口径');

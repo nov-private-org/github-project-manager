@@ -1,23 +1,23 @@
 .bx:has(.draft-work) :is(nav,.bx-lines,.draft-work){width:min(1440px,95%)}
 .bx main.draft-work{padding-top:20px}
-.draft-work h1{font-size:24px;margin:4px 0 18px;overflow-wrap:anywhere}
+.bx .draft-work h1{font-size:24px;margin:4px 0 18px;overflow-wrap:anywhere}
 .draft-layout,.desk-body{display:grid;gap:16px;align-items:start;grid-template-columns:188px minmax(0,1fr)}
 .desk-body{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
 .draft-layout section{border-radius:12px;padding:18px}
 .draft-layout .draft-queue{padding:16px 12px}
 .draft-queue h2,.proof h2{font-size:15px;justify-content:space-between;margin-bottom:10px}
 .draft-layout small,.paper-stack>details summary{font-size:13px;font-weight:400;color:#566c6b}
-.queue-status,.draft-queue button,.desk-tools,.paper-actions,.paper-versions{display:flex;align-items:center;gap:10px}
-.queue-status,.draft-queue button{justify-content:space-between;width:100%;border-radius:7px;padding:8px}
+.queue-status,.draft-layout .draft-queue button,.desk-tools,.paper-actions,.paper-versions{display:flex;align-items:center;gap:10px}
+.queue-status,.draft-layout .draft-queue button{justify-content:space-between;width:100%;border-radius:7px;padding:8px}
 .queue-status{font-size:13px;color:#58706c;border-top:1px solid #eef2f1;margin-top:6px}
-.draft-queue button{color:#24443f;font-size:14px}
-.draft-queue button:hover,.paper-versions button:hover{background:#f0f6f4;text-decoration:none}
+.draft-layout .draft-queue button{color:#24443f;font-size:14px}
+.draft-layout .draft-queue button:hover,.draft-layout .paper-versions button:hover{background:#f0f6f4;text-decoration:none}
 .draft-layout button[aria-pressed=true]{background:#e2f4ee;color:#075b48;font-weight:600}
 .paper-stack{min-width:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .desk-tools,.paper-actions,.paper-versions{flex-wrap:wrap;font-size:14px}
 .desk-tools>strong{font-size:17px;margin-right:auto}
 .paper-versions{gap:5px;margin:14px 0 6px}
-.paper-versions button,.phone-paper button{padding:6px 9px;border-radius:7px;background:#f5f7f7;font-size:13px}
+.draft-layout .paper-versions button,.draft-layout .phone-paper button{padding:6px 9px;border-radius:7px;background:#f5f7f7;font-size:13px}
 .draft-layout .bx-card textarea{min-height:310px;max-height:68vh;padding:12px 4px;line-height:1.85;margin:10px 0;border-top:1px solid #edf1ef}
 .draft-layout .bx-card textarea:focus{outline:2px solid #acd6c9;outline-offset:3px}
 .paper-actions{margin:18px 0 8px;justify-content:flex-end}
@@ -50,14 +50,14 @@
   .draft-queue>div{display:flex;align-items:center;flex:none;white-space:nowrap;gap:5px}
   .draft-queue h2{display:none}
   .draft-queue .queue-status{border:0;margin:0}
-  .draft-queue button{width:auto}
+  .draft-layout .draft-queue button{width:auto}
 }
 @media(max-width:820px){
   .desk-body{grid-template-columns:minmax(0,1fr)}
   .draft-layout .proof{max-height:none}
   .draft-layout section{padding:14px}
   .draft-layout .bx-card textarea{min-height:240px}
-  .draft-work h1{font-size:20px}
+  .bx .draft-work h1{font-size:20px}
   .draft-work .bx-row{gap:6px}
   .draft-work .bx-heading{flex-wrap:wrap}
   .bx:has(.draft-work) nav .qd-tools{flex-wrap:wrap}

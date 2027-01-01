@@ -7,6 +7,8 @@ import {analyzeDraft,characterCount} from '../web/src/components/manuscript/form
 test('directions, source ledger, claims and exact selection',()=>{
   const ledger=sourceLedger([{name:'bad',date:'',url:'javascript:alert(1)'}],['耗时下降20%。','耗时下降20%。']);
   assert.equal(ledger.length,1);
+  assert.match(inspect('我给插件加了这个功能。',ledger)[0].reason,/开发者身份/);
+  assert.equal(inspect('给插件加了这个功能。',ledger).length,0);
   const body='标题\n  耗时上升20%。我连续用了三个月。';
   const findings=inspect(body,ledger);
   assert.equal(findings.length,2);
