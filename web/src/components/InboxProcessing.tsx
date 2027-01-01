@@ -32,21 +32,29 @@ export function useProcessing() {
     catch { fail('切换未确认，正在重新读取'); }
     finally { save(false); }
   }
+  const remoteLocked = state && !state.local && (state.mode==='mac'||state.mode==='dot');
   const control = <div className="ri-scope">
-    {([['cloud','云端免费模型'],['dot','本机 Dot'],['mac','本机免费模型']] as const).map(([key,label])=>
+    <div className="ri-options">{([['cloud','云端免费模型'],['dot','本机 Dot'],['mac','本机 Magpie / 豆包']] as const).filter(([key])=>key==='cloud'||state?.local).map(([key,label])=>
       <label key={key} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'4px 0'}}>
-        {label}<Switch aria-label={label} loading={saving} disabled={!state || (!state.local && key!=='cloud' && state.mode!==key)}
+        {label}<Switch aria-label={label} loading={saving} disabled={!state || remoteLocked}
           checked={state?.mode===key} onChange={checked=>change(checked?key:'off')}/>
-      </label>)}
-    <div role="status">{error || (!state ? '读取中…' : state.mode==='off' ? '只收件 · 可在 Mac 单条起草' :
+      </label>)}</div>
+    <div role="status">{error || (!state ? '读取中…' : remoteLocked ? '当前由 Mac 接管，请在本机切换处理方式' :
+      state.mode==='off' ? '只收件，自动整理已关闭' :
       state.blocked ? '暂停 · '+state.blocked : '自动整理为待审任务 · 不执行')}</div>
     <details><summary>使用条件</summary>
-      <p>三选一，关闭当前项只收件。已发出的请求可能完成。本机模式需在 Mac 开启并保持 GPM 运行。</p>
+      <p>{state?.local?'三选一，本机模式需保持 GPM 运行。':'此处仅控制云端。'}关闭当前项只收件。已发出的请求可能完成。</p>
       <p>Magpie 仅用免费白名单，保留一半额度，对账异常暂停。豆包 CLI 免费余额未核实，暂不调用。无付费回退。</p>
-      <p>Dot 需有效订阅和试跑对账。仅选中不会发送原文。图片识字、视频转写与摘录可在云端离线完成。</p>
+      {state?.local&&<p>Dot 需有效订阅和试跑对账。仅选中不会发送原文。</p>}
+      <p>图片识字、视频转写与摘录可在云端离线完成。</p>
     </details>
   </div>;
   return {state, control};
+}
+
+export function InboxControls() {
+  const {control}=useProcessing();
+  return <section aria-label="飞书收件箱自动整理"><b>飞书收件箱自动整理</b>{control}</section>;
 }
 
 export function ConversionDetail({item, state, refresh}:{item:InspirationItem; state?:Control; refresh:()=>void}) {

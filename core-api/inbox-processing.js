@@ -53,7 +53,10 @@ async function control(pool, req, body) {
     if (!['cloud','mac','dot','off'].includes(mode)) throw Object.assign(Error('无效处理方式'), {status:400});
     if (['mac','dot'].includes(mode) && (!here || req.headers.origin!=='http://'+req.headers.host))
       throw Object.assign(Error('请在 Mac 本机开启'),{status:403});
-    const rev=body.mode===undefined ? (await read(pool)).revision : body.revision;
+    const current=await read(pool);
+    if (['mac','dot'].includes(current.mode) && (!here || req.headers.origin!=='http://'+req.headers.host))
+      throw Object.assign(Error('本机正在接管，请在 Mac 本机切换'),{status:403});
+    const rev=body.mode===undefined ? current.revision : body.revision;
     if (!Number.isInteger(rev)) throw Object.assign(Error('请刷新开关'),{status:400});
     const result=await pool.query(`UPDATE inbox_processing SET enabled=$1,mode=$2,revision=revision+1,changed_at=now()
       WHERE singleton AND revision=$3 RETURNING revision`,[mode==='cloud',mode,rev]);

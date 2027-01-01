@@ -1,4 +1,5 @@
 import './workspace.css';
+import GlobalHeader from './components/GlobalHeader';
 import { readBoard } from './jobs/snapshot';
 import { isJobPage, isJobHub } from './jobs/entry';
 /* ===== 轻量 History API 路由（零新增依赖）：内部页面切换不整页刷新，空闲预取分包 ===== */
@@ -42,7 +43,7 @@ const LazyRadar = React.lazy(loadRadar);
 const BlueWorkspace = React.lazy(() => import('./blue/src/main'));
 const LazyMobile = React.lazy(loadMobile);
 
-const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|travel|jobs|m|admin\/shop)?\/?$/;
+const SPA_PATH = /^\/(briefing|video|drafts(?:\/tech)?|pools|quests|ideas|radar|blue|travel|jobs|m|admin\/(?:shop|models|vt))?\/?$/;
 
 function PageFor({ route }: { route: string }) {
   const pathname = route.split('?')[0];
@@ -51,7 +52,10 @@ function PageFor({ route }: { route: string }) {
   const url = new URL(route, location.origin);
   if (isJobPage(url)) return isJobHub(url) ? <JobHub /> : <CleanJobs />;
   if (pathname === '/briefing' || pathname === '/briefing/') return <Briefing />;
-  if (pathname === '/admin/models' || pathname === '/admin/vt') return url.searchParams.get('view')==='history'?<ModelHistory/>:<ModelAdmin />;
+  if (pathname === '/admin/models' || pathname === '/admin/vt') return <>
+    <GlobalHeader current="model-admin" />
+    {url.searchParams.get('view')==='history'?<ModelHistory/>:<ModelAdmin key={route}/>}
+  </>;
   if (pathname === '/admin/shop') return <ShopChannelAdmin />;
   if (/^\/m\/?$/.test(pathname)) return <LazyMobile key={route} />;
   if (/^\/(pools|quests|ideas|radar)\/?$/.test(pathname)) return <LazyRadar />;
@@ -99,7 +103,8 @@ export default function Root() {
     applyLocationView();
     const sync = () => {
       applyLocationView();
-      setPathname(location.pathname + location.search);
+      const next = location.pathname + location.search;
+      React.startTransition(() => setPathname(next));
     };
     window.addEventListener('popstate', sync);
 

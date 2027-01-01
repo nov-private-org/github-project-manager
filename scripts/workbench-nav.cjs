@@ -9,9 +9,20 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    let local=false, mode='cloud', revision=1;
     await page.route('**/*', route => {
       const { origin, pathname } = new URL(route.request().url());
       if (origin !== 'http://localhost') return route.abort();
+      if (pathname === '/api/v2/owner/inbox-processing') {
+        if (route.request().method()==='POST') {
+          const body=route.request().postDataJSON();
+          assert.equal(body.revision,revision++);
+          mode=body.mode;
+        }
+        return route.fulfill({json:{local,mode,revision,enabled:mode==='cloud'}});
+      }
+      if (pathname === '/api/v2/owner/model-history') return route.fulfill({json:{logs:[],inbox:[],updated:{}}});
+      if (pathname.startsWith('/admin/')) return route.fulfill({path:path.join(__dirname,'../web/dist/index.html')});
       if (pathname === '/' || pathname.startsWith('/assets/'))
         return route.fulfill({ path: path.join(__dirname, '../web/dist', pathname === '/' ? 'index.html' : pathname) });
       if (pathname === '/api/auth/status') return route.fulfill({ json: { authenticated: true, login: 'demo' } });
@@ -50,6 +61,41 @@ const { chromium } = require('playwright');
       console.log('passed', width);
     }
     assert.equal(await page.evaluate(() => localStorage.getItem('repo-board:video-launch:1')), '3');
+    await page.setViewportSize({width:1440,height:800});
+    await page.evaluate(()=>{window.sameDocument=true;});
+    await page.locator('.gh-sidebar').getByText('模型管理').click();
+    const panel=page.locator('.model-admin');
+    const active=page.locator('.gh-sidebar .is-active');
+    const modes=panel.getByRole('switch');
+    await panel.getByText('GPM 模型使用记录').waitFor();
+    assert.equal(await active.innerText(),'模型管理');
+    assert.equal(await modes.count(),1);
+    assert.ok((await panel.boundingBox()).x >= 192);
+    await panel.getByText('收件箱转化',{exact:true}).click();
+    await panel.getByText('收件箱转化记录').waitFor();
+    await panel.getByText('VT 用量',{exact:true}).click();
+    await panel.getByText('VT 模型使用记录').waitFor();
+    await page.goBack();
+    await panel.getByText('收件箱转化记录').waitFor();
+    await page.goForward();
+    await panel.getByText('VT 模型使用记录').waitFor();
+    await page.goBack();
+    await panel.getByText('收件箱转化记录').waitFor();
+    assert.ok(await page.evaluate(()=>window.sameDocument));
+    local=true;
+    await page.reload();
+    await panel.getByText('收件箱转化记录').waitFor();
+    await modes.nth(2).waitFor();
+    for(const idx of [1,2,0]){
+      await modes.nth(idx).click();
+      await panel.locator('[role=switch][aria-checked=true]').and(modes.nth(idx)).waitFor();
+      assert.equal(await panel.locator('[role=switch][aria-checked=true]').count(),1);
+    }
+    mode='dot'; local=false;
+    await page.reload();
+    await panel.getByText(/当前由 Mac 接管/).waitFor();
+    assert.equal(await modes.count(),1);
+    assert.ok(await modes.first().isDisabled());
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

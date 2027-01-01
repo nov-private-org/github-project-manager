@@ -61,6 +61,9 @@ test('pause survives reload, preserves original and gates automatic and local wo
   if(processing.device==='mac'){
     const dot=await processing.control(pool,local,{mode:'dot',revision:rev});
     assert.equal(dot.enabled,false);
+    for(const body of [{enabled:false},{mode:'cloud',revision:dot.revision},{mode:'off',revision:dot.revision}])
+      await assert.rejects(processing.control(pool,req,body),{status:403});
+    assert.equal((await processing.read(pool)).mode,'dot');
     await assert.rejects(processing.guard(pool),/已切换/);
     await assert.rejects(draft(pool,core.service,{...body,id:'b'},invoke),/先关闭/);
     await processing.control(pool,local,{mode:'mac',revision:dot.revision});

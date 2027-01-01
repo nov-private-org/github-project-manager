@@ -1,3 +1,4 @@
+import { InboxControls } from './InboxProcessing';
 import {useEffect,useState} from 'react';
 import {Alert, Button, Card, Input, Select, Space, Table, Tag} from 'antd';
 import {v2Req} from '../v2';
@@ -87,8 +88,9 @@ export default function ModelHistory(){
     .join(' ').toLowerCase().includes(term.trim().toLowerCase()));
   const metered=rows.filter(r=>r.total!=null);
   return <main className="model-admin">
-    <Space wrap><h2>模型管理</h2><Button href="/">工作台</Button><Button href="/radar#inbox">收件箱</Button>
+    <Space wrap><h2>模型管理</h2><Button href="/radar#inbox">收件箱</Button>
       <Button href={location.pathname}>额度与线路</Button><Button href="/video#usage">视频使用记录</Button></Space>
+      {!vt && <InboxControls/>}
     <Space wrap>
       <Button type={!vt&&!inbox?'primary':'default'} href={start}>GPM 用量</Button>
       <Button type={vt?'primary':'default'} href="/admin/vt?view=history">VT 用量</Button>
@@ -104,7 +106,7 @@ export default function ModelHistory(){
       </Space>
       <p style={{color:'#546475'}}>{inbox?'最近 2,000 条关联。历史任务按创建时间显示，来源不代表模型。同一请求关联多条灵感时只计费一次。':'两端共享最近 300 次路由请求。缺少关联凭据的记录会标明来源未知或推测关联。'}
         {data&&!inbox&&'　读取于 '+time(data.updated.shared)}</p>
-      <Table<Row> size="small" loading={!data&&!error} scroll={{x:1150}} pagination={{pageSize:15,showSizeChanger:false}}
+      <Table<Row> key={inbox?"inbox":vt?"vt":"gpm"} size="small" loading={!data&&!error} scroll={{x:1150}} pagination={{pageSize:15,showSizeChanger:false}}
         locale={{emptyText:'没有匹配的记录'}} rowKey={r=>[r.request,r.id,r.device,r.at,r.model,r.status].join('-')} dataSource={rows} columns={[
           {title:'处理内容与关联任务',width:330,render:(_,r)=><Work row={r}/>},
           {title:'调用结果',width:135,render:(_,r)=><Result row={r}/>},
