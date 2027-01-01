@@ -54,6 +54,8 @@ const ROUTES = Object.freeze([
 
   {id: 'inspirations.sync', methods: ['POST'], path: '/api/v2/inspirations/sync', ownerOnly: true},
   {id: 'inspirations.unprocessed', methods: ['GET'], path: '/api/v2/inspirations/unprocessed', anyOf: ['inspiration:read']},
+  {id: 'inbox.processing', methods: ['GET','POST'], path: '/api/v2/owner/inbox-processing', ownerOnly:true},
+  {id: 'inbox.draft', methods: ['POST'], path: '/api/v2/owner/inbox-draft', ownerOnly:true},
   {id: 'inspirations.detail', methods: ['GET'], path: '/api/v2/inspirations/:id', anyOf: ['inspiration:read']},
 
   {id: 'stats', methods: ['GET'], path: '/api/v2/stats', anyOf: ['inspiration:read']},

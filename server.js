@@ -2897,7 +2897,7 @@ async function relayTick(){
   if(process.platform!=='linux')return;
   try{
     const c=videoLedger.settings();
-    if(c.device==='cloud'&&await currentLogin()===c.owner)
+    if(c.device==='cloud'&&await currentLogin()===c.owner&&await require('./core-api/inbox-processing').enabled(getCoreApi().pool))
       await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false),getCoreApi().inboxDbPath);
   }catch{console.warn('灵感接管暂不可用，保留原队列');}
 }
@@ -2912,7 +2912,7 @@ function getCoreApi() {
       loadDistillArchive: async id => {const owner=await currentLogin();return owner?videoHistory.get(owner,id):null;}
     });
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, distillChat:routeText });
+    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()), distillChat:routeText });
   }
   return coreApiShared;
 }

@@ -50,10 +50,11 @@ test('每个 scope 子集 × 每条路由：判定与权限矩阵完全一致', 
   for (const route of ROUTES.filter(r => !r.ownerOnly)) {
     for (const method of route.methods) assert.equal(authorize(mixed, method, samplePath(route)).ok, true, route.path);
   }
-  // 纯雷达 Token：普通任务/收件箱路由全部拒绝；已有 rental.screen 计算是显式例外。
+  // 纯雷达 Token：普通任务/收件箱路由全部拒绝；允许已有的租房计算和雷达象限评估。
   const radarOnly = {type: 'token', scopes: ['radar:read', 'radar:write']};
   for (const route of ROUTES) {
-    const expected = route.id.startsWith('radar.') || route.id === 'agent.instructions' || route.id === 'rental.screen';
+    const expected = route.id.startsWith('radar.') || route.id === 'agent.instructions' || route.id === 'rental.screen' ||
+      ['market-quadrant.queue', 'market-quadrant.estimate'].includes(route.id);
     for (const method of route.methods) assert.equal(authorize(radarOnly, method, samplePath(route)).ok, expected, route.path);
   }
   // 无雷达 scope 的普通 Token：雷达路由全部拒绝

@@ -500,6 +500,7 @@ function createService(pool) {
           targetIds = members.rows.map(r => r.id);
         } else {
           if(inspMap.get(item.inspirationId)?.kind==='technology')fail('技术情报须走专用工作流，不允许普通分诊',403);
+          if (actor === 'owner:inbox-local' && inspMap.get(item.inspirationId)?.triage_status !== 'unprocessed') fail('灵感已处理，请刷新',409);
           targetIds = [item.inspirationId];
           const modOfInsp = inspMap.get(item.inspirationId)?.module_id || null;
           if (!moduleId && modOfInsp) {

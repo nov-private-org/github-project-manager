@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const dist = path.resolve(__dirname, '../web/dist');
-const jobs = 'http://localhost/?view=jobs';
-const resume = jobs + '&tab=resume';
+const jobs = 'http://localhost/jobs';
+const resume = jobs + '?tab=resume';
 
 async function check(browser, width, simulateFailure) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -18,6 +18,7 @@ async function check(browser, width, simulateFailure) {
     const url = new URL(route.request().url());
     if (url.origin !== 'http://localhost') return route.abort();
     const p = url.pathname;
+    if (p === '/api/task-pools') return route.fulfill({ json: { pools: [] } });
     if (p === '/api/clean-jobs') return route.fulfill({ json: {
       jobs: [], at: Date.now(), due: false, retryAt: 0, failed: [], companies: [], coverage: [],
     } });
@@ -25,8 +26,8 @@ async function check(browser, width, simulateFailure) {
       failures++;
       return route.fulfill({ status: 404, body: 'not found' });
     }
-    if (p === '/' || p.startsWith('/assets/') || p === '/favicon.svg')
-      return route.fulfill({ path: path.join(dist, p === '/' ? 'index.html' : p) });
+    if (p === '/jobs' || p.startsWith('/assets/') || p === '/favicon.svg')
+      return route.fulfill({ path: path.join(dist, p === '/jobs' ? 'index.html' : p) });
     return route.fulfill({ status: 404 });
   });
   const name = page.getByLabel('姓名', { exact: true });

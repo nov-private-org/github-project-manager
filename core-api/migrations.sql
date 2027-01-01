@@ -458,3 +458,23 @@ CREATE TABLE IF NOT EXISTS market_quadrant_ai_estimates (
        (kind='quest' AND quest_id IS NOT NULL AND quest_id=id AND module_id IS NULL)),
  CHECK(payload->>'status' IN ('estimated','not_applicable'))
 );
+
+CREATE TABLE IF NOT EXISTS inbox_processing (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  enabled boolean NOT NULL,
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO inbox_processing(enabled) VALUES (true) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS inbox_conversions (
+  inspiration_id text NOT NULL REFERENCES inspirations(id) ON DELETE CASCADE,
+  request_id uuid NOT NULL,
+  stage text NOT NULL,
+  provider text NOT NULL,
+  model text NOT NULL,
+  channel text NOT NULL,
+  outcome text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (inspiration_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS inbox_conversions_time ON inbox_conversions(inspiration_id, created_at DESC);

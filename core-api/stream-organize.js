@@ -178,7 +178,9 @@ function mapTaskSources(drafts, index, members) {
   });
 }
 
-async function callJSON(prompt, { chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage }) {
+const processing = require('./inbox-processing');
+
+async function callJSON(prompt, { pool, ids, chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage }) {
   const groupModel = process.env.GPM_GROUP_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   const maxTokens = Math.min(10000, Math.max(4000, Math.round(prompt.length / 5)));
   const attempts = [
@@ -191,17 +193,25 @@ async function callJSON(prompt, { chatWithFallback, parseJsonLoose, parseGroupsL
     const tries = ai === 0 ? 2 : 1;
     for (let t = 0; t < tries; t++) {
       if (t > 0) await new Promise(r => setTimeout(r, 2000));
+      if (!await processing.enabled(pool)) throw Error('云端自动处理已关闭');
       const t0 = Date.now();
+      let out, parsed = false;
       try {
-        const out = await chatWithFallback([{ role: 'user', content: prompt }], extra);
+        out = await chatWithFallback([{ role: 'user', content: prompt }], { ...extra, freeOnly:true });
         const json = (parseGroupsLoose ? parseGroupsLoose(out.text, parseJsonLoose) : null) || (parseJsonLoose ? parseJsonLoose(out.text) : null);
         if (json && typeof json === 'object') {
+          parsed = true;
           logger?.log?.('[stream-organize] ' + stage + ' 成功:', out.provider || extra.providerId || 'cli',
             'in', ((Date.now() - t0) / 1000).toFixed(1) + 's', 'chars:', String(out.text || '').length);
           return { json, provider: out.provider, model: out.model };
         }
         lastErr = new Error('模型未返回有效 JSON（' + String(out.text || '').length + ' 字符）');
-      } catch (e) { lastErr = e; }
+      } catch (e) {
+        lastErr = e;
+        if (/对账|保留线|已暂停/.test(e.message)) throw e;
+      } finally {
+        await processing.record(pool, ids, stage, out, parsed ? '已解析' : out ? '解析失败' : '无回执');
+      }
       logger?.warn?.('[stream-organize] ' + stage + ' 通道失败:', extra.providerId || 'default', String(lastErr.message || lastErr).slice(0, 140));
     }
   }
@@ -324,7 +334,7 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
     let provider = '', model = '';
     for (const batch of batches) {
       const prompt = buildStreamPrompt(batch);
-      const res = await callJSON(prompt, { chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage: '意图分组' });
+      const res = await callJSON(prompt, { pool, ids:batch.flatMap(s => s.items.map(i => i.id)), chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage: '意图分组' });
       provider = res.provider || provider; model = res.model || model;
       const flat = batch.flatMap(s => s.items);
       const plan = planStreamGroups(res.json, flat, batch);
@@ -351,7 +361,7 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
         let drafts = [];
         try {
           const prompt = buildTaskPrompt(batch.map(m => ({ ...m, members: detailMap.get(m.id) || [] })));
-          const res = await callJSON(prompt, { chatWithFallback, parseJsonLoose, parseGroupsLoose: null, logger, stage: '任务沉淀' });
+          const res = await callJSON(prompt, { pool, ids:batch.flatMap(m => detailMap.get(m.id).map(i => i.id)), chatWithFallback, parseJsonLoose, parseGroupsLoose: null, logger, stage: '任务沉淀' });
           provider = res.provider || provider; model = res.model || model;
           drafts = Array.isArray(res.json.tasks) ? res.json.tasks : [];
         } catch (e) {
@@ -407,6 +417,8 @@ async function autoTick(deps) {
   if (running || process.env.GPM_STREAM_AUTO === '0') return { skipped: 'disabled-or-running' };
   if (!deps.aiDeps?.chatWithFallback) return { skipped: 'no-model' };
   try {
+    if (deps.aiDeps.pauseReason?.()) return { skipped: 'gateway-paused' };
+    if (!await processing.enabled(deps.pool)) return { skipped: 'paused' };
     const r = await deps.pool.query(
       `SELECT count(*)::int AS c FROM inspirations WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')`
     );

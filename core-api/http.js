@@ -7,6 +7,7 @@ const caseRadar = require('./case-radar');
 const radarInbox = require('./radar-inbox');
 const aiOrganize = require('./ai-organize');
 const sourceDelivery = require('./distill-source');
+const processing = require('./inbox-processing');
 const streamOrganize = require('./stream-organize');
 const priority = require('./priority');
 const agentInstructions = require('./agent-instructions');
@@ -353,10 +354,24 @@ function createCoreApi(options = {}) {
         ]);
         return sendJson(res, 200, withReceipt ? { ...page, receipt } : page);
       }
+      if (p === '/api/v2/owner/inbox-processing') {
+        needOwner();
+        const state = await processing.control(pool, req, method === 'POST' ? body : null);
+        if (process.platform === 'linux') state.blocked = aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO === '0' ? '服务器定时整理已停用' : '');
+        return sendJson(res, 200, state);
+      }
+      if (p === '/api/v2/owner/inbox-draft') {
+        needOwner();
+        if (!processing.local(req) || req.headers.origin !== 'http://' + req.headers.host) return sendJson(res, 403, {error:'请在本机打开 GPM'});
+        return sendJson(res, 200, await require('./inbox-draft').draft(pool, service, body));
+      }
       const inspMatch = p.match(/^\/api\/v2\/inspirations\/([^/]+)$/);
       if (inspMatch && method === 'GET') {
         needScope('inspiration:read');
-        return sendJson(res, 200, await service.getInspiration(decodeURIComponent(inspMatch[1]), principal.type==='owner'));
+        const id = decodeURIComponent(inspMatch[1]);
+        const data = await service.getInspiration(id, principal.type==='owner');
+        if (principal.type==='owner') data.conversions = await processing.history(pool, id);
+        return sendJson(res, 200, data);
       }
 
       // Stats & modules (module-first agent flow)
@@ -583,7 +598,7 @@ function createCoreApi(options = {}) {
       const boot = setTimeout(() => { void runSync(); void runReap(); }, 1500);
       boot.unref();
       // 自动整理：按时间连续想法流做意图识别并沉淀任务，Owner 只看任务看板
-      if (process.env.GPM_STREAM_AUTO !== '0') {
+      if (process.platform !== 'darwin' && process.env.GPM_STREAM_AUTO !== '0') {
         const interval = Math.max(60000, Number(process.env.GPM_STREAM_AUTO_INTERVAL_MS) || 600000);
         const runAuto = () => streamOrganize.autoTick({ pool, service, aiDeps: { ...aiDeps, chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback }, logger });
         timer3 = setInterval(runAuto, interval); timer3.unref();

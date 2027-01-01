@@ -5,6 +5,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { v2Req, type InspirationItem } from '../v2';
 import VideoSummaries from './VideoSummaries';
 import './RadarInbox.css';
+import { useProcessing, ConversionDetail } from './InboxProcessing';
 
 type Bucket = 'unprocessed' | 'retry' | 'processed';
 type Receipt = {
@@ -33,12 +34,13 @@ const bucketOf = (i: InspirationItem): Bucket =>
 function systemReason(i: InspirationItem): string {
   if (i.triage_status === 'draft_pending') return '这条消息已转成待审任务，可在「任务看板」查看。';
   if (i.triage_status !== 'unprocessed') return `${DONE[i.triage_status] || i.triage_status}，无需再处理。`;
-  if (i.needs_retry) return '上次整理未完成，原消息已保留。后台会自动重试。';
+  if (i.needs_retry) return '上次整理未完成，原消息已保留。';
   if (i.module_id) return `消息已归入点子「${i.module_title || '见创业雷达'}」，等点子王筛选。`;
-  return '原消息已保存，等待后台归入点子。';
+  return '原消息已保存，待整理。';
 }
 
 export default function InboxPanel() {
+  const {state, control} = useProcessing();
   const params = new URLSearchParams(location.search);
   const videoOnly = params.get('view') === 'videos';
   const endpoint = BASE + (videoOnly ? '&video_only=1' : '');
@@ -146,6 +148,7 @@ export default function InboxPanel() {
               <ReloadOutlined spin={loading} />
             </button>
           </div>
+          {control}
           <div className="ri-scope" title="按飞书收件队列与 GPM 中的原消息逐条核对。只统计绑定群中本人的有效消息，附件处理进度另计。">
             <div role="status" aria-atomic="true" className={failed || !receipt || receipt.delayed || receipt.received < receipt.captured ? 'ri-warn' : ''}>
               {failed ? '收件箱刷新失败，暂时无法核对' : receipt ? receiptText(receipt) : loading ? '正在读取收件记录…' : '暂时无法确认飞书检查时间'}
@@ -181,8 +184,9 @@ export default function InboxPanel() {
               <b>{bucketOf(cur) === 'retry' ? '待重试' : DONE[cur.triage_status] || '未处理'}</b>
               <p>{systemReason(cur)}</p>
             </div>
+            <ConversionDetail key={cur.id} item={cur} state={state} refresh={()=>void load(true)} />
             <div className="ri-content">
-              {(cur.title || cur.summary) && <h3>{cur.title || cur.summary}</h3>}
+              {cur.title && <h3>{cur.title}</h3>}
               {(cur.kind === 'file' || cur.kind === 'media') && <p>消息已入库，原件可在飞书群里查看。</p>}
               {cur.kind === 'image' && !cur.attachment_urls?.length && <p>图片消息已入库，预览暂时不可用。</p>}
               {!!cur.attachment_urls?.length && <div className="ri-imgs"><Image.PreviewGroup>
@@ -193,7 +197,7 @@ export default function InboxPanel() {
             </div>
             <div className="ri-act">
               {cur.triage_status === 'draft_pending' && <Button type="primary" onClick={() => { location.hash = '#quests'; }}>去任务看板决定做不做</Button>}
-              {bucketOf(cur) === 'retry' && <Button loading={busy} onClick={() => void retryNow()}>让内置岗位立即重试</Button>}
+              {state?.enabled && bucketOf(cur) === 'retry' && <Button loading={busy} onClick={() => void retryNow()}>让内置岗位立即重试</Button>}
               {notice && <div className="ri-ok">{notice}</div>}
             </div>
           </>}
