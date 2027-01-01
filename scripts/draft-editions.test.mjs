@@ -22,6 +22,10 @@ test('editions preserve C and require all eight outputs with no inherited approv
   assert.ok(validate(data,source,read).payload.items.every(i=>i.status==='待审核'));
   assert.throws(()=>validate(data,{...source,text:'改了'},read));
   assert.throws(()=>validate({...data,items:items.slice(1)},source,read));
+  const extended=[...items,{...items[0],id:'youtube',platform:'YouTube'},{...items[0],id:'x',platform:'X'}];
+  assert.equal(validate({...data,items:extended},source,read).payload.items.length,10);
+  extended[9].body='x'.repeat(281);
+  assert.throws(()=>validate({...data,items:extended},source,read));
   items[0].cover='../a.png';
   assert.throws(()=>validate(data,source,read));
 });

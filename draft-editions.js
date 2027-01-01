@@ -2,19 +2,25 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {validDay,digest}=require('./drafts');
 const {sensitive}=require('./draft-feedback');
-const formats={bili:'B站',wechat:'公众号',xhs:'小红书',toutiao:'今日头条',toutiaoVideo:'今日头条',baijia:'百家号',baijiaVideo:'百家号',douyin:'抖音'};
-const videos=new Set(['bili','toutiaoVideo','baijiaVideo','douyin']);
+const formats={bili:'B站',wechat:'公众号',xhs:'小红书',toutiao:'今日头条',toutiaoVideo:'今日头条',baijia:'百家号',baijiaVideo:'百家号',douyin:'抖音',youtube:'YouTube',x:'X'};
+const videos=new Set(['bili','toutiaoVideo','baijiaVideo','douyin','youtube']);
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 function copy(title,body){
   if(typeof title!=='string'||!title.trim()||title.length>120||typeof body!=='string'||!body.trim()||body.length>20000||sensitive(title+'\n'+body))fail('检查标题、正文长度和敏感信息');
   return {title:title.trim(),body:body.trim()};
+}
+function post(id,title,body){
+  const result=copy(title,body);
+  if(id==='youtube'&&(result.title.length>100||Buffer.byteLength(result.body)>5000||/[<>]/.test(result.title+result.body)))fail('请检查 YouTube 标题和说明');
+  if(id==='x'&&Array.from(result.body).reduce((n,c)=>n+(c.codePointAt(0)<=255?1:2),0)>280)fail('请缩短 X 正文至 280 个加权字符以内');
+  return result;
 }
 function validate(data,original,read){
   const {date,source,hashes,items}=data;
   if(!validDay(date)||original?.index!==2||!original.verifiedAt||original.text!==source||
     !Array.isArray(hashes)||hashes.length!==3||JSON.stringify(hashes)!==JSON.stringify(original.slots.map(s=>s.image)))
     fail('请先核对当日小红书 C 稿和三张原图');
-  if(!Array.isArray(items)||items.length!==8||new Set(items.map(x=>x.id)).size!==8)fail('六个平台应有八份成品');
+  if(!Array.isArray(items)||![8,10].includes(items.length)||new Set(items.map(x=>x.id)).size!==items.length||Object.keys(formats).slice(0,items.length).some(id=>!items.some(i=>i.id===id)))fail('请提供六平台八份或八平台十份成品');
   const files=new Map();
   function file(name,video=false){
     if(typeof name!=='string'||!(video?/^[a-z0-9_-]+\.mp4$/i:/^[a-z0-9_-]+\.png$/i).test(name))fail('文件名错误');
@@ -27,7 +33,7 @@ function validate(data,original,read){
   }
   const entries=items.map(({id,platform,title,body,guide,cover,images,video,script})=>{
     if(!Object.hasOwn(formats,id)||platform!==formats[id]||typeof guide!=='string'||!guide.trim())fail('平台信息不完整');
-    const item={id,platform,...copy(title,body),guide,cover:file(cover),status:'待审核'};
+    const item={id,platform,...post(id,title,body),guide,cover:file(cover),status:'待审核'};
     if(videos.has(id)){
       if(typeof script!=='string'||!script.trim())fail('缺少讲解稿');
       return {...item,video:file(video,true),script};
@@ -56,7 +62,21 @@ async function install(pool,folder){
   try{
     await client.query('BEGIN');
     const inserted=await client.query('INSERT INTO draft_editions(day,payload) VALUES($1,$2) ON CONFLICT DO NOTHING',[day,payload]);
-    if(!inserted.rowCount)fail('这期已有成品，保留已有审核和修改',409);
+    if(!inserted.rowCount){
+      const {rows:[old]}=await client.query('SELECT payload FROM draft_editions WHERE day=$1 FOR UPDATE',[day]);
+      const additions=payload.items.filter(i=>['x','youtube'].includes(i.id));
+      if(old.payload.items.length!==8||additions.length!==2||old.payload.source!==payload.source||
+         JSON.stringify(old.payload.hashes)!==JSON.stringify(payload.hashes))fail('已有成品或原稿已变化，未覆盖',409);
+      const existing=await client.query('SELECT name,content FROM draft_edition_assets WHERE day=$1',[day]);
+      for(const {name,content} of existing.rows){
+        if(!files.get(name)?.equals(content))fail('已有素材变化，未覆盖',409);
+        files.delete(name);
+      }
+      const extra=new Set(additions.flatMap(i=>[i.cover,...(i.images||[i.video])]));
+      if([...files.keys()].some(name=>!extra.has(name)))fail('不能修改已有平台素材',409);
+      old.payload.items.push(...additions);
+      await client.query('UPDATE draft_editions SET payload=$1,revision=revision+1 WHERE day=$2',[old.payload,day]);
+    }
     for(const [name,content] of files)await client.query('INSERT INTO draft_edition_assets(day,name,content) VALUES($1,$2,$3)',[day,name,content]);
     await client.query('COMMIT');
     return {day,items:payload.items.length,assets:files.size};
@@ -71,7 +91,7 @@ async function desk(pool,day,change){
   const item=payload.items.find(x=>x.id===change.id);
   if(!item||!['待审核','需修改','已审阅'].includes(change.status))fail('无效审阅操作');
   if(revision!==change.revision)fail('稿件已更新，请重新打开后核对',409);
-  const next=copy(change.title,change.body);
+  const next=post(item.id,change.title,change.body);
   const edited=next.title!==item.title||next.body!==item.body;
   if(typeof change.comment!=='string'||change.comment.length>800||sensitive(change.comment))fail('请检查意见内容');
   Object.assign(item,next,{comment:change.comment,status:edited?'待审核':change.status});

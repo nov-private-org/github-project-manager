@@ -3135,6 +3135,9 @@ const server = http.createServer(async (req, res) => {
         if(!draftSync) return json(res,{state:'disabled'});
         return json(res,POST?await draftSync.run():draftSync.status());
       }
+      if(p==='/api/drafts/comments' && (POST||req.method==='GET')){
+        return json(res,await require('./draft-comments').inbox(getCoreApi().pool,POST?body:null,url.searchParams));
+      }
       if(p==='/api/drafts/editions' && (POST||req.method==='GET')){
         return json(res,{edition:await require('./draft-editions').desk(getCoreApi().pool,url.searchParams.get('date'),POST?body:null)});
       }

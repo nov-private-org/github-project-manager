@@ -13,6 +13,7 @@ const {chromium}=require('playwright');
       reviews:{xiaohongshu:{index:2,text,slots:[]}}};
     const item={id:'bili',platform:'B站',status:'待审核',title:'示例标题',body:'示例正文',cover:'sample.png',guide:'检查口播'};
     const edition={source:text,hashes:[],revision:1,items:[item,{...item,id:'wechat',platform:'公众号'}]};
+    const comments=[];
     await p.route('**/*',r=>{
       const {origin,pathname}=new URL(r.request().url());
       if(origin!=='http://localhost')return r.abort();
@@ -23,6 +24,15 @@ const {chromium}=require('playwright');
           Object.assign(item,patch);edition.revision++;
         }
         return r.fulfill({json:{edition}});
+      }
+      if(pathname==='/api/drafts/comments'){
+        const body=r.request().postDataJSON();
+        if(body?.action==='import'){
+          for(const row of body.rows)comments.push({...require('../draft-comments').normalize(row),done:false,revision:1});
+          return r.fulfill({json:{added:comments.length,duplicates:0}});
+        }
+        if(body?.action==='save')Object.assign(comments[0],body);
+        return r.fulfill({json:{rows:comments,total:comments.length}});
       }
       if(pathname.startsWith('/api/'))return r.fulfill({json:{}});
       if(pathname.startsWith('/drafts/editions/'))return r.abort();
@@ -38,6 +48,16 @@ const {chromium}=require('playwright');
     assert.equal(await p.getByLabel('成品正文').inputValue(),'复核后的正文');
     await p.getByText('恢复待审',{exact:true}).click();
     await p.locator('.editions aside button').first().getByText('待审核').waitFor();
+    await p.goto('http://localhost/drafts?review=comments');
+    await p.getByText('导入评论',{exact:true}).click();
+    await p.getByPlaceholder('原帖 HTTPS 链接').fill('https://www.bilibili.com/video/example');
+    await p.getByPlaceholder(/作者｜/).fill('测试读者｜希望支持导出');
+    await p.locator('.ant-modal-footer .ant-btn-primary').click();
+    await p.getByText('处理评论',{exact:true}).click();
+    await p.locator('.ant-modal textarea:visible').fill('测试草稿');
+    await p.getByText('标为已处理',{exact:true}).click();
+    await p.locator('.comment-queue').getByText('已处理').waitFor();
+    assert.equal(comments[0].reply,'测试草稿');
     await p.goto('http://localhost/drafts/income');
     await p.locator('.costs input').nth(0).fill('300');
     await p.locator('.costs input').nth(3).fill('100');

@@ -503,3 +503,17 @@ CREATE TABLE IF NOT EXISTS draft_edition_assets (
   content bytea NOT NULL,
   PRIMARY KEY(day,name)
 );
+
+CREATE TABLE IF NOT EXISTS draft_comments (
+  id text PRIMARY KEY,
+  platform text NOT NULL,
+  author text NOT NULL,
+  link text NOT NULL,
+  content text NOT NULL,
+  category text NOT NULL,
+  reply text NOT NULL,
+  done boolean NOT NULL DEFAULT false,
+  revision integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS draft_comments_queue ON draft_comments(done,created_at DESC);

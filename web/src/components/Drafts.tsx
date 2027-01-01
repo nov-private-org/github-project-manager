@@ -1,3 +1,4 @@
+import Comments from './manuscript/Comments';
 import Editions from './manuscript/Editions';
 import {useCallback,useEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import {Modal,Segmented} from 'antd';
@@ -438,6 +439,7 @@ export default function Drafts(){
     </select>}
   </nav>
   <div className="bx-lines">
+    <Comments/>
     <a className="bx-quick-btn" href="/drafts/income" target="_blank" rel="noreferrer">自媒体收入账 · 平台排名 ↗</a>
     <label>稿件分类　<select value={line||archive?.line||''} onChange={e=>navigate('/drafts?line='+encodeURIComponent(e.target.value))}>
       {!line&&!archive&&<option value="">{error?'选择分类':'正在读取…'}</option>}
