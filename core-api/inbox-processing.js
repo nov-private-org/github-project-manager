@@ -26,7 +26,7 @@ function audit(reply) {
   const pick=q=>Object.fromEntries(['input','output','total','credits','balance','left','limit','calls','used']
     .filter(k=>Number.isFinite(q?.[k])).map(k=>[k,q[k]]));
   return {device,usage:pick(reply?.usage),before:pick(reply?.before),after:pick(reply?.after),
-    reportedModel:reply?.reportedModel,freeOnly:reply?.provider==='magpie'};
+    receiptHash:/^[a-f0-9]{64}$/.test(reply?.usage?.receipt)?reply.usage.receipt:undefined,reportedModel:reply?.reportedModel,freeOnly:reply?.provider==='magpie'};
 }
 
 async function record(pool, ids, stage, reply, outcome) {

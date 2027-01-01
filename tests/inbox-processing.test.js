@@ -82,6 +82,28 @@ test('pause survives reload, preserves original and gates automatic and local wo
   const [entry]=await processing.history(pool,'b');
   assert.deepEqual(entry.audit.before,{balance:100});
   assert.equal(entry.audit.usage.input,12);
+  const pilot=require('../core-api/inbox-sample');
+  let requests=0;
+  const mock=async(messages,opts)=>{
+    assert.equal(opts.freeOnly,true);
+    assert.equal(opts.probeGroup,'free-only');
+    await opts.beforeSend();
+    requests++;
+    opts.inboxReceipt({verified:true});
+    return {text:JSON.stringify(data),provider:'magpie',model:'test',usage:{credits:0,total:10}};
+  };
+  assert.equal((await pilot.run(pool,core.service,mock)).status,'pending_approval');
+  await assert.rejects(pilot.run(pool,core.service,mock),/不重复/);
+  assert.equal(requests,1);
+  assert.equal((await core.service.getInspiration(pilot.id)).inspiration.triage_status,'draft_pending');
+  await query("UPDATE quests SET created_at='2026-12-25' WHERE id IN (SELECT quest_id FROM quest_inspirations WHERE inspiration_id='a')");
+  const sql=require('node:fs').readFileSync(require.resolve('../scripts/backfill-inbox-history.sql'),'utf8');
+  await query(sql);
+  await query(sql);
+  const recovered=(await processing.history(pool,'a')).filter(r=>r.audit.historical);
+  assert.equal(recovered.length,1);
+  assert.equal(recovered[0].model,'');
+  assert.equal((await processing.history(pool,pilot.id)).length,1);
   assert.deepEqual((await processing.history(pool,'b')).map(r=>r.model),['m2','m1']);
 });
 

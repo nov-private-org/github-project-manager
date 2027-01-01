@@ -7,7 +7,7 @@ type Usage={input?:number;output?:number;total?:number;credits?:number};
 type Row=Usage & {at:number;app:string;device?:string;model:string;kind:string;status?:number;
   title?:string;id?:string;stage?:string;outcome?:string;request?:string};
 type Conversion={created_at:string;provider:string;channel:string;model:string;inspiration_id:string;
-  title:string;stage:string;outcome:string;request_id:string;audit?:{usage?:Usage;device?:string}};
+  title:string;task_title?:string;stage:string;outcome:string;request_id:string;audit?:{usage?:Usage;device?:string}};
 type History={logs:Row[];inbox:Conversion[];updated:Record<string,string>};
 const format=(n?:number)=>n==null?'未知':n.toLocaleString('zh-CN');
 const time=(n:string|number)=>new Date(n).toLocaleString('zh-CN',{hour12:false});
@@ -32,7 +32,7 @@ export default function ModelHistory(){
   },[tick]);
   const source:Row[]=inbox?(data?.inbox||[]).map(r=>({...r.audit?.usage,at:Date.parse(r.created_at),app:'inbox',
     device:r.audit?.device,model:r.model,kind:[r.provider,r.channel].filter(Boolean).join(' · '),
-    title:r.title,id:r.inspiration_id,stage:r.stage,outcome:r.outcome,request:r.request_id})):
+    title:r.title,id:r.inspiration_id,stage:r.task_title||r.stage,outcome:r.outcome,request:r.request_id})):
     (data?.logs||[]).filter(r=>r.app===(vt?'vt':'gpm'));
   const rows=source.filter(r=>(host==='all'||r.device===host)&&[r.model,r.kind,r.title,r.stage,r.request].join(' ').toLowerCase().includes(term.trim().toLowerCase()));
   const metered=rows.filter(r=>r.total!=null);
@@ -52,7 +52,7 @@ export default function ModelHistory(){
         <b>{rows.length} {inbox?'条关联记录':'次请求'}</b>
         {!inbox&&<span>已知用量 {metered.length?format(metered.reduce((a,r)=>a+(r.total||0),0)):'未知'} tokens · {metered.length} 次有回执</span>}
       </Space>
-      <p style={{color:'#546475'}}>{inbox?'最近 500 条关联，同一请求可对应多条灵感，不能重复计费。':'两端共享最近 300 次路由请求。旧记录未标记设备。'}
+      <p style={{color:'#546475'}}>{inbox?'最近 2,000 条关联。历史任务按创建时间显示，来源不代表模型。同一请求关联多条灵感时只计费一次。':'两端共享最近 300 次路由请求。旧记录未标记设备。'}
         {data&&!inbox&&'　读取于 '+time(data.updated.shared)}</p>
       <Table<Row> size="small" loading={!data&&!error} scroll={{x:920}} pagination={{pageSize:15,showSizeChanger:false}}
         locale={{emptyText:'没有匹配的记录'}} rowKey={r=>[r.request,r.id,r.device,r.at,r.model].join('-')} dataSource={rows} columns={[

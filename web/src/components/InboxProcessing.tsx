@@ -101,7 +101,7 @@ export function ConversionDetail({item, state, refresh}:{item:InspirationItem; s
       <b>处理记录</b>
       {!data.conversions?.length ? <p>暂无模型回执，无法确认使用的模型。</p> :
         data.conversions.map((r,k)=><p key={k}>{new Date(r.created_at).toLocaleString()} · {r.stage} · {r.outcome}<br/>
-          {[r.audit && (r.audit.device==='mac'?'本机':'云端'),r.provider,r.channel,r.model || '模型未确认',r.audit?.reportedModel].filter(Boolean).join(' · ')}
+          {[r.audit?.device && (r.audit.device==='mac'?'本机':'云端'),r.provider,r.channel,r.model || '模型未确认',r.audit?.reportedModel].filter(Boolean).join(' · ')}
           {r.audit?.freeOnly && <><br/>免费白名单 · 保留 50% · 无付费回退<br/>
             输入 / 输出 tokens　{r.audit.usage.input??'未知'} / {r.audit.usage.output??'未知'}<br/>
             积分　{r.audit.before.balance??'未知'} → {r.audit.after.balance??'未知'} · 扣点 {r.audit.usage.credits??'未知'}<br/>

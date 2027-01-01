@@ -369,6 +369,12 @@ function createCoreApi(options = {}) {
         }
         return sendJson(res, 200, state);
       }
+      if (p === '/api/v2/owner/inbox-sample' && method==='POST') {
+        needOwner();
+        if(!processing.local(req)||req.headers.origin!=='http://'+req.headers.host)
+          return sendJson(res,403,{error:'仅限 Mac 本机'});
+        return sendJson(res,200,await require('./inbox-sample').run(pool,service,aiDeps.distillChat));
+      }
       if (p === '/api/v2/owner/inbox-draft') {
         needOwner();
         if (!processing.local(req) || req.headers.origin !== 'http://' + req.headers.host) return sendJson(res, 403, {error:'请在本机打开 GPM'});
