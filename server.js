@@ -3187,6 +3187,11 @@ const server = http.createServer(async (req, res) => {
         } else if(body.action!=='ping') throw bad('未知配图动作');
         return json(res,{ok:true});
       }
+      if (POST && p === '/api/people-dot') {
+        if (needAuth(res)) return;
+        try { return json(res,await require('./people-dot').readPilot(gh)); }
+        catch { return json(res,{error:'未能读取 Dot 回传，请检查 GitHub 权限和报告格式'},502); }
+      }
       if (POST && p === '/api/task-pools') {
         if (needAuth(res)) return;
         if (body.reason || body.item_id) console.log('[radar-handoff]', new Date().toISOString(), 'cloud', 'item=' + (body.item_id || ''), 'reason=' + String(body.reason || '').slice(0, 200));

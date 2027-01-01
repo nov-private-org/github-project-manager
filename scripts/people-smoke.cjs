@@ -5,6 +5,7 @@ const path = require('node:path');
 async function check(browser,width) {
   const page = await browser.newPage({ viewport:{ width,height:820 } });
   page.setDefaultTimeout(6000);
+  let report = null;
   const errors = [], tasks = [];
   page.on('pageerror',error => errors.push(error.message));
   await page.route('**/*',route => {
@@ -12,6 +13,7 @@ async function check(browser,width) {
     if (url.origin !== 'http://localhost') return route.abort();
     const p = url.pathname;
     if (p.startsWith('/api/')) {
+      if (p === '/api/people-dot') return route.fulfill({json:{report}});
       if (p === '/api/v2/quests/create') {
         const quest = {...request.postDataJSON(),id:'demo',status:'available',created_at:'2027-01-01'};
         tasks.push(quest);
@@ -36,13 +38,11 @@ async function check(browser,width) {
   await panel.getByLabel('搜人物或作品').fill('没有这个人');
   await panel.getByText('清除筛选').click();
   await panel.getByRole('button',{name:'AI',exact:true}).click();
-  await panel.getByText('找下一批',{exact:false}).click();
-  await page.getByText('创建可领取任务').click();
-  await panel.getByText('查看本轮任务').waitFor();
-  assert.equal(tasks.length,1);
-  assert.match(tasks[0].instruction,/在AI中/);
-  tasks[0].status='completed';
-  tasks[0].result_summary='模拟人物报告';
+  await panel.getByText('Dot 提示词').click();
+  await page.getByText('复制后发给 Dot').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(tasks.length,0);
+  report={result:'模拟人物报告',usage:'未知',sources:['https://example.org']};
   await page.reload();
   await panel.getByText('模拟人物报告').waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.querySelector('.people-panel').scrollWidth<=document.querySelector('.people-panel').clientWidth+1));
