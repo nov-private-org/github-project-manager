@@ -1,10 +1,12 @@
+import {Authenticity} from './Authenticity';
+import type {Evidence} from './comparison';
 import {useState} from 'react';
 import {CheckCircleOutlined,EditOutlined,LinkOutlined} from '@ant-design/icons';
 import {styleWarnings,type Entry,type Finding} from './review';
 import {analyzeDraft} from './format';
 
-export function Proof({text,ledger,report,issues,locate,notes,save}:{
-  text:string;ledger:Entry[];report:ReturnType<typeof analyzeDraft>;issues:Finding[];
+export function Proof({context,text,ledger,report,issues,locate,notes,save}:{
+  context:Evidence;text:string;ledger:Entry[];report:ReturnType<typeof analyzeDraft>;issues:Finding[];
   locate:(item:Finding)=>void;notes:Record<string,string>;save:(item:Finding,note:string)=>void;
 }){
   const links=ledger.filter(e=>e.status==='unverified');
@@ -12,6 +14,8 @@ export function Proof({text,ledger,report,issues,locate,notes,save}:{
   const words=styleWarnings(text);
   const remaining=issues.filter(i=>!notes[i.sentence]).length;
   return <section className="proof">
+    <Authenticity key={JSON.stringify([text,context.scope,context.media,context.generated,context.ai,ledger])}
+      context={context} text={text} pending={issues.filter(i=>i.hard||!notes[i.sentence])} materials={material.length}/>
     <h2>事实核对 <small>{remaining?remaining+' 句待核对':'请本人复核'}</small></h2>
     {!material.length&&<p>没有材料正文。{links.length?'请打开出处核对，链接内容未自动读取。':'请补充依据或删除无据的说法。'}</p>}
     {text.trim()&&!issues.length&&<p>未检出需要提示的句子。请核实结论和个人经历。</p>}

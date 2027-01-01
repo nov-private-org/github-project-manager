@@ -31,3 +31,17 @@ test('format checks are platform specific and do not assert truth',()=>{
   assert.deepEqual(analyzeDraft('长'.repeat(21)+'\n文',true,false).issues.map(i=>i.title),['标题长度','封面']);
   assert.deepEqual(analyzeDraft('文'.repeat(125),false,false).issues.map(i=>i.title),['段落节奏','句子长度']);
 });
+
+import {published,duplicates} from '../web/src/components/manuscript/comparison.ts';
+test('compare other published posts only and surface experience and marketing claims',()=>{
+  const keys=['a','b','c','d'].map(k=>'gpm:draft:vt:today:xhs:desk:'+k);
+  const text='这次实际测试了一条关于版本控制的教程，插件把软件的名称转错了。';
+  const values=['{',...['已发布','待修改','已发布'].map(stage=>JSON.stringify({stage,text}))];
+  const rows=published({length:4,key:i=>keys[i],getItem:k=>values[keys.indexOf(k)]},keys[3]);
+  assert.equal(rows.length,1);
+  assert.equal(duplicates(text+'再试试',rows).length,1);
+  assert.equal(duplicates('别的文章',rows).length,0);
+  assert.equal(duplicates('',rows).length,0);
+  assert.ok(inspect('我点了时间戳。',[])[0].personal);
+  assert.match(inspect('保证涨粉',[])[0].reason,/承诺/);
+});

@@ -207,7 +207,8 @@ function Review({issue,platform,today,remember,onStage}:{issue:Issue;platform:st
         </div>
         <small>{unresolved.length?'还有 '+unresolved.length+' 句未记依据 · ':''}手动标记仅存本机，不会发帖</small>
       </section>
-      <Proof text={text} ledger={ledger} report={report} issues={issues} locate={locate} notes={notes} save={addNote}/>
+      <Proof context={{scope:workspace,platform:pub(platform).name,media:images,
+        generated:!!active?.slots.some(s=>s.image&&s.kind!=='upload'),ai:!!model||issue.methods?.[platform]==='AI'}} text={text} ledger={ledger} report={report} issues={issues} locate={locate} notes={notes} save={addNote}/>
     </div>
     <Modal title="版本对比" width={1040} open={compare} onCancel={()=>showCompare(false)} footer={null}>
       <div className="compare-papers">{variants.map((item,i)=><article key={item.style}>

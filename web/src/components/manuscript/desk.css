@@ -67,3 +67,7 @@
 .quick-proof button{background:none;border:0;cursor:pointer;color:#106655;padding:0}
 .quick-proof .phone-paper{min-height:0}
 .quick-proof .proof-sources a{color:#106655}
+.auth-check{border-bottom:1px solid #dbe6e1;padding-bottom:12px;margin-bottom:16px;line-height:1.55}
+.auth-check b{color:#263f39;margin-right:8px}
+.auth-check label{display:flex;align-items:flex-start;gap:7px;margin:8px 0;cursor:pointer}
+.auth-check input[type=checkbox]{width:auto;flex:none;margin:4px 0;accent-color:#106655}

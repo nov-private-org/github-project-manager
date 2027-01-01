@@ -114,7 +114,8 @@ export default function Editor({draft,platform,version,committed,refresh}:Props)
       <Modal open={checking} onCancel={()=>showChecks(false)} title={meta.name+' · 发布前检查'} width={860} footer={null} focusable={{focusTriggerAfterClose:false}}>
         {report&&<div className="quick-proof">
           <Preview report={report} platform={meta.name} images={[]}/>
-          <Proof text={text} ledger={ledger} report={report} issues={inspect(text,ledger)} locate={locate} notes={notes} save={saveNote}/>
+          <Proof context={{scope:noteKey,platform:meta.name,media:draft.assets.map(a=>a.id),generated:false,
+            ai:version>0,posts:draft.posts.map(p=>({label:p.at.slice(0,10)+' · '+channels[p.platform].name,text:fullText(p.snapshot)}))}} text={text} ledger={ledger} report={report} issues={inspect(text,ledger)} locate={locate} notes={notes} save={saveNote}/>
         </div>}
       </Modal>
       <div className="qw-actions">
