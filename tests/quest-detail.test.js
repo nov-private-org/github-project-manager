@@ -24,3 +24,13 @@ test('drawer rejects an absent task', async () => {
   const service = createService({query: async () => ({rows:[]})});
   await assert.rejects(service.getQuestDetail('missing'), /任务不存在/);
 });
+
+test('按项目精确列出人物调研任务，保留分页与状态条件', async () => {
+  const service = createService({query: async (sql, params) => {
+    assert.match(sql, /q\.project = \$1 AND q\.status = ANY/);
+    assert.deepEqual(params, ['创业雷达 · 寻找牛人', ['available'], 20, 0]);
+    return {rows: []};
+  }});
+  const result = await service.listQuests({project:'创业雷达 · 寻找牛人',status:'available',limit:20});
+  assert.equal(result.total,0);
+});

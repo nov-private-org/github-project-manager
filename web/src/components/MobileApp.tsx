@@ -128,7 +128,9 @@ export default function MobileApp({workspace=false}:{workspace?:boolean}) {
       <main className={section === 'shop' ? 'case-body' : 'mob-main'}>
         {section === 'shop' ? <Shop desktop={wide} /> : section === 'drafts' ? <QuickDesk mobile openModule={openModule} /> : <>
         <div className="mob-toolbar">
-          <div><h1>{current.label}</h1><p>{current.desc}</p></div>
+          <div><h1>{current.label}</h1><p>{current.desc}</p>
+            {(section === 'business' || section === 'radar') && <a href="/radar?view=people#radar">寻找牛人 →</a>}
+          </div>
           <Button icon={<ReloadOutlined spin={loading} />} aria-label="刷新" onClick={() => void load()} />
         </div>
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 10 }} />}

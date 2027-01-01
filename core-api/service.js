@@ -743,6 +743,10 @@ function createService(pool) {
   async function listQuests(query = {}) {
     const params = [];
     const where = [];
+    if (query.project) {
+      params.push(str(query.project, 'project', { max: 120 }));
+      where.push(`q.project = $${params.length}`);
+    }
     if (query.quest_type) {
       if (!['main', 'side'].includes(query.quest_type)) fail('quest_type 必须是 main 或 side');
       params.push(query.quest_type); where.push(`q.quest_type = $${params.length}`);

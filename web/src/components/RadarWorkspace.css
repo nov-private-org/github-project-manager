@@ -53,7 +53,18 @@ body:has(.rw-main) { overflow: hidden; }
 }
 @media (max-width: 720px) {
   .rw-tab { flex: none; white-space: nowrap; }
-  .rw-views { padding: 4px 10px; }
+  .rw-views { padding: 4px 10px; flex-wrap: wrap; }
   .rw-views small { display: none; }
   .rw-views a { padding-block: 12px; }
+}
+
+.people-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 4% 48px; background: #fff; overflow-wrap: anywhere; }
+.people-panel header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.people-panel h2 { font-size: 20px; margin: 0 0 4px; }
+.people-panel h3 { font-size: 15px; margin: 20px 0 8px; }
+.people-panel p { margin: 0 0 10px; line-height: 1.7; }
+.people-result { display: block; white-space: pre-wrap; max-height: 16rem; overflow: auto; }
+@media (max-width: 720px) {
+  .people-panel .ant-btn { min-height: 44px; }
+  .people-panel .ant-input-search .ant-btn { min-height: 32px; }
 }

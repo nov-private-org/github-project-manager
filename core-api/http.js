@@ -573,7 +573,7 @@ function createCoreApi(options = {}) {
         needScope('quest:read');
         const q = url.searchParams;
         return sendJson(res, 200, await service.listQuests({
-          quest_type: q.get('quest_type'), status: q.get('status'), arc_id: q.get('arc_id'),
+          quest_type: q.get('quest_type'), status: q.get('status'), arc_id: q.get('arc_id'), project: q.get('project'),
           claimable_only: q.get('claimable_only'), inspiration_id: q.get('inspiration_id'),
           module_id: q.get('module_id'), limit: q.get('limit'), offset: q.get('offset'),
         }));
