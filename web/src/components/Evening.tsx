@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button } from 'antd';
 import {
-  SolutionOutlined, FileTextOutlined, CalendarOutlined, OrderedListOutlined,
+  SolutionOutlined, FileTextOutlined, OrderedListOutlined,
 } from '@ant-design/icons';
 import { v2Req } from '../v2';
 import { newPicks, previousPicks } from '../jobs/arrivals';
 import { eveningKey, lanes, stepFor, type Journal, type Night } from './eveningPlan';
 import { BriefingPreview } from './Briefing';
+import './planner.css';
 import './evening.css';
 
 
@@ -37,22 +38,14 @@ function JobsLink() {
   return <a href="/jobs"><SolutionOutlined/><span>纯净招聘</span>{hint&&<small className="ev-job-count">{hint}</small>}</a>;
 }
 
-export default function Evening({all}:{all:()=>void}) {
-  const [schedule,setSchedule]=useState(false);
-  if(schedule) return <Schedule all={all} back={()=>setSchedule(false)}/>;
+export default function Workbench() {
   const now=new Date();
   const today=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'});
   const weekday=now.toLocaleDateString('zh-CN',{weekday:'long'});
   return <div className="pl-root"><main className="ev-home">
     <div className="ev-home-head">
-      <div>
-        <h1>{today}</h1>
-        <div className="ev-eyebrow">{weekday}</div>
-      </div>
-      <div className="ev-head-actions">
-        <Button icon={<CalendarOutlined/>} onClick={()=>setSchedule(true)}>晚间三件事</Button>
-        <Button icon={<OrderedListOutlined/>} onClick={all}>全部计划与甘特</Button>
-      </div>
+      <h1>{today}</h1>
+      <div className="ev-eyebrow">{weekday}</div>
     </div>
 
     <Suspense fallback={null}><Finder/></Suspense>
@@ -66,7 +59,7 @@ export default function Evening({all}:{all:()=>void}) {
   </main></div>;
 }
 
-function Schedule({all,back}:{all:()=>void;back:()=>void}) {
+export function Schedule({all,back}:{all:()=>void;back:()=>void}) {
   const [now,setNow]=useState(()=>new Date());
   const [journal,setJournal]=useState<Journal>(()=>{try{return read()}catch{return {}}});
   const [error,setError]=useState('');

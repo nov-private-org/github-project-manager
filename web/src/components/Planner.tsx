@@ -5,7 +5,6 @@ import { useBoard } from '../store';
 import type { GraphNode, GraphNodeStatus, PlanData, PlanTrack } from '../types';
 import { budget, closed, daily, localDay, shift, tasksFor, type Task } from './planning';
 import './planner.css';
-import Evening from './Evening';
 
 const tracks = { ai: 'AI', finance: '财经', other: '其他' };
 const statuses = { todo: '未开始', doing: '进行中', done: '已完成', skipped: '跳过', blocked: '阻塞' };
@@ -49,12 +48,7 @@ function Editor({task:t,busy,save,close}: {task:Task; busy:boolean; save:(v:Chan
   </Modal>
 }
 
-export default function Planner() {
-  const [full,setFull]=useState(false);
-  return full ? <FullPlanner back={()=>setFull(false)}/> : <Evening all={()=>setFull(true)}/>;
-}
-
-function FullPlanner({back}:{back:()=>void}) {
+export default function Planner({back}:{back:()=>void}) {
   const [data,setData] = useState<PlanData>();
   const [today,setToday] = useState(localDay);
   const [week,setWeek] = useState(false);

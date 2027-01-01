@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
     for (const width of [2150, 1800, 1440, 1152, 960, 390]) {
       await page.setViewportSize({ width, height: 800 });
       assert.equal(await page.locator('.ev-current-panel,.ev-next,.gh .gh-menu').count(), 0);
-      assert.doesNotMatch(await page.locator('body').innerText(), /上线清单|后续步骤|完成这一步/);
+      assert.doesNotMatch(await page.locator('body').innerText(), /上线清单|后续步骤|完成这一步|晚间三件事|全部计划与甘特/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const brand = await page.locator('.gh-brand').boundingBox();
       assert.ok(brand.x >= 0 && brand.x + brand.width <= width);

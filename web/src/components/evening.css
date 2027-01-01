@@ -33,12 +33,10 @@
 /* 工作台按阅读顺序排列，分隔线只用于区分功能。 */
 .pl-root:has(>.ev-home){background:white}
 .pl-root main.ev-home{max-width:980px;margin:auto;padding:30px 36px 52px;color:#1b2431}
-.ev-home-head,.ev-home-head>div,.ev-quick-grid{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.ev-home-head{justify-content:space-between}
+.ev-home-head,.ev-quick-grid{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ev-home-head{padding-bottom:19px;border-bottom:1px solid #dce1e7}
 .ev-home h1{font-size:26px;letter-spacing:-.02em;margin:0}
 .ev-eyebrow{color:#576372}
-.ev-head-actions .ant-btn{background:white;border-color:#dce1e7;border-radius:6px;font-weight:500;box-shadow:none}
 .ev-error{color:#aa3030}
 .ev-quick-grid{gap:14px 24px;margin-top:16px}
 .ev-quick-grid a{display:inline-flex;align-items:center;gap:7px;color:#384c68;font-size:14px;text-decoration:none}

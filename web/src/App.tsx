@@ -8,7 +8,7 @@ import Gate from './components/Gate';
 import Topbar from './components/Topbar';
 import CircleBar from './components/CircleBar';
 import RepoTable from './components/RepoTable';
-import Planner from './components/Planner';
+import Workbench from './components/Evening';
 import GraphView from './components/GraphView';
 import ChatPanel from './components/ChatPanel';
 import SkillsModal from './components/SkillsModal';
@@ -120,7 +120,7 @@ export default function App() {
       {view !== 'plan' && view !== 'graph' && <CircleBar />}
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          {view === 'plan' ? <Planner /> : view === 'table' ? <RepoTable /> : <GraphView />}
+          {view === 'plan' ? <Workbench /> : view === 'table' ? <RepoTable /> : <GraphView />}
         </div>
         {aiOpen && <ChatPanel />}
       </div>
