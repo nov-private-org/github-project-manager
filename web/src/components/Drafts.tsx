@@ -1,8 +1,15 @@
+import {useCallback,useEffect,useMemo,useRef,useState,type RefObject} from 'react';
+import {Modal,Segmented} from 'antd';
+import {MobileOutlined,FileTextOutlined} from '@ant-design/icons';
+import {analyzeDraft,characterCount} from './manuscript/format';
+import {inspect,sourceLedger,type Finding} from './manuscript/review';
+import {Proof,Preview} from './manuscript/Proof';
 import {useNavigate} from 'react-router';
+import topics from '../../../scripts/video-topics.json';
 import Tool from '../fieldkit/Tool';
 import { pageSnapshot } from '../pageSnapshot';
-import { useEffect, useRef, useState } from 'react';
 import './drafts.css';
+import './manuscript/desk.css';
 import DraftStory from './DraftStory';
 import QuickDesk from './quick/QuickDesk';
 import {DraftFeedback,SyncIndicator,saveRevision,type Revision,type SyncInfo} from './DraftFeedback';
@@ -42,26 +49,20 @@ function stored(key:string,fallback:string) {
   try{return localStorage.getItem(key)??fallback}catch{return fallback}
 }
 
-function DraftCheck({text,evidence,hasLinks}:{text:string;evidence:string;hasLinks:boolean}){
-  const numbers=(value:string)=>value.match(/\d+(?:[.,]\d+)*(?:%|％|万|亿|元|天|次|人|倍)?/g)||[];
-  const known=new Set(numbers(evidence));
-  const unmatched=[...new Set(numbers(text))].filter(n=>!known.has(n));
-  const gap=text.match(/待补充|待填写|待核实|待验证|TODO|\{\{[^}]+\}\}/i);
-  return <div className="bx-check" aria-live="polite">
-    {!text.trim()?<strong>缺少正文</strong>:<>
-      {gap&&<strong>待补全「{gap[0]}」</strong>}
-      {!evidence&&!hasLinks&&<div>缺少参考素材，请先核对出处。</div>}
-      {unmatched.length>0?<div>正文数字待核对 · {unmatched.join('、')}</div>:
-        <div>请核实文中的数据、结论和个人经历。</div>}
-    </>}
-  </div>;
+const stages=['待审核','待修改','已确认','已发布'] as const;
+type Stage=typeof stages[number];
+type RecordState={text?:string;index?:number;stage?:Stage;notes?:Record<string,string>};
+function localState(key:string):RecordState{
+  try{return JSON.parse(stored(key,'{}'))||{}}catch{return {}}
+}
+function workKey(issue:Issue,p:string){
+  return draftKey(issue,p)+':desk:'+issue.edition;
 }
 
-function Review({issue,platform,today,remember}:{issue:Issue;platform:string;today:boolean;remember:(e:Revision)=>void}) {
+function Review({issue,platform,today,remember,onStage}:{issue:Issue;platform:string;today:boolean;remember:(e:Revision)=>void;onStage:(stage:Stage)=>void}) {
   const variants=issue.versions[platform];
   const multi=variants.length>1;
   const model=issue.models?.[platform];
-  const facts=issue.facts?.[platform]||[];
   const materials=issue.materials?.[platform];
   const pending=issue.methods?.[platform]==='模板';
   const oldKey=draftKey(issue,platform);
@@ -93,9 +94,62 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
       if(stored(key,'')===text)localStorage.removeItem(key);
     }catch{warn('修改暂未同步，请保留本机副本并检查网络、字数或敏感信息。')}
   }
-  const [choice,choose]=useState(()=>multi?stored(base+':choice',reviewed?variants[reviewed.index]?.style||'':''):variants[0].style);
+  const [choice,choose]=useState(()=>{
+    const q=new URLSearchParams(location.search);
+    const requested=q.get('platform')===platform&&q.get('date')===issue.date?q.get('version'):null;
+    if(requested&&variants[Number(requested)])return variants[Number(requested)].style;
+    return multi?stored(base+':choice',reviewed?variants[reviewed.index]?.style||'':''):variants[0].style;
+  });
   const [warning,warn]=useState('');
-  const selected=variants.findIndex(v=>v.style===choice);
+  const ledger=useMemo(()=>{
+    const topic=issue.line==='video-transcriber'?topics.find(t=>t.title===issue.topic):null;
+    return sourceLedger(issue.sources||[],[issue.sourceText||'',...(issue.facts?.[platform]||[]),
+      ...(topic?[topic.result,topic.limit,...topic.steps]:[])]);
+  },[issue,platform]);
+  const [suggested]=useState(()=>{
+    const costs=values.map(t=>inspect(t,ledger).reduce((n,f)=>n+(f.hard?100:1),0)+
+      analyzeDraft(t,platform==='xiaohongshu',true).issues.reduce((n,i)=>n+(i.level==='error'?10:0.1),0));
+    return costs.indexOf(Math.min(...costs));
+  });
+  const index=variants.findIndex(v=>v.style===choice);
+  const selected=index<0?suggested:index;
+  const v=variants[selected],text=values[selected];
+  const workspace=workKey(issue,platform);
+  const [record,update]=useState(()=>localState(workspace));
+  const [decision,decide]=useState<Decision|undefined>(reviewed);
+  const [mode,changeMode]=useState('编辑');
+  const [compare,showCompare]=useState(false);
+  const field=useRef<HTMLTextAreaElement>(null);
+  const active=decision?.index===selected&&decision.text===text?decision:undefined;
+  const images=active?active.slots.flatMap(s=>s.image?[s.image]:[]):issue.images||[];
+  const report=analyzeDraft(text,platform==='xiaohongshu',images.length>0);
+  const issues=inspect(text,ledger);
+  const notes=record.notes||{};
+  const unresolved=issues.filter(f=>!notes[f.sentence]);
+  const blocked=!text.trim()||issues.some(f=>f.hard);
+  const manual=record.text===text&&record.index===selected?record.stage:undefined;
+  const stage:Stage=manual==='已发布'?'已发布':active?.approvedAt||(!model&&manual==='已确认')?'已确认':
+    manual==='待修改'||blocked?'待修改':'待审核';
+  useEffect(()=>{onStage(stage)},[stage,onStage]);
+  function mark(next:Stage){
+    if(next!=='待审核')pick(v.style);
+    const nextRecord={...record,stage:next,text,index:selected};
+    save(workspace,JSON.stringify(nextRecord));
+    update(nextRecord);
+  }
+  function addNote(item:Finding,note:string){
+    const next={...record,notes:{...notes,[item.sentence]:note}};
+    save(workspace,JSON.stringify(next));
+    update(next);
+  }
+  function locate(item:Finding){
+    changeMode('编辑');
+    requestAnimationFrame(()=>{
+      field.current?.focus();
+      field.current?.setSelectionRange(item.start,item.start+item.sentence.length);
+      field.current?.scrollIntoView({block:'center'});
+    });
+  }
   function save(key:string,text:string,original?:string) {
     try {
       if(text===original) localStorage.removeItem(key);
@@ -104,9 +158,9 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
     } catch {warn('浏览器禁止保存，切换前请先复制。')}
   }
   function pick(style:string) {
-    const next=choice===style?'':style;
-    choose(next);
-    save(base+':choice',next,'');
+    choose(style);
+    save(base+':choice',style);
+    showCompare(false);
   }
   if(pending) return <section className="bx-pending">
     <h2>尚未生成可审核的文案</h2>
@@ -115,41 +169,61 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
       <b>{v.style}</b>{'\n'}{stored(keyOf(v),v.text)}
     </p>)}</details>
   </section>;
-  return <>
-    {(facts.length>0||issue.sourceText||issue.sources?.length||materials?.length)?<details className="bx-evidence">
-      <summary>核对原始素材 · {facts.length} 条记录，{issue.sources?.length||0} 个来源</summary>
-      {issue.sourceText&&<p>{issue.sourceText}</p>}
-      {facts.map(f=><p key={f}>{f.replace(/^- /,'')}</p>)}
-      {issue.sources?.map(s=><a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.name} ↗</a>)}
-      {materials && <details><summary>润色前的底稿及本机修改</summary>
-        {materials.map(v=><p key={v.style}><b>{v.style}</b>{'\n'}{stored(oldKey+':version:'+v.style,v.text)}</p>)}
-      </details>}
-    </details>:null}
-    {multi && <div className="bx-review">
-      <span>{selected<0?'先对照素材，选一版继续核对':'已选 '+('ABC'[selected])+' 稿'} · 离开编辑框自动保存 · 发布仍需本人终审</span>
-      <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}{platform==='xiaohongshu'&&model?'可定时发布':'手动发布'}</small>
-    </div>}
-    {warning && <p role="alert">{warning}</p>}
-    <div className={multi?'bx-compare':'bx-columns'}>
-      {variants.map((v,i)=><section key={v.style} className={'bx-card'+(multi&&selected===i?' chosen':'')}>
-        {multi && <div className="bx-version">
-          <b>{'ABC'[i]}</b><h2>{v.style}</h2>
-          <button aria-pressed={selected===i} onClick={()=>pick(v.style)}>{selected===i?'✓ 已选':'选这版'}</button>
-        </div>}
-        <DraftCheck text={values[i]} evidence={[issue.sourceText,...facts].filter(Boolean).join('\n')} hasLinks={!!issue.sources?.length}/>
-        <Editor onInsert={text=>void persist(i,text)} onBlur={()=>persist(i)} allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
-          onChange={text=>{
-            setValues(old=>old.map((value,j)=>j===i?text:value));
-            save(keyOf(v),text);
-            if(text===v.text)void persist(i,text);
-          }}/>
-      </section>)}
-      {!multi && <Gallery issue={issue}/>}
+  return <div className="paper-stack">
+    <div className="desk-body">
+      <section className="bx-card">
+        <div className="desk-tools">
+          <strong>{pub(platform).name}</strong>
+          {multi&&<button onClick={()=>showCompare(true)}>对比 {variants.length} 版</button>}
+          <Segmented value={mode} onChange={changeMode} options={[
+            {label:'编辑',value:'编辑',icon:<FileTextOutlined/>},
+            {label:'预览',value:'预览',icon:<MobileOutlined/>}
+          ]}/>
+        </div>
+        {multi&&<div className="paper-versions">{variants.map((item,i)=>
+          <button key={item.style} aria-pressed={i===selected} onClick={()=>pick(item.style)}>
+            {'ABC'[i]} · {item.style}</button>)}</div>}
+        {multi&&index<0&&<small>默认展示待核与排版提示较少的一版</small>}
+        {mode==='编辑'?<Editor key={selected} field={field} onInsert={body=>void persist(selected,body)}
+          onBlur={()=>persist(selected)} allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[selected])+' 稿':'')} value={text} original={v.text}
+          onChange={body=>{
+            setValues(old=>old.map((value,j)=>j===selected?body:value));
+            save(keyOf(v),body);
+            if(body===v.text)void persist(selected,body);
+          }}/>:<Preview key={selected} report={report} platform={pub(platform).name} images={images}/>}
+        {platform==='xiaohongshu'&&<small>首行标题 {report.titleCount}/20 · 正文 {report.bodyCount}/1000</small>}
+        {warning&&<p role="alert">{warning}</p>}
+        <div className="paper-actions">
+          {stage==='已发布'?<button onClick={()=>mark('待审核')}>撤销发布标记</button>:
+          stage==='已确认'?<>
+            {!model&&<button onClick={()=>mark('待审核')}>撤销确认</button>}
+            <button onClick={()=>mark('已发布')}>标记已发布</button>
+          </>:<>
+            <button onClick={()=>mark(stage==='待修改'?'待审核':'待修改')}>{stage==='待修改'?'返回待审核':'标记待修改'}</button>
+            {model?<button className="bx-copy" onClick={()=>document.getElementById('draft-checks')?.scrollIntoView({block:'start'})}>
+              {active?'配图与终审':'核验与配图'} ↓</button>:
+              <button className="bx-copy" disabled={blocked} onClick={()=>mark('已确认')}>我已核实此稿</button>}
+          </>}
+        </div>
+        <small>{unresolved.length?'还有 '+unresolved.length+' 句未记依据 · ':''}手动标记仅存本机，不会发帖</small>
+      </section>
+      <Proof text={text} ledger={ledger} report={report} issues={issues} locate={locate} notes={notes} save={addNote}/>
     </div>
-    {model&&selected>=0&&<button className="bx-copy" onClick={()=>document.getElementById('draft-checks')?.scrollIntoView({block:'center'})}>核验所选文案 ↓</button>}
-    {selected>=0&&<DraftFeedback key={selected} target={target(selected)} text={values[selected]}
-      history={issue.history} onSaved={remember} onUse={useRevision}/>}
-    {model&&selected>=0&&<DraftApproval date={issue.date} platform={platform} index={selected} text={values[selected]}
+    <Modal title="版本对比" width={1040} open={compare} onCancel={()=>showCompare(false)} footer={null}>
+      <div className="compare-papers">{variants.map((item,i)=><article key={item.style}>
+        <strong>{'ABC'[i]} · {item.style}</strong>
+        <p>{values[i]}</p>
+        <button onClick={()=>pick(item.style)}>{selected===i?'当前版本':'选这版'}</button>
+      </article>)}</div>
+    </Modal>
+    {materials&&<details className="bx-evidence"><summary>润色前的底稿及本机修改</summary>
+      {materials.map(item=><p key={item.style}><b>{item.style}</b>{'\n'}{stored(oldKey+':version:'+item.style,item.text)}</p>)}
+    </details>}
+    <details className="paper-history"><summary>反馈改稿与修改历史</summary>
+    <DraftFeedback key={selected} target={target(selected)} text={values[selected]}
+      history={issue.history} onSaved={remember} onUse={useRevision}/>
+    </details>
+    {model&&<DraftApproval onDecision={decide} blocked={blocked} date={issue.date} platform={platform} index={selected} text={values[selected]}
       onRestore={d=>{
         const v=variants[d.index];
         choose(v.style);save(base+':choice',v.style,'');
@@ -160,15 +234,14 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
         {images.length>0&&<Gallery issue={{...issue,images,sources:[]}}/>}
       </>}
     </DraftApproval>}
-    {!model && today && selected>=0 && <Steps key={choice+':'+values[selected]} issue={issue} platform={platform} text={values[selected]}/>}
-    {multi && (!model||!!issue.images?.length) && <Gallery issue={issue}/>}
-  </>;
+    {!model && today && stage==='已确认' && <Steps key={choice+':'+values[selected]} issue={issue} platform={platform} text={values[selected]}/>}
+    {!!issue.images?.length && <Gallery issue={{...issue,sources:[]}}/>}
+  </div>;
 }
 
-function Editor({name,value,original,onChange,allowCopy,onBlur,onInsert}:{onInsert:(text:string)=>void;onBlur:()=>void;allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
+function Editor({field,name,value,original,onChange,allowCopy,onBlur,onInsert}:{field:RefObject<HTMLTextAreaElement|null>;onInsert:(text:string)=>void;onBlur:()=>void;allowCopy:boolean;name:string;value:string;original:string;onChange:(text:string)=>void}) {
   const [warning,warn]=useState('');
   const [copied,setCopied]=useState(false);
-  const field=useRef<HTMLTextAreaElement>(null);
   function change(text:string) {
     onChange(text);setCopied(false);warn('');
   }
@@ -185,7 +258,7 @@ function Editor({name,value,original,onChange,allowCopy,onBlur,onInsert}:{onInse
     <textarea onBlur={onBlur} ref={field} aria-label={name+'文案'} value={value}
       onChange={e=>change(e.target.value)} spellCheck={false}/>
     <div className="bx-foot">
-      <span>{value.length} 字{value!==original?' · 已修改':''}</span>
+      <span>{characterCount(value)} 字{value!==original?' · 已修改':''}</span>
       <DraftStory body={value} limit={2000} apply={text=>{change(text);if(text!==original)onInsert(text);}}/>
       {value!==original && <button onClick={()=>change(original)}>恢复原稿</button>}
       {allowCopy&&<button className="bx-copy" onClick={copy} disabled={!value.trim()} aria-live="polite">
@@ -287,11 +360,13 @@ function Gallery({issue}:{issue:Issue}) {
 
 export default function Drafts(){
   const navigate=useNavigate();
-  const [date,selectDate]=useState('');
+  const params=new URLSearchParams(location.search);
+  const date=params.get('date')||'';
   const line=new URLSearchParams(location.search).get('line')||'';
   const [previous,showPrevious]=useState(false);
-  const [archive,set]=useState(() => archiveCache.read(line));
-  const [platform,choose]=useState('');
+  const [archive,set]=useState(() => date?undefined:archiveCache.read(line));
+  const [platform,choose]=useState(params.get('platform')||'');
+  const [overrides,setOverrides]=useState<Record<string,Stage>>({});
   const [error,fail]=useState('');
   const [reload,bumpReload]=useState(0);
   useEffect(()=>{
@@ -304,11 +379,21 @@ export default function Drafts(){
     fetch('/api/drafts'+(qs?'?'+qs:''),{headers:{'x-repo-board':'1'},signal:ctl.signal})
       .then(async r=>{
         if(!r.ok)throw Error(r.status===403?'登录已过期，请刷新后登录。':'暂时无法载入稿件。');
-        const result=await r.json();
-        if(!ctl.signal.aborted){if (!date) archiveCache.save(result,line);set(result);fail('')}
+        const result:Archive=await r.json();
+        if(ctl.signal.aborted)return;
+        if(!line&&!date){
+          const newest=Object.keys(result.lines).filter(l=>l!=='quick'&&result.lines[l]?.length)
+            .sort((a,b)=>result.lines[b][0].localeCompare(result.lines[a][0]))[0];
+          if(newest&&result.lines[newest][0]>(result.dates[0]||'')){
+            navigate('/drafts?line='+encodeURIComponent(newest),{replace:true});
+            return;
+          }
+        }
+        if(!date)archiveCache.save(result,line);
+        set(result);fail('');
       }).catch(e=>{if(!ctl.signal.aborted)fail(e.message)});
     return ()=>ctl.abort();
-  },[date,line,reload]);
+  },[date,line,reload,navigate]);
   const polling=!!archive?.draft?.progress;
   const dailyPending=archive?.draft?.line==='video-transcriber'&&archive.draft.date===archive.today&&Object.values(archive.draft.methods||{}).includes('模板');
   useEffect(()=>{
@@ -328,6 +413,17 @@ export default function Drafts(){
   useEffect(()=>{document.title='备稿中心 · GitHub Project Manager'},[]);
   const platforms=issue?Object.keys(issue.platforms):[];
   const activePlatform=platforms.includes(platform)?platform:platforms.find(p=>issue?.methods?.[p]==='AI')||platforms[0];
+  const activeKey=issue&&activePlatform?workKey(issue,activePlatform):'';
+  const onStage=useCallback((stage:Stage)=>setOverrides(old=>old[activeKey]===stage?old:{...old,[activeKey]:stage}),[activeKey]);
+  function currentStage(p:string){
+    const key=workKey(issue!,p);
+    const record=localState(key);
+    const review=issue!.reviews?.[p];
+    const i=record.index??review?.index??0;
+    const latest=issue!.history.find(e=>e.platform===p&&e.index===i&&['edit','apply','verified','approved'].includes(e.kind));
+    const body=latest?.text??(review?.index===i?review.text:issue!.versions[p]?.[i]?.text);
+    return overrides[key]||(record.text===body&&record.stage)||(review?.approvedAt&&review.text===body?'已确认':'待审核');
+  }
   const quick=(line||archive?.line)==='quick';
   const lineSlugs=[...new Set([...Object.keys(LINES),...Object.keys(archive?.lines||{})])];
   return <><div className={quick?"bx bx-quick-header":"bx"}><header><nav>
@@ -335,7 +431,7 @@ export default function Drafts(){
     <Tool name="sponsor">商单回款</Tool>
     <a className="bx-quick-btn" href="/drafts/tech">技术口播</a>
     {!quick&&<a className="bx-quick-btn bx-new" href="/drafts?line=quick&new=1">＋ 新建草稿</a>}</div>
-    {!quick&&issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>{selectDate(e.target.value);showPrevious(false);set(undefined)}}>
+    {!quick&&issue && <select aria-label="选择稿件日期" value={issue.date} onChange={e=>navigate('/drafts?line='+encodeURIComponent(issue.line)+'&date='+e.target.value+'&platform='+encodeURIComponent(activePlatform||''))}>
       {archive!.dates.map(day=><option key={day} value={day}>{day===archive!.today?'今天 · ':''}{day}</option>)}
     </select>}
   </nav>
@@ -345,20 +441,31 @@ export default function Drafts(){
       {lineSlugs.map(slug=><option key={slug} value={slug}>{lineName(slug)}
         {slug!=='quick'&&archive&&!archive.lines[slug]?.length?' · 暂无稿件':''}</option>)}
     </select></label>
-    {date&&<button onClick={()=>{selectDate('');showPrevious(false);set(undefined)}}>回到最新一期</button>}
+    {date&&<button onClick={()=>navigate('/drafts?line='+encodeURIComponent(line))}>回到最新一期</button>}
   </div>
   </header>
-  {!quick&&<main>{error?<p role="alert">{error} <a href="/drafts">重新加载</a></p>:!issue?
+  {!quick&&<main className="draft-work">{error?<p role="alert">{error} <a href="/drafts">重新加载</a></p>:!issue?
     <p>{archive?'「'+lineName(archive.line)+'」今天还没有备稿。':'正在取稿…'}</p>:<>
     <div className="bx-row"><div className="bx-date">{issue.date===archive!.today?'今日备稿':date?'历史稿件':'今日尚未出稿，最近一期'}　/　{issue.date}</div><SyncIndicator initial={archive?.sync}/></div>
     <div className="bx-heading"><h1>{issue.topic}</h1>
-      {archive?.previous && <button onClick={()=>showPrevious(!previous)}>{previous?'返回三稿对比':'查看旧稿'}</button>}
+      {archive?.previous && <button onClick={()=>showPrevious(!previous)}>{previous?'返回最新稿':'查看旧稿'}</button>}
     </div>
-    <div className="bx-tabs">{platforms.map(p=>
-      <button key={p} aria-pressed={activePlatform===p} onClick={()=>choose(p)}>{pub(p).name}{issue.methods?.[p]==='模板'?' · 未生成':''}</button>)}
+    <div className="draft-layout">
+      <section className="draft-queue" aria-label="本期稿件">
+        <h2>本期稿件 <small>{platforms.length} 个平台</small></h2>
+        {stages.map(stage=>{
+          const group=platforms.filter(p=>currentStage(p)===stage);
+          return <div key={stage}>
+            <div className="queue-status">{stage}<span>{group.length}</span></div>
+            {group.map(p=><button key={p} aria-pressed={activePlatform===p} onClick={()=>choose(p)}>
+              {pub(p).name}<small>{issue.methods?.[p]==='模板'?'未生成':issue.versions[p].length+' 版'}</small>
+            </button>)}
+          </div>;
+        })}
+      </section>
+      {activePlatform && <Review key={[issue.line,issue.date,activePlatform,issue.methods?.[activePlatform],previous].join(':')}
+        onStage={onStage} issue={issue} platform={activePlatform} today={issue.date===archive!.today} remember={remember}/>}
     </div>
-    {activePlatform && <Review key={[issue.line,issue.date,activePlatform,issue.methods?.[activePlatform],previous].join(':')}
-      issue={issue} platform={activePlatform} today={issue.date===archive!.today} remember={remember}/>}
     </>}</main>}</div>
     {quick&&<main><QuickDesk/></main>}
   </>;

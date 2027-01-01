@@ -1,3 +1,7 @@
+import {analyzeDraft} from '../manuscript/format';
+import {inspect,sourceLedger,type Finding} from '../manuscript/review';
+import {Preview,Proof} from '../manuscript/Proof';
+import '../manuscript/desk.css';
 import {useState} from 'react';
 import {App,Button,Input,Modal} from 'antd';
 import {CheckCircleOutlined,CopyOutlined,ExportOutlined,ShareAltOutlined} from '@ant-design/icons';
@@ -23,6 +27,28 @@ export default function Editor({draft,platform,version,committed,refresh}:Props)
   const [recordId,startRecord]=useState(''),[url,setUrl]=useState('');
   const [problemText,warn]=useState(''),[busy,setBusy]=useState(false);
   const text=fullText(value);
+  const [checking,showChecks]=useState(false);
+  const noteKey='gpm:proof:'+draft.id+':'+slot(platform,version);
+  const [notes,setNotes]=useState<Record<string,string>>(()=>{
+    try{return JSON.parse(localStorage.getItem(noteKey)||'{}')||{}}catch{return {}}
+  });
+  const ledger=sourceLedger([],draft.source===text?[]:[draft.source]);
+  const report=checking?analyzeDraft(text,platform==='xiaohongshu',!!value.cover,value):null;
+  function locate(item:Finding){
+    showChecks(false);
+    const inTitle=item.start<value.title.trim().length;
+    const field=document.getElementById(inTitle?'qw-title':'qw-body') as HTMLInputElement|null;
+    if(!field)return;
+    const offset=field.value.length-field.value.trimStart().length;
+    const pos=item.start+offset-(!inTitle&&value.title.trim()?value.title.trim().length+2:0);
+    field.focus();
+    field.setSelectionRange(pos,pos+item.sentence.length);
+  }
+  function saveNote(item:Finding,note:string){
+    const next={...notes,[item.sentence]:note};
+    try{localStorage.setItem(noteKey,JSON.stringify(next));setNotes(next)}
+    catch{message.error('本机未能保存核对记录')}
+  }
   async function copy(str:string,label:string) {
     try {await copyText(str);message.success(label+'已复制');}catch(e){message.error(problem(e));}
   }
@@ -85,7 +111,14 @@ export default function Editor({draft,platform,version,committed,refresh}:Props)
       </div>
       {sales&&<Button type="link" disabled={value.body.includes('成色及瑕疵：')||value.body.length+salesFields.length>12000}
         onClick={()=>change({body:value.body+salesFields})}>补充商品信息栏</Button>}
+      <Modal open={checking} onCancel={()=>showChecks(false)} title={meta.name+' · 发布前检查'} width={860} footer={null} focusable={{focusTriggerAfterClose:false}}>
+        {report&&<div className="quick-proof">
+          <Preview report={report} platform={meta.name} images={[]}/>
+          <Proof text={text} ledger={ledger} report={report} issues={inspect(text,ledger)} locate={locate} notes={notes} save={saveNote}/>
+        </div>}
+      </Modal>
       <div className="qw-actions">
+        <Button disabled={!text} onClick={()=>showChecks(true)}>预览与核对</Button>
         <Button icon={<CopyOutlined aria-hidden="true"/>} type="primary" disabled={!text} onClick={()=>void copy(text,'全文')}>复制全文</Button>
         {!sales&&<Button icon={<ShareAltOutlined aria-hidden="true"/>} disabled={!text} onClick={shareText}>系统分享</Button>}
         {short?<Button icon={<ExportOutlined aria-hidden="true"/>} disabled={!text} onClick={()=>{

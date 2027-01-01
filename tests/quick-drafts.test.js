@@ -65,7 +65,7 @@ test('停止显示过期进度，额度不足只保留原文，不循环填充�
   const {home,read}=fixture(t);
   await qd.start({home,topic,write:()=>{throw Error('quota')}}).done;
   for(const p of qd.ALLOWED){
-    assert.match(read().problems[p],/次数/);
+    assert.equal(read().problems[p],'免费模型未开启或额度不足');
     assert.equal(read().platforms[p].split(topic).length,2);
   }
   assert.equal(qd.status({progress:{started:Date.now()-105000}}),undefined);

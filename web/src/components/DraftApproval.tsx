@@ -8,6 +8,7 @@ export type Decision={index:number;text:string;verifiedAt:string;approvedAt?:str
 type View={directions:{id:string;name:string}[];plan:Plan[];checks:{blockers:string[];warnings:string[]};state:Decision|null;revision:string;online:boolean;cloud:boolean};
 type Props={
   date:string;platform:string;index:number;text:string;
+  blocked:boolean;onDecision:(state:Decision|undefined)=>void;
   onRestore:(decision:Decision)=>void;
   children:(images:string[])=>ReactNode;
 };
@@ -110,7 +111,7 @@ function Picture({slot:s,index,view,act}:{slot:Slot;index:number;view:View;act:A
     </>}
   </article>;
 }
-export function DraftApproval({date,platform,index,text,onRestore,children}:Props) {
+export function DraftApproval({blocked,onDecision,date,platform,index,text,onRestore,children}:Props) {
   const [view,setView]=useState<View>();
   const [plan,setPlan]=useState<Plan[]>([]);
   const [confirmed,confirm]=useState(false);
@@ -119,6 +120,7 @@ export function DraftApproval({date,platform,index,text,onRestore,children}:Prop
   const [error,fail]=useState('');
   const serial=useRef(0);
   const decision=view?.state;
+  useEffect(()=>{if(view)onDecision(view.state||undefined)},[view,onDecision]);
   const match=decision?.index===index&&decision.text===text;
   const active=match?decision:null;
   const poll=!!(view&&!view.online)||!!active?.slots.some(s=>s.status==='queued'||s.status==='running');
@@ -164,6 +166,7 @@ export function DraftApproval({date,platform,index,text,onRestore,children}:Prop
         <h2>{'ABC'[index]} 稿 · {active?.approvedAt?'已通过终审':active?'配图与终审':'文案核验'}</h2>
         {view&&<small>{view.online?'Linux 生图台在线 · '+view.directions.length+' 个风格':'Linux 暂未连接 · 可先排队'}</small>}
       </div>
+      {blocked&&<p role="alert">请补全正文和占位文字后再核验。</p>}
       <details className="bx-proof"><summary>核对当前正文</summary><p>{text}</p></details>
       {error&&<p role="alert">{error} <button onClick={()=>location.reload()}>刷新</button></p>}
       {!view&&!error&&<p>正在检查文案…</p>}
@@ -184,7 +187,7 @@ export function DraftApproval({date,platform,index,text,onRestore,children}:Prop
             <PictureOptions value={s} index={i} view={view} onChange={v=>setPlan(plan.map((old,j)=>i===j?v:old))}/>
           </div>)}
           <label><input type="checkbox" checked={confirmed} onChange={e=>confirm(e.target.checked)}/> 我已亲自核实操作、数据和个人经历，确认这版文案及配图安排</label>
-          <button className="bx-copy" disabled={!confirmed||!!view.checks.blockers.length||plan.some(s=>!s.prompt.trim())}
+          <button className="bx-copy" disabled={blocked||!confirmed||!!view.checks.blockers.length||plan.some(s=>!s.prompt.trim())}
             onClick={()=>act('verify',{slots:plan,confirmed})}>{plan.length?'确认文案，开始配图':'确认文案，进入终审'}</button>
         </fieldset>:<fieldset disabled={busy}>
           <div className="bx-row"><span>本人已核验 · {active.slots.length?active.slots.filter(s=>s.acceptedAt).length+' / '+active.slots.length+' 张已验收':'纯文字'}</span>

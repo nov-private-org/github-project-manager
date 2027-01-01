@@ -193,7 +193,11 @@ function Workspace({draft,remaining,refresh,committed,openModule}:SourceProps & 
   draft:Topic;remaining:number|null;refresh:()=>void;committed:(key:string,edit:Edit)=>void
 }) {
   const last=draft.lastSlot?.split(':');
-  const [p,pick]=useState<Channel>(()=>platforms.find(x=>x===last?.[0])||platforms[0]);
+  const [p,pick]=useState<Channel>(()=>{
+    const q=new URLSearchParams(location.search);
+    const requested=q.get('id')===draft.id?q.get('platform'):null;
+    return platforms.find(x=>x===requested)||platforms.find(x=>x===last?.[0])||platforms[0];
+  });
   const [choices,choose]=useState<Partial<Record<Channel,number>>>(()=>({[p]:Number(last?.[1])||0}));
   const [selected,select]=useState<Channel[]>();
   const [error,warn]=useState(''),[busy,setBusy]=useState(false);
