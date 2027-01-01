@@ -92,7 +92,8 @@ function Workspace() {
   const homeKey=view==='table'||view==='graph'?'board':
     view==='rental'||view==='shop'||view==='jobs'?view:'home';
   const inbox=leaf?.handle==='model-admin' && view==='history' && new URLSearchParams(route.search).get('tab')==='inbox';
-  const current=inbox?'inbox-history':leaf?.handle ?? leaf?.path ?? homeKey;
+  const media=leaf?.path==='blue' && route.hash.split('?')[0]==='#/app/media21';
+  const current=media?'media21':inbox?'inbox-history':leaf?.handle ?? leaf?.path ?? homeKey;
   const login=useBoard(s=>s.login);
   const authed=useBoard(s=>s.authed);
   const aiOpen=useBoard(s=>s.aiOpen);

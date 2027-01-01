@@ -139,17 +139,18 @@ export default function BlueRuns({embedded=false,initial,run}:{embedded?:boolean
   }
   return <section className="brun">
     <header className="brun-title">
-      <div className="brun-flex">{!embedded&&<h1>蓝海执行监控</h1>}
-        <span role="status" className={'brun-live'+(live?' up':'')}>{reading?'正在连接':live?'本机在线':'离线快照'}</span>
-        <span>{tcount} 轮 · {data?.heartbeat?stamp(Date.parse(data.heartbeat)/1000)+' 同步':'尚未同步'}</span>
+      <div className="brun-flex"><strong>本机 Codex 会话</strong>
+        <span role="status" className={'brun-live'+(live?' up':'')}>{reading?'正在连接':live?'本机在线':data?'上次记录':'未连接'}</span>
+        {data&&<span>{tcount} 轮 · {data?.heartbeat?stamp(Date.parse(data.heartbeat)/1000)+' 同步':'尚未同步'}</span>}
       </div>
       <div className="brun-flex">
         {!embedded&&<a href={lab}>产品排行</a>}
-        <Button icon={<ReloadOutlined/>} aria-label="刷新状态" title="刷新状态" onClick={()=>refresh(n=>n+1)}/>
+        <Button icon={<ReloadOutlined/>} aria-label="刷新状态" title="刷新状态" onClick={()=>refresh(n=>n+1)}>刷新</Button>
       </div>
     </header>
-    {error&&<Alert type="error" showIcon title={error}/>}
-    {data&&(!live||data.desktop!=='available')&&<Alert type="warning" showIcon title={!live?'本机同步中断，仅显示上次记录。无法远程停止。':(faults[data.desktop]||'本机控制不可用')+'，暂时只能查看进度。'}/>}
+    <p>查看蓝海项目的开发进度、最近汇报和待验收结果。连接本机后可停止运行中的任务。</p>
+    {error&&<Alert type="error" showIcon title={data?'任务进度更新失败，以下是上次记录。暂时无法远程停止。':'暂时无法获取 Codex 任务进度。'} description={/登录|权限/.test(error)?'请重新登录工作台。':'稍后会自动重试，也可以点击刷新。'}/>}
+    {!error&&data&&(!live||data.desktop!=='available')&&<Alert type="warning" showIcon title={!live?'未收到电脑上的最新进度。请确认电脑已唤醒、联网，且同步服务正在运行。当前只能查看上次记录。':(faults[data.desktop]||'本机控制不可用')+'，暂时只能查看进度。'}/>}
     {data&&<div className="brun-guard">
       <div className="brun-flex">
         <span title={'最近一次 Codex 读数 '+stamp(data.quota?.at)}>
@@ -172,14 +173,14 @@ export default function BlueRuns({embedded=false,initial,run}:{embedded?:boolean
       {assigned.map(r=><button type="button" key={r.questId} onClick={()=>select(r.questId)}>{r.title.split(' · ')[0]} · {status(r,live)}</button>)}
       <button type="button" onClick={()=>setBatch('')}>收起</button>
     </div>}
-    <div className="brun-controls">
+    {data&&<div className="brun-controls">
       <div className="brun-filters">{filters.map((s,i)=><button type="button" aria-pressed={filter===i} key={s} onClick={()=>chooseFilter(i)}>{s} <span>{items.filter(r=>match(r,i)).length}</span></button>)}</div>
       <div className="brun-flex">
         <Input placeholder="搜软件、任务或汇报" aria-label="搜索执行记录" value={query} onChange={e=>search(e.target.value)} allowClear/>
         <Button danger disabled={!canStop||!ready.length} onClick={()=>stop(ready)}>停止全部运行项{ready.length?' ('+ready.length+')':''}</Button>
       </div>
-    </div>
-    {reading?<Spin/>:!items.length?<Empty description="尚未收到本机蓝海工作流的配对记录"/>:
+    </div>}
+    {reading?<Spin/>:error&&!data?null:!items.length?<Empty description="尚未收到本机蓝海工作流的配对记录"/>:
     <div className="brun-scroll" tabIndex={0} aria-label="全部会话进度">
       <table>
         <colgroup>{columns.map(([key])=><col className={'brun-'+key} key={key}/>)}<col className="brun-act"/></colgroup>

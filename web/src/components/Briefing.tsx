@@ -16,7 +16,7 @@ const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2
 const date = (t:number)=>clock.format(t*1000);
 function useFeed(refreshKey=0, interval=60000){
   const [data,setData]=useState(() => feedCache.read());
-  const [error,setError]=useState(false);
+  const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [revision,refresh]=useState(0);
   const [now,tick]=useState(()=>Date.now()/1000);
@@ -29,12 +29,15 @@ function useFeed(refreshKey=0, interval=60000){
       setBusy(true);
       try{
         const res=await fetch('/api/briefing',{headers:{'x-repo-board':'1'},signal:AbortSignal.any([abort.signal,AbortSignal.timeout(10000)])});
-        if(!res.ok) throw Error();
+        if(!res.ok){
+          if(!abort.signal.aborted)setError([401,403].includes(res.status)?'请重新登录工作台。':res.status===503?'尚未收到订阅用量记录。':'工作台暂时无法连接用量服务。');
+          return;
+        }
         const next: Feed = await res.json();
         if (abort.signal.aborted) return;
         setData(feedCache.save(next));
-        setError(false);
-      }catch{if(!abort.signal.aborted)setError(true);}
+        setError('');
+      }catch(e){if(!abort.signal.aborted)setError(e instanceof Error&&e.name==='TimeoutError'?'等待用量服务响应超过 10 秒。':'未能获取用量记录，请检查网络。');}
       finally{pending=false;if(!abort.signal.aborted)setBusy(false);}
     }
     tick(Date.now()/1000);
@@ -60,17 +63,17 @@ function Summary({feed}:{feed:ReturnType<typeof useFeed>}){
   const valid=q && q.reset>now && q.at<=now && Number.isFinite(q.used) && q.used>=0 && q.used<=100;
   const announced=!error&&resetConfidence(s??null,data?.sources.find(a=>a.name==='Tibo'),now)==='高';
   return <>
-    {error && <p role="alert">读取失败或超时，请重试。</p>}
     {data && now-data.at>1800 && <Tag color="orange">同步延迟 · 上次采集 {date(data.at)}</Tag>}
     <section className="bf-summary bf-account" data-tone={!valid||error||now-q.at>1800?'muted':q.used>70?'low':q.used>20?'medium':'ready'} aria-label="订阅额度与重置">
       <div>
-        <div className="bf-line"><strong>{card?card.label+' · '+card.period:'订阅额度'}</strong>
+        <div className="bf-line"><strong>{card?card.label+' · '+card.period:'模型订阅 · 剩余额度'}</strong>
           {card?.usageUrl&&<a {...external} href={card.usageUrl}>核对用量 ↗</a>}</div>
-        <h2 role="status">{valid?(error||now-q.at>1800?'上次剩余 ':'剩余 ')+Number((100-q.used).toFixed(1))+'%':error?'暂不可用':q?(q.reset<=now?'本期记录已过期':'额度记录异常'):data?'暂无额度记录':'读取中…'}</h2>
+        <h2 role="status">{valid?(error||now-q.at>1800?'上次剩余 ':'剩余 ')+Number((100-q.used).toFixed(1))+'%':error?'剩余额度未知':q?(q.reset<=now?'本期记录已过期':'额度记录异常'):data?'暂无额度记录':'读取中…'}</h2>
         {valid && <Progress percent={100-q.used} showInfo={false} size="small" strokeColor={window.QuotaKit.batteryColor((100-q.used)/100)}/>}
+        {error&&<p role="alert">{error}{valid?'上方为上次记录。':'无法判断本期额度是否用完。'}</p>}
         <small>{q?(q.verified?'已核验':'会话记录')+' · '+date(q.at)+' 采集':data?'等待额度同步':''}
           {data && ' · 每分钟检查'}
-          <Button type="link" size="small" loading={busy} onClick={refresh}>重新读取</Button>
+          <Button type="link" size="small" loading={busy} onClick={refresh}>刷新额度</Button>
         </small>
       </div>
       {valid&&<div><strong>常规重置 · 北京时间</strong><h2>{date(q.reset)}</h2>

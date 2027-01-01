@@ -59,7 +59,10 @@ with sync_playwright() as pw:
    extent=p.evaluate("({doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,w:innerWidth})");assert extent['doc']<=width+1, (path,extent)
    if args.out:p.screenshot(path=str(args.out/(str(width)+'-'+('m-' if path.startswith('/m?') else '')+title+'.png')))
    # One cluster, actual coordinates split all four quadrants; exercise keyboard focus, zoom and inspecting a member.
-   mq.get_by_role('button',name='查看聚类 2 项').click();mq.get_by_label('聚类成员').get_by_role('button').first.click();assert '人民币' in mq.inner_text()
+   dot=mq.get_by_role('button',name='查看聚类 2 项')
+   if width>450:
+    dot.hover();p.locator('.mq-preview').get_by_text('年营收上限',exact=False).first.wait_for()
+   dot.click();p.get_by_label('聚类成员').get_by_role('button').first.click();assert '人民币' in mq.inner_text()
    mq.get_by_label('评估详情',exact=True).wait_for();mq.get_by_role('button',name='放大').click();p.wait_for_function("document.querySelector('.mq-scroll').scrollWidth>document.querySelector('.mq-scroll').clientWidth")
    mq.get_by_role('button',name='打开原详情').click()
    if path.startswith('/m?'):p.locator('.ant-drawer-open').first.wait_for()

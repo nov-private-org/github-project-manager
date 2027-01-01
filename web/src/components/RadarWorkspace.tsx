@@ -21,7 +21,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'tech', label: '技术情报雷达' },
   { key: 'quests', label: '任务看板' },
   { key: 'atlas', label: '全球覆盖' },
-  { key: 'runs', label: '执行监控' },
+  { key: 'runs', label: 'Codex 任务进度' },
 ];
 
 function readRoute(location: ReturnType<typeof useLocation>) {

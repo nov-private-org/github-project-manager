@@ -26,6 +26,7 @@ const NAV_GROUPS = [
   ] },
   { title: '内容创作', items: [
     { key: 'video', label: '视频提取', href: '/video', icon: PlaySquareOutlined },
+    { key: 'media21', label: '自媒体孵化', href: '/blue#/app/media21', icon: ReadOutlined },
     { key: 'drafts', label: '备稿中心', href: '/drafts', icon: EditOutlined },
   ] },
   { title: '创业研究', items: [
@@ -148,7 +149,7 @@ export default function GlobalHeader({
         <button type="button" className="gh-toggle" aria-label="打开主导航" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <MenuOutlined />
         </button>
-        <Link className="gh-brand" to="/" aria-label="Repo Board 首页">
+        <Link className="gh-brand" to="/" aria-label="GPM 首页">
           <svg className="gh-logo" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="#1f2937" />
             <rect x="7" y="7" width="8" height="8" rx="2" fill="#5b8cff" />
@@ -156,7 +157,7 @@ export default function GlobalHeader({
             <rect x="7" y="17" width="8" height="8" rx="2" fill="#fff" opacity="0.85" />
             <rect x="17" y="17" width="8" height="8" rx="2" fill="#5b8cff" opacity="0.7" />
           </svg>
-          <span className="gh-title">Repo Board</span>
+          <span className="gh-title">GPM</span>
         </Link>
 
         <div className="gh-right">

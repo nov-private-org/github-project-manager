@@ -159,7 +159,7 @@ export function DraftApproval({date,platform,index,text,onRestore,children}:Prop
 
   const ready=active?.slots.every(s=>s.acceptedAt&&s.status==='ready');
   return <>
-    <section className="bx-approval">
+    <section id="draft-checks" className="bx-approval">
       <div className="bx-review">
         <h2>{'ABC'[index]} 稿 · {active?.approvedAt?'已通过终审':active?'配图与终审':'文案核验'}</h2>
         {view&&<small>{view.online?'Linux 生图台在线 · '+view.directions.length+' 个风格':'Linux 暂未连接 · 可先排队'}</small>}

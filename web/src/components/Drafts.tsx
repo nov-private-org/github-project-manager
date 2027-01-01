@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import Tool from '../fieldkit/Tool';
 import { pageSnapshot } from '../pageSnapshot';
 import { useEffect, useRef, useState } from 'react';
@@ -39,6 +40,21 @@ const draftKey=(issue:Issue,p:string)=>'gpm:draft:'+issue.line+':'+issue.date+':
 
 function stored(key:string,fallback:string) {
   try{return localStorage.getItem(key)??fallback}catch{return fallback}
+}
+
+function DraftCheck({text,evidence,hasLinks}:{text:string;evidence:string;hasLinks:boolean}){
+  const numbers=(value:string)=>value.match(/\d+(?:[.,]\d+)*(?:%|％|万|亿|元|天|次|人|倍)?/g)||[];
+  const known=new Set(numbers(evidence));
+  const unmatched=[...new Set(numbers(text))].filter(n=>!known.has(n));
+  const gap=text.match(/待补充|待填写|待核实|待验证|TODO|\{\{[^}]+\}\}/i);
+  return <div className="bx-check" aria-live="polite">
+    {!text.trim()?<strong>缺少正文</strong>:<>
+      {gap&&<strong>待补全「{gap[0]}」</strong>}
+      {!evidence&&!hasLinks&&<div>缺少参考素材，请先核对出处。</div>}
+      {unmatched.length>0?<div>正文数字待核对 · {unmatched.join('、')}</div>:
+        <div>请核实文中的数据、结论和个人经历。</div>}
+    </>}
+  </div>;
 }
 
 function Review({issue,platform,today,remember}:{issue:Issue;platform:string;today:boolean;remember:(e:Revision)=>void}) {
@@ -100,16 +116,17 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
     </p>)}</details>
   </section>;
   return <>
-    {model && <details className="bx-evidence">
-      <summary>{facts.length?'项目进展':'功能教程'} · {facts[0]?.replace(/^# /,'')||issue.topic}　查看素材</summary>
-      {facts.slice(1).map(f=><p key={f}>{f.replace(/^- /,'')}</p>)}
+    {(facts.length>0||issue.sourceText||issue.sources?.length||materials?.length)?<details className="bx-evidence">
+      <summary>核对原始素材 · {facts.length} 条记录，{issue.sources?.length||0} 个来源</summary>
+      {issue.sourceText&&<p>{issue.sourceText}</p>}
+      {facts.map(f=><p key={f}>{f.replace(/^- /,'')}</p>)}
       {issue.sources?.map(s=><a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.name} ↗</a>)}
       {materials && <details><summary>润色前的底稿及本机修改</summary>
         {materials.map(v=><p key={v.style}><b>{v.style}</b>{'\n'}{stored(oldKey+':version:'+v.style,v.text)}</p>)}
       </details>}
-    </details>}
+    </details>:null}
     {multi && <div className="bx-review">
-      <span>{selected<0?'待选稿':'已选 '+('ABC'[selected])+' 稿'} · 离开编辑框自动保存 · 发布仍需本人终审</span>
+      <span>{selected<0?'先对照素材，选一版继续核对':'已选 '+('ABC'[selected])+' 稿'} · 离开编辑框自动保存 · 发布仍需本人终审</span>
       <small>{platform==='xianyu'?'跨渠道案例参考 · ':''}{model?'AI 润色 · '+model+' · ':''}{platform==='xiaohongshu'&&model?'可定时发布':'手动发布'}</small>
     </div>}
     {warning && <p role="alert">{warning}</p>}
@@ -119,6 +136,7 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
           <b>{'ABC'[i]}</b><h2>{v.style}</h2>
           <button aria-pressed={selected===i} onClick={()=>pick(v.style)}>{selected===i?'✓ 已选':'选这版'}</button>
         </div>}
+        <DraftCheck text={values[i]} evidence={[issue.sourceText,...facts].filter(Boolean).join('\n')} hasLinks={!!issue.sources?.length}/>
         <Editor onInsert={text=>void persist(i,text)} onBlur={()=>persist(i)} allowCopy={!model} name={pub(platform).name+(multi?' '+('ABC'[i])+' 稿':'')} value={values[i]} original={v.text}
           onChange={text=>{
             setValues(old=>old.map((value,j)=>j===i?text:value));
@@ -128,6 +146,7 @@ function Review({issue,platform,today,remember}:{issue:Issue;platform:string;tod
       </section>)}
       {!multi && <Gallery issue={issue}/>}
     </div>
+    {model&&selected>=0&&<button className="bx-copy" onClick={()=>document.getElementById('draft-checks')?.scrollIntoView({block:'center'})}>核验所选文案 ↓</button>}
     {selected>=0&&<DraftFeedback key={selected} target={target(selected)} text={values[selected]}
       history={issue.history} onSaved={remember} onUse={useRevision}/>}
     {model&&selected>=0&&<DraftApproval date={issue.date} platform={platform} index={selected} text={values[selected]}
@@ -267,6 +286,7 @@ function Gallery({issue}:{issue:Issue}) {
 }
 
 export default function Drafts(){
+  const navigate=useNavigate();
   const [date,selectDate]=useState('');
   const line=new URLSearchParams(location.search).get('line')||'';
   const [previous,showPrevious]=useState(false);
@@ -319,14 +339,14 @@ export default function Drafts(){
       {archive!.dates.map(day=><option key={day} value={day}>{day===archive!.today?'今天 · ':''}{day}</option>)}
     </select>}
   </nav>
-  <div className="bx-lines"><strong>稿件分类</strong>{lineSlugs.map(slug=>{
-    const has=slug==='quick'||!archive||(archive.lines[slug]||[]).length>0;
-    const active=(line||archive?.line)===slug;
-    return <a key={slug} className={(active?'on':'')+(has?'':' empty')} aria-current={active?'page':undefined}
-      href={'/drafts?line='+encodeURIComponent(slug)} onClick={e=>{
-        if(active&&date){e.preventDefault();selectDate('');showPrevious(false);set(undefined);}
-      }}>{lineName(slug)}{!has&&<span> · 待备稿</span>}</a>;
-  })}</div>
+  <div className="bx-lines">
+    <label>稿件分类　<select value={line||archive?.line||''} onChange={e=>navigate('/drafts?line='+encodeURIComponent(e.target.value))}>
+      {!line&&!archive&&<option value="">{error?'选择分类':'正在读取…'}</option>}
+      {lineSlugs.map(slug=><option key={slug} value={slug}>{lineName(slug)}
+        {slug!=='quick'&&archive&&!archive.lines[slug]?.length?' · 暂无稿件':''}</option>)}
+    </select></label>
+    {date&&<button onClick={()=>{selectDate('');showPrevious(false);set(undefined)}}>回到最新一期</button>}
+  </div>
   </header>
   {!quick&&<main>{error?<p role="alert">{error} <a href="/drafts">重新加载</a></p>:!issue?
     <p>{archive?'「'+lineName(archive.line)+'」今天还没有备稿。':'正在取稿…'}</p>:<>

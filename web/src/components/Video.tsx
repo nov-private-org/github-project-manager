@@ -738,7 +738,7 @@ export default function Video(){
       <div className="vp-side-label">视频工作台</div>
       <nav><a className={!ledger&&!library?'active':''} href="#extract"><PlaySquareOutlined/>视频提取</a>
         <a className={library?'active':''} href="#archive"><BookOutlined/>视频归档</a>
-        <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a><a href="/admin/vt?view=history">视频转文字用量</a></nav>
+        <a className={ledger?'active':''} href="#usage"><ClockCircleOutlined/>使用记录</a></nav>
     </aside>
     <main><QuotaContext.Provider value={budget}>{ledger?<Ledger {...ledgerFilter}/>:library?<Archive onOpen={openFromArchive}/>:<>
       <div className="vp-heading"><h1>视频提取</h1></div>

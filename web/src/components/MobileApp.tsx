@@ -120,7 +120,7 @@ export default function MobileApp({workspace=false}:{workspace?:boolean}) {
     <div className={section === 'shop' ? 'case-shop ' + (wide ? 'case-pc' : 'case-h5') : 'mob-root'}>
       {!workspace && <>
       <header className="mob-header">
-        <a className="mob-brand" href="/m" onClick={() => setSection('radar')} aria-label="Repo Board 手机版">Repo Board</a>
+        <a className="mob-brand" href="/m" onClick={() => setSection('radar')} aria-label="GPM 手机版">GPM</a>
         <div className="mob-head-title">{current.label}</div>
         <Button className="mob-menu-btn" type="text" aria-label="打开菜单" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
       </header></>}

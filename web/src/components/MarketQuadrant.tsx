@@ -1,3 +1,4 @@
+import {Modal,Popover} from 'antd';
 import {useEffect,useMemo,useState,useRef} from 'react';
 import type {FormEvent} from 'react';
 import {allModules,buildOpportunities,bucket,emptyCorrections,quadrant,type Opportunity,type Corrections,type Axis,type Status,type Kind,type Confidence} from '../marketQuadrant';
@@ -13,6 +14,10 @@ const money=(n:number)=>'¥'+(n>=10000?Number((n/10000).toFixed(3)).toLocaleStri
 const emptyMods:ModuleItem[]=[],emptyQuests:Quest[]=[];
 export function MapMode({map,onChange}:{map:boolean;onChange:(map:boolean)=>void}){
  return <div className="mq-switch" role="group" aria-label="展示方式"><button aria-pressed={map} onClick={()=>onChange(true)}>象限图</button><button aria-pressed={!map} onClick={()=>onChange(false)}>原列表</button></div>;
+}
+function PointInfo({item}:{item:Opportunity}){
+ return <div><strong>{item.title}</strong><div>{bucket(item)} · 饱和度 {item.x?.value} / 100</div>
+   <div>年营收上限 {item.y?money(item.y.value):'待核对'}</div></div>;
 }
 function Evidence({axis,label,annual=false}:{axis?:Axis;label:string;annual?:boolean}){
  return <div className="mq-evidence"><b>{label}　{axis?(annual?money(axis.value)+' / 年':axis.value+' / 100'):'缺证'}</b>{axis&&<><p>{axis.basis}</p>{axis.low!=null&&axis.high!=null&&<p>条件区间 {annual?money(axis.low)+'–'+money(axis.high):axis.low+'–'+axis.high}</p>}<small>{axis.source} · 置信度{confidenceText[axis.confidence]}</small>{axis.urls.map((u,i)=><a href={u} key={u} target="_blank" rel="noreferrer">来源 {i+1} ↗</a>)}</>}</div>;
@@ -58,11 +63,27 @@ export default function MarketQuadrant({kind,rows,allRows=rows,onOpen,title,load
  <div className="mq-scroll" tabIndex={0} aria-label="象限绘图区，放大后可滚动平移"><div className="mq-scaled" style={{width:(zoom*100)+'%',height:(zoom*100)+'%'}}><div className="mq-plane">
  {(['II','I','III','IV'] as const).map(k=><div className={'mq-zone mq-zone-'+k} key={k}><strong>{k}</strong> <span>{names[k]}</span></div>)}
  <span className="mq-mark-y top">{money(maxY)}</span><span className="mq-mark-y mid">{money(t.annual)}</span><span className="mq-mark-y low">0</span><span className="mq-mark-x left">0</span><span className="mq-mark-x mid">{t.saturation}</span><span className="mq-mark-x right">100</span>
- {[...groups].map(([id,g])=>{const n=g.items.length;return <button key={id} className={'mq-dot '+(n>1?'mq-group ':'')+(g.items[0].status==='estimated'?'mq-estimated':'')} style={{left:(g.x/n)+'%',bottom:(g.y/n)+'%'}} title={g.items.slice(0,6).map(i=>i.title+' · 饱和度 '+i.x!.value+' · '+money(i.y!.value)+'/年').join(' ／ ')} aria-label={n===1?g.items[0].title:'查看聚类 '+n+' 项'} onClick={()=>{if(n===1)choose(g.items[0]);else{setCluster(g.items.map(i=>i.id));setChosen('');setEdit(false)}}}>{n>1?n:<span/>}</button>})}
+ {[...groups].map(([id,g])=>{
+   const n=g.items.length;
+   return <Popover key={id} trigger={['hover','focus']} placement="top" destroyOnHidden
+     content={<div className="mq-preview">{g.items.slice(0,4).map(item=><PointInfo key={item.id} item={item}/>)}
+       <small>点击查看{n>4?'全部 '+n+' 项':'详情'}</small></div>}>
+     <button className={'mq-dot '+(n>1?'mq-group ':'')+(g.items[0].status==='estimated'?'mq-estimated':'')}
+       style={{left:(g.x/n)+'%',bottom:(g.y/n)+'%'}} aria-label={n===1?g.items[0].title:'查看聚类 '+n+' 项'}
+       onClick={()=>{close();setCluster(g.items.map(i=>i.id))}}>{n>1?n:<span/>}</button>
+   </Popover>
+ })}
  </div></div></div><div className="mq-caption"><span>{loading||reading?'正在读取评估…':points.length?points.length+' 条：AI估算 '+points.filter(i=>i.status==='estimated').length+' / 人工或已有依据 '+points.filter(i=>i.status==='assessed').length:'待AI估算的项目在下方队列，非商业另列；没有估算不放零点。'}</span><b>相对竞争压力 →</b></div></div>
  {!points.length&&visible.some(r=>r.y&&!r.x)&&<div className="mq-audit"><div className="mq-line"><h3>有年营收假设，待核市场饱和度</h3><small>{visible.filter(r=>r.y&&!r.x).length} 条</small></div>{visible.filter(r=>r.y&&!r.x).slice(0,3).map(r=><button key={r.id} onClick={()=>choose(r)}>{r.title}　<b>{money(r.y!.value)} / 年</b></button>)}<button onClick={()=>{setFilter('缺饱和度');setPage(1);close()}}>查看全部待核 →</button></div>}
  <details className="mq-method"><summary>坐标怎么算？</summary><p>饱和度是 0–100 的比较指标，不是市场占有率。人工评估须说明同一行业/地区/时间的竞品供给、付费需求与获客拥挤程度；没有依据就留空。AI以直接竞品、头部覆盖、替代品、获客拥挤四维各0–25估算。未知维度12.5是中性先验、区间0–25，不当实测；历史定性竞争仅作线索。</p><p>纵轴是人民币年营收天花板：例如月订单数 × 客单价 × 12，或原记录中可复核的成熟年流水假设，不使用净利、时薪或总分。分界设置只改变展示；两轴各半屏线性缩放，右端/顶端代表当前范围。</p></details>
- {cluster.length>0&&<div className="mq-inspect" aria-label="聚类成员"><b>相近坐标 · {cluster.length} 项</b>{visible.filter(r=>cluster.includes(r.id)).map(r=><button key={r.id} onClick={()=>choose(r)}>{r.title}</button>)}</div>}
+ <Modal centered open={cluster.length>0} footer={null} onCancel={close}
+   title={cluster.length>1?'相近坐标 · '+cluster.length+' 项':'项目概览'}>
+   <div className="mq-members" aria-label="聚类成员">
+     {visible.filter(r=>cluster.includes(r.id)).map(r=><button key={r.id} onClick={()=>choose(r)}>
+       <PointInfo item={r}/>查看评估依据 →
+     </button>)}
+   </div>
+ </Modal>
  {sel&&<aside ref={inspector} className="mq-inspect" aria-label="评估详情"><div className="mq-line"><small>{sel.type} / {bucket(sel)}{quadrant(sel,t)?' / '+quadrant(sel,t):''}</small><button onClick={close} aria-label="关闭评估详情">×</button></div><h3>{sel.title}</h3>{sel.status!=='assessed'&&<p>{sel.reason}</p>}{sel.status!=='not_applicable'&&<div className="mq-axes"><Evidence axis={sel.x} label="市场饱和度"/><Evidence axis={sel.y} label="年营收天花板" annual/></div>}
  {sel.estimate&&<div className="mq-evidence"><b>AI估算记录（非主人审核）</b><p>来源记录：{sel.estimate.kind}:{sel.estimate.id} · 版本 {sel.estimate.input_version.slice(0,8)}</p>{sel.estimate.dimensions&&<p>{Object.entries(sel.estimate.dimensions).map(([k,v])=>({direct_competitors:'直接竞品',leader_coverage:'头部覆盖',substitutes:'替代品',acquisition_crowding:'获客拥挤'}[k]||k)+' '+v+(sel.estimate!.missing_dimensions.includes(k)?'（未知先验）':'')).join(' · ')}</p>}</div>}
  {sel.competitionHint&&sel.status!=='not_applicable'&&<div className="mq-evidence"><b>历史竞争线索：{sel.competitionHint.label}（不是坐标）</b><p>{sel.competitionHint.basis}</p><small>{sel.competitionHint.source}</small>{sel.competitionHint.urls.map((u,i)=><a key={u} href={u} target="_blank" rel="noreferrer">依据 {i+1} ↗</a>)}</div>}

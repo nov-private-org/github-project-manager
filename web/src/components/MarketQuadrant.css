@@ -7,3 +7,10 @@
 .mq-charthead>.mq-tools{flex:none;white-space:nowrap;flex-wrap:nowrap}.mq-charthead b small{display:inline-block}.mq-inspect>.mq-tools{margin-top:9px}
 
 .mq .mq-dot.mq-estimated>span{background:white;border:2px solid #356a9e;box-shadow:none}.mq .mq-group.mq-estimated{background:white;border:2px dashed #356a9e;color:#245b91;box-shadow:0 0 0 2px white}
+
+.mq-preview{width:min(280px,72vw);overflow-wrap:anywhere}
+.mq-preview>div+div{margin-top:8px}
+.mq-members{max-height:60vh;overflow:auto}
+.mq-members button{display:block;width:100%;padding:12px;text-align:left;overflow-wrap:anywhere;cursor:pointer;background:white;border:0;border-bottom:1px solid #e2e8f0;color:#0369a1}
+.mq-members button:hover,.mq-members button:focus-visible{background:#f8fafc}
+.mq-members button>div{color:#334155}

@@ -187,7 +187,7 @@ export default function MarketDetail({type,row,country:initial,traffic,name,clos
           <Account r={r} f={f} traffic={traffic}/>
           <details><summary>完整算法与假设</summary><Method/></details>
         </>}
-        <section className="b20-sources"><a href={'#/runs?run='+r.slug}>执行监控</a>{original&&<Source name="看板原任务" url={original}/>}</section>
+        <section className="b20-sources"><a href={'#/runs?run='+r.slug}>Codex 任务进度</a>{original&&<Source name="看板原任务" url={original}/>}</section>
       </>}
     </div>
   </Drawer>

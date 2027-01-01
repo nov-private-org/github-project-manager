@@ -42,7 +42,7 @@ function Shell(){
  const entry=board.find(x=>x.slug===slug);
  const Product=entry && apps[slug];
  if(!entry)returnTo=route||'#/';
- const lastLabel=returnTo.startsWith('#/app/media21')?'自媒体孵化':/^#\/(runs|sessions)/.test(returnTo)?'执行监控':returnTo.startsWith('#/markets')?'生意机会':returnTo.startsWith('#/path/')?'工作流程':returnTo.startsWith('#/practice')?'面试复盘':returnTo.startsWith('#/ranking')?'成交排行':'产品排行';
+ const lastLabel=returnTo.startsWith('#/app/media21')?'自媒体孵化':/^#\/(runs|sessions)/.test(returnTo)?'Codex 任务进度':returnTo.startsWith('#/markets')?'生意机会':returnTo.startsWith('#/path/')?'工作流程':returnTo.startsWith('#/practice')?'面试复盘':returnTo.startsWith('#/ranking')?'成交排行':'产品排行';
  useEffect(()=>{
    clearUnrelatedHandoff();
    window.scrollTo(0,0);

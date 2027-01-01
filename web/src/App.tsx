@@ -53,7 +53,7 @@ export default function App({view}:{view:'plan'|'table'|'graph'}) {
   }, []);
 
   useEffect(() => {
-    document.title = (view === 'plan' ? '工作台' : view === 'graph' ? '图库与完整甘特' : '仓库看板') + ' · Repo Board';
+    document.title = (view === 'plan' ? '工作台' : view === 'graph' ? '图库与完整甘特' : '仓库看板') + ' · GPM';
   }, [view]);
 
   /* 版本看门狗：服务更新后提示刷新 */

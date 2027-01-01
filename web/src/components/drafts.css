@@ -173,3 +173,6 @@ body:has(.bx){margin:0}
   .bx .bx-lines a{padding:6px 9px}
 }
 .bx.bx-quick-header{min-height:0}
+
+.bx-check{font-size:14px;line-height:1.6;color:#475569;overflow-wrap:anywhere;max-height:7em;overflow:auto}
+.bx-check strong{color:#ad4512}
