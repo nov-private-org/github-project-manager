@@ -41,6 +41,7 @@ function createCoreApi(options = {}) {
   const inbox = createInboxSync({ pool, inboxDbPath: options.inboxDbPath || process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB });
   const sourceReader=sourceDelivery.makeReader({inboxDbPath:options.inboxDbPath||process.env.GPM_INBOX_DB||DEFAULT_INBOX_DB,loadArchive:options.loadDistillArchive});
   const rateBuckets = new Map();
+  const dot=enableTimers && processing.device==='mac'?require('./inbox-dot').manager():null;
   let blueMonitor;
   let timer1 = null, timer2 = null, timer3 = null, started = false;
   let aiDeps = options.ai || {};
@@ -333,6 +334,7 @@ function createCoreApi(options = {}) {
       // Inspirations
       if (p === '/api/v2/inspirations/sync' && method === 'POST') {
         needOwner();
+        if(processing.device==='mac')return sendJson(res,200,{ok:true,synced:0,shared:true});
         let synced = 0, batches = 0;
         for (; batches < 10; batches++) {
           const r = await inbox.syncOnce({ limit: 200 });
@@ -350,14 +352,17 @@ function createCoreApi(options = {}) {
             limit: q.get('limit'), cursor: q.get('cursor'), triageStatus: q.get('triage_status') || 'unprocessed',
             ungrouped: q.get('ungrouped'), moduleId: q.get('module_id'), videoOnly: q.get('video_only') === '1', isOwner: principal.type==='owner',
           }),
-          withReceipt ? inbox.receipt().catch(() => null) : undefined,
+          withReceipt ? processing.read(pool).then(({receipt:r})=>r && {...r,delayed:Date.now()-r.checkedAt>900000}) : undefined,
         ]);
         return sendJson(res, 200, withReceipt ? { ...page, receipt } : page);
       }
       if (p === '/api/v2/owner/inbox-processing') {
         needOwner();
         const state = await processing.control(pool, req, method === 'POST' ? body : null);
-        if (process.platform === 'linux') state.blocked = aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO === '0' ? '服务器定时整理已停用' : '');
+        if(dot && method==='POST') {
+          const reason=dot.reconcile(state);
+          if(reason)state.blocked=reason;
+        }
         return sendJson(res, 200, state);
       }
       if (p === '/api/v2/owner/inbox-draft') {
@@ -393,9 +398,15 @@ function createCoreApi(options = {}) {
       }
       if (p === '/api/v2/modules/ai-organize' && method === 'POST') {
         needScope('quest:write');
+        const revision=await processing.guard(pool);
         return sendJson(res, 200, await aiOrganize.organize({
           pool,
-          chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback,
+          chatWithFallback: async (messages,opts)=>{
+            if(opts?.visionImages?.length)throw Error('图片等待离线识字');
+            const beforeSend=()=>processing.guard(pool,revision);
+            await beforeSend();
+            return (aiDeps.distillChat||aiDeps.chatWithFallback)(messages,{...opts,freeOnly:true,beforeSend});
+          },
           parseJsonLoose: aiDeps.parseJsonLoose,
           body, logger,
         }));
@@ -407,6 +418,7 @@ function createCoreApi(options = {}) {
       }
       if (p === '/api/v2/modules/stream-organize' && method === 'POST') {
         needScope('quest:write');
+        await processing.guard(pool);
         const deps = { pool, service, chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback, parseJsonLoose: aiDeps.parseJsonLoose, body, logger };
         if (body.async === false) return sendJson(res, 200, await streamOrganize.run(deps));
         if (streamOrganize.status().running) return sendJson(res, 200, { ok: true, running: true, skipped: 'already-running' });
@@ -432,7 +444,9 @@ function createCoreApi(options = {}) {
           if (typeof probeGroup !== 'string' || !probeGroup || maxTokens > 128 || Buffer.byteLength(prompt) > 512)
             return sendJson(res, 400, {error: '单次试跑仅限小样本'});
         }
-        const result = await aiDeps.distillChat([{role: 'user', content: prompt}], {external429: true, probeGroup, maxTokens, temperature: 0});
+        const revision=await processing.guard(pool);
+        const result = await aiDeps.distillChat([{role: 'user', content: prompt}], {external429:true,freeOnly:true,
+          beforeSend:()=>processing.guard(pool,revision),probeGroup,maxTokens,temperature:0});
         return sendJson(res, 200, result);
       }
       if (p === '/api/v2/modules/distill' && method === 'GET') {
@@ -588,17 +602,24 @@ function createCoreApi(options = {}) {
     started = true;
     try { await ensureReady(); } catch (e) { started = false; throw e; }
     if (options.desktopMonitor) blueMonitor = require('./blue-monitor').start(pool, logger);
-    const runSync = () => inbox.syncOnce({ limit: 200 })
-      .then(result => !result.skipped && require('./image-ocr').refresh(pool, inbox.inboxDbPath))
-      .catch(e => logger.warn('[inbox-sync] 同步或离线识字失败:', e.message));
-    const runReap = () => service.reapExpiredLeases().catch(e => logger.warn('[quest-reaper] 回收失败:', e.message));
+    const runSync = async () => {
+      try {
+        const cloud=processing.device==='cloud';
+        const blocked=aiDeps.pauseReason?.() || (process.env.GPM_STREAM_AUTO==='0'?'定时整理已停用':'');
+        const dotStatus=dot?.reconcile(await processing.read(pool));
+        await processing.heartbeat(pool,blocked,cloud?await inbox.receipt():null,dotStatus);
+        if(cloud && !(await inbox.syncOnce({limit:200})).skipped)
+          await require('./image-ocr').refresh(pool,inbox.inboxDbPath);
+      } catch(e) { logger.warn('[inbox-sync] 同步或离线识字失败:',e.message); }
+    };
+    const runReap = () => processing.device==='cloud' && service.reapExpiredLeases().catch(e => logger.warn('[quest-reaper] 回收失败:', e.message));
     if (enableTimers) {
       timer1 = setInterval(runSync, 60000); timer1.unref();
       timer2 = setInterval(runReap, 60000); timer2.unref();
       const boot = setTimeout(() => { void runSync(); void runReap(); }, 1500);
       boot.unref();
       // 自动整理：按时间连续想法流做意图识别并沉淀任务，Owner 只看任务看板
-      if (process.platform !== 'darwin' && process.env.GPM_STREAM_AUTO !== '0') {
+      if (process.env.GPM_STREAM_AUTO !== '0') {
         const interval = Math.max(60000, Number(process.env.GPM_STREAM_AUTO_INTERVAL_MS) || 600000);
         const runAuto = () => streamOrganize.autoTick({ pool, service, aiDeps: { ...aiDeps, chatWithFallback: aiDeps.distillChat || aiDeps.chatWithFallback }, logger });
         timer3 = setInterval(runAuto, interval); timer3.unref();
@@ -608,6 +629,7 @@ function createCoreApi(options = {}) {
   }
 
   async function stop() {
+    dot?.stop();
     blueMonitor?.close();
     if (timer1) clearInterval(timer1);
     if (timer2) clearInterval(timer2);

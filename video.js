@@ -93,7 +93,7 @@ function create({summarize,archive,history,run=source}) {
           if(job.mode==='text'||job.method==='未识别到语音'){job.status='完成';continue;}
           if(!job.summary || job.refine){
             job.status='正在总结';
-            const result=await summarize(job.item.title,job.text,job.summaryDraft,(draft,progress)=>{
+            const result=job.inboxExtract ? await require('./video-inbox-summary').summarize(job) : await summarize(job.item.title,job.text,job.summaryDraft,(draft,progress)=>{
               job.summaryDraft=draft;
               job.progress=progress;
               history?.save(owner,job);
@@ -169,6 +169,7 @@ function create({summarize,archive,history,run=source}) {
           if(job.text||job.summary)history?.save(owner,job);
         }
         cache.set(key,job);
+        job.inboxExtract=true;
         if(body.textOnly&&job.text)return {...publicRecord(job),status:'完成'};
         if(!body.textOnly&&job.mode==='text'&&['正在转写','排队中'].includes(job.status))job.mode='summary';
         if(!['正在转写','正在总结','排队中','正在归档'].includes(job.status)&&(!job.summary||!job.saved)){

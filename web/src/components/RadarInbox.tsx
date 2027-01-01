@@ -1,4 +1,4 @@
-import { pageSnapshot } from '../pageSnapshot';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Image } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
@@ -48,7 +48,7 @@ export default function InboxPanel() {
   const [failed, setFailed] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
-  const [items, setItems] = useState<InspirationItem[]>(() => inboxCache.read(endpoint) || []);
+  const [items, setItems] = useState<InspirationItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [buckets, setBuckets] = useState({ unprocessed: 0, retry: 0, processed: 0 });
@@ -66,11 +66,19 @@ export default function InboxPanel() {
       setBuckets({ unprocessed: s.raw.pending, retry: s.raw.retry, processed: s.raw.processed });
     } catch { /* 保留上次结果 */ }
   };
+  const generation=useRef(0);
+  const pages=useRef(1);
   const load = async (silent = false) => {
+    const request=++generation.current;
     if (!silent) setLoading(true);
     try {
       const r: { items: InspirationItem[]; next_cursor: string | null; receipt?: Receipt | null } = await v2Req(endpoint + '&receipt=1');
-      inboxCache.save([...r.items], endpoint);
+      for(let page=1;page<pages.current && r.next_cursor;page++){
+        const next=await v2Req<typeof r>(endpoint+'&cursor='+encodeURIComponent(r.next_cursor));
+        r.items.push(...next.items);
+        r.next_cursor=next.next_cursor;
+      }
+      if(request!==generation.current)return;
       setFailed(false);
       setReceipt(r.receipt ?? null);
       const target = !videoOnly && params.get('inspiration');
@@ -88,27 +96,33 @@ export default function InboxPanel() {
           setSelected(item.id);
         }
       }
+      if(request!==generation.current)return;
       setItems(r.items || []);
       if (videoOnly) setSelected(prev => {
         const id = prev || params.get('inspiration');
         return r.items.find(i => i.id === id)?.id || r.items[0]?.id || null;
       });
       setCursor(r.next_cursor);
-    } catch { setFailed(true); }
+    } catch { if(request===generation.current){ setFailed(true); setItems([]); setReceipt(null); setCursor(null); } }
     finally { setLoading(false); }
     if (!videoOnly) void loadStats();
   };
   useEffect(() => {
     void load();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 15000);
+    const focus=()=>void load(true);
+    window.addEventListener('focus',focus);
+    return () => { clearInterval(timer); window.removeEventListener('focus',focus); };
   }, []);
 
   const more = async () => {
     if (!cursor || moreBusy) return;
+    const request=++generation.current;
     setMoreBusy(true);
     try {
       const r: { items: InspirationItem[]; next_cursor: string | null } = await v2Req(endpoint + '&cursor=' + encodeURIComponent(cursor));
+      if(request!==generation.current)return;
+      pages.current++;
       setItems(prev => [...prev, ...(r.items || []).filter(x => !prev.some(p => p.id === x.id))]);
       setCursor(r.next_cursor);
     } catch { /* 保留 */ }
@@ -206,5 +220,3 @@ export default function InboxPanel() {
     </div>
   );
 }
-
-const inboxCache = pageSnapshot<InspirationItem[]>();

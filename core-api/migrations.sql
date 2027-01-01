@@ -478,3 +478,9 @@ CREATE TABLE IF NOT EXISTS inbox_conversions (
   PRIMARY KEY (inspiration_id, request_id)
 );
 CREATE INDEX IF NOT EXISTS inbox_conversions_time ON inbox_conversions(inspiration_id, created_at DESC);
+
+ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS mode text CHECK(mode IN ('cloud','mac','dot','off'));
+ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
+ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS receipt jsonb;
+ALTER TABLE inbox_processing ADD COLUMN IF NOT EXISTS workers jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE inbox_conversions ADD COLUMN IF NOT EXISTS audit jsonb;

@@ -44,15 +44,58 @@ test('pause survives reload, preserves original and gates automatic and local wo
   assert.deepEqual(await processing.history(pool,'b'),[]);
   await assert.rejects(draft(pool,core.service,{id:'b',mode:'paste',json:'{}'}),/缺少/);
   await processing.control(pool,req,{enabled:true});
+  const local={headers:{origin:'http://localhost:8935',host:'localhost:8935'},socket:{remoteAddress:'127.0.0.1'}};
+  const rev=(await processing.read(pool)).revision;
+  await assert.rejects(processing.control(pool,req,{mode:'dot',revision:rev}),/本机/);
+  await assert.rejects(processing.control(pool,req,{mode:'off',revision:rev-1}),/另一端/);
+  if(processing.device==='mac'){
+    const dot=await processing.control(pool,local,{mode:'dot',revision:rev});
+    assert.equal(dot.enabled,false);
+    await assert.rejects(processing.guard(pool),/已切换/);
+    await assert.rejects(draft(pool,core.service,{...body,id:'b'},invoke),/先关闭/);
+    await processing.control(pool,local,{mode:'mac',revision:dot.revision});
+    await assert.rejects(processing.guard(pool,rev),/已切换/);
+  }
+  await processing.heartbeat(pool,'测试暂停',null);
+  assert.equal((await processing.control(pool,req)).blocked,'测试暂停');
   let calls=0;
   const res=await stream.run({pool,service:core.service,parseJsonLoose:JSON.parse,
     chatWithFallback:async(_,opts)=>{
       assert.equal(opts.freeOnly,true);
+      await opts.beforeSend();
       calls++;
       const result=calls===1 ? {groups:[{title:'归类',indexes:[0],summary:'摘要'}]} :
         {tasks:[{...data,index:0,sources:[0]}]};
-      return {text:JSON.stringify(result),provider:'magpie',model:'m'+calls,group:'test'};
+      return {text:JSON.stringify(result),provider:'magpie',model:'m'+calls,group:'test',usage:{input:12,output:5,credits:0},before:{balance:100,secret:'excluded'},after:{balance:100}};
     }});
   assert.equal(res.tasks_created,1);
+  const [entry]=await processing.history(pool,'b');
+  assert.deepEqual(entry.audit.before,{balance:100});
+  assert.equal(entry.audit.usage.input,12);
   assert.deepEqual((await processing.history(pool,'b')).map(r=>r.model),['m2','m1']);
+});
+
+test('unread images and video links wait for evidence',()=>{
+  const url='https://b23.tv/abc';
+  const row={urls:[url],attachments:['sample'],context:{}};
+  assert.equal(stream.mediaReady(row),false);
+  row.context.image_insight='图片文字';
+  assert.equal(stream.mediaReady(row),false);
+  row.context.videos=[{url,summary:'摘录'}];
+  assert.equal(stream.mediaReady(row),true);
+});
+
+test('Dot starts only a single tunnel and never dispatches an event',()=>{
+  const {EventEmitter}=require('node:events');
+  let starts=0,stops=0;
+  const worker=require('../core-api/inbox-dot').manager((bin,args)=>{
+    starts++;
+    assert.ok(args.includes('run'));
+    assert.ok(!args.includes('send'));
+    return Object.assign(new EventEmitter(),{kill(){stops++;}});
+  },{GPM_DOT_TUNNEL_ID:'test',CONTROL_PLANE_API_KEY:'test'});
+  worker.reconcile({mode:'dot',revision:1});
+  worker.reconcile({mode:'dot',revision:1});
+  worker.reconcile({mode:'cloud',revision:2});
+  assert.deepEqual([starts,stops],[1,1]);
 });

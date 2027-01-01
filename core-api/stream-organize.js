@@ -180,7 +180,7 @@ function mapTaskSources(drafts, index, members) {
 
 const processing = require('./inbox-processing');
 
-async function callJSON(prompt, { pool, ids, chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage }) {
+async function callJSON(prompt, { pool, revision, ids, chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage }) {
   const groupModel = process.env.GPM_GROUP_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   const maxTokens = Math.min(10000, Math.max(4000, Math.round(prompt.length / 5)));
   const attempts = [
@@ -193,13 +193,15 @@ async function callJSON(prompt, { pool, ids, chatWithFallback, parseJsonLoose, p
     const tries = ai === 0 ? 2 : 1;
     for (let t = 0; t < tries; t++) {
       if (t > 0) await new Promise(r => setTimeout(r, 2000));
-      if (!await processing.enabled(pool)) throw Error('云端自动处理已关闭');
+      const beforeSend=()=>processing.guard(pool,revision);
+      await beforeSend();
       const t0 = Date.now();
-      let out, parsed = false;
+      let out, receipt, parsed = false;
       try {
-        out = await chatWithFallback([{ role: 'user', content: prompt }], { ...extra, freeOnly:true });
+        out = await chatWithFallback([{ role: 'user', content: prompt }], { ...extra, freeOnly:true,auditFree:true,beforeSend,inboxReceipt:r=>{receipt=r;} });
         const json = (parseGroupsLoose ? parseGroupsLoose(out.text, parseJsonLoose) : null) || (parseJsonLoose ? parseJsonLoose(out.text) : null);
         if (json && typeof json === 'object') {
+          await beforeSend();
           parsed = true;
           logger?.log?.('[stream-organize] ' + stage + ' 成功:', out.provider || extra.providerId || 'cli',
             'in', ((Date.now() - t0) / 1000).toFixed(1) + 's', 'chars:', String(out.text || '').length);
@@ -208,14 +210,23 @@ async function callJSON(prompt, { pool, ids, chatWithFallback, parseJsonLoose, p
         lastErr = new Error('模型未返回有效 JSON（' + String(out.text || '').length + ' 字符）');
       } catch (e) {
         lastErr = e;
-        if (/对账|保留线|已暂停/.test(e.message)) throw e;
+        if (receipt || /对账|保留线|已暂停|免费组暂不可用|未发送请求/.test(e.message)) throw e;
       } finally {
-        await processing.record(pool, ids, stage, out, parsed ? '已解析' : out ? '解析失败' : '无回执');
+        if(out || receipt)await processing.record(pool, ids, stage, out||receipt, parsed ? '已解析' : out ? '解析失败' : receipt.verified?'请求失败':'对账异常');
       }
       logger?.warn?.('[stream-organize] ' + stage + ' 通道失败:', extra.providerId || 'default', String(lastErr.message || lastErr).slice(0, 140));
     }
   }
   throw lastErr || new Error('模型未返回有效 JSON');
+}
+
+function mediaReady(row) {
+  const {cleanUrl}=require('../video');
+  if(row.attachments?.length && !row.context?.image_insight)return false;
+  return (row.urls||[]).every(raw=>{
+    const url=cleanUrl(raw);
+    return !url || row.context?.videos?.some(v=>cleanUrl(v.url)===url && v.summary?.trim());
+  });
 }
 
 async function collectCandidates(pool, maxItems = MAX_ITEMS) {
@@ -294,21 +305,25 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
   lastRun = { running: true, last: lastRun.last };
   const t0 = Date.now();
   try {
-    if (body.syncFirst === true) {
+    const revision=await processing.guard(pool);
+    if (body.syncFirst === true && processing.device==='cloud') {
       try {
         const sync = require('./inbox-sync').createInboxSync({ pool }).syncOnce;
         const r = await sync({ limit: 2000 });
         logger?.log?.('[stream-organize] 同步前收件:', r.synced || 0, '条');
       } catch (e) { logger?.warn?.('[stream-organize] 同步跳过:', e.message); }
     }
-    const { eligible, rows } = await collectCandidates(pool, Number(body.maxItems) || MAX_ITEMS);
+    const { eligible, rows:candidates } = await collectCandidates(pool, Number(body.maxItems) || MAX_ITEMS);
+    if(processing.device==='cloud' && candidates.length) {
+      const inboxDb = process.env.GPM_INBOX_DB || require('./inbox-sync').DEFAULT_INBOX_DB;
+      await require('./image-ocr').prepare(pool, candidates, path.dirname(inboxDb));
+    }
+    const rows=candidates.filter(mediaReady);
     if (!rows.length) {
       const res = { ok: true, items: 0, streams: 0, modules_created: 0, tasks_created: 0, elapsed_ms: Date.now() - t0 };
       lastRun = { running: false, last: { ...res, at: new Date().toISOString() } };
       return res;
     }
-    const inboxDb = process.env.GPM_INBOX_DB || require('./inbox-sync').DEFAULT_INBOX_DB;
-    await require('./image-ocr').prepare(pool, rows, path.dirname(inboxDb));
     const gapMin = Number(body.gapMin) || Number(process.env.GPM_STREAM_GAP_MIN) || DEFAULT_GAP_MIN;
     const streams = splitTimeStreams(rows, { gapMin });
     // 备份旧模块归属，便于回滚
@@ -334,12 +349,13 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
     let provider = '', model = '';
     for (const batch of batches) {
       const prompt = buildStreamPrompt(batch);
-      const res = await callJSON(prompt, { pool, ids:batch.flatMap(s => s.items.map(i => i.id)), chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage: '意图分组' });
+      const res = await callJSON(prompt, { pool, revision, ids:batch.flatMap(s => s.items.map(i => i.id)), chatWithFallback, parseJsonLoose, parseGroupsLoose, logger, stage: '意图分组' });
       provider = res.provider || provider; model = res.model || model;
       const flat = batch.flatMap(s => s.items);
       const plan = planStreamGroups(res.json, flat, batch);
       for (const g of plan) groups.push({ ...g, items: g.indexes.map(i => flat[i]) });
     }
+    await processing.guard(pool,revision);
     const applied = await applyGroups(pool, { candidateIds: rows.map(r => r.id), eligible, groups });
 
     // 阶段 2：项目型模块 → 待审任务草稿
@@ -361,7 +377,7 @@ async function run({ pool, chatWithFallback, parseJsonLoose, service, body = {},
         let drafts = [];
         try {
           const prompt = buildTaskPrompt(batch.map(m => ({ ...m, members: detailMap.get(m.id) || [] })));
-          const res = await callJSON(prompt, { pool, ids:batch.flatMap(m => detailMap.get(m.id).map(i => i.id)), chatWithFallback, parseJsonLoose, parseGroupsLoose: null, logger, stage: '任务沉淀' });
+          const res = await callJSON(prompt, { pool, revision, ids:batch.flatMap(m => detailMap.get(m.id).map(i => i.id)), chatWithFallback, parseJsonLoose, parseGroupsLoose: null, logger, stage: '任务沉淀' });
           provider = res.provider || provider; model = res.model || model;
           drafts = Array.isArray(res.json.tasks) ? res.json.tasks : [];
         } catch (e) {
@@ -418,7 +434,7 @@ async function autoTick(deps) {
   if (!deps.aiDeps?.chatWithFallback) return { skipped: 'no-model' };
   try {
     if (deps.aiDeps.pauseReason?.()) return { skipped: 'gateway-paused' };
-    if (!await processing.enabled(deps.pool)) return { skipped: 'paused' };
+    if ((await processing.read(deps.pool)).mode!==processing.device) return { skipped: 'paused' };
     const r = await deps.pool.query(
       `SELECT count(*)::int AS c FROM inspirations WHERE triage_status='unprocessed' AND kind NOT IN ('radar','technology')`
     );
@@ -433,6 +449,6 @@ function status() { return { running, last: lastRun.last }; }
 
 module.exports = {
   splitTimeStreams, planStreamGroups, buildStreamPrompt, buildTaskPrompt, mapTaskSources,
-  collectCandidates, applyGroups, run, autoTick, status,
+  mediaReady, collectCandidates, applyGroups, run, autoTick, status,
   DEFAULT_GAP_MIN, MAX_ITEMS, MAX_TASKS_PER_RUN,
 };

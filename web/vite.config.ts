@@ -35,6 +35,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/inbox-attachment': { target: 'http://127.0.0.1:8935', changeOrigin: false },
       '/api': { target: 'http://127.0.0.1:8935', changeOrigin: false },
       '/lab': { target: 'http://127.0.0.1:8935', changeOrigin: false },
     },

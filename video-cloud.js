@@ -18,6 +18,13 @@ function transcribe(file){
   const stream=fs.createReadStream(file);
   return process.platform==='darwin'?run('ssh',[...ssh,asr.join(' ')],stream):run(asr[0],asr.slice(1),stream);
 }
+async function inboxImage(name){
+  if(!/^[a-f0-9]{24}\.(?:jpg|jpeg|png|webp)$/i.test(name))throw Error('无效图片');
+  const {stdout}=await require('node:util').promisify(execFile)('ssh',
+    [...ssh,'curl --noproxy "*" --max-time 12 -fsS http://127.0.0.1:8935/inbox-attachment/'+name],
+    {encoding:'buffer',timeout:22000,maxBuffer:12*1024*1024});
+  return stdout;
+}
 function remote(body){
   return run('ssh',[...ssh,'cd repo-board && node video-cloud.js'],require('node:stream').Readable.from([JSON.stringify(body)]));
 }
@@ -41,4 +48,4 @@ async function receive(){
   return result.json();
 }
 if(require.main===module)receive().then(r=>process.stdout.write(JSON.stringify(r))).catch(()=>{process.exitCode=1;});
-module.exports={remote,transcribe};
+module.exports={remote,transcribe,inboxImage};

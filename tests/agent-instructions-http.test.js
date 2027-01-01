@@ -41,6 +41,8 @@ test('背景手册端点：Token 鉴权、按 scopes 裁剪、无明文 Token', 
     core.setAI({distillChat:async(messages,opts)=>{
       calls++;
       assert.equal(opts.external429,true);
+      assert.equal(opts.freeOnly,true);
+      await opts.beforeSend();
       assert.equal(messages[0].content,'test');
       return {group:'group/test',model:'fixture',text:'ok'};
     }});
@@ -50,6 +52,9 @@ test('背景手册端点：Token 鉴权、按 scopes 裁剪、无明文 Token', 
     assert.equal((await fallback(radar,429)).status,403);
     assert.equal((await fallback(mixed,500)).status,400);
     assert.equal((await fallback(mixed,429,'free-only')).status,403);
+    await query("UPDATE inbox_processing SET mode='off'");
+    assert.equal((await fallback(mixed,429)).status,409);
+    await query('UPDATE inbox_processing SET mode=$1',[require('../core-api/inbox-processing').device]);
     assert.equal((await fallback(mixed,429)).status,200);
     assert.equal(calls,1);
 

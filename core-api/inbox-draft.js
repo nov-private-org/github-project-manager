@@ -40,10 +40,10 @@ async function draft(pool, service, body, invoke=generate) {
   if (busy.size) fail('本机已有任务正在起草');
   busy.add(id);
   try {
-    if (await processing.enabled(pool)) fail('请先关闭云端自动处理');
+    if ((await processing.read(pool)).mode!=='off') fail('请先关闭自动处理');
     const { inspiration:i } = await service.getInspiration(id);
     if (i.triage_status!=='unprocessed' || ['radar','technology'].includes(i.kind)) fail('这条灵感已处理或不支持起草');
-    const text = i.detail || i.summary || i.title;
+    const text = [i.detail || i.summary || i.title,i.image_insight,...(i.video_summaries||[]).map(v=>v.summary)].filter(Boolean).join('\n');
     if (!text || text.length>12000) fail('请使用 1 至 12000 字的原文');
     let reply;
     if (body.mode==='paste') {

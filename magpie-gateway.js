@@ -214,7 +214,7 @@ function create(ctx){
         check(validReading(before),'用量记录不完整或过期，尚未发送请求');
         if(before.unavailable){skipped.add(before.until?'请求限流，等待恢复':'模型暂不可用');continue;}
         if(before.balance<=before.credits/2){skipped.add('已到积分保留线');continue;}
-        if(opts.boundedQA&&before.limit===null){skipped.add('Token 窗口上限未知');continue;}
+        if((opts.boundedQA||opts.beforeSend)&&before.limit===null){skipped.add('Token 窗口上限未知');continue;}
         if(before.limit!==null&&(budget.gate(before)!=='可用'||before.left-before.limit/2<=
           Buffer.byteLength(JSON.stringify(messages))+(opts.maxTokens||2048))){skipped.add('预计会触及 token 保留线');continue;}
         const w=ctx.writer();
@@ -223,6 +223,7 @@ function create(ctx){
         verifyConnection();
         if(opts.boundedQA)opts.signal?.throwIfAborted();
         const readReceipt=ctx.checkpoint(opts.boundedQA===true);
+        await opts.beforeSend?.();
         const started=Date.now();
         ctx.audit?.begin({model,started,before:snapshot(before)});
         stopped=true;
@@ -242,6 +243,7 @@ function create(ctx){
           if(!['unreadable','stale','receipt','incomplete'].includes(kind))break;
         }
         const status=err?(err.upstream||0):200;
+        opts.inboxReceipt?.({provider:'magpie',model,group:'group/'+id,before,after,usage,verified:!kind});
         if(kind){
           const incident={kind,model,at:Date.now(),before:snapshot(before),after:snapshot(after),usage,status};
           ctx.write({paused:true,id,members,incident});

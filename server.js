@@ -2888,7 +2888,7 @@ const taskPools=require('./task-pool').create({
 const ideaRelay=require('./idea-relay').create({
   panel:videoPanel,pool:taskPools,history:videoHistory,
   feedback:(request,record)=>require('./core-api/video-feedback').complete(
-    getCoreApi().pool,request,record,require('./video-local-summary').summarize),
+    getCoreApi().pool,request,record,require('./video-inbox-summary').summarize),
   read:owner=>readJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),{}),
   save:(owner,data)=>writeJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),data)
 });
@@ -2897,7 +2897,7 @@ async function relayTick(){
   if(process.platform!=='linux')return;
   try{
     const c=videoLedger.settings();
-    if(c.device==='cloud'&&await currentLogin()===c.owner&&await require('./core-api/inbox-processing').enabled(getCoreApi().pool))
+    if(c.device==='cloud'&&await currentLogin()===c.owner&&(await require('./core-api/inbox-processing').read(getCoreApi().pool)).mode!=='off')
       await ideaRelay.tick(c.owner,videoLedger.inboxStatus(c.owner,false),getCoreApi().inboxDbPath);
   }catch{console.warn('灵感接管暂不可用，保留原队列');}
 }
@@ -2912,7 +2912,7 @@ function getCoreApi() {
       loadDistillArchive: async id => {const owner=await currentLogin();return owner?videoHistory.get(owner,id):null;}
     });
     // AI 灵感整理复用主站免费模型网关（仅免费额度 + 每日限额）
-    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()), distillChat:routeText });
+    coreApiShared.setAI?.({ chatWithFallback, parseJsonLoose, pauseReason:()=>magpie.pauseReason(readBinding()) || (readBinding()?.free===true?'':'尚未绑定免费模型组'), distillChat:routeText });
   }
   return coreApiShared;
 }
@@ -2948,7 +2948,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && p.startsWith('/inbox-attachment/')) {
       try {
-        const att = getCoreApi().resolveAttachment(decodeURIComponent(p.slice('/inbox-attachment/'.length)));
+        const name=decodeURIComponent(p.slice('/inbox-attachment/'.length));
+        if(require('./core-api/inbox-processing').local(req)){
+          const exists=await getCoreApi().pool.query("SELECT 1 FROM inspirations WHERE attachments ? $1 LIMIT 1",[name]);
+          if(!exists.rows.length)return json(res,{error:'附件不存在'},404);
+          const image=await require('./video-cloud').inboxImage(name);
+          const ext=path.extname(name).slice(1).toLowerCase();
+          res.writeHead(200,{'Content-Type':'image/'+(ext==='jpg'?'jpeg':ext),'Cache-Control':'private, max-age=60','X-Content-Type-Options':'nosniff'});
+          return res.end(image);
+        }
+        const att = getCoreApi().resolveAttachment(name);
         if (!att) return json(res, { error: '附件不存在' }, 404);
         res.writeHead(200, { 'Content-Type': att.mime, 'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff' });
         return fs.createReadStream(att.file).pipe(res);
@@ -3178,7 +3187,7 @@ const server = http.createServer(async (req, res) => {
           let status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
           try{
             const core=getCoreApi();
-            if(core.inboxDbPath&&fs.existsSync(core.inboxDbPath)){
+            if(process.platform==='linux'&&core.inboxDbPath&&fs.existsSync(core.inboxDbPath)){
               await core.start().catch(()=>{});
               if(body.action==='inboxCheck')await core.syncInbox({limit:200}).catch(()=>{});
               status=core.mergeInboxStatus(status);
@@ -3194,6 +3203,8 @@ const server = http.createServer(async (req, res) => {
             return json(res,{error:'仅限已绑定收件箱'},403);
           const c=videoLedger.settings(owner);
           if(c.device==='cloud'&&body.tag!==c.tag)return json(res,{error:'未绑定'},403);
+          if(body.action==='inboxVideo' && (await require('./core-api/inbox-processing').read(getCoreApi().pool)).mode==='off')
+            return json(res,{error:'只收件，已暂停视频处理'},409);
           const localMedia=body.attachment||require('./public-video').identify(body.url)||
             /^(fs|yt|tt|vm|dm|x|ig|wb|xhs)-/.test(body.videoId||'');
           if(c.device==='desktop'&&!localMedia)

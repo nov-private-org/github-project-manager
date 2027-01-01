@@ -8,7 +8,7 @@ let shared = null;
 function shouldAutoStart() {
   if (process.env.GPM_CORE_API_ENABLE === '1') return true;
   if (process.env.GPM_CORE_API_ENABLE === '0') return false;
-  return fs.existsSync(process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB);
+  return process.platform==='darwin' || fs.existsSync(process.env.GPM_INBOX_DB || DEFAULT_INBOX_DB);
 }
 
 function getShared({loadDistillArchive}={}) {
