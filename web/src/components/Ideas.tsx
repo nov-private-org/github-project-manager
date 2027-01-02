@@ -8,9 +8,12 @@ type Outcome={route:string;title:string;summary:string;next:string;ids:number[]}
 type Usage={prompt_tokens:number;completion_tokens:number;total_tokens:number}
 type Research={title:string;summary:string;next?:string;meter?:string;queries?:string[];usage?:Usage[];report:string}
 type Transfer={stage:string;videoId?:string;result?:string;usage?:string;sources?:string[]}
+type Rule={id:string;title:string;rule:string;source:string;use:string}
+type Verify={state:string;due:number;overdue:boolean;at?:number;note?:string}
 type Idea={id:number;key:string;at:number;title:string;lesson:string;detail:string;route?:string;tags?:string[];outcomes:Outcome[];research?:Research;
+  verify?:Verify;
   videos:{transfer?:Transfer;title?:string;url:string;method?:string;summary?:string}[]}
-type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];tracks?:string[];time?:string;running?:boolean;starting?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;errorDetail?:string;queued?:boolean;
+type State={transfers?:(Transfer&{url:string})[];ideas?:Idea[];tracks?:string[];rules?:Rule[];verifyConfig?:{hours:number;cap:number;active:number};time?:string;running?:boolean;starting?:boolean;pending?:number;step?:string;offline?:boolean;failed?:boolean;errorDetail?:string;queued?:boolean;
   recent?:{at:number;kind:string;stage:string;active?:boolean;text?:string}[]}
 
 export function Preview({url,request}:{url:string;request:Request}){
@@ -98,6 +101,12 @@ export default function Ideas({request,open,hash,path}:{request:Request;open:(ur
     void refresh()
     return ()=>{live=false;clearTimeout(timer)}
   },[request])
+  const [saving,setSaving]=useState('')
+  async function markVerify(key:string,st:string){
+    if(saving)return
+    setSaving(key)
+    try{const d=await request<State>('ideaVerify',{key,state:st});set(d)}catch{}finally{setSaving('')}
+  }
   const list=data?.ideas||[],tracks=data?.tracks||[]
   const selected=list.find(i=>i.id===Number(hash.split('/')[1]))
   const shown=list.filter(i=>(filter==='全部'||i.outcomes.some(o=>o.route===filter)||!i.outcomes.length&&i.route===filter)
@@ -121,11 +130,20 @@ export default function Ideas({request,open,hash,path}:{request:Request;open:(ur
           {v.transfer.sources?.map((u,j)=><a key={j} href={u} target="_blank" rel="noreferrer"> 来源 {j+1}</a>)}</>}</div>}
         {v.summary&&<p>{v.summary}</p>}<div className="ia-row">{v.method!=='图文首图'&&<><Preview key={v.url} url={v.url} request={request}/><Button onClick={()=>open(v.url)}>去视频提取</Button></>}
         <a href={v.url} target="_blank" rel="noreferrer">打开原作 ↗</a></div></div>)}
+      {i.verify&&<div className="ia-verify-row">
+        <span className={'ia-verify'+(i.verify.state==='已验证'?' is-ok':i.verify.overdue?' is-overdue':'')}>{i.verify.state}{i.verify.overdue?' · 超过 24 小时':''}</span>
+        {['已验证','已归档','待验证'].map(st=><Button key={st} size="small" loading={saving===i.key&&i.verify?.state!==st} type={i.verify?.state===st?'primary':'default'} onClick={()=>markVerify(i.key,st)}>{st}</Button>)}
+        <small>期限 {new Date(i.verify.due).toLocaleString('zh-CN')}</small>
+      </div>}
       <details open={!i.outcomes.length}><summary>原始蒸馏笔记</summary><Text text={i.detail}/></details>
     </section>
   }
   return <div className="ia">
     <p className="ia-caption">{list.length} 篇笔记　·　{data?.time?.replace('T',' ')||'读取中'} {data?.offline?' · Mac 离线，显示上次同步结果':''}</p>
+    {!!data?.rules?.length&&<details className="ia-rules"><summary>判断规则库 · {data.rules.length} 条　·　待验证 {data.verifyConfig?.active??0} / 上限 {data.verifyConfig?.cap??3}</summary>
+      {data.rules.map(r=><p key={r.id}><b>{r.id}　{r.title}</b>　{r.rule}　<small>{r.source} · 用于 {r.use}</small></p>)}
+      <p><small>每条没落地的灵感 24 小时内只做一件事：写下一个可验证动作并标明已验证或归档。</small></p>
+    </details>}
     {error&&<p role="alert">同步暂时不可用，正在重试。</p>}
     {!data&&!error&&<Spin/>}
     {selected?card(selected):hash.includes('/')&&data?<a href={path}>这条笔记尚未同步，返回列表</a>:<>
@@ -141,7 +159,7 @@ export default function Ideas({request,open,hash,path}:{request:Request;open:(ur
         </span>
         <span className="ia-meta">
           <small>{i.outcomes.map(o=>o.route).filter((v,k,a)=>a.indexOf(v)===k).join(' / ')||i.route||'已归档'}</small>
-          <span>{i.videos.length?'▷ '+i.videos.length+' · ':''}{i.research?'有调研 · ':''}{new Date(i.at).toLocaleDateString('zh-CN')}</span>
+          <span>{i.verify?i.verify.state+(i.verify.overdue?'（超时）':'')+' · ':''}{i.videos.length?'▷ '+i.videos.length+' · ':''}{i.research?'有调研 · ':''}{new Date(i.at).toLocaleDateString('zh-CN')}</span>
         </span>
       </a>)}</div>{!shown.length&&data&&!error&&<Empty description="没有匹配的灵感"/>}</>}
   </div>

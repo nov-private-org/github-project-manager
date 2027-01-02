@@ -2894,6 +2894,7 @@ const ideaRelay=require('./idea-relay').create({
   save:(owner,data)=>writeJson(path.join(CONF_DIR,'idea-relay-'+owner+'.json'),data)
 });
 const ideaTags=require('./idea-tags');
+const ideaVerify=require('./idea-verify');
 async function relayTick(){
   if(process.platform!=='linux')return;
   try{
@@ -3201,6 +3202,11 @@ const server = http.createServer(async (req, res) => {
           try{return json(res,await require('./video-preview').issue(owner,body.url));}
           catch{return json(res,{error:'暂时无法获取公开媒体流，请打开原作。'},422);}
         }
+        if(body.action==='ideaVerify'){
+          if(!ideaVerify.setState(owner,body.key,body.state,body.note))return json(res,{error:'无效的验证状态'},400);
+          const status=videoLedger.inboxStatus(owner,false);
+          return json(res,{...ideaVerify.attach(ideaTags.attach(ideaRelay.view(owner,status)),owner),tracks:ideaTags.TAGS});
+        }
         if(body.action==='inboxStatus'||body.action==='inboxCheck'){
           if(body.action==='inboxCheck'&&(body.reason||body.item_id))console.log('[radar-handoff]',new Date().toISOString(),'local','item='+(body.item_id||''),'reason='+String(body.reason||'').slice(0,200));
           let status=videoLedger.inboxStatus(owner,body.action==='inboxCheck');
@@ -3214,7 +3220,7 @@ const server = http.createServer(async (req, res) => {
             }
           }catch{}
           if(body.action==='inboxCheck'&&status.offline)void relayTick();
-          return json(res,{...ideaTags.attach(ideaRelay.view(owner,status)),tracks:ideaTags.TAGS});
+          return json(res,{...ideaVerify.attach(ideaTags.attach(ideaRelay.view(owner,status)),owner),tracks:ideaTags.TAGS});
         }
         if(body.action==='inboxVideo'||body.action==='inboxProgress'){
           if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
