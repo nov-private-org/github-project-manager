@@ -75,6 +75,39 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(b.collect(data, now)['sources'][0]['rows'],
                              [dict(title='Codex quota', url=url, at=now, topics=['AI'], actions=0)])
 
+    def test_fx_replies_are_captured_with_context(self):
+        now = 1798329600
+        url = 'https://x.com/thsottiaux/status/123'
+        base = dict(type='status', id='123', author=dict(screen_name='thsottiaux'), created_timestamp=now)
+        thread = dict(base, url=url, text='Update: resets again tomorrow', replying_to=dict(screen_name='thsottiaux', status='99'))
+        other = dict(base, id='124', url='https://x.com/thsottiaux/status/124',
+                     text='@someone @third Thanks, looking into it', replying_to=dict(screen_name='someone', status='5'))
+        bare = dict(base, id='125', url='https://x.com/thsottiaux/status/125', text='@someone',
+                    replying_to=dict(screen_name='someone', status='6'))
+        fake = dict(base, id='126', url='https://x.com/thsottiaux/status/126', text='hi',
+                    replying_to=dict(screen_name='someone'))
+        repost = dict(thread, id='127', url='https://x.com/thsottiaux/status/127', reposted_by='other')
+        with patch.object(b, 'fx', return_value={'results': [thread, other, bare, fake, repost]}):
+            rows = {r['url']: r for r in b.timeline('thsottiaux', now)}
+        self.assertEqual(set(rows), {url, 'https://x.com/thsottiaux/status/124'})
+        self.assertEqual(rows[url]['title'], 'Update: resets again tomorrow')
+        self.assertTrue(rows[url]['thread'])
+        self.assertEqual(rows[url]['replyTo'], 'thsottiaux')
+        self.assertEqual(rows['https://x.com/thsottiaux/status/124']['title'], 'Thanks, looking into it')
+        self.assertFalse(rows['https://x.com/thsottiaux/status/124']['thread'])
+        self.assertEqual(rows['https://x.com/thsottiaux/status/124']['replyTo'], 'someone')
+
+    def test_fx_reply_translation_allowed(self):
+        url = 'https://x.com/thsottiaux/status/123'
+        post = dict(type='status', id='123', url=url, author=dict(screen_name='thsottiaux'),
+                    replying_to=dict(screen_name='thsottiaux', status='99'),
+                    translation=dict(text='明天会再重置', source_lang='en', target_lang='zh-cn'))
+        row = dict(title='Resets again tomorrow', url=url, at=100)
+        sources = [dict(kind='X', rows=[row])]
+        with patch.object(b, 'fx', return_value={'status': post}):
+            b.translate_posts(sources, {}, 100)
+        self.assertEqual(row.get('zh'), '明天会再重置')
+
     def test_fx_translation_cache_and_fallback(self):
         url = 'https://x.com/thsottiaux/status/123'
         post = dict(type='status', id='123', url=url, author=dict(screen_name='thsottiaux'),

@@ -6,7 +6,7 @@ import '../../../quota-kit/widget.js';
 import { remaining, resetConfidence } from './resetConfidence';
 import './briefing.css';
 
-type Post = { template?:{title:string;text:string}; evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
+type Post = { replyTo?:string; thread?:boolean; parentUrl?:string; template?:{title:string;text:string}; evidence?:string; promotion?:boolean; focus?:string; tags?:string[]; benefit?:string; chips?:string[]; deadline?:number; intent?:string; summary?:string; title:string; zh?:string; experiment?:string; growth?:number; url:string; at:number; topics:string[] };
 type Source = { name:string; origin:string; checked:number; kind:string; rows:Post[] };
 type Feed = { ascend?:{at:number;url:string;excerpt:string}; shared?:{topic:string;count:number}[]; at:number; xAt?:number; hot?:string[]; sources:Source[]; signal:null|{at:number;url:string;checked?:number};
   subscription:null|{provider:string;label:string;period:string;usageUrl?:string;
@@ -92,7 +92,7 @@ function posts(data?:Feed){
 type Item = ReturnType<typeof posts>[number];
 function Rows({rows,original=false,full=false,hot=false,discover=false}:{rows:Item[];discover?:boolean;original?:boolean;full?:boolean;hot?:boolean}){
   return <div>{rows.map(r=><a key={r.url} className="bf-post" href={r.url} {...external}>
-    <span>{r.source.name}{hot && !!r.growth && <small style={{display:'block'}}>+{r.growth} 分/时</small>}</span><b>{!original && r.intent && <Tag>{r.intent}</Tag>}{original ? r.title : (!full && r.summary) || r.zh || r.title}{discover && r.experiment && <small className="bf-try">可以试试 · {r.experiment}</small>}</b><time>{date(r.at)} ↗</time>
+    <span>{r.source.name}{hot && !!r.growth && <small style={{display:'block'}}>+{r.growth} 分/时</small>}</span><b>{r.thread ? <Tag color="blue">评论区追加</Tag> : r.replyTo && <Tag>回复 @{r.replyTo}</Tag>}{!original && r.intent && <Tag>{r.intent}</Tag>}{original ? r.title : (!full && r.summary) || r.zh || r.title}{discover && r.experiment && <small className="bf-try">可以试试 · {r.experiment}</small>}</b><time>{date(r.at)} ↗</time>
   </a>)}</div>;
 }
 
@@ -194,7 +194,7 @@ function PromptPreview({template}:{template:NonNullable<Post['template']>}){
 function TopicRows({rows,now,language,related}:{rows:Item[];now:number;language:string;related?:Map<string,Item[]>}){
   return <div>{rows.map(r=><article className="bf-story" key={r.url}>
     <div className="bf-line"><small>{r.source.name} · {date(r.at)} {r.growth?(' · +'+r.growth+' 分/时'):''}</small>
-      <div>{r.tags?.map(tag=><Tag key={tag}>{tag}</Tag>)}</div></div>
+      <div>{r.thread ? <Tag color="blue">评论区追加</Tag> : r.replyTo && <Tag>回复 @{r.replyTo}</Tag>}{r.tags?.map(tag=><Tag key={tag}>{tag}</Tag>)}</div></div>
     <a className="bf-headline" href={r.url} {...external}>
       {language==='原文'?r.title:language==='全文'?(r.zh||r.title):(r.focus||r.summary||r.zh||r.title)} ↗</a>
     {r.promotion&&!r.evidence&&<Tag color="orange">商家推广</Tag>}

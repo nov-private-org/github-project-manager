@@ -183,7 +183,7 @@ def fx(route):
     return {}
 
 
-def original(post, handle):
+def own_status(post, handle):
     if not isinstance(post, dict) or post.get('type') != 'status':
         return False
     author = post.get('author')
@@ -191,7 +191,19 @@ def original(post, handle):
     return (isinstance(author, dict) and str(author.get('screen_name')).lower() == handle.lower()
             and isinstance(ident, str) and re.fullmatch('[0-9]{1,24}', ident)
             and str(post.get('url')).lower() == f'https://x.com/{handle}/status/{ident}'.lower()
-            and not post.get('replying_to') and not post.get('reposted_by'))
+            and not post.get('reposted_by'))
+
+
+def original(post, handle):
+    return own_status(post, handle) and not post.get('replying_to')
+
+
+def reply(post, handle):
+    # A tracked account's own reply, e.g. a follow-up under its own post or a correction in a thread.
+    parent = post.get('replying_to') if isinstance(post, dict) else None
+    return (own_status(post, handle) and isinstance(parent, dict)
+            and isinstance(parent.get('screen_name'), str) and re.fullmatch('[A-Za-z0-9_]{1,15}', parent['screen_name'])
+            and isinstance(parent.get('status'), str) and re.fullmatch('[0-9]{1,24}', parent['status']))
 
 
 def timeline(handle, now):
@@ -205,12 +217,16 @@ def timeline(handle, now):
     if not isinstance(items, list) or not items:
         return None
     for post in items:
-        if not original(post, handle):
+        is_reply = not original(post, handle) and reply(post, handle)
+        if not is_reply and not original(post, handle):
             continue
         text, at = post.get('text'), post.get('created_timestamp')
         if not isinstance(text, str) or not isinstance(at, int) or not now-30*86400 <= at <= now+300:
             continue
         title = ' '.join(text.split())
+        if is_reply:
+            # Replies lead with @mentions; keep the reply text itself and carry the parent as context.
+            title = re.sub(r'^(?:@[A-Za-z0-9_]{1,15}[ \t]+)+', '', title)
         if not title or NOISE.search(title) or re.fullmatch(r'https?://\S+', title):
             continue
         topics = [t for t, rx in [('AI', AI), ('前端', WEB), ('后端', BACKEND)] if rx.search(title)]
@@ -220,15 +236,21 @@ def timeline(handle, now):
             title = text.strip()[:3000]
         else:
             title = title[:280]
-        rows.append(dict(title=title, actions=actions, url=f"https://x.com/{handle}/status/{post['id']}",
-                         at=at, topics=topics))
+        row = dict(title=title, actions=actions, url=f"https://x.com/{handle}/status/{post['id']}",
+                   at=at, topics=topics)
+        if is_reply:
+            parent = post['replying_to']
+            row['replyTo'] = parent['screen_name']
+            row['thread'] = parent['screen_name'].lower() == handle.lower()
+            row['parentUrl'] = f"https://x.com/{parent['screen_name']}/status/{parent['status']}"
+        rows.append(row)
     return rows
 
 
 def translate(row):
     handle, _, ident = urlparse(row['url']).path.strip('/').split('/')
     post = fx(f'status/{ident}?lang=zh-cn').get('status')
-    if not original(post, handle) or post['id'] != ident:
+    if not (original(post, handle) or reply(post, handle)) or post['id'] != ident:
         return
     tr = post.get('translation')
     if not isinstance(tr, dict) or tr.get('source_lang') != 'en' or tr.get('target_lang') not in ('zh', 'zh-cn'):
