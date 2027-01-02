@@ -17,8 +17,9 @@ HOME = Path.home()
 BASE = HOME / '.local/share/gpm-briefing'
 HUB = 'http://127.0.0.1:12890'
 TRACKER = 'https://codex-reset.com.cn/en'
-AUTHORS = {'thsottiaux': 'Tibo', 'poteto': '土豆姐', 'Khazix0918': '数字生命卡兹克',
-           'DarioAmodei': 'Dario Amodei', 'elonmusk': '马斯克'}
+AUTHORS = {'thsottiaux': 'Tibo', 'poteto': '土豆姐', 'DarioAmodei': 'Dario Amodei'}
+# Entertainment chatter goes to its own bucket and never mixes into the tech feed.
+ENTERTAINMENT = {'elonmusk': '马斯克', 'Khazix0918': '数字生命卡兹克'}
 # Public profile IDs returned by FxTwitter. Always re-check the author handle.
 PROFILE_IDS = {'thsottiaux': '1953337039510003712', 'poteto': '2832427459',
                'Khazix0918': '1492195583699951620', 'DarioAmodei': '874126509245476864',
@@ -70,12 +71,36 @@ SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
     ('Hugging Face', 'AI', 'https://huggingface.co/blog', 'https://huggingface.co/blog/feed.xml'),
     ('OpenAI', 'AI', 'https://openai.com/news/', 'https://openai.com/news/rss.xml'),
     ('Hacker News', 'HN', 'https://news.ycombinator.com', 'https://hnrss.org/frontpage?count=30'),
+    ('Show HN', 'HNShow', 'https://news.ycombinator.com', 'https://hn.algolia.com/api/v1/search?tags=show_hn&hitsPerPage=20'),
     ('Reddit', 'AI', 'https://www.reddit.com/r/LocalLLaMA/', 'https://www.reddit.com/r/LocalLLaMA/.rss'),
+    ('GitHub 热门', 'GitHub', 'https://github.com', '|'.join(
+        'https://github.com/trending'+path+'?since='+span
+        for path, span in (('/go', 'daily'), ('/rust', 'daily'), ('/typescript', 'daily'), ('', 'weekly')))),
 ]
+ENT_SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
+               for uid, name in ENTERTAINMENT.items()]
 AI = re.compile(r'\bai\b|openai|claude|anthropic|codex|gpt|gemini|grok|llm|agent|deepseek|qwen|cursor|copilot|模型|智能体|推理|额度|重置|reset|token|人工智能|大语言|机器学习|算力|神经网络', re.I)
 WEB = re.compile(r'前端|react|vue|vite|next\.js|typescript|javascript|浏览器|\bcss\b|html|svelte|webgpu', re.I)
 BACKEND = re.compile(r'后端|服务端|数据库|微服务|分布式|消息队列|容器编排|\b(?:backend|back[ -]end|serverless|postgres(?:ql)?|mysql|redis|kubernetes|docker|grpc|kafka|nestjs|django|fastapi|spring boot|node\.js|sql)\b', re.I)
-NOISE = re.compile(r'^RT @|^@|抽奖|求邀请码|求邀请|出号|拼车|互关|giveaway|转发抽', re.I)
+NOISE = re.compile(r'^RT @|^@|抽奖|求邀请码|求邀请|出号|拼车|互关|giveaway|转发抽|twitch\.tv|rageprompt', re.I)
+# Editorial standard (scripts/briefing-editor.md): an X post earns a place only if it names something
+# concrete a builder can use - a release, feature, benchmark, API, framework, model, quota or repo.
+# Greetings, emoji, banter and one-line reactions have no such signal and are dropped.
+TECH_SIGNAL = re.compile(r'releas|launch|ship|open[ -]?sourc|开源|发布|上线|更新|版本|\bv?\d+\.\d+|\bapi\b|\bsdk\b|\bcli\b|'
+    r'framework|框架|runtime|运行时|benchmark|基准|性能|实测|延迟|latency|memory|内存|throughput|教程|tutorial|原理|源码|'
+    r'github\.com|docs|documentation|changelog|preview|beta|feature|plugin|extension|compiler|kernel|database|sqlite|'
+    r'wasm|webgpu|\bmodel|模型|agent|智能体|codex|claude|\bgpt|gemini|llama|qwen|deepseek|\bgpu\b|\bnpu\b|推理|训练|'
+    r'prompt|提示词|\btoken|context|quota|rate limit|usage limit|\breset|额度|重置|reasoning|thinking|\bcode|coding|编程|'
+    r'developer|开发者|typescript|javascript|python|\brust\b|golang|swift|\bios\b|android|macos|linux|windows|design|ui\b|\bux\b|'
+    r'\bapp\b|\bproduct|\bbug|\bfix|\bfeature|\bsql\b|\bhttp|\bpackage|\blibrary|\bplugin|'
+    r'security|safety|research|paper|benchmark', re.I)
+
+
+def x_newsworthy(title):
+    title = ' '.join(title.split())
+    if len(re.sub(r'https?://\S+', ' ', title).strip()) < 20 or NOISE.search(title):
+        return False
+    return bool(TECH_SIGNAL.search(title))
 
 
 def get(url):
@@ -233,6 +258,37 @@ def reply(post, handle):
             and isinstance(parent.get('status'), str) and re.fullmatch('[0-9]{1,24}', parent['status']))
 
 
+def hn_show(now):
+    hits = json.loads(get('https://hn.algolia.com/api/v1/search?tags=show_hn&hitsPerPage=20')).get('hits') or []
+    rows = []
+    for h in hits:
+        title, ident = ' '.join(str(h.get('title') or '').split()), str(h.get('objectID') or '')
+        if not title or not re.fullmatch(r'\d+', ident) or NOISE.search(title):
+            continue
+        rows.append(dict(title=title[:280], url='https://news.ycombinator.com/item?id='+ident,
+                         at=int(h.get('created_at_i') or now), topics=['开源'],
+                         actions=int(h.get('points') or 0)+2*int(h.get('num_comments') or 0)))
+    return rows
+
+
+def github_trending(urls, now):
+    rows = []
+    for url in urls:
+        page = get(url).decode('utf-8', 'replace')
+        for block in re.findall(r'<article[^>]*class="[^"]*Box-row[^"]*"[^>]*>(.*?)</article>', page, re.S):
+            repo = re.search(r'<h2[^>]*>\s*<a[^>]*href="/([^/\"]+/[^/\"]+)"', block)
+            if not repo:
+                continue
+            name = repo.group(1)
+            desc = re.search(r'<p[^>]*class="[^"]*col-9[^"]*"[^>]*>(.*?)</p>', block, re.S)
+            desc = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', desc.group(1) if desc else '')).split())
+            stars = re.search(r'href="/'+re.escape(name)+r'/stargazers"[^>]*>(.*?)</a>', block, re.S)
+            stars = re.sub(r'\D', '', html.unescape(re.sub(r'<[^>]+>', '', stars.group(1)))) if stars else ''
+            title = ('%s ★%s · %s' % (name, stars or '?', desc)).rstrip(' ·')[:280]
+            rows.append(dict(title=title, url='https://github.com/'+name, at=now, topics=['开源'], kind='repo'))
+    return rows
+
+
 def timeline(handle, now):
     # This endpoint also returns other authors' parent posts and conversation replies.
     suffix = '/statuses?with_replies=1&count=20'
@@ -315,23 +371,32 @@ def translate_posts(sources, previous, now, batch=24):
 
 
 def collect(previous, now):
-    cache = {s['name']: s for s in previous.get('sources', [])}
+    cache = {s['name']: s for s in list(previous.get('sources', []))+list(previous.get('entertainment', []))}
 
     def read(source):
         name, kind, origin, feed = source
         old = cache.get(name, {})
         rows = {r['url']: r for r in old.get('rows', []) if r['at'] >= now-30*86400}
+        if kind == 'X' and name not in ENTERTAINMENT.values():
+            rows = {u: r for u, r in rows.items() if x_newsworthy(r['title'])}
         checked = old.get('checked', 0)
         interval = 3600 if kind == '发现' else 600
         if name != 'Tibo' and 0 < checked <= now < checked+interval:
-            return old
+            return dict(old, rows=sorted(rows.values(), key=lambda r: -r['at'])[:30])
         if kind == 'X':
             extra = timeline(origin.rsplit('/', 1)[-1], now) or []
+            if name not in ENTERTAINMENT.values():
+                extra = [r for r in extra if x_newsworthy(r['title'])]
             if extra:
                 checked = now
                 rows.update({r['url']: r for r in extra})
         try:
-            fresh = parse(get(feed), kind, origin)
+            if kind == 'GitHub':
+                fresh = github_trending(feed.split('|'), now)
+            elif kind == 'HNShow':
+                fresh = hn_show(now)
+            else:
+                fresh = parse(get(feed), kind, origin)
             if kind == '发现':
                 checked = now
                 fresh = discovery_posts(fresh)
@@ -349,6 +414,8 @@ def collect(previous, now):
 
     with ThreadPoolExecutor(6) as pool:
         sources = list(pool.map(read, SOURCES))
+    with ThreadPoolExecutor(2) as pool:
+        entertainment = list(pool.map(read, ENT_SOURCES))
     try:
         signal = forecast(get(TRACKER).decode())
         if signal:
@@ -358,7 +425,7 @@ def collect(previous, now):
     if signal and (signal['at'] < now-86400 or not any(r['url'] == signal['url'] and
             re.search('reset', r['title'], re.I) for r in sources[0]['rows'])):
         signal = None
-    return dict(at=now, sources=sources, signal=signal, quota=quota(now))
+    return dict(at=now, sources=sources, entertainment=entertainment, signal=signal, quota=quota(now))
 
 
 def main():
