@@ -20,7 +20,7 @@ async function check(browser, width, simulateFailure) {
     const p = url.pathname;
     if (p === '/api/task-pools') return route.fulfill({ json: { pools: [] } });
     if (p === '/api/clean-jobs') return route.fulfill({ json: {
-      jobs: [], at: Date.now(), due: false, retryAt: 0, failed: [], companies: [], coverage: [],
+      jobs: [], external: [], applications: [], companies: [], info: [], partnerDue: false, at: Date.now(), due: false, retryAt: 0, failed: [], coverage: [],
     } });
     if (missing && /^\/assets\/ResumeStudio-.*\.js$/.test(p)) {
       failures++;
@@ -32,7 +32,7 @@ async function check(browser, width, simulateFailure) {
   });
   const name = page.getByLabel('姓名', { exact: true });
   await page.goto(jobs);
-  await page.locator('.jh-board').waitFor();
+  await page.locator('.jh-embed-cj .cj').waitFor();
   await page.getByRole('button', { name: '我的简历' }).click();
   await page.waitForURL(resume);
   if (simulateFailure) {
@@ -55,7 +55,7 @@ async function check(browser, width, simulateFailure) {
   if (process.env.RESUME_QA_DIR)
     await page.screenshot({ path: path.join(process.env.RESUME_QA_DIR, 'resume-' + width + '.png') });
   await page.getByRole('button', { name: '找岗位' }).click();
-  await page.locator('.jh-board').waitFor();
+  await page.locator('.jh-embed-cj .cj').waitFor();
   assert.deepEqual(errors, []);
   await page.close();
   console.log('resume E2E passed', width, simulateFailure ? '404 recovery' : 'navigation, edit, reload, direct');
