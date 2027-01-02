@@ -82,7 +82,7 @@ test('cloud overlay preserves quota and drops stale feeds',()=>{
   const {merge}=require('../x-watch');
   const mac={quota,sources:[{kind:'X'},{kind:'社区'}]};
   const cloud={at:now,sources:[{kind:'X',name:'Tibo'}]};
-  assert.equal(merge(mac,cloud,now+181),mac);
+  assert.equal(merge(mac,cloud,now+901),mac);
   const feed=merge(mac,cloud,now);
   assert.deepEqual(feed.sources,[cloud.sources[0],mac.sources[1]]);
   assert.equal(feed.quota,quota);

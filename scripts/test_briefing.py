@@ -75,6 +75,32 @@ class BriefingTest(unittest.TestCase):
             self.assertEqual(b.collect(data, now)['sources'][0]['rows'],
                              [dict(title='Codex quota', url=url, at=now, topics=['AI'], actions=0)])
 
+    def test_fx_rate_limit_backs_off_and_only_404_retries_by_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with patch.object(b, 'BASE', base), patch.object(b, 'subprocess') as sp, \
+                    patch.object(b, 'time') as t:
+                t.time.return_value = 1000
+                sp.check_output.return_value = b'{"code":500}500'
+                self.assertEqual(b.fx('profile/thsottiaux/statuses'), {'code': 500})
+                self.assertEqual(sp.check_output.call_count, 1)
+                # Inside the cooldown no HTTP request is made, and the timeline returns None.
+                self.assertEqual(b.fx('profile/thsottiaux/statuses'), {'code': 429})
+                self.assertIsNone(b.timeline('thsottiaux', 100))
+                self.assertEqual(sp.check_output.call_count, 1)
+                t.time.return_value = 1000+301
+                sp.check_output.return_value = b'{"code":200,"results":[]}200'
+                self.assertEqual(b.fx('profile/thsottiaux/statuses'), {'code': 200, 'results': []})
+                self.assertEqual(sp.check_output.call_count, 2)
+                self.assertFalse(b.fx_blocked())
+        with patch.object(b, 'fx', side_effect=[{'code': 404}, {'code': 500}]) as api:
+            self.assertIsNone(b.timeline('poteto', 10))
+            self.assertEqual(api.call_count, 2)
+            self.assertIn('profile/id:2832427459/', api.call_args.args[0])
+        with patch.object(b, 'fx', return_value={'code': 500}) as api:
+            self.assertIsNone(b.timeline('poteto', 10))
+            api.assert_called_once()
+
     def test_fx_replies_are_captured_with_context(self):
         now = 1798329600
         url = 'https://x.com/thsottiaux/status/123'

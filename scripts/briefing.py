@@ -166,7 +166,28 @@ def quota(now):
     return best
 
 
+FX_COOLDOWN = 300
+FX_BACKOFF = (429, 500, 502, 503, 504)
+
+
+def fx_blocked(now=None):
+    try:
+        return json.loads((BASE/'fx-cooldown').read_text()) > (time.time() if now is None else now)
+    except (OSError, ValueError):
+        return False
+
+
+def fx_hold(seconds):
+    try:
+        (BASE/'fx-cooldown').write_text(str(int(time.time()+seconds)))
+    except OSError:
+        pass
+
+
 def fx(route):
+    # The public FxTwitter API is free and rate-limited per IP; back off for everyone after a throttle.
+    if fx_blocked():
+        return {'code': 429}
     try:
         raw = subprocess.check_output(
             ['curl', '-sS', '--write-out', '%{http_code}', '--max-time', '9', '--max-filesize', '3000000',
@@ -174,9 +195,15 @@ def fx(route):
             timeout=11, stderr=subprocess.DEVNULL)
         status = int(raw[-3:])
         if status != 200:
+            if status in FX_BACKOFF:
+                fx_hold(FX_COOLDOWN)
             return {'code': status}
         data = json.loads(raw[:-3])
         if isinstance(data, dict) and data.get('code') == 200:
+            try:
+                (BASE/'fx-cooldown').unlink()
+            except OSError:
+                pass
             return data
     except (ValueError, OSError, subprocess.SubprocessError):
         pass
@@ -210,7 +237,7 @@ def timeline(handle, now):
     # This endpoint also returns other authors' parent posts and conversation replies.
     suffix = '/statuses?with_replies=1&count=20'
     data = fx('profile/'+handle+suffix)
-    if data.get('code') in (404, 500, 502, 504) and handle in PROFILE_IDS:
+    if data.get('code') == 404 and handle in PROFILE_IDS:
         data = fx('profile/id:'+PROFILE_IDS[handle]+suffix)
     items = data.get('results')
     rows = []

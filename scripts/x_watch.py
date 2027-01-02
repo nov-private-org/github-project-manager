@@ -46,9 +46,11 @@ def refresh(base, now):
     tmp = target.with_suffix('.tmp')
     tmp.write_text(json.dumps(data, ensure_ascii=False))
     tmp.replace(target)
+    return any(s.get('fxAt') == now for s in sources)
 
 
 if __name__ == '__main__':
     os.umask(0o077)
     BASE.mkdir(parents=True, exist_ok=True)
-    refresh(BASE, int(time.time()))
+    if not refresh(BASE, int(time.time())):
+        raise SystemExit(1)
