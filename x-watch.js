@@ -8,7 +8,7 @@ function merge(desktop,watch,now){
   return {...desktop,xAt:watch.at,hot:watch.hot,sources:[...watch.sources,...others]};
 }
 
-function start({snapshot,notify,refresh=()=>run('python3',['-B',path.join(__dirname,'scripts/x_watch.py')],{timeout:52000}),base=180000,max=900000}){
+function start({snapshot,notify,refresh=()=>run('python3',['-B',path.join(__dirname,'scripts/x_watch.py')],{timeout:52000}),base=180000,cooldown=300000}){
   let busy=false,last=0,interval=base;
   async function tick(){
     if(busy)return;
@@ -20,8 +20,8 @@ function start({snapshot,notify,refresh=()=>run('python3',['-B',path.join(__dirn
           await refresh();
           interval=base;
         }catch{
-          // Upstream throttling: stretch the gap instead of hammering FxTwitter every minute.
-          interval=Math.min(interval*2,max);
+          // Throttled: wait exactly one FxTwitter cooldown, then try again once.
+          interval=cooldown;
           console.warn('X 分钟采集失败，读取上次快照');
         }
       }
