@@ -29,7 +29,7 @@ export default function JobCatalog({board}:{board?:Board}){
       .catch(()=>{if(current)setError(true)});
     return ()=>{current=false};
   },[retry]);
-  if(error)return <Empty description="读取招聘市场失败"><Button onClick={()=>{setError(false);setRetry(retry+1)}}>重新加载</Button></Empty>;
+  if(error)return <Empty description="读取市场数据失败"><Button onClick={()=>{setError(false);setRetry(retry+1)}}>重新加载</Button></Empty>;
   if(!data)return <Spin/>;
   const now=Date.now();
   const official:Vacancy[]=(board?.jobs||[]).filter(j=>j.source!=='manual-import'&&currentListing(j,now)&&!rankReason(j,now))
@@ -50,8 +50,8 @@ export default function JobCatalog({board}:{board?:Board}){
   }
   return <div className="jc">
     <div className="jc-head">
-      <h1>招聘市场</h1>
-      <Input prefix={<SearchOutlined/>} placeholder="搜索职位、公司、城市" aria-label="搜索市场" value={query} allowClear onChange={e=>{
+      <h1>市场历史数据统计</h1>
+      <Input prefix={<SearchOutlined/>} placeholder="搜索职位、公司、城市" aria-label="搜索市场历史数据" value={query} allowClear onChange={e=>{
         const p=new URLSearchParams(page);
         if(e.target.value)p.set('q',e.target.value);else p.delete('q');
         p.delete('limit');setPage(p,{replace:true,preventScrollReset:true});

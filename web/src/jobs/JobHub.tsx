@@ -44,7 +44,7 @@ const tabs = [
   { id: 'search', label: '找岗位', icon: <SearchOutlined /> },
   { id: 'targets', label: '投递池', icon: <AimOutlined /> },
   { id: 'practice', label: '练手', icon: <ExperimentOutlined /> },
-  { id: 'market', label: '招聘市场', icon: <AppstoreOutlined /> },
+  { id: 'market', label: '市场历史数据统计', icon: <AppstoreOutlined /> },
   { id: 'analysis', label: '统计对比', icon: <BarChartOutlined /> },
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
