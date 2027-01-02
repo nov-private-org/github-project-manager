@@ -80,7 +80,7 @@ export default function JobMarket({ board, error, busy, refresh, open }: Props) 
       [j.title, j.focus, ...j.skills].join(' '))))) || [];
   return <div className="jm-market">
     <div className="jm-heading">
-      <h1>招聘市场</h1>
+      <h1>统计对比</h1>
       <Segmented value={view} onChange={setView} options={['国内外对比', '中文历史库', '企业类型']} />
     </div>
     {view === '企业类型' ? <Companies /> : <>

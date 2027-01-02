@@ -141,3 +141,11 @@ X 公开索引及站点检索覆盖“[僵尸岗位 反复刷新](https://x.com/
 - 2027-01-02 GitHub 检索 job board salary filters job tracker issues，参考 [Job Boards Scanner](https://github.com/policani/job-boards-scanner) 1 个项目的薪资、地点与描述证据分离做法。复用已有 React 导航和接口，无需引入外部采集器。X 搜索 job tracker salary filter 与 AI native full stack hiring，公开索引无可验证相关讨论。补查 [V2EX 全栈技术栈讨论](https://v2ex.com/t/1246444)、[Agent 全栈招聘](https://www.v2ex.com/t/1248181) 和 [HN 招聘串](https://news.ycombinator.com/item?id=49922569)。未形成可量化的职业地位排序。
 - 广州、深圳以高级前端、React、偏前端全栈、AI Native、Agent、架构、视频和可视化为检索词。BOSS 65 个可读列表页和搜索摘要含重复岗位，入池 40 条含上轮 1 条，均为挂牌线索。[广州示例](https://m.zhipin.com/zhaopin/804c3d0b441bbe8f03J529S0GA~~/)和[深圳示例](https://www.zhipin.com/zhaopin/fec2d5e80aaab8c51nJz2N24GQ~~/)。[猎聘](https://www.liepin.com/city-sz/zpwebgaojiqianduankaifagongchengshi03/) 13 个含职位卡的列表文件，12 条初筛详情遇验证码。[智联](https://m.zhaopin.com/jobs/CC144280140J40941611008.htm) 34 个不同页面地址，含隐藏薪资、异地与能力错配，猎聘和智联本轮均无新增入池。未覆盖登录专属岗位或所有中小企业。
 - 企业官网按 city-sources 的六个源分页，源内编号去重 8882 条（不限城市和职能）。广深初筛 39 条含前端、全栈、Web 开发、React 或 Vue 等关键词的岗位，含误命中和排除项，岗位要求按关键词多标签计数。腾讯补查 20 个详情。例见[腾讯](https://careers.tencent.com/jobdesc.html?postId=2124799769984548864)、[网易](https://hr.163.com/job-detail.html?id=73896)、[小红书](https://job.xiaohongshu.com/social/position?positionId=23495)。该快照不计入招聘市场总量。薪资、签约方和后端要求需要复核。
+
+## 2027-01-02 招聘市场分面筛选
+
+[招聘市场](/jobs?tab=market) 同行取并集，跨行取交集，每行计数排除自身的选择，关键词作用于所有行。参数随链接保留。原市场图表移至[统计对比](/jobs?tab=analysis)。桌面导航嵌入找工作，窄屏复用同一路由。
+
+登录接口 catalog 从 localDir/job-catalog.json 只读三平台分析样本，部署目录外存储。2027-01-01 的 BOSS 直聘 302、猎聘 57、智联 180 按原记录保留。2027-01-02 对照 BOSS 和智联 45 个公开列表页，按来源链接、职位与公司匹配 290 条，并利用猎聘已有职位卡补充行业、人数。共 308 条有规模、295 条有行业。示例见 [BOSS](https://www.zhipin.com/zhaopin/93100ed20591d7260nB_0tW_Fw~~/)、[智联](https://www.zhaopin.com/zhaopin/6c931c987c6d4587aa04afa94b41ff7a/)、[猎聘](https://www.liepin.com/)。未披露单列。方向来自标题及匹配到的摘要，行业可多选，第三方发布和外包信号区分。官网采用现有已核验快照，不跨平台推算唯一岗位数。市场研究样本不写入个人投递池。
+
+GitHub 检索 algolia instantsearch refinement list disjunctive faceting counts，参考 [Algolia 动态分面](https://github.com/algolia/dynamic-faceting-instant-search-guide) 1 个项目。X 检索 faceted search filters UX counts multi select，公开索引有效反馈 0 条。沿用现有路由和本地计数，未接外部搜索服务。

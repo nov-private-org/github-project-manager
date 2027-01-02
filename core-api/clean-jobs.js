@@ -390,6 +390,10 @@ function create(dir, request = fetch, localDir = dir) {
     };
   }
   async function handle(b) {
+    if (b?.op === 'catalog') {
+      const rows = load(path.join(localDir, 'job-catalog.json'), []);
+      return { jobs: rows.filter(row => /^https:\/\/(www|m)\.(zhipin|liepin|zhaopin)\.com\//.test(row.url)) };
+    }
     if (b?.op === 'targets') {
       return require('./job-targets').targets(load(path.join(localDir, 'job-targets.json'), { jobs: [] }));
     }

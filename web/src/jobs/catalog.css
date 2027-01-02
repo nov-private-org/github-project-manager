@@ -1,0 +1,74 @@
+@media screen and (min-width:1100px){
+  .jobhub:not(:has(>.jh-top)) {display:block}
+  .gh-sidebar .jh-top {border:0}
+  .gh-sidebar .jh-top .jh-shell,.gh-sidebar .jh-top nav {display:grid;gap:2px;height:auto;margin:0}
+  .gh-sidebar .jh-top .jh-shell {margin:5px 0 9px 18px;border-left:1px solid var(--rb-border);padding-left:7px}
+  .gh-sidebar .jh-top .jh-home,.gh-sidebar .jh-top .jh-brand {display:none}
+  .gh-sidebar .jh-top nav button,.gh-sidebar .jh-top a.jh-classic {display:flex;align-items:center;gap:9px;cursor:pointer;border:0;background:none;padding:0 9px;margin:0;height:34px;font:inherit;font-size:13px;color:#475569;border-radius:6px}
+  .gh-sidebar .jh-top a.jh-classic {height:30px;font-size:12px}
+  .gh-sidebar .jh-top nav button .anticon {display:inline-flex}
+  .gh-sidebar .jh-top nav button::after {display:none}
+  .gh-sidebar .jh-top nav button:hover,.gh-sidebar .jh-top a:hover {background:#f1f5f9}
+  .gh-sidebar .jh-top nav button[aria-current] {background:#e6f3fa;color:#0369a1;font-weight:600}
+}
+@media screen and (min-width:801px){
+  .jobhub:has(>.jh-top) {display:grid;grid-template-columns:196px minmax(0,1fr);align-items:start}
+  .jobhub .jh-top {position:sticky;top:0;border:0;border-right:1px solid var(--line);height:100dvh;overflow:auto}
+  .jobhub .jh-top .jh-shell {width:100%;height:100%;min-height:480px;flex-direction:column;align-items:stretch;gap:12px;padding:22px 14px;box-sizing:border-box}
+  .jobhub .jh-top .jh-home {border:0;padding:0 10px}
+  .jobhub .jh-top .jh-brand {padding:10px 8px 18px;border-bottom:1px solid var(--line)}
+  .jobhub .jh-top nav {flex-direction:column;align-items:stretch;gap:5px;margin:4px 0 auto;height:auto}
+  .jobhub .jh-top nav button {height:44px;border-radius:8px;padding:0 12px;gap:12px}
+  .jobhub .jh-top nav button:hover,.jobhub .jh-top nav button[aria-current] {background:#e6f3fa}
+  .jobhub .jh-top nav button .anticon {display:inline-flex;font-size:17px}
+  .jobhub .jh-top nav button::after {display:none}
+  .jobhub .jh-top a.jh-classic {margin:0;padding:5px 10px}
+  .jobhub main.jh-shell {min-width:0;width:95%;max-width:1340px}
+}
+@media screen and (min-width:801px) and (max-width:1080px){
+  .jobhub {grid-template-columns:150px minmax(0,1fr)}
+  .jobhub .jh-top .jh-shell {padding:14px 7px}
+  .jobhub .jh-top .jh-brand {font-size:16px}
+  .jobhub .jh-toolbar {flex-wrap:wrap}
+  .jobhub .jh-columns {grid-template-columns:minmax(280px,42fr) minmax(0,58fr)}
+}
+@media screen and (max-width:800px){
+  .jobhub .jh-top nav {overflow-x:auto;justify-content:space-between;gap:14px}
+  .jobhub .jh-top nav button {flex:none}
+  .jobhub .jh-top nav button .anticon {display:none}
+}
+.jc-head,.jc-summary,.jc-line>div,.jc-line button {display:flex;align-items:center}
+.jc-head {gap:12px;margin-bottom:16px}
+.jc-head h1 {font-size:22px;margin:0 auto 0 0;white-space:nowrap}
+.jc-head .ant-input-affix-wrapper {max-width:340px;height:38px}
+.jc-panel {background:white;border:1px solid var(--line);border-radius:12px;padding:6px 20px}
+.jc-line {display:grid;grid-template-columns:84px 1fr;gap:4px;padding:9px 0}
+.jc-line+.jc-line,.jc-list article+article {border-top:1px solid #edf1f5}
+.jc-line>b {line-height:30px;color:var(--muted);font-size:13px}
+.jc-line>div {flex-wrap:wrap;gap:4px 6px}
+.jobhub .jc-line button {padding:4px 10px;gap:6px;border-radius:6px;font-size:14px;min-height:30px}
+.jc-line button span {font-size:12px;font-variant-numeric:tabular-nums;color:#64748b}
+.jobhub .jc-line button:hover {background:var(--soft)}
+.jobhub .jc-line button[aria-pressed=true] {color:white;background:var(--blue)}
+.jc-line button[aria-pressed=true] span {color:#e0f2fe}
+.jobhub .jc-line button:disabled {color:#8492a3;cursor:default;background:none}
+.jc-summary {justify-content:space-between;align-items:baseline;gap:14px;margin:20px 0 10px}
+.jc-summary strong {font-size:16px;white-space:nowrap}
+.jc-summary details {font-size:13px;color:var(--muted);max-width:740px}
+.jc-summary summary {cursor:pointer;text-align:right;color:var(--blue)}
+.jc-list article {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 105px;gap:16px;padding:14px 0;align-items:center;overflow-wrap:anywhere}
+.jc-list h3 {font-size:15px;margin:0}
+.jc-list strong {color:#08786c}
+.jc-list p {font-size:13px;color:var(--muted);margin-top:4px}
+.jc-list a {text-align:right;padding:10px 0}
+@media(max-width:680px){
+  .jc-head {flex-wrap:wrap;gap:8px}
+  .jc-head .ant-input-affix-wrapper {order:3;max-width:none}
+  .jc-panel {padding:4px 12px}
+  .jc-line {grid-template-columns:1fr;gap:0}
+  .jc-line>div {flex-wrap:nowrap;overflow:auto}
+  .jobhub .jc-line button {flex:none;min-height:36px}
+  .jc-list article {grid-template-columns:1fr auto;gap:6px}
+  .jc-list article div:first-child {grid-column:1/-1}
+  .jc-summary {flex-wrap:wrap}
+}

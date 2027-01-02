@@ -1,9 +1,12 @@
+import {createPortal} from 'react-dom';
+import {useLayoutEffect} from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import Tool from '../fieldkit/Tool';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
   AimOutlined,
+  AppstoreOutlined,
   ArrowLeftOutlined,
   BarChartOutlined,
   FileTextOutlined,
@@ -27,16 +30,19 @@ import {
 } from './hubModel';
 import BoardView from './BoardView';
 import './hub.css';
+import './catalog.css';
 import { jobHref } from './entry';
 import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
 
 const Targets = lazy(() => import('./JobTargets'));
+const Catalog = lazy(() => import('./JobCatalog'));
 const Market = lazy(() => import('./JobMarket'));
 const Studio = lazy(() => import('./ResumeStudio'));
 const tabs = [
   { id: 'search', label: '找岗位', icon: <SearchOutlined /> },
   { id: 'targets', label: '投递池', icon: <AimOutlined /> },
-  { id: 'market', label: '招聘市场', icon: <BarChartOutlined /> },
+  { id: 'market', label: '招聘市场', icon: <AppstoreOutlined /> },
+  { id: 'analysis', label: '统计对比', icon: <BarChartOutlined /> },
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
 ];
@@ -251,17 +257,18 @@ export default function JobHub() {
     );
   }
   const activeJob = version.job && displayBoard?.jobs.find((j) => j.id === version.id);
-  return (
-    <ConfigProvider
-      theme={{
-        token: { colorPrimary: '#0369a1', colorLink: '#0369a1', fontSize: 14 },
-        components: {
-          Button: { colorPrimary: '#0369a1', colorPrimaryHover: '#075985', colorPrimaryActive: '#0c4a6e' },
-        },
-      }}
-    >
-
-      <div className="jobhub">
+  const [slot,setSlot]=useState<Element|null>(null);
+  useLayoutEffect(()=>{
+    const wide=window.matchMedia('(min-width: 1100px)');
+    const update=()=>setSlot(wide.matches?document.querySelector('.gh-sidebar [data-job-menu]'):null);
+    update();
+    wide.addEventListener('change',update);
+    return ()=>wide.removeEventListener('change',update);
+  },[]);
+  useEffect(()=>{
+    slot?.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+  },[slot,tab]);
+  const menu=(
         <header className="jh-top">
           <div className="jh-shell">
             <a className="jh-home" href="/" title="返回 GPM 工作台">
@@ -288,6 +295,19 @@ export default function JobHub() {
             </a>
           </div>
         </header>
+  );
+  return (
+    <ConfigProvider
+      theme={{
+        token: { colorPrimary: '#0369a1', colorLink: '#0369a1', fontSize: 14 },
+        components: {
+          Button: { colorPrimary: '#0369a1', colorPrimaryHover: '#075985', colorPrimaryActive: '#0c4a6e' },
+        },
+      }}
+    >
+
+      <div className="jobhub">
+        {slot ? createPortal(menu,slot) : menu}
         <main className="jh-shell">
           <div hidden={tab !== 'search'}>
             <BoardView
@@ -312,7 +332,8 @@ export default function JobHub() {
             />
           </div>
           {tab === 'targets' && <Suspense fallback={<Spin />}><Targets /></Suspense>}
-          {tab === 'market' && (
+          {tab === 'market' && <Suspense fallback={<Spin />}><Catalog board={board} /></Suspense>}
+          {tab === 'analysis' && (
             <Suspense fallback={<Spin />}>
               <Market board={board} error={error} busy={busy} refresh={refresh}
                 open={id => go('search', { detail: id })} />

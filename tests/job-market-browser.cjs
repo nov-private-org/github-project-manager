@@ -19,6 +19,8 @@ async function check(browser, width) {
     if (url.origin !== 'http://localhost') return route.abort();
     const p = url.pathname;
     if (p === '/api/task-pools') return route.fulfill({ json: { pools: [] } });
+    if (p === '/api/clean-jobs' && route.request().postDataJSON()?.op === 'catalog')
+      return route.fulfill({json:{jobs:[{...job,sourceName:'智联招聘',ownership:'国企',signals:['AI Agent']}]}});
     if (p === '/api/clean-jobs') return route.fulfill({ json: {
       jobs: width === 320 ? [] : [job], at: now, due: false, failed: [], companies: [], coverage: [],
     } });
@@ -30,6 +32,12 @@ async function check(browser, width) {
   await page.goto('http://localhost/jobs');
   await page.getByRole('button', { name: '招聘市场' }).click();
   await page.waitForURL('**/jobs?tab=market');
+  await page.locator('.jc-panel').first().waitFor();
+  assert.equal(await page.locator('.jc-line').count(),8);
+  if(width>=1100) assert.equal(await page.locator('.gh-sidebar [data-job-menu] button[aria-current]').count(),1);
+  await fits();
+  await page.getByRole('button', { name: '统计对比' }).click();
+  await page.waitForURL('**/jobs?tab=analysis');
   await page.locator('.jm-row').first().waitFor();
   assert.equal(await page.locator('.jm-row').count(), 6);
   await fits();

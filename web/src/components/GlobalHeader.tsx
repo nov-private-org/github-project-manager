@@ -133,6 +133,7 @@ export default function GlobalHeader({
                       <span className="gh-alert-dot" title={`${poolAlerts} 个渠道到达半额保留线`} aria-label={`${poolAlerts} 条提醒`}>{poolAlerts}</span>
                     )}
                   </Link>
+                  {active && item.key === 'jobs' && <div data-job-menu="" />}
                 </li>
               );
             })}
