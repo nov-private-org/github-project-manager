@@ -377,8 +377,11 @@ def collect(previous, now):
         name, kind, origin, feed = source
         old = cache.get(name, {})
         rows = {r['url']: r for r in old.get('rows', []) if r['at'] >= now-30*86400}
+        dropped = {r['url']: r for r in old.get('filtered', []) if r['at'] >= now-7*86400}
         if kind == 'X' and name not in ENTERTAINMENT.values():
-            rows = {u: r for u, r in rows.items() if x_newsworthy(r['title'])}
+            rows, dropped = {}, dict(dropped)
+            for u, r in {r['url']: r for r in old.get('rows', []) if r['at'] >= now-30*86400}.items():
+                (rows if x_newsworthy(r['title']) else dropped)[u] = r
         checked = old.get('checked', 0)
         interval = 3600 if kind == '发现' else 600
         if name != 'Tibo' and 0 < checked <= now < checked+interval:
@@ -386,6 +389,9 @@ def collect(previous, now):
         if kind == 'X':
             extra = timeline(origin.rsplit('/', 1)[-1], now) or []
             if name not in ENTERTAINMENT.values():
+                for r in extra:
+                    if not x_newsworthy(r['title']):
+                        dropped[r['url']] = r
                 extra = [r for r in extra if x_newsworthy(r['title'])]
             if extra:
                 checked = now
@@ -410,10 +416,16 @@ def collect(previous, now):
         except (ValueError, ET.ParseError, OSError, subprocess.SubprocessError):
             pass
         return dict(name=name, kind=kind, origin=origin, checked=checked,
-                    rows=sorted(rows.values(), key=lambda r: -r['at'])[:30])
+                    rows=sorted(rows.values(), key=lambda r: -r['at'])[:30],
+                    filtered=sorted(dropped.values(), key=lambda r: -r['at'])[:80])
 
     with ThreadPoolExecutor(6) as pool:
-        sources = list(pool.map(read, SOURCES))
+        raw_sources = list(pool.map(read, SOURCES))
+    fresh_drop = [dict(name=x['name'], title=r['title'], url=r['url'], at=r['at'])
+                  for x in raw_sources for r in x.pop('filtered', [])]
+    filtered = sorted({r['url']: r for r in list(previous.get('filtered', []))+fresh_drop
+                       if r['at'] >= now-7*86400}.values(), key=lambda r: -r['at'])[:300]
+    sources = raw_sources
     with ThreadPoolExecutor(2) as pool:
         entertainment = list(pool.map(read, ENT_SOURCES))
     try:
@@ -425,7 +437,7 @@ def collect(previous, now):
     if signal and (signal['at'] < now-86400 or not any(r['url'] == signal['url'] and
             re.search('reset', r['title'], re.I) for r in sources[0]['rows'])):
         signal = None
-    return dict(at=now, sources=sources, entertainment=entertainment, signal=signal, quota=quota(now))
+    return dict(at=now, sources=sources, entertainment=entertainment, filtered=filtered, signal=signal, quota=quota(now))
 
 
 def main():
