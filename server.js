@@ -3978,6 +3978,11 @@ const server = http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'flow.html')));
     }
 
+    if (p === '/jobs/practice' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'docs', 'jobs-practice-tencent.html')));
+    }
+
     /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
     if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/admin/shop' || p === '/jobs' || p === '/jobs/' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/travel' || p === '/travel/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
