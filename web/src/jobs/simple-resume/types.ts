@@ -96,6 +96,7 @@ export type ResumeHeaderLayout = 'left' | 'center' | 'right';
 
 /** 预览与打印中的标题配色与页眉版式 */
 export interface ResumeTheme {
+    preset?: number;
     /** 一级标题色（简历姓名） */
     heading1Color?: string;
     /** 二级标题色（如「工作经历」等分块标题） */

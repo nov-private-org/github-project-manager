@@ -631,7 +631,7 @@ const Index: React.FC<ResumeViewProps> = (props) => {
               };
 
     return (
-        <div className={styles.root} style={rootStyle}>
+        <div className={styles.root} data-preset={theme.preset} style={rootStyle}>
             <header className={`${styles.header} ${headerAlign}`}>
                 <PreviewHot
                     active={!!previewInteractive}

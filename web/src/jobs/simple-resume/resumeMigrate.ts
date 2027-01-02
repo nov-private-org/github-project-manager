@@ -18,9 +18,9 @@ import type {
 
 /** 标题与页眉默认主题（可被单份简历覆盖） */
 export const DEFAULT_RESUME_THEME: ResumeTheme = {
-    heading1Color: '#0f172a',
-    heading2Color: '#111827',
-    heading3Color: '#1e40af',
+    heading1Color: '#25232b',
+    heading2Color: '#302e36',
+    heading3Color: '#7244bf',
     headerLayout: 'center',
 };
 
@@ -40,6 +40,8 @@ function normalizeTheme(raw: unknown): ResumeTheme {
         heading2Color: pickColor(t.heading2Color, base.heading2Color!),
         heading3Color: pickColor(t.heading3Color, base.heading3Color!),
         headerLayout,
+        ...(typeof t.preset === 'number' && Number.isInteger(t.preset) && t.preset >= 0 && t.preset < 10
+            ? { preset: t.preset } : {}),
     };
 }
 

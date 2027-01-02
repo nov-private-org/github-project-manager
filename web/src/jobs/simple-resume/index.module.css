@@ -1,4 +1,5 @@
 .root {
+    overflow-wrap: anywhere;
     max-width: 52rem;
     margin: 0 auto;
     padding: 1.5rem 1.25rem 2.5rem;
@@ -56,12 +57,15 @@
 }
 
 .metaItem {
+    max-width: 100%;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
 }
 
 .metaIcon {
+    flex-shrink: 0;
     width: 16px;
     height: 16px;
     opacity: 0.75;
@@ -251,6 +255,8 @@
 }
 
 .inlineEditable {
+    max-width: 100%;
+    box-sizing: border-box;
     display: inline-block;
     min-width: 1ch;
     border-radius: 4px;
@@ -376,6 +382,35 @@
 }
 
 @media print {
+    :global(html), :global(body) {
+        color-scheme: light !important;
+        background: white !important;
+    }
+
+    .sectionTitle, .rule, .workHead, .projectHead, .subLabel, .customItemTitle {
+        break-after: avoid;
+        break-inside: avoid;
+    }
+
+    .sectionTitle + .rule, .rule + *, .workHead + *, .projectHead + *, .subLabel + *,
+    .squareList > li:first-child, .numbered > li:first-child {
+        break-before: avoid;
+    }
+
+    .paragraph, .squareList, .numbered {
+        orphans: 2;
+        widows: 2;
+    }
+
+    .metaItem, .eduSchool, .eduMid, .projectName {
+        min-width: 0;
+        flex-shrink: 1;
+    }
+
+    .listRowMain { display: block; }
+    .listRowMain .inlineEditable, .workCompany .inlineEditable { display: inline; }
+    .root .metaIcon { filter: none !important; }
+
     .root {
         max-width: none;
         padding: 0;
@@ -418,4 +453,53 @@
     .numbered {
         padding-inline-start: 2.5em;
     }
+}
+
+.root[data-preset] .rule { display: none; }
+.root[data-preset] .sectionTitle { margin-bottom: .8rem; }
+.root[data-preset="0"] .sectionTitle, .root[data-preset="7"] .sectionTitle {
+    border-left: 4px solid; padding-left: .7rem;
+}
+.root[data-preset="1"] { counter-reset: entry; }
+.root[data-preset="1"] .sectionTitle::before {
+    counter-increment: entry; content: counter(entry, decimal-leading-zero);
+    font: 600 .8em monospace; margin-right: 1em;
+}
+.root:is([data-preset="2"],[data-preset="8"],[data-preset="9"]) {
+    font-family: "Songti SC", SimSun, serif;
+}
+.root:is([data-preset="2"],[data-preset="9"]) .sectionTitle {
+    text-align:center; border-bottom:1px solid; letter-spacing:.18em; padding-bottom:.3em;
+}
+.root[data-preset="2"] .sectionTitle { border-bottom:3px double; }
+.root[data-preset="3"] .sectionTitle { border-top:2px solid; padding-top:.4em; }
+.root[data-preset="3"] .section { margin-bottom:1.1rem; }
+.root[data-preset="4"] .name, .root[data-preset="8"] .name {
+    font-size:2.35rem; border-bottom:5px solid; padding-bottom:.25em;
+}
+.root[data-preset="5"] .sectionTitle, .root[data-preset="6"] .sectionTitle {
+    background: color-mix(in srgb,currentColor 9%,transparent); padding:.3em .7em;
+    print-color-adjust:exact;
+}
+.root[data-preset="5"] .sectionTitle { width:fit-content; border-radius:6px; }
+.root[data-preset="6"] .sectionTitle { text-align:center; }
+.root[data-preset="7"] .section { border-left:1px solid var(--sr-border-strong); padding-left:1.2rem; }
+.root[data-preset="7"] .sectionTitle { margin-left:calc(-1.2rem - 2px); padding-left:calc(1.2rem - 2px); }
+.root[data-preset="8"] .sectionTitle { letter-spacing:.24em; }
+.root[data-preset="9"] .name { font-weight:500; letter-spacing:.35em; }
+.root[data-preset="9"] .section { margin-bottom:2.2rem; }
+
+.root[data-preset="0"] .header { padding-bottom: 1rem; border-bottom: 1px solid var(--sr-border-strong); margin-bottom: 1.25rem; }
+.root[data-preset="0"] .name { font-size: 2.25rem; line-height: 1.25; }
+.root[data-preset="0"] .sectionTitle { color: var(--resume-text); border-left-color: var(--resume-h2); }
+.root[data-preset="0"] li::marker { color: var(--resume-h2); }
+.root[data-preset="0"] .squareList { list-style-type: disc; }
+.root[data-preset="0"] .sectionTitle { font-size: 1.25rem; line-height: 1.3; }
+.root[data-preset="0"] .workCompany { flex: 0 1 auto; font-size: 1rem; }
+.root[data-preset="0"] .workRole { text-align: left; flex-basis: 30%; }
+
+@media screen and (max-width: 600px) {
+    .workHead { display: grid; grid-template-columns: 1fr auto; gap: .2rem .6rem; }
+    .workRole { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+    .workWhen { grid-column: 2; grid-row: 1; white-space: normal; }
 }
