@@ -7,7 +7,6 @@ import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
   AimOutlined,
   ExperimentOutlined,
-  AppstoreOutlined,
   ArrowLeftOutlined,
   BarChartOutlined,
   FileTextOutlined,
@@ -29,23 +28,21 @@ import {
   type Listing,
   type Version,
 } from './hubModel';
-import BoardView from './BoardView';
 import './hub.css';
 import './catalog.css';
 import { jobHref } from './entry';
-import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
+import { readManualLeads, withManualLeads } from './manualLeads';
 
 const Targets = lazy(() => import('./JobTargets'));
 const Practice = lazy(() => import('./Practice'));
-const Catalog = lazy(() => import('./JobCatalog'));
-const Market = lazy(() => import('./JobMarket'));
+const StatsView = lazy(() => import('./StatsView'));
+const CleanJobs = lazy(() => import('./CleanJobs'));
 const Studio = lazy(() => import('./ResumeStudio'));
 const tabs = [
   { id: 'search', label: '找岗位', icon: <SearchOutlined /> },
   { id: 'targets', label: '投递池', icon: <AimOutlined /> },
   { id: 'practice', label: '练手', icon: <ExperimentOutlined /> },
-  { id: 'market', label: '市场历史数据统计', icon: <AppstoreOutlined /> },
-  { id: 'analysis', label: '统计对比', icon: <BarChartOutlined /> },
+  { id: 'stats', label: '市场统计', icon: <BarChartOutlined /> },
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
 ];
@@ -56,19 +53,21 @@ export default function JobHub() {
   const { message, modal } = App.useApp();
   const [page]=useSearchParams();
   const navigate=useNavigate();
-  const {state,pathname}=useLocation();
+  const {pathname}=useLocation();
   const [board, setBoard] = useState<Board | undefined>(() => boards.read());
-  const [manual, setManual] = useState(readManualLeads);
+  const [manual] = useState(readManualLeads);
   const displayBoard = useMemo(() => withManualLeads(board, manual.items), [board, manual.items]);
   const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [checking, markChecking] = useState('');
   const [initial] = useState(readLibrary);
   const [versions, setVersions] = useState(initial.list);
   const [saved, setSaved] = useState(!initial.blocked);
   const scroll = useRef(0);
-  const tab = /^\/jobs\/practice\/?$/.test(pathname) ? 'practice' : tabs.find((t) => t.id === page.get('tab'))?.id || 'search';
+  const rawTab = page.get('tab');
+  const tab = /^\/jobs\/practice\/?$/.test(pathname) ? 'practice'
+    : rawTab === 'market' || rawTab === 'analysis' ? 'stats'
+    : tabs.find((t) => t.id === rawTab)?.id || 'search';
   const version = versions.find((v) => v.id === page.get('cv')) || versions[0];
   const target = displayBoard?.jobs.find((j) => j.id === page.get('target'));
   const refresh = useCallback(async () => {
@@ -135,42 +134,6 @@ export default function JobHub() {
       ctrl.abort();
     };
   }, [board, error]);
-  const checkJob = useCallback(
-    async (job: Listing) => {
-      if (!job.postId || (job.detailAt && Date.now() - job.detailAt < 300000)) return;
-      markChecking(job.id);
-      try {
-        const result = await v2Req<{ job?: Listing; state: string }>('/api/clean-jobs', {
-          method: 'POST',
-          body: { op: 'checkCityJob', id: job.id },
-        });
-        if (result.state === 'busy') {
-          message.info('官网繁忙，暂时无法复核');
-          return;
-        }
-        if (result.state === 'closed' || result.state === 'absent')
-          message.warning(job.company + ' · ' + job.title + ' 已从当前列表移除');
-        else if (result.state === 'unknown') message.warning('暂时无法确认详情，已放到全部线索');
-        else if (result.job?.review && !job.review) message.info(result.job.review + '，已移到全部线索');
-        revision.current++;
-        const update = (prev?: Board) => prev && {
-          ...prev,
-          jobs: prev.jobs.flatMap((j) => {
-            if (j.id !== job.id || j.url !== job.url || j.checkedAt > job.checkedAt) return [j];
-            return result.job ? [result.job] : [];
-          }),
-        };
-        const cached = update(boards.read());
-        if (cached) boards.save(cached);
-        setBoard(update);
-      } catch {
-        message.warning('未能连接工作台，请稍后核验');
-      } finally {
-        markChecking((id) => (id === job.id ? '' : id));
-      }
-    },
-    [message],
-  );
   function go(section: string, params: Record<string, string> = {}, replace = false) {
     const href = jobHref(section, params);
     if (href === location.pathname + location.search) return;
@@ -181,32 +144,6 @@ export default function JobHub() {
     if (tab === 'search' && !page.get('detail')) window.scrollTo(0, scroll.current);
     else window.scrollTo(0, 0);
   }, [tab, page]);
-  function importLeads(raw: string) {
-    if (manual.blocked) throw Error('之前的本机导入数据不可读；原数据已保留，请核对或主动确认清空后重新导入。');
-    const result = mergeManual(manual.items, parseManualLeads(raw));
-    saveManualLeads(result.items);
-    setManual({items:result.items,blocked:false});
-    return result;
-  }
-  function clearImported() {
-    modal.confirm({
-      title: '清空此浏览器的导入岗位？',
-      content: '只移除此处导入的岗位，不修改官网缓存、简历或投递记录。',
-      okText: '清空导入', cancelText: '取消',
-      okButtonProps: {danger:true},
-      onOk() {
-        try {
-          localStorage.removeItem(manualLeadKey);
-          setManual({items:[],blocked:false});
-          message.success('已清空本机导入线索');
-        } catch { message.error('无法清空本机导入数据，原记录已保留'); }
-      },
-    });
-  }
-  function backToList() {
-    if (state?.jobs && page.get('detail')) void navigate(-1);
-    else go('search', {}, true);
-  }
   function persist(next: Version[]) {
     setVersions(next);
     if (initial.blocked) return;
@@ -293,9 +230,6 @@ export default function JobHub() {
             <a className="jh-classic" href="/jobs?scope=licensed">
               授权远程来源
             </a>
-            <a className="jh-classic" href="/jobs?mode=classic">
-              原版工具
-            </a>
           </div>
         </header>
   );
@@ -312,34 +246,14 @@ export default function JobHub() {
       <div className="jobhub">
         {slot ? createPortal(menu,slot) : menu}
         <main className="jh-shell">
-          <div hidden={tab !== 'search'}>
-            <BoardView
-              board={displayBoard}
-              active={tab === 'search'}
-              busy={busy || (!!board?.refreshing && !error)}
-              checking={checking}
-              checkJob={checkJob}
-              error={error}
-              onRefresh={() => refresh()}
-              importLeads={importLeads}
-              clearImported={clearImported}
-              importedCount={manual.items.length}
-              importBlocked={manual.blocked}
-              versions={versions}
-              apply={application}
-              tailor={tailor}
-              has={tracking.has}
-              detailId={page.get('detail')}
-              open={(id) => go('search', { detail: id })}
-              close={backToList}
-            />
+          <div hidden={tab !== 'search'} className="jh-embed-cj">
+            <Suspense fallback={<Spin />}><CleanJobs /></Suspense>
           </div>
           {tab === 'targets' && <Suspense fallback={<Spin />}><Targets /></Suspense>}
           {tab === 'practice' && <Suspense fallback={<Spin />}><Practice /></Suspense>}
-          {tab === 'market' && <Suspense fallback={<Spin />}><Catalog board={board} /></Suspense>}
-          {tab === 'analysis' && (
+          {tab === 'stats' && (
             <Suspense fallback={<Spin />}>
-              <Market board={board} error={error} busy={busy} refresh={refresh}
+              <StatsView board={board} error={error} busy={busy} refresh={refresh}
                 open={id => go('search', { detail: id })} />
             </Suspense>
           )}

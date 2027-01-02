@@ -242,3 +242,6 @@
  .jh-top .jh-shell {padding-inline:10px;column-gap:8px}
  .jh-top .jh-home {padding-right:6px}
 }
+/* 找岗位：内嵌原版工具时隐藏其自带页头，保留内部导航 */
+.jh-embed-cj .cj > header {display:none}
+.jh-stats-switch {margin:0 0 10px}
