@@ -5,11 +5,11 @@ import './targets.css';
 
 type Target = {
   company:string; title:string; city:string; pay:string; tier:string; experience?:string;
-  url:string; evidence?:string; sourceName:string; direction:string; note:string; backend:string; size?:string;
+  url:string; evidence?:string; sourceName:string; direction:string; note:string; backend:string; size?:string; rmbK?:number;
 };
 type Pool = {date?:string; jobs:Target[]; stats?:{total:number; counts:{label:string;count:number}[]}};
 const tiers = ['主投','兼容','待核薪'];
-const cities = ['广深','广州','深圳','上海','杭州','四城'];
+const cities = ['广深','广州','深圳','上海','杭州','远程','四城'];
 const options = (values:string[]) => values.map(value=>({value,label:value}));
 
 export default function JobTargets() {
@@ -42,7 +42,7 @@ export default function JobTargets() {
       <Input aria-label="搜索投递池" placeholder="公司、职位或技能" value={query} allowClear onChange={e=>search(e.target.value)}/>
       <Segmented value={tier} onChange={choose} options={tiers.map(value=>({value,label:value+' '+matches.filter(j=>j.tier===value).length}))}/>
     </div>
-    <p>{data.date} · 挂牌月薪下限 25K 起主投，20K 至不足 25K 兼容。已排除明确外包、驻场和重后端。摘要可能不完整，直签、固定薪资与在招状态待核实。</p>
+    <p>{data.date} · 四城挂牌月薪下限 25K 起主投，20K 至不足 25K 兼容；远程按折合人民币月薪下限分档，未标薪待核。已排除明确外包、驻场和重后端。摘要可能不完整，直签、固定薪资与在招状态待核实。</p>
     {stats && <details>
       <summary>广深岗位要求统计 · {stats.total} 条官网样本</summary>
       <p>腾讯、网易、美团、蚂蚁、小红书、携程。按前端、全栈及框架词初筛，含筛除项。统计任职要求等字段命中的岗位数，可重叠，提及不代表必需。与下方薪资筛选独立。</p>
