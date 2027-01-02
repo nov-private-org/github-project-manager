@@ -133,3 +133,11 @@ X 公开索引及站点检索覆盖“[僵尸岗位 反复刷新](https://x.com/
 离线重算使用 python3 scripts/job_market.py 本地快照目录 YYYY-MM-DD 输出 JSON，核对后更新 web/src/jobs/market.json。输入只读，包含三份按分区重命名的 CSV、cn-来源键-页码（mt/ne/ant/red/trip）原始 JSON、jd-企业标识 Greenhouse JSON，均不提交。原始数据不在服务器上。历史公告和发布状态变化后，不能靠日期回溯重建相同快照。
 
 验证使用 python3 -B scripts/test_job_market.py 与构建后的 node tests/job-market-browser.cjs。检索 GitHub “job description skills extraction job market dashboard” 和 “grouped bar chart job market skills comparison”，参考 [SkillNER](https://github.com/AnasAito/SkillNER) 和 [Basic Job Market Dashboard](https://github.com/Abhis129/Basic-Job-Market-Dashboard) 两个项目的规则抽取、图表筛选方式。为复用现有招聘页与中英文分类，不引入额外模型或图表依赖。X 公开索引搜 job skills extraction job description dashboard 和 China recruitment dataset，无有效原帖，未覆盖登录内容。
+
+## 2027-01-02 投递池
+
+[投递池](/jobs?tab=targets) 使用工作台登录和已有 clean-jobs POST（op 为 targets）。独立读取部署目录外的 localDir/job-targets.json。仅返回人工筛查后的岗位摘要和统计。没有快照时返回空列表。只读，不发申请，不改收藏、简历、投递记录或官网缓存。非自动刷新。列表链接可能随时间变动，页面标出列表索引。广告月薪下限分档，额外薪数不参与分档。未披露薪资不推算。多地只计一个城市，同一招聘页可关联不同岗位。
+
+- 2027-01-02 GitHub 检索 job board salary filters job tracker issues，参考 [Job Boards Scanner](https://github.com/policani/job-boards-scanner) 1 个项目的薪资、地点与描述证据分离做法。复用已有 React 导航和接口，无需引入外部采集器。X 搜索 job tracker salary filter 与 AI native full stack hiring，公开索引无可验证相关讨论。补查 [V2EX 全栈技术栈讨论](https://v2ex.com/t/1246444)、[Agent 全栈招聘](https://www.v2ex.com/t/1248181) 和 [HN 招聘串](https://news.ycombinator.com/item?id=49922569)。未形成可量化的职业地位排序。
+- 广州、深圳以高级前端、React、偏前端全栈、AI Native、Agent、架构、视频和可视化为检索词。BOSS 65 个可读列表页和搜索摘要含重复岗位，入池 40 条含上轮 1 条，均为挂牌线索。[广州示例](https://m.zhipin.com/zhaopin/804c3d0b441bbe8f03J529S0GA~~/)和[深圳示例](https://www.zhipin.com/zhaopin/fec2d5e80aaab8c51nJz2N24GQ~~/)。[猎聘](https://www.liepin.com/city-sz/zpwebgaojiqianduankaifagongchengshi03/) 13 个含职位卡的列表文件，12 条初筛详情遇验证码。[智联](https://m.zhaopin.com/jobs/CC144280140J40941611008.htm) 34 个不同页面地址，含隐藏薪资、异地与能力错配，猎聘和智联本轮均无新增入池。未覆盖登录专属岗位或所有中小企业。
+- 企业官网按 city-sources 的六个源分页，源内编号去重 8882 条（不限城市和职能）。广深初筛 39 条含前端、全栈、Web 开发、React 或 Vue 等关键词的岗位，含误命中和排除项，岗位要求按关键词多标签计数。腾讯补查 20 个详情。例见[腾讯](https://careers.tencent.com/jobdesc.html?postId=2124799769984548864)、[网易](https://hr.163.com/job-detail.html?id=73896)、[小红书](https://job.xiaohongshu.com/social/position?positionId=23495)。该快照不计入招聘市场总量。薪资、签约方和后端要求需要复核。

@@ -390,6 +390,9 @@ function create(dir, request = fetch, localDir = dir) {
     };
   }
   async function handle(b) {
+    if (b?.op === 'targets') {
+      return require('./job-targets').targets(load(path.join(localDir, 'job-targets.json'), { jobs: [] }));
+    }
     if (b?.op === 'cities') return city.snapshot();
     if (b?.op === 'cityHighlights') return city.highlights();
     if (b?.op === 'openCities') return city.snapshot();

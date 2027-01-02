@@ -3,6 +3,7 @@ import Tool from '../fieldkit/Tool';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
+  AimOutlined,
   ArrowLeftOutlined,
   BarChartOutlined,
   FileTextOutlined,
@@ -29,10 +30,12 @@ import './hub.css';
 import { jobHref } from './entry';
 import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
 
+const Targets = lazy(() => import('./JobTargets'));
 const Market = lazy(() => import('./JobMarket'));
 const Studio = lazy(() => import('./ResumeStudio'));
 const tabs = [
   { id: 'search', label: '找岗位', icon: <SearchOutlined /> },
+  { id: 'targets', label: '投递池', icon: <AimOutlined /> },
   { id: 'market', label: '招聘市场', icon: <BarChartOutlined /> },
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
   { id: 'tracking', label: '投递记录', icon: <InboxOutlined /> },
@@ -308,6 +311,7 @@ export default function JobHub() {
               close={backToList}
             />
           </div>
+          {tab === 'targets' && <Suspense fallback={<Spin />}><Targets /></Suspense>}
           {tab === 'market' && (
             <Suspense fallback={<Spin />}>
               <Market board={board} error={error} busy={busy} refresh={refresh}

@@ -1,0 +1,27 @@
+.jt {background:white;border:1px solid var(--line);border-radius:12px;padding:18px;overflow-wrap:anywhere}
+.jt-controls {display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.jt-controls .ant-select:first-child {width:96px}
+.jt-controls .ant-select:nth-child(2) {width:170px}
+.jt-controls .ant-input-affix-wrapper {flex:1;min-width:175px}
+.jt p,.jt article span {display:block;color:var(--muted);font-size:13px}
+.jobhub .jt p {margin:12px 0}
+.jt details {background:var(--soft);padding:10px 12px;border-radius:8px;margin-bottom:10px}
+.jt summary {cursor:pointer;color:var(--blue);font-weight:600}
+.jt-bars {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:8px 28px}
+.jt-bars div {display:grid;grid-template-columns:122px 1fr 75px;align-items:center;font-size:13px}
+.jt-bars b {text-align:right}
+.jt progress {width:100%;height:11px;accent-color:var(--blue)}
+.jt article {border-top:1px solid var(--line);display:grid;align-items:center;grid-template-columns:3fr 2fr 3fr 124px;gap:16px;padding:17px 0}
+.jt h3 {font-size:15px;margin:0 0 4px}
+.jt strong {font-size:16px;color:#006c61}
+.jt a {display:block;text-align:right;padding:4px 0}
+@media(max-width:1120px){.jh-top nav {margin-left:0;gap:14px}.jh-top nav .anticon {display:none}}
+@media(max-width:860px){
+ .jt {padding:12px}
+ .jt article {grid-template-columns:1fr;gap:6px}
+ .jt article>div:last-child {display:flex;gap:16px}
+ .jt a {padding:9px 0}
+ .jt-controls .ant-select:nth-child(2){flex:1;min-width:140px}
+ .jt-controls .ant-segmented {max-width:100%;overflow:auto}
+ .jt-controls .ant-segmented-item-label {padding:5px 7px}
+}
