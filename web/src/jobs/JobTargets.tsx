@@ -42,7 +42,7 @@ export default function JobTargets() {
       <Input aria-label="搜索投递池" placeholder="公司、职位或技能" value={query} allowClear onChange={e=>search(e.target.value)}/>
       <Segmented value={tier} onChange={choose} options={tiers.map(value=>({value,label:value+' '+matches.filter(j=>j.tier===value).length}))}/>
     </div>
-    <p><Button size="small" href="/jobs/practice" target="_blank" rel="noreferrer">练手面试 · 腾讯编辑器岗 →</Button></p>
+    <p><Button size="small" href="/jobs/practice">练手面试 · 腾讯编辑器岗 →</Button></p>
     <p>{data.date} · 四城挂牌月薪下限 25K 起主投，20K 至不足 25K 兼容；远程按折合人民币月薪下限分档，未标薪待核。已排除明确外包、驻场和重后端。摘要可能不完整，直签、固定薪资与在招状态待核实。</p>
     {stats && <details>
       <summary>广深岗位要求统计 · {stats.total} 条官网样本</summary>

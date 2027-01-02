@@ -79,11 +79,19 @@ const routes:RouteObject[]=[
     {path:'blue',element:<BlueWorkspace/>},
     {path:'travel',element:<SeasonalTravel/>},
     {path:'jobs',element:<Jobs/>},
+    {path:'jobs/practice',element:<Jobs/>},
+    {path:'lab',element:<LegacyFrame src="/legacy/lab" title="想法箱"/>},
+    {path:'flow',element:<LegacyFrame src="/legacy/flow" title="工作流编排"/>},
+    {path:'drafts/income',element:<LegacyFrame src="/legacy/drafts-income" title="自媒体收入账"/>},
     {path:'admin/shop',element:<ShopChannelAdmin/>,handle:'shop'},
     {path:'admin/models',element:<Models/>,handle:'model-admin'},
     {path:'admin/vt',element:<Models/>,handle:'video-usage'},
   ]},
 ];
+
+function LegacyFrame({src,title}:{src:string;title:string}) {
+  return <iframe className="legacy-frame" src={src} title={title} style={{width:'100%',height:'calc(100vh - 56px)',border:0,display:'block'}}/>;
+}
 
 function Workspace() {
   const route=useLocation();
@@ -93,7 +101,8 @@ function Workspace() {
     view==='rental'||view==='shop'||view==='jobs'?view:'home';
   const inbox=leaf?.handle==='model-admin' && view==='history' && new URLSearchParams(route.search).get('tab')==='inbox';
   const media=leaf?.path==='blue' && route.hash.split('?')[0]==='#/app/media21';
-  const current=media?'media21':inbox?'inbox-history':leaf?.handle ?? leaf?.path ?? homeKey;
+  const leafPath=leaf?.path ?? '';
+  const current=media?'media21':inbox?'inbox-history':leafPath.startsWith('jobs')?'jobs':leafPath==='lab'||leafPath==='flow'?'home':leaf?.handle ?? leaf?.path ?? homeKey;
   const login=useBoard(s=>s.login);
   const authed=useBoard(s=>s.authed);
   const aiOpen=useBoard(s=>s.aiOpen);

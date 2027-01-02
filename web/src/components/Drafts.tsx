@@ -440,7 +440,7 @@ export default function Drafts(){
   </nav>
   <div className="bx-lines">
     <Comments/>
-    <a className="bx-quick-btn" href="/drafts/income" target="_blank" rel="noreferrer">自媒体收入账 · 平台排名 ↗</a>
+    <a className="bx-quick-btn" href="/drafts/income">自媒体收入账 · 平台排名 →</a>
     <label>稿件分类　<select value={line||archive?.line||''} onChange={e=>navigate('/drafts?line='+encodeURIComponent(e.target.value))}>
       {!line&&!archive&&<option value="">{error?'选择分类':'正在读取…'}</option>}
       {lineSlugs.map(slug=><option key={slug} value={slug}>{lineName(slug)}

@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { App, Button, ConfigProvider, Empty, Spin } from 'antd';
 import {
   AimOutlined,
+  ExperimentOutlined,
   AppstoreOutlined,
   ArrowLeftOutlined,
   BarChartOutlined,
@@ -35,12 +36,14 @@ import { jobHref } from './entry';
 import { manualLeadKey, mergeManual, parseManualLeads, readManualLeads, saveManualLeads, withManualLeads } from './manualLeads';
 
 const Targets = lazy(() => import('./JobTargets'));
+const Practice = lazy(() => import('./Practice'));
 const Catalog = lazy(() => import('./JobCatalog'));
 const Market = lazy(() => import('./JobMarket'));
 const Studio = lazy(() => import('./ResumeStudio'));
 const tabs = [
   { id: 'search', label: '找岗位', icon: <SearchOutlined /> },
   { id: 'targets', label: '投递池', icon: <AimOutlined /> },
+  { id: 'practice', label: '练手', icon: <ExperimentOutlined /> },
   { id: 'market', label: '招聘市场', icon: <AppstoreOutlined /> },
   { id: 'analysis', label: '统计对比', icon: <BarChartOutlined /> },
   { id: 'resume', label: '我的简历', icon: <FileTextOutlined /> },
@@ -53,7 +56,7 @@ export default function JobHub() {
   const { message, modal } = App.useApp();
   const [page]=useSearchParams();
   const navigate=useNavigate();
-  const {state}=useLocation();
+  const {state,pathname}=useLocation();
   const [board, setBoard] = useState<Board | undefined>(() => boards.read());
   const [manual, setManual] = useState(readManualLeads);
   const displayBoard = useMemo(() => withManualLeads(board, manual.items), [board, manual.items]);
@@ -65,7 +68,7 @@ export default function JobHub() {
   const [versions, setVersions] = useState(initial.list);
   const [saved, setSaved] = useState(!initial.blocked);
   const scroll = useRef(0);
-  const tab = tabs.find((t) => t.id === page.get('tab'))?.id || 'search';
+  const tab = /^\/jobs\/practice\/?$/.test(pathname) ? 'practice' : tabs.find((t) => t.id === page.get('tab'))?.id || 'search';
   const version = versions.find((v) => v.id === page.get('cv')) || versions[0];
   const target = displayBoard?.jobs.find((j) => j.id === page.get('target'));
   const refresh = useCallback(async () => {
@@ -332,6 +335,7 @@ export default function JobHub() {
             />
           </div>
           {tab === 'targets' && <Suspense fallback={<Spin />}><Targets /></Suspense>}
+          {tab === 'practice' && <Suspense fallback={<Spin />}><Practice /></Suspense>}
           {tab === 'market' && <Suspense fallback={<Spin />}><Catalog board={board} /></Suspense>}
           {tab === 'analysis' && (
             <Suspense fallback={<Spin />}>

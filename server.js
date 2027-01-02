@@ -2964,10 +2964,6 @@ const server = http.createServer(async (req, res) => {
         return fs.createReadStream(att.file).pipe(res);
       } catch { return json(res, { error: '附件服务不可用' }, 404); }
     }
-    if(p==='/drafts/income' && req.method==='GET'){
-      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-cache'});
-      return res.end(fs.readFileSync(path.join(__dirname,'docs','draft-income.html')));
-    }
     const editionFile=/^\/drafts\/editions\/([^/]+)\/([^/]+)$/.exec(p);
     if(editionFile && ['GET','HEAD'].includes(req.method))
       return await require('./draft-editions').asset(getCoreApi().pool,req,res,editionFile[1],editionFile[2]);
@@ -3968,23 +3964,16 @@ const server = http.createServer(async (req, res) => {
       return json(res, { error: 'not found' }, 404);
     }
 
-    if (p === '/lab') {
+    if (p === '/legacy/lab' || p === '/legacy/flow' || p === '/legacy/drafts-income') {
+      const file = p === '/legacy/lab' ? path.join(__dirname, 'cloud', 'test-ui.html')
+        : p === '/legacy/flow' ? path.join(__dirname, 'cloud', 'flow.html')
+        : path.join(__dirname, 'docs', 'draft-income.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'test-ui.html')));
+      return res.end(fs.readFileSync(file));
     }
 
-    if (p === '/flow') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(fs.readFileSync(path.join(__dirname, 'cloud', 'flow.html')));
-    }
-
-    if (p === '/jobs/practice' && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(fs.readFileSync(path.join(__dirname, 'docs', 'jobs-practice-tencent.html')));
-    }
-
-    /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
-    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/admin/shop' || p === '/jobs' || p === '/jobs/' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/travel' || p === '/travel/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
+        /* React 版（web/dist）为主，旧单文件版留 /legacy 对照回退 */
+    if (p === '/briefing' || p === '/briefing/' || p === '/admin/models' || p === '/admin/vt' || p === '/admin/shop' || p === '/jobs' || p === '/jobs/' || p === '/jobs/practice' || p === '/jobs/practice/' || p === '/lab' || p === '/flow' || p === '/drafts/income' || p === '/' || p === '/index.html' || p === '/drafts' || p === '/drafts/' || p === '/drafts/tech' || p === '/blue' || p === '/blue/' || p === '/travel' || p === '/travel/' || p === '/video' || p === '/video/' || p === '/pools' || p === '/pools/' || p === '/quests' || p === '/quests/' || p === '/ideas' || p === '/ideas/' || p === '/radar' || p === '/radar/' || p === '/m' || p === '/m/') {
       const dist = path.join(__dirname, 'web', 'dist', 'index.html');
       const target = fs.existsSync(dist) ? dist : path.join(__dirname, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
