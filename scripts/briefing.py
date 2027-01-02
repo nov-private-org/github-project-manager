@@ -73,6 +73,7 @@ SOURCES = [(name, 'X', 'https://x.com/'+uid, HUB+'/twitter/user/'+uid)
     ('Hacker News', 'HN', 'https://news.ycombinator.com', 'https://hnrss.org/frontpage?count=30'),
     ('Show HN', 'HNShow', 'https://news.ycombinator.com', 'https://hn.algolia.com/api/v1/search?tags=show_hn&hitsPerPage=20'),
     ('Reddit', 'AI', 'https://www.reddit.com/r/LocalLLaMA/', 'https://www.reddit.com/r/LocalLLaMA/.rss'),
+    ('GitHub 新项目', 'GitHubNew', 'https://github.com', 'search'),
     ('GitHub 热门', 'GitHub', 'https://github.com', '|'.join(
         'https://github.com/trending'+path+'?since='+span
         for path, span in (('/go', 'daily'), ('/rust', 'daily'), ('/typescript', 'daily'), ('', 'weekly')))),
@@ -271,6 +272,25 @@ def hn_show(now):
     return rows
 
 
+def github_new(now):
+    # Repos born in the last 14 days that already drew stars: where new frameworks show up first.
+    since = datetime.fromtimestamp(now - 14*86400).strftime('%Y-%m-%d')
+    url = ('https://api.github.com/search/repositories?q=created:>' + since +
+           '+stars:>150&sort=stars&order=desc&per_page=25')
+    items = json.loads(get(url)).get('items') or []
+    rows = []
+    for it in items:
+        name, stars = it.get('full_name'), it.get('stargazers_count')
+        if not name or not isinstance(stars, int):
+            continue
+        desc = ' '.join(str(it.get('description') or '').split())
+        born = int(stamp(it.get('created_at') or '')) if it.get('created_at') else now
+        rows.append(dict(title=('%s ★%d · %s' % (name, stars, desc)).rstrip(' ·')[:280],
+                         url='https://github.com/'+name, at=now, topics=['开源'], kind='new-repo',
+                         born=born, stars=stars))
+    return rows
+
+
 def github_trending(urls, now):
     rows = []
     for url in urls:
@@ -383,7 +403,7 @@ def collect(previous, now):
             for u, r in {r['url']: r for r in old.get('rows', []) if r['at'] >= now-30*86400}.items():
                 (rows if x_newsworthy(r['title']) else dropped)[u] = r
         checked = old.get('checked', 0)
-        interval = 3600 if kind == '发现' else 600
+        interval = 6*3600 if kind == 'GitHubNew' else 3600 if kind == '发现' else 600
         if name != 'Tibo' and 0 < checked <= now < checked+interval:
             return dict(old, rows=sorted(rows.values(), key=lambda r: -r['at'])[:30])
         if kind == 'X':
@@ -399,6 +419,8 @@ def collect(previous, now):
         try:
             if kind == 'GitHub':
                 fresh = github_trending(feed.split('|'), now)
+            elif kind == 'GitHubNew':
+                fresh = github_new(now)
             elif kind == 'HNShow':
                 fresh = hn_show(now)
             else:
@@ -412,6 +434,8 @@ def collect(previous, now):
                 from signal_rank import sample
                 for row in fresh:
                     sample(row, rows.get(row['url'], {}), now)
+            for r in fresh:
+                r.setdefault('firstSeen', (rows.get(r['url']) or {}).get('firstSeen', now))
             rows.update({r['url']: r for r in fresh if now-30*86400 <= r['at'] <= now+300})
         except (ValueError, ET.ParseError, OSError, subprocess.SubprocessError):
             pass
